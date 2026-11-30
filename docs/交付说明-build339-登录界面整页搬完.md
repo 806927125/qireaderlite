@@ -79,8 +79,24 @@ ZStack {
 ## 4. 📋 门禁与 CI
 
 - **全量门禁**：`bash test/run-all-gates.sh` ⇒ **EXIT=0 全绿**（含新门禁 `reader-login-ui` 24/0、`变异(登录界面)` 6/0）⭐⭐⭐
-- **CI**：见交付时的 run 号 ⭐⭐⭐
-- **二进制复验**：见交付时的实测表 ⭐⭐⭐
+- **CI**：run `46499998201`（head `7ec3153d`）**全绿**（柴阅引擎权威测试 + 7 个真机探针 + 编译 + 打包）⭐⭐⭐
+  ⇒ **本交付的二进制就是这个 run 的产物** ⭐⭐⭐⭐⭐
+  ⚠️ 途中 run `46496681995` 曾红一次：**唯一错误**是「插槽加了属性却忘了写进 init」
+  ⇒ 因为 `ChaiyueLoginForm` 有**自定义 init** ⇒ Swift **不再生成成员wise init**
+  ⇒ ⇒ 「extra arguments at positions #7,#8,#9」⇒ **这类错只有 CI 抓得到**（沙盒编不了 iOS 目标）
+  ⇒ ⇒ 所以门禁补了「插槽必须写进 init」的断言（24 → **28 项**）+ 变异 E ⭐⭐⭐⭐⭐
+- **二进制复验（实测 build339 产物）**：
+
+| 项 | 结果 |
+|---|---|
+| `CFBundleVersion` | **339** ✔（`com.qireaderlite.app`） |
+| **隔离擦除 thunk** | **0 个**（335=2 → 336=2 → 337=0 → 338=0 → **339=0**）⭐⭐⭐⭐⭐ |
+| 登录界面新能力进包 | `ChaiyueLoginAction` **18** 个符号 ✔｜`extraCards` 22 ✔｜`extraActions` 21 ✔｜`bottomLeading` 21 ✔ |
+| 老阅读器符号 | `PagedReaderUI` / `ReaderPaginator` / `PagedChapterPager` / `ReaderLayoutConfig` / `QRSlider` / `SwiftScrollReaderView` **全部 0 命中** ✔ |
+
+- **交付件校验**：
+  - `QingYue-build339.zip` ⇒ sha256 `1fbff694026a3071aaaffc0cfa48105c74765c0ac0dda5ddcc6ac90354c8fc5b` ⭐⭐⭐
+  - `QingYue-build339-noprov.zip` ⇒ sha256 `bb452cf4837dfe8f685a678fdbcfb3494ef52be1d07dc0cc7bd79784ecfed4af` ⭐⭐⭐
 
 ---
 
