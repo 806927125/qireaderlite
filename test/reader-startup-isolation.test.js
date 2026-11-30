@@ -130,13 +130,16 @@ ok(/nonisolated\s+private\s+final\s+class\s+PCMCollector/.test(lvCode),
    + ' ⇒ 只放宽调用点、不放宽方法体里的存储属性 ⇒ 必须标【类】');
 
 // B2B：⭐⭐⭐ 二进制普查发现的**最后一处擦除**（build337 的 allTasks）必须被钉住 ⭐⭐⭐
-ok(/nonisolated\s+private\s+static\s+func\s+collectTasks\s*\(/.test(lvsCode),
-   '⭐ B2B 语音包的 await 被挪进了 nonisolated 静态函数 collectTasks'
-   + '（⇒ Task 闭包不会被拖成 @MainActor ⇒ 嵌套的 addOperation 闭包不擦除 ⇒ 后台执行不炸）');
+ok(/nonisolated\s+private\s+static\s+func\s+collectAndDispatch\s*\(/.test(lvsCode),
+   '⭐ B2B 语音包的【整个后台体】被挪进了 nonisolated 静态函数 collectAndDispatch'
+   + '（⇒ 那个 addOperation 闭包在非隔离上下文里成形 ⇒ 不会被推成 @MainActor ⇒ 无擦除）');
 const allTasksBlock = (lvsCode.match(/private func allTasks[\s\S]*?\n    \}/) || [''])[0];
-ok(allTasksBlock && !/await\s+session\.allTasks/.test(allTasksBlock),
-   '⭐ B2B allTasks 里不再直接 await session.allTasks（⇒ 那正是把 Task 闭包拖成 @MainActor 的元凶）',
+const dispatchBlock = (lvsCode.match(/nonisolated private static func collectAndDispatch[\s\S]*?\n    \}/) || [''])[0];
+ok(allTasksBlock && !/await\s+session\.allTasks/.test(allTasksBlock) && !/addOperation/.test(allTasksBlock),
+   '⭐ B2B allTasks 里不再直接 await / addOperation（⇒ 那两样正是把嵌套闭包拖成 @MainActor 的元凶）',
    allTasksBlock ? (allTasksBlock.match(/await[^\n]*/) || [''])[0] : '（找不到 allTasks）');
+ok(dispatchBlock && /addOperation/.test(dispatchBlock),
+   '⭐ B2B addOperation 落在 nonisolated 静态函数里（⇒ 它在非隔离上下文成形 ⇒ 类型匹配 ⇒ 无擦除 thunk）');
 
 // B3：阅读器模块里「后台回调点」的文件清单（新增必须显式登记 ⇒ 门禁才拦得住）
 const BG_SITES = [
