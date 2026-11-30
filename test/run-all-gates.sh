@@ -150,6 +150,13 @@ declare -a GATES=(
   #   ⇒ 这条门禁**用 Swift 编译器当裁判**：危险形态必须编译不过 / 生产形态 SIL 里必须 0 处 `@isolated(any)` ⭐⭐⭐
   #   ⇒ 上一版门禁钉的是「闭包体写法」，**已被真机证伪** ⇒ 这条是它的替代品 ⭐⭐⭐
   "isolation-type-gate:test/isolation-type-gate.test.js"
+  # ⭐⭐⭐⭐⭐⭐⭐⭐⭐ **阅读器启动链不许再挂「后台回调型子系统」**（2026-11-30）⭐⭐⭐⭐⭐⭐⭐⭐⭐
+  #   build335 闪退的**共因层**：`AppModel.init` 的**默认参数**构造 `LocalVoiceStore()`
+  #   ⇒ 一个跟「读书」毫无关系的**语音包下载器**被挂在读书的启动链上 ⇒ 它炸，阅读器就炸 ⭐⭐⭐
+  #   ⇒ build337 把它改成**懒加载** ⇒ 语音包子系统**彻底离开**「点开始阅读」的启动路径 ⭐⭐⭐⭐⭐
+  #   ⇒ 另拆两处同款地雷（`SystemVoiceEngine` / `PCMCollector` 在后台线程上被调 ⇒ 必须 nonisolated）⭐⭐⭐
+  #   ⇒ 判据由 **Swift 编译器当裁判**（与生产同款 `-default-isolation MainActor`）⭐⭐⭐⭐⭐
+  "reader-startup-isolation:test/reader-startup-isolation.test.js"
   "reader-platform-guards:test/reader-platform-guards.test.js"
   "reader-chaiyue-host:test/reader-chaiyue-host.test.js"
   # ⭐⭐⭐⭐⭐ **柴阅的【图标资源】与【外观切换】必须真的能用**（2026-11-26 真机反馈）⭐⭐⭐⭐⭐
@@ -379,7 +386,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

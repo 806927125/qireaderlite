@@ -104,7 +104,30 @@ public final class AppModel {
     let island: IslandCenter
     let stats: ReadingStats
     let voices: VoiceCatalog
-    let voiceStore: LocalVoiceStore
+    /// ⭐⭐⭐⭐⭐ **语音包下载器：懒加载**（2026-11-30 · 真机「点开始阅读闪退」的结构性修法）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **为什么必须懒加载**（这是 build335 闪退的**共因层**）⭐⭐⭐⭐⭐
+    ///   build335 的真机 `.ips`：崩溃线程 = **后台 `NSOperationQueue`**，
+    ///   栈 = `VoicePackTransfer.observe` 的重抽象 thunk ⇒ `assumeIsolated` 断言炸 ⇒ 闪退⭐⭐⭐
+    ///   ⇒ **触发条件不是「用了语音包」，而是「构造了 `LocalVoiceStore`」**——
+    ///     因为 `AppModel.init` 的**默认参数**会构造它 ⇒ **每次打开阅读器都会走到**⭐⭐⭐⭐⭐
+    ///   ⇒ 也就是说：**语音包下载器与「读书」毫无关系，却挂在读书的启动链上** ⇒
+    ///     它一旦出问题，**点「开始阅读」就崩** ⇒ 用户完全看不出跟语音包有关⭐⭐⭐⭐⭐
+    ///
+    /// ⭐⭐⭐ **正解：把它从启动链上摘掉** ⇒ 第一次真正要用它（打开「语音包」卡片）时才构造 ⭐⭐⭐⭐⭐
+    ///   ⇒ 这样「点开始阅读」这条路径**根本不会碰语音包子系统** ⇒
+    ///     那条崩溃链就算复发也**炸不到阅读器** ⇒ **根因层面的隔离**（不是打补丁）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ **为什么不用 `lazy var`**：`@Observable` 的宏**不支持 `lazy var`**
+    ///   （实测：`init accessor cannot refer to property '_sub'` ⇒ 编译不过）⭐⭐⭐
+    ///   ⇒ 用**显式后备存储**手写懒加载 ⭐⭐⭐
+    @ObservationIgnored private var _voiceStore: LocalVoiceStore?
+    var voiceStore: LocalVoiceStore {
+        if let _voiceStore { return _voiceStore }
+        let made = LocalVoiceStore()
+        _voiceStore = made
+        return made
+    }
     let localVoice: LocalVoice
     let audio: ReaderAudioPausing
 
@@ -134,7 +157,6 @@ public final class AppModel {
                 island: IslandCenter = IslandCenter(),
                 stats: ReadingStats = ReadingStats(),
                 voices: VoiceCatalog = VoiceCatalog(),
-                voiceStore: LocalVoiceStore = LocalVoiceStore(),
                 localVoice: LocalVoice = LocalVoice(),
                 audio: ReaderAudioPausing = ReaderAudioPauser()) {
         self.library = library
@@ -144,7 +166,6 @@ public final class AppModel {
         self.island = island
         self.stats = stats
         self.voices = voices
-        self.voiceStore = voiceStore
         self.localVoice = localVoice
         self.audio = audio
         speech.onChapterFinished = { [weak self] in self?.speechChapterFinished?() }
@@ -165,7 +186,6 @@ public final class AppModel {
                   island: IslandCenter(),
                   stats: ReadingStats(),
                   voices: VoiceCatalog(),
-                  voiceStore: LocalVoiceStore(),
                   localVoice: LocalVoice(),
                   audio: ReaderAudioPauser())
     }

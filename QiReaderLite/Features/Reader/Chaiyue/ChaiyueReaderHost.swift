@@ -320,7 +320,13 @@ final class ChaiyueReaderHost {
         library.shelf.add(chaiyueBook)
 
         // ── ⑥ 柴阅的 AppModel（阅读器的环境）────────────────────────────
+        // ⚠️⭐⭐⭐ **这里曾经是 build335 闪退的现场**（真机 .ips）：`AppModel.init` 的默认参数
+        //   会构造 `LocalVoiceStore()` ⇒ 语音包下载器 ⇒ 它的后台队列上的隔离擦除 thunk 炸 ⭐⭐⭐
+        // ⇒ **build337 已把它改成懒加载**（`app.voiceStore` 第一次用到才造）⭐⭐⭐
+        // ⇒ 这两条日志是为了**万一还崩**，能一眼看出崩在不在 AppModel 构造里 ⭐⭐⭐
+        engineLog("[柴阅阅读器] 造 AppModel（默认参数里已不含语音包下载器）…")
         app = AppModel(library: library)
+        engineLog("[柴阅阅读器] AppModel 已建")
         self.chaiyueBook = chaiyueBook
         // ⚠️ 用柴阅的 `openReader` 而不是自己造 `ReaderLaunch`：
         //   · 它会按**书架里的最新记录**取书（带进度）⇒ 不会丢掉「读到哪了」⭐⭐⭐

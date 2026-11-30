@@ -146,7 +146,15 @@ enum LocalVoiceError: LocalizedError {
 
 /// 降级版的「本地语音引擎」：用 `AVSpeechSynthesizer` 合成，产出 WAV。
 /// 接口对齐柴阅的 `KokoroEngine`（`wav(text:speaker:speed:)`），使上层代码零改动。
-final class SystemVoiceEngine: @unchecked Sendable {
+///
+/// ⭐⭐⭐⭐⭐ **必须是 `nonisolated`**（2026-11-30 · build335 闪退同款机制）⭐⭐⭐⭐⭐
+///   本类型在 `ChaiyueReader` 模块里 ⇒ 默认隔离是 **@MainActor** ⇒ 它的方法也是 @MainActor ⭐⭐⭐
+///   而 `LocalVoice.audio` 是在**后台队列**（`self.queue`）上调 `engine.wav(...)` 的 ⭐⭐⭐
+///   ⇒ 闭包体要求 @MainActor ⇒ 闭包被推成 @MainActor ⇒ 与 `DispatchQueue.async` 的
+///     **非隔离**块类型【类型不匹配】⇒ 编译器插**隔离擦除 thunk** ⇒
+///     thunk 在**后台线程**执行 ⇒ 💥 **dispatch 断言炸** ⇒ 闪退 ⭐⭐⭐⭐⭐
+///   ⇒ 把它标成 `nonisolated` ⇒ 方法不再是 @MainActor ⇒ 闭包体不需要隔离 ⇒ **无擦除** ⇒ 安全 ⭐⭐⭐
+nonisolated final class SystemVoiceEngine: @unchecked Sendable {
     /// 女声一段、男声一段（沿用 Kokoro 的分段习惯，只是内容换成系统语音）
     static let femaleVoices = 1...8
     static let maleVoices = 9...16
@@ -207,7 +215,14 @@ final class SystemVoiceEngine: @unchecked Sendable {
 }
 
 /// 收集 `AVSpeechSynthesizer.write` 回调里分块给出的 PCM，拼成 WAV
-private final class PCMCollector: @unchecked Sendable {
+///
+/// ⭐⭐⭐⭐⭐ **必须是 `nonisolated`**（2026-11-30 · build335 闪退同款机制）⭐⭐⭐⭐⭐
+///   `AVSpeechSynthesizer.write` 的回调跑在**系统自己的队列**上（不是主线程）⭐⭐⭐
+///   ⇒ 若本类型是 @MainActor（模块默认隔离）⇒ 回调闭包体要求 @MainActor ⇒
+///     闭包被推成 @MainActor ⇒ 与系统回调的**非隔离**块类型不匹配 ⇒ 隔离擦除 ⇒
+///     💥 **dispatch 断言炸**（用本地音色朗读时闪退）⭐⭐⭐⭐⭐
+///   ⇒ 标成 `nonisolated` ⇒ 方法不再需要主线程 ⇒ 回调体无隔离要求 ⇒ **无擦除** ⇒ 安全 ⭐⭐⭐
+nonisolated private final class PCMCollector: @unchecked Sendable {
     private let lock = NSLock()
     private var pcm: [Int16] = []
     private var sampleRate = 22_050
