@@ -125,7 +125,11 @@ console.log('\n=== 7. ★ 柴阅登录面板的【三种动作】必须齐全（
   ok(/contains\("logout"\)/.test(host), '★ 退出判据照抄柴阅：行里 action 含 "logout"');
   ok(/func loginSubmit\(source: BookSource, formValues: \[String: String\]\)/.test(svc2), 'Service 有 loginSubmit');
   ok(/func loginLogout\(source: BookSource\)/.test(svc2), 'Service 有 loginLogout');
-  ok(/Label\("登录", systemImage: "key\.fill"\)/.test(sheet2), '★ 面板有「登录」主按钮');
+  // ⭐⭐⭐⭐⭐ **宿主的手写登录表单已删**（2026-11-27）⇒ 整页现在是**柴阅的登录表单** ⭐⭐⭐⭐⭐
+  //   ⇒ 「登录」主按钮由柴阅表单渲染 ⇒ 宿主只需**把标题传进去**（`submitTitle: "登录"`）⭐⭐⭐
+  //   ⇒ 断言旧写法（`Label("登录", systemImage:)`）会**永远红** ⇒ 那是【陈旧断言】不是真 bug ⭐⭐⭐
+  ok(/ChaiyueLoginFormBridge\(/.test(sheet2) && /submitTitle:\s*"登录"/.test(sheet2),
+     '★ 面板的「登录」主按钮 = 柴阅登录表单（submitTitle: "登录"）');
   ok(/Label\("退出登录"/.test(sheet2), '★ 面板有「退出登录」按钮');
   ok(/hasLogoutAction/.test(sheet2), '★ 面板会判「这个源有没有退出按钮」');
 }

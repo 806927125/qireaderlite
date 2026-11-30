@@ -76,7 +76,12 @@ console.log('\n=== 4. 浏览器真的能弹出来（App 根接线） ===');
   ok(/ChaiyueRuntime\.installUI\(\)/.test(app), '★ App 启动时装 delegate');
   ok(/Task \{ @MainActor in ChaiyueRuntime\.installUI\(\) \}/.test(app), '★ 在主线程装（init 不是 MainActor 隔离的）');
   ok(/@StateObject private var browserPresenter = BrowserPresenter\.shared/.test(app), '有浏览器 presenter 的 StateObject');
-  ok(/\.sheet\(item: \$browserPresenter\.item\)/.test(app), '★ 挂了 .sheet(item:)（引擎 → 主线程 → SwiftUI 的桥梁）');
+  // ⭐⭐⭐⭐⭐ **根上的 sheet 是【过滤 Binding】**（2026-11-27 改造）⭐⭐⭐⭐⭐
+  //   ⇒ 旧断言只认 `\.sheet(item: $browserPresenter.item)` ⇒ 改造后**永远红** ⇒ 陈旧断言 ⭐⭐⭐
+  //   ⇒ 真正的规则是：**引擎 → 主线程 → SwiftUI 的桥梁存在**（形态可以是直绑或过滤 Binding）⭐⭐⭐
+  ok(/\.sheet\(item:\s*\$browserPresenter\.item/.test(app)
+     || (/\.sheet\(item:\s*Binding\(/.test(app) && /browserPresenter\.item/.test(app)),
+     '★ 挂了 .sheet(item:)（引擎 → 主线程 → SwiftUI 的桥梁）');
   ok(/BrowserSheet\(url: item\.url, title: item\.title, onFinish: item\.onFinish\)/.test(app),
      '★ sheet 里用轻阅的 BrowserSheet（它早就写好、一直没人调用）');
 }

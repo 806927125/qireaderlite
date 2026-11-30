@@ -4,7 +4,12 @@
 // 原文件：App/Sources/Screens/Shelf/HeroCard.swift
 
 import ChaiyueModels
+// ⭐⭐⭐⭐⭐ **SwiftUI 的 import 是【残留】（上游搬过来时带的）⇒ 本文件一个 SwiftUI 符号都没用** ⭐⭐⭐⭐⭐
+//   ⇒ 改成条件 import ⇒ **Apple 平台行为零变化**，但 **Linux 沙盒能编**（SwiftUI 在 Linux 不存在）⭐⭐⭐
+//   ⇒ 否则 `ChaiyueReader` target 在 Linux 编不过 ⇒ Linux 编译门禁**整条红掉**（2026-11-29 实测）⭐⭐⭐
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 import Foundation
 
 enum ChapterTitle {

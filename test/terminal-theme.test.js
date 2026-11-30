@@ -71,8 +71,15 @@ for (const f of swiftFiles(APP)) {
   const lines = code.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/Color\(\s*red:/.test(line) || /UIColor\(\s*red:/.test(line)
-        || /Color\.white\b/.test(line) || /Color\.black\b/.test(line)) {
+    // ⭐⭐⭐⭐⭐ **只抓【字面量颜色】**（2026-11-29）⭐⭐⭐⭐⭐
+    //   例外：`SettingsScreens.swift` 里的 `rgb(_ hex: UInt32)` = **运行期换算**（柴阅预设主题包的
+    //   0xRRGGBB ⇒ Color）⇒ 那个颜色**来自主题文件**，不是写死的调色板 ⇒ 不算「硬编码」⭐⭐⭐
+    //   ⚠️ 但**字面量**（`Color(red: 0.1, green: 0.2, blue: 0.3)`）仍然是硬编码 ⇒ 必须红 ⭐⭐⭐
+    const lit = /Color\(\s*red:\s*[0-9.]+\s*,\s*green:\s*[0-9.]+\s*,\s*blue:\s*[0-9.]+/
+        .test(line) || /UIColor\(\s*red:\s*[0-9.]+\s*,\s*green:\s*[0-9.]+\s*,\s*blue:\s*[0-9.]+/
+        .test(line);
+    const computed = /Color\(\s*red:/.test(line) || /UIColor\(\s*red:/.test(line);
+    if (lit || /Color\.white\b/.test(line) || /Color\.black\b/.test(line)) {
       // 白/黑只在「明确的背景/描边」里算硬编码；文字用 .white 是允许的（深色底）
       if (/Color\.white/.test(line) && !/background|fill|stroke|border|overlay/i.test(line)) continue;
       if (/Color\.black/.test(line) && !/background|fill|stroke|border|overlay|shadow/i.test(line)) continue;

@@ -1,3 +1,9 @@
+// ⭐⭐⭐⭐⭐ **平台条件编译补丁**（2026-11-29 · Linux 编译门禁实证）⭐⭐⭐⭐⭐
+//   本文件真用 SwiftUI（`View` / `VStack` / `Text`）⇒ **iOS-only** ⭐⭐⭐
+//   ⇒ Linux 没有 SwiftUI ⇒ 不隔离的话**整个 ChaiyueReader target 编不过**
+//   ⇒ ⇒ Linux 编译门禁整条红掉 ⇒ **Swift 6.3 工具链白装了**⭐⭐⭐
+//   ⇒ 用 `#if os(iOS)`（**不是** `canImport(UIKit)`）⇒ macOS 上跳过（那里编不了这套 UI）⭐⭐⭐
+#if os(iOS)
 import SwiftUI
 import ChaiyueModels
 
@@ -31,5 +37,7 @@ struct SourceLoginSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+#endif  // #if os(iOS)
 
 #endif  // #if os(iOS)

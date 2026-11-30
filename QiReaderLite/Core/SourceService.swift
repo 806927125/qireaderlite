@@ -371,7 +371,12 @@ final class SourceService {
     /// ⭐ **只播报一次**（免得刷屏）
     private static var newEngineAnnounced = false
     /// ⭐⭐⭐ **新引擎连续超时次数**（≥2 ⇒ 永久切回老引擎）
+    ///
+    /// ⚠️⭐⭐⭐ **必须用锁保护**（2026-11-29）：这个计数在**后台超时定时器线程**上被改，
+    ///   而宿主是 Swift 5.9（**没有隔离检查**）⇒ 不加锁 = **数据竞争**（丢计数 / 计数错乱）⭐⭐⭐
+    ///   ⇒ 加锁后「读—改—写」是原子的 ⇒ 熔断判定才准 ⭐⭐⭐
     private static var newEngineTimeouts = 0
+    private static let newEngineTimeoutLock = NSLock()
 
     private static func invokeEngine(_ op: String, _ payload: [String: Any],
                                      source: BookSource) async throws -> Any {
@@ -478,14 +483,27 @@ final class SourceService {
             //   ⇒ 超时就是超时 ⇒ 如实报错 ⇒ 用户知道哪儿有问题 ⭐⭐⭐
             // ⇒ 但**必须有兜底**：同一个源反复死循环 ⇒ 会反复烧 CPU ⇒ 设备发烫 ⇒ 又被杀
             //   ⇒ **连续超时 ⇒ 熔断这个源**（明确告诉用户，不再无限重试）⭐⭐⭐
+            // ⭐⭐⭐ **`onTimeout` 整个跑在【后台定时器线程】上** ⇒ 下面的 @MainActor 状态
+            //   （`EngineLogPanel`）必须切主线程才能碰 ⭐⭐⭐
+            //   ⇒ 用 `DispatchQueue.main.async`（**不是** `Task { @MainActor in }`：
+            //     后者在 Swift 6.2+ 会继承当前 executor ⇒ 仍留在后台队列 ⇒ 同样不安全）⭐⭐⭐⭐⭐
+            // ⚠️⭐⭐⭐ **不许用 `DispatchQueue.main.sync`**（2026-11-29）：那会让后台线程
+            //   **阻塞等主线程** ⇒ 万一主线程此刻正同步等这次调用 ⇒ **死锁** ⭐⭐⭐
+            //   ⇒ 计数改用**自己的锁**（原子读—改—写）⇒ 日志用 async 跳主线程 ⇒ 两边都不阻塞 ⭐⭐⭐
+            Self.newEngineTimeoutLock.lock()
             Self.newEngineTimeouts += 1
-            let fatal = Self.newEngineTimeouts >= Self.newEngineFatalTimeoutCount
-            EngineLogPanel.shared.appendLog(
-                "[引擎] 新引擎「\(op)」超时（\(Int(budget)) 秒）⇒ 已换掉卡死的会话"
-                + (fatal ? " ⇒ ⚠️ **连续 \(Self.newEngineTimeouts) 次超时 ⇒ 这个源的站方 JS 死循环了 ⇒ 已熔断**"
-                         : "（这个源现在能用）"))
-            if fatal {
-                Self.newEngineTimeouts = 0
+            let timeoutCount = Self.newEngineTimeouts
+            let isFatal = timeoutCount >= Self.newEngineFatalTimeoutCount
+            if isFatal { Self.newEngineTimeouts = 0 }
+            Self.newEngineTimeoutLock.unlock()
+
+            DispatchQueue.main.async {
+                EngineLogPanel.shared.appendLog(
+                    "[引擎] 新引擎「\(op)」超时（\(Int(budget)) 秒）⇒ 已换掉卡死的会话"
+                    + (isFatal ? " ⇒ ⚠️ **连续 \(timeoutCount) 次超时 ⇒ 这个源的站方 JS 死循环了 ⇒ 已熔断**"
+                             : "（这个源现在能用）"))
+            }
+            if isFatal {
                 throw ServiceError.engineFailed(
                     "新引擎「\(op)」连续 \(Self.newEngineFatalTimeoutCount) 次超时"
                     + " ⇒ 这个书源的站方 JS 死循环了（引擎已熔断，避免 App 被拖死）"
@@ -511,14 +529,21 @@ final class SourceService {
     static let maxStuckThreads = 2
 
     /// ⭐ **占用一个卡死线程配额**（超时 ⇒ 引擎线程还在烧 ⇒ 记一笔）
+    ///
+    /// ⭐⭐⭐ **本方法会从【后台定时器线程】被调**（`TimeoutGate.timeout()` ⇒ `DispatchSourceTimer`）⭐⭐⭐
+    ///   ⇒ 而 `EngineLogPanel` 是 **@MainActor** 类 ⇒ 直接写它 = 跨线程改 UI 状态 ⇒ 数据竞争 ⭐⭐⭐
+    ///   ⇒ **日志写入必须切主线程** ⇒ 用 `DispatchQueue.main.async`（**不是** `Task { @MainActor in }`
+    ///     —— 后者在 Swift 6.2+ 会继承当前 executor ⇒ 仍留在后台队列 ⇒ 同样不安全）⭐⭐⭐⭐⭐
     static func noteStuckThread() {
         stuckThreadLock.lock()
         stuckThreadCount += 1
         let n = stuckThreadCount
         stuckThreadLock.unlock()
-        EngineLogPanel.shared.appendLog(
-            "[引擎] ⚠️ 站方 JS 死循环 ⇒ 引擎线程收不回来了（当前 \(n)/\(Self.maxStuckThreads)）"
-            + " ⇒ 手机会发烫 ⇒ 满额后不再启动新引擎调用")
+        let message = "[引擎] ⚠️ 站方 JS 死循环 ⇒ 引擎线程收不回来了（当前 \(n)/\(Self.maxStuckThreads)）"
+            + " ⇒ 手机会发烫 ⇒ 满额后不再启动新引擎调用"
+        DispatchQueue.main.async {
+            EngineLogPanel.shared.appendLog(message)
+        }
     }
 
     /// ⭐ **有没有空余配额**（没有 ⇒ 不许再启动引擎调用）

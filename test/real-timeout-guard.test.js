@@ -124,11 +124,24 @@ if (invokeFn) {
   // ⑦ ⭐⭐⭐ **熔断**（连续超时 ⇒ 不再无限重试 ⇒ 否则反复烧 CPU ⇒ 又被杀）
   //   ⚠️ 判据必须**精确**：光看 `newEngineFatalTimeoutCount` 出现过不算数
   //   （常量声明处也会出现 ⇒ 变异 `let fatal = false` 会漏过）⇒ 必须看**比较表达式**⭐
-  ok(/newEngineTimeouts\s*>=\s*Self\.newEngineFatalTimeoutCount/.test(invokeFn),
-     '⭐⭐⭐⭐⭐ 必须有**熔断**（`newEngineTimeouts >= 阈值` ⇒ 连续超时 ⇒ 停止重试'
+  // ⭐⭐⭐⭐⭐ **判据钉【规则】而不是【变量名】**（2026-11-29）⭐⭐⭐⭐⭐
+  //   旧断言写死了 `newEngineTimeouts >= …` 与 `if fatal {` ⇒ **重构改了变量名就永远红**
+  //   ⇒ 那是**陈旧断言**（规则本身仍然成立）⇒ 改成「比较表达式 + 熔断分支 + 重置 + 抛错」四条 ⭐⭐⭐
+  //   ⚠️ 仍然**保留精确性**：光看 `newEngineFatalTimeoutCount` 出现过不算数（常量声明处也会出现
+  //      ⇒ 变异 `let isFatal = false` 会漏过）⇒ 必须看**比较表达式**⭐⭐⭐
+  const cmpM = invokeFn.match(/(\w+)\s*>=\s*Self\.newEngineFatalTimeoutCount/);
+  ok(!!cmpM,
+     '⭐⭐⭐⭐⭐ 必须有**熔断比较表达式**（`… >= Self.newEngineFatalTimeoutCount` ⇒ 连续超时 ⇒ 停止重试'
      + ' ⇒ 否则每次点都烧一轮 CPU ⇒ 又被杀）');
-  ok(/if fatal\s*\{/.test(invokeFn) && /newEngineTimeouts\s*=\s*0/.test(invokeFn),
-     '⭐⭐⭐⭐⭐ 熔断后必须**重置计数 + 抛错**（不能只是记一笔日志）');
+  // 熔断分支变量：优先取 `let v = … >= 阈值`（布尔量）⇒ 否则取比较式左值
+  const boolM = invokeFn.match(/let\s+(\w+)\s*=\s*\w+\s*>=\s*Self\.newEngineFatalTimeoutCount/);
+  const fatalVar = boolM ? boolM[1] : (cmpM ? cmpM[1] : '');
+  ok(!!fatalVar && new RegExp('if\\s+' + fatalVar + '\\s*\\{').test(invokeFn),
+     '⭐⭐⭐⭐⭐ 熔断分支存在（`if <熔断变量> {`）');
+  ok(/newEngineTimeouts\s*=\s*0/.test(invokeFn),
+     '⭐⭐⭐⭐⭐ 熔断后必须**重置计数**（`newEngineTimeouts = 0`）');
+  ok(!!fatalVar && new RegExp('if\\s+' + fatalVar + '\\s*\\{[^}]*throw').test(invokeFn),
+     '⭐⭐⭐⭐⭐ 熔断后必须**抛错**（不能只是记一笔日志）');
 }
 
 // ⑧ ⭐⭐⭐ **配额与熔断的实现必须在文件里**（不能只是引用）

@@ -3,10 +3,15 @@
 // ⚠️ **许可**：柴阅（github.com/Lincb522/Chaiyue）= **GPL-3.0** ⇒ 本文件是柴阅源码 ⭐⭐⭐
 // 原文件：App/Sources/Design/CoverArt.swift
 
-import SwiftUI
 import Foundation
 
+// ⭐⭐⭐⭐⭐ **SwiftUI 的 import 必须在【平台守卫】里**（2026-11-29 Linux 编译门禁实证）⭐⭐⭐⭐⭐
+//   本文件的类型体已经在 `#if os(iOS)` 里 ⇒ 但 import 留在守卫外面
+//   ⇒ Linux 上 `no such module 'SwiftUI'` ⇒ **整个 ChaiyueReader target 编不过**
+//   ⇒ ⇒ Linux 编译门禁**整条红掉**（本条与本文件原有的 UIKit 教训是同一个坑）⭐⭐⭐
+
 #if os(iOS)
+import SwiftUI
 // ⭐⭐⭐⭐⭐ **【修】`import UIKit` 必须放进守卫里**（2026-11-26 · CI27 报错）⭐⭐⭐⭐⭐
 //   上一轮只把 `struct SeededRandom` 圈进 `#if os(iOS)`，**import 留在守卫外面**
 //   ⇒ macOS 编译 App target 时照样 `no such module 'UIKit'`（macOS 没有 UIKit）⭐⭐⭐

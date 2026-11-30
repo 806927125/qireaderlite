@@ -96,39 +96,24 @@ console.log('\n── ⑥ 阅读器启动链必须有分段日志（取证）─
   ok(/ChaiyueLogBridge\.log\("① 漫画页开始启动/.test(comicScreen), '⑥ 柴阅漫画屏有启动分段日志');
 }
 
-console.log('\n── ⑦⑧ 【并发隔离铁律】nonisolated `@Sendable` 闭包里不许用 `Task { @MainActor in }` ──');
+console.log('\n── ⑦⑧ 【并发隔离铁律】已迁到 test/isolation-type-gate.test.js ──');
 {
-  // ⭐⭐⭐⭐⭐ **这条是 build335 的【真凶】**（真机 .ips 定案）⭐⭐⭐⭐⭐
-  //   崩溃：`EXC_BREAKPOINT` / `SIGTRAP`，栈里有 `_dispatch_assert_queue_fail`，
-  //   第 4 帧 = `closure #2 in VoicePackTransfer.observe(_:)` ⇒ **点开始阅读就闪退** ⭐⭐⭐
+  // ⭐⭐⭐⭐⭐ **为什么迁走**（2026-11-29 真机 .ips 定案）⭐⭐⭐⭐⭐
+  //   旧版第 ⑧ 条断言的是「闭包体写法」（`DispatchQueue.main.async { self.apply(snapshot) }`），
+  //   **已被真机证伪**：build335 就是照那条改的 ⇒ `.ips` 栈帧**逐帧未变** ⇒ 那条断言钉错了东西 ⭐⭐⭐
+  //   ⇒ 二进制反查实证：崩溃地址落在 **`observe` 的重抽象 thunk**（类型擦除处），
+  //     **不在** observer 闭包体内 ⇒ 真正的规则是「**隔离必须由【类型】承载**」⭐⭐⭐
   //
-  // ⚠️ **为什么**：
-  //   · `VoicePackTransfer` 的 observer 是 **nonisolated `@Sendable`** 闭包
-  //     ⇒ body 会在**后台 OperationQueue** 上跑 ⭐⭐⭐
-  //   · 而 Swift 6.2+ 的 `Task { @MainActor in … }` 是**继承当前 executor**
-  //     （不再保证切到 MainActor）⇒ ⇒ 在后台队列创建的 Task **继承了后台队列** ⭐⭐⭐
-  //   · ⇒ `self.apply(snapshot)`（@MainActor 隔离的对象）跑在非 MainActor 的 executor 上
-  //     ⇒ ⇒ 💥 **dispatch 队列断言失败** ⇒ App 直接闪退 ⭐⭐⭐
-  //
-  // ⭐⭐⭐ **正解**：用 `DispatchQueue.main.async`（明确切主线程，**不依赖 executor 继承语义**）⭐⭐⭐
-  const voice = read('LegadoEngine/Sources/ChaiyueReader/LocalVoiceStore.swift');
-  ok(/DispatchQueue\.main\.async \{ self\.apply\(snapshot\) \}/.test(voice),
-     '⑦ 语音包 observer 回调用 DispatchQueue.main.async（明确切主线程）');
-  const init = (voice.match(/init\(\) \{[\s\S]*?\n    \}/) || [''])[0];
-  // ⚠️⭐⭐⭐ **判据必须剥注释**（项目纪律）：注释里写「不能用 `Task { @MainActor in }`」是**说明**，
-  //   不是**代码** ⇒ 不该判红 ⇒ 只看非注释行 ⭐⭐⭐
-  const initCode = init.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
-  ok(!/Task \{ @MainActor in/.test(initCode),
-     '⑦ observer 闭包里不许再用 `Task { @MainActor in }`（继承后台队列 ⇒ 断言炸）');
-
-  // 同一形态在 SpeechController 里有 7 处（AVSpeech/AVAudioPlayer 的 delegate 回调
-  // ⇒ **可能在任意线程** ⇒ 同一个坑）⇒ 全部改成 DispatchQueue.main.async
-  const speech = read('LegadoEngine/Sources/ChaiyueReader/SpeechController.swift');
-  ok(speech.length > 0, '⑧ SpeechController.swift 在');
-  ok(!/Task \{ @MainActor in/.test(speech),
-     '⑧ SpeechController 里不再有 `Task { @MainActor in }`（7 处 @Sendable 回调）');
-  ok((speech.match(/DispatchQueue\.main\.async/g) || []).length >= 7,
-     '⑧ 7 处 @Sendable 回调都改成了 DispatchQueue.main.async');
+  // ⭐⭐⭐ **为什么不能在本文件里再写一份** ⭐⭐⭐
+  //   两处各写一份 ⇒ 改了一处忘了另一处 ⇒ 规则漂移 ⇒ 门禁互相打架 ⭐⭐⭐
+  //   ⇒ 隔离这条规则**只有一个住处**：`test/isolation-type-gate.test.js`
+  //     （那边用 **Swift 编译器当裁判**：危险形态必须编译不过）⭐⭐⭐
+  const gate = read('test/isolation-type-gate.test.js');
+  ok(gate.length > 0, '⑦ 隔离铁律门禁 test/isolation-type-gate.test.js 在（不许在此重复断言）');
+  ok(/探针 B/.test(gate) && /探针 C/.test(gate),
+     '⑦ 那条门禁真的做了「编译器探针」（B 必须编译不过 / C 必须编译通过）');
+  ok(/"isolation-type-gate:test\/isolation-type-gate\.test\.js"/.test(read('test/run-all-gates.sh')),
+     '⑦ 隔离铁律门禁已挂进全量门禁清单（不然就是摆设）');
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} 通过 ${pass} / 失败 ${fail}\n`);

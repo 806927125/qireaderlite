@@ -89,25 +89,38 @@ else
 fi
 restore
 
-echo "▶ [⑤] 变异 D：observer 回调用改回 Task { @MainActor in }（= 真机闪退的那一行）"
+echo "▶ [⑤] 变异 D：把【隔离铁律门禁】从全量门禁清单里摘掉（⇒ 规则就没人守了）"
+cp "test/run-all-gates.sh" "$TMP/runall.bak"
 python3 - <<'PY2'
-p = "LegadoEngine/Sources/ChaiyueReader/LocalVoiceStore.swift"
-s = open(p).read()
-old = "            DispatchQueue.main.async { self.apply(snapshot) }"
-new = "            Task { @MainActor in self.apply(snapshot) }"
-assert old in s, "没找到 observer 的回调（变异脚本与代码不同步）"
-open(p, "w").write(s.replace(old, new))
-print("     （已改回 Task { @MainActor in }）")
+p = "test/run-all-gates.sh"
+s = open(p, encoding="utf-8").read()
+old = '  "reader-launch-hardening:test/reader-launch-hardening.test.js"\n'
+assert old in s, "没找到 reader-launch-hardening 条目（变异脚本与代码不同步）"
+assert 'isolation-type-gate:test/isolation-type-gate.test.js' in s, "清单里本来就没有隔离门禁条目？"
+s = s.replace('  "isolation-type-gate:test/isolation-type-gate.test.js"\n', '')
+open(p, "w", encoding="utf-8").write(s)
+print("     （已把隔离门禁条目从清单里摘掉）")
 PY2
 if node "$GATE" > "$TMP/mutD.txt" 2>&1; then
   ok 1 "⭐⭐⭐ **变异后门禁还是绿的 ⇒ 门禁没牙齿（假绿）**"
 else
-  ok 0 "⭐ 变异后门禁红了 ⇒ 「并发隔离铁律」被钉住"
+  ok 0 "⭐ 变异后门禁红了 ⇒ 「隔离铁律必须挂在全量门禁上」被钉住"
   grep -E "✗" "$TMP/mutD.txt" | head -2 | sed 's/^/     /'
 fi
-restore
+cp "$TMP/runall.bak" "test/run-all-gates.sh"
 
-echo "▶ [⑥] 复原后必须恢复绿"
+echo "▶ [⑥] 变异 E：把【隔离铁律门禁】文件删掉（⇒ 规则就没人守了）"
+cp "test/isolation-type-gate.test.js" "$TMP/iso-gate.bak"
+rm -f "test/isolation-type-gate.test.js"
+if node "$GATE" > "$TMP/mutE.txt" 2>&1; then
+  ok 1 "⭐⭐⭐ **变异后门禁还是绿的 ⇒ 门禁没牙齿（假绿）**"
+else
+  ok 0 "⭐ 变异后门禁红了 ⇒ 「隔离铁律门禁必须在场」被钉住"
+  grep -E "✗" "$TMP/mutE.txt" | head -2 | sed 's/^/     /'
+fi
+cp "$TMP/iso-gate.bak" "test/isolation-type-gate.test.js"
+
+echo "▶ [⑦] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
   ok 0 "复原后门禁恢复绿"
@@ -116,7 +129,6 @@ else
   tail -20 "$TMP/after.txt" | sed 's/^/     /'
 fi
 
-echo
 echo "通过 $pass / 失败 $fail"
 [ "$fail" -eq 0 ] || exit 1
 exit 0

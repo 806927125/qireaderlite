@@ -4,7 +4,16 @@
 // 原文件：App/Sources/Screens/Common/BookText.swift
 
 import ChaiyueModels
+// ⭐⭐⭐⭐⭐ **必须显式 import Foundation**（2026-11-29 Linux 编译门禁实证）⭐⭐⭐⭐⭐
+//   原来只 `import SwiftUI` ⇒ 它**转发了 Foundation**（`CharacterSet` 等）⇒
+//   ⇒ Linux 上 SwiftUI 不存在 ⇒ 改成条件 import 后 ⇒ `CharacterSet` 就不在作用域了 ⭐⭐⭐
+import Foundation
+// ⭐⭐⭐⭐⭐ **SwiftUI 的 import 是【残留】（上游搬过来时带的）⇒ 本文件一个 SwiftUI 符号都没用** ⭐⭐⭐⭐⭐
+//   ⇒ 改成条件 import ⇒ **Apple 平台行为零变化**，但 **Linux 沙盒能编**（SwiftUI 在 Linux 不存在）⭐⭐⭐
+//   ⇒ 否则 `ChaiyueReader` target 在 Linux 编不过 ⇒ Linux 编译门禁**整条红掉**（2026-11-29 实测）⭐⭐⭐
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 
 enum BookText {
     static func kind(_ text: String?) -> String? {

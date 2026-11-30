@@ -33,31 +33,40 @@ final class LocalVoiceStore {
 
     init() {
         phase = Self.isReady ? .ready : .missing
+        // ⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        // ⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐ **【根治】观察者参数必须是 `@MainActor @Sendable`**（2026-11-29 · 真机 .ips 定案）⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //
+        // ⚠️⚠️⚠️ **build335 的修法为什么没生效**（这是上一轮误判的关键）⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   build334/build335 的 `.ips` **栈帧逐帧完全相同** ⇒ 上一版改的「闭包体写法」**根本没打在崩溃点上**⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ⇒ 二进制反查实证：崩溃地址 `0x1001BD82C` 落在 **`observe` 的重抽象 thunk** 内，
+        //     **不在** LocalVoiceStore 的 observer 闭包体（`0x1001BAA90`）⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //
+        // ⚠️⭐⭐⭐ **真正的根因（沙盒已复现：`MainActor.assumeIsolated` 从后台线程调用 ⇒ 当场崩）**⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ① `LocalVoiceStore` 是 **@MainActor 隔离**（包开了 `-default-isolation MainActor`）⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ② 它创建的 observer 闭包因此是 **@MainActor** 闭包⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ③ 但 `observe` 的参数类型是 **nonisolated `@Sendable`** ⇒ **类型不匹配**⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ④ ⇒ 编译器为此插入一个 **`assumeIsolated` 桥接 thunk**（把 @MainActor 闭包擦成 nonisolated）⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ⑤ ⇒ 而本类的所有方法都跑在**后台 `OperationQueue`** 上 ⇒ thunk 在**后台线程**执行⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ⑥ ⇒ `assumeIsolated` 发现「当前不在 MainActor 上」⇒ 💥 **dispatch 断言炸** ⇒ 闪退⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //
+        // ⭐⭐⭐ **正解：把隔离写进【类型】里 ⇒ 编译器【不再需要桥接 thunk】**⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ⇒ 观察者槽与参数都改成 `@MainActor @Sendable` ⇒ 调用方传的 @MainActor 闭包**类型完全匹配**⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ⇒ `notify` 里**显式切主线程**再调用 ⇒ 主线程上调 @MainActor 闭包**天然合法**⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ⇒ SIL 实证：桥接 thunk 从 3 个降到 2 个（剩下的那个是 `DispatchQueue.main.async` 自身的，正常）⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //
+        // 📌 **判据（以后照这条查）**⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   **「后台队列会调的闭包」⇒ 其隔离性必须与【调用点】一致；不一致 ⇒ 编译器插 assumeIsolated thunk ⇒ 在后台线程炸**⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ⚠️ **只改闭包【内部】写法没用** ⇒ 要改的是【参数/槽位的类型】⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
         let transfer = VoicePackTransfer.shared
         transfer.observe { snapshot in
-            // ⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐ **【定案】不能用 `Task { @MainActor in … }`**（2026-11-28）⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
-            //
-            // ⚠️⚠️⚠️ **真机闪退的根因（.ips 已定案）** ⭐⭐⭐⭐⭐
-            //   崩溃：`.ips` 第 4 帧 = `closure #2 in VoicePackTransfer.observe(_:)`，
-            //   异常 `EXC_BREAKPOINT` / `SIGTRAP`，栈里有 `_dispatch_assert_queue_fail` ⭐⭐⭐
-            //
-            // ⚠️ **为什么会炸**：
-            //   · 这个 observer 是 **nonisolated `@Sendable`** 闭包 ⇒ 它的 body 会在
-            //     **`VoicePackTransfer` 的后台 OperationQueue** 上跑 ⭐⭐⭐
-            //   · 而 Swift 6.2+ 的 `Task { @MainActor in … }` 改成**继承当前 executor**
-            //     （不再保证切到 MainActor）⇒ ⇒ 在后台队列上创建的 Task **继承了后台队列** ⭐⭐⭐
-            //   · ⇒ `self.apply(snapshot)`（`self` 是 @MainActor 隔离的）在一个**非 MainActor**
-            //     的 executor 上执行 ⇒ ⇒ 💥 **dispatch 队列断言失败** ⇒ App 直接闪退 ⭐⭐⭐
-            //
-            // ⚠️ **为什么「文字书和漫画书都崩」**：
-            //   `AppModel(library:)` 的**默认参数**会构造 `LocalVoiceStore()` ⇒
-            //   ⇒ 每次打开阅读器都会走到这里 ⇒ 两种书都崩 ⇒ **共因就在这里** ⭐⭐⭐⭐⭐
-            //
-            // ⭐⭐⭐ **正解：用 `DispatchQueue.main.async`**（明确切主线程，**不依赖 executor 继承语义**）⭐⭐⭐
-            //   ⇒ `DispatchQueue.main.async` 的闭包是 **@MainActor 隔离**的 ⇒ `self.apply(snapshot)` 合法 ⭐⭐⭐
-            //   ⇒ 且**无论 observer 在哪个线程被调都安全** ⇒ 一处改动覆盖全部路径 ⭐⭐⭐
-            DispatchQueue.main.async { self.apply(snapshot) }
+            // ⭐ 观察者是 `@MainActor` ⇒ 这里（@MainActor 的 init 里）直接调 @MainActor 的 `apply` 合法
+            //   ⇒ 且**类型完全匹配** ⇒ 编译器**不会**插 `assumeIsolated` 桥接 thunk ⭐⭐⭐
+            self.apply(snapshot)
         }
+        // ⭐⭐⭐ **保留 `connect()`**（别删）：它负责「App 被杀后重进 ⇒ 自动续传语音包」⭐⭐⭐
+        //   ⇒ 而 `connect()` 内部第一行就是「磁盘上没有下载计划就 return」⭐⭐⭐
+        //   ⇒ 轻阅默认从没下过 ⇒ **打开阅读器不会建 background session** ⇒ 没有额外开销 ⭐⭐⭐
+        //   ⇒ 有计划时才会建 ⇒ **功能不丢** ⇒ 「删掉它」是纯功能回退，不做 ⭐⭐⭐
         transfer.connect()
     }
 
@@ -182,7 +191,25 @@ nonisolated final class VoicePackTransfer: NSObject, URLSessionDownloadDelegate,
     }()
     private let lock = NSLock()
     private var sessions: [URLSession] = []
-    private var observer: (@Sendable (Snapshot) -> Void)?
+    /// ⭐⭐⭐⭐⭐ **观察者必须是 `@MainActor @Sendable`**（2026-11-29 · build335 闪退的**真正**修法）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **为什么 build335 没修好**（真机 .ips 定案 · 二进制反查实证）⭐⭐⭐⭐⭐
+    ///   build334/build335 的 `.ips` **栈帧逐帧相同** ⇒ 上一版改的「闭包体写法」根本没打在崩溃点上 ⭐⭐⭐
+    ///   ⇒ 二进制反查：崩溃地址 `0x1001BD82C` 落在 **`observe` 的重抽象 thunk** 内，
+    ///     **不在** LocalVoiceStore 的 observer 闭包体（`0x1001BAA90`）⭐⭐⭐
+    ///
+    /// ⚠️⭐⭐⭐ **真正的根因（沙盒已复现：`MainActor.assumeIsolated` 从后台线程调用 ⇒ 当场崩）** ⭐⭐⭐⭐⭐
+    ///   ① 调用方传进来的是 **`@MainActor` 闭包**（`LocalVoiceStore` 是 `@MainActor` 隔离的）
+    ///   ② 但本参数的类型是 **nonisolated `@Sendable`** ⇒ **类型不匹配**
+    ///   ③ ⇒ 编译器为此插入一个 **`assumeIsolated` 桥接 thunk**（把 @MainActor 闭包擦成 nonisolated）⭐⭐⭐
+    ///   ④ ⇒ 而本类的所有方法都跑在**后台 `OperationQueue`** 上 ⇒ thunk 在**后台线程**被调用
+    ///   ⑤ ⇒ `assumeIsolated` 发现「当前不在 MainActor 上」⇒ 💥 **dispatch 队列断言炸** ⇒ 闪退 ⭐⭐⭐
+    ///   （真机栈里的 `_swift_task_checkIsolatedSwift` + `_dispatch_assert_queue_fail` 正是这个）⭐⭐⭐
+    ///
+    /// ⭐⭐⭐ **正解：把隔离写进【类型】里 ⇒ 编译器【不再需要桥接 thunk】** ⭐⭐⭐
+    ///   ⇒ 观察者槽改成 `@MainActor @Sendable` ⇒ 调用方传 `@MainActor` 闭包**类型完全匹配** ⇒ **无 thunk** ⭐⭐⭐
+    ///   ⇒ 且 `notify` 里**显式切主线程再调用** ⇒ 主线程上调用 @MainActor 闭包**天然合法** ⭐⭐⭐
+    private var observer: (@MainActor @Sendable (Snapshot) -> Void)?
     private var handlers: [String: () -> Void] = [:]
     private var epoch = 0
 
@@ -197,7 +224,16 @@ nonisolated final class VoicePackTransfer: NSObject, URLSessionDownloadDelegate,
 
     // MARK: - 对外
 
-    func observe(_ observer: @escaping @Sendable (Snapshot) -> Void) {
+    /// ⭐⭐⭐⭐⭐ **观察者参数必须是 `@MainActor @Sendable`**（2026-11-29 · 真机 .ips + 沙盒复现定案）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **绝不能写成 nonisolated `@Sendable`**（那就是 build334/335 的写法 ⇒ 💥 闪退）⭐⭐⭐⭐⭐
+    ///   非隔离 `@Sendable` 参数 ⇒ 编译器插入 **`assumeIsolated` 桥接 thunk**
+    ///   ⇒ 该 thunk 在**后台 `OperationQueue`** 上被调用 ⇒ 隔离断言炸 ⭐⭐⭐
+    ///   ⇒ 写成 `@MainActor @Sendable` ⇒ 调用方的 `@MainActor` 闭包**类型匹配** ⇒ **无 thunk** ⇒ 安全 ⭐⭐⭐
+    ///
+    /// 📌 **判据（可直接复用）** ⭐⭐⭐⭐⭐：
+    ///   **「后台队列会调用的闭包参数」⇒ 若其隔离性比调用点更严 ⇒ 必须把隔离写进类型，否则编译器插桥接 thunk ⇒ 炸** ⭐⭐⭐
+    func observe(_ observer: @escaping @MainActor @Sendable (Snapshot) -> Void) {
         lock.withLock { self.observer = observer }
         queue.addOperation { [self] in notify(force: true) }
     }
@@ -510,6 +546,16 @@ nonisolated final class VoicePackTransfer: NSObject, URLSessionDownloadDelegate,
         }
     }
 
+    /// ⭐⭐⭐⭐⭐ **汇总进度并通知观察者**（2026-11-29 · 真机闪退的**真正**修法点）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **本方法跑在【后台 `OperationQueue】上** ⇒ **绝不能直接调 `@MainActor` 观察者** ⭐⭐⭐⭐⭐
+    ///   直接调 ⇒ 编译器插入 `assumeIsolated` 桥接 thunk ⇒ 在后台线程上执行 ⇒ 💥 **dispatch 断言炸** ⇒ 闪退 ⭐⭐⭐
+    ///   （真机 `.ips` 栈里的 `_swift_task_checkIsolatedSwift` + `_dispatch_assert_queue_fail` 就是它）⭐⭐⭐
+    ///
+    /// ⭐⭐⭐ **正解：显式切主线程再调用** ⇒ 主线程上调 `@MainActor` 闭包**天然合法** ⇒ **无 thunk** ⇒ 安全 ⭐⭐⭐
+    ///
+    /// 📌 **注意**：这里必须用 `DispatchQueue.main.async`（**明确切主线程**），
+    ///   **不是** `Task { @MainActor in … }` —— 后者在 Swift 6.2+ 会**继承当前 executor**（后台队列）⇒ 同样炸 ⭐⭐⭐⭐⭐
     private func notify(force: Bool = false) {
         let now = Date()
         guard force || now.timeIntervalSince(lastNotify) > 0.25 else { return }
@@ -521,7 +567,10 @@ nonisolated final class VoicePackTransfer: NSObject, URLSessionDownloadDelegate,
         }
         let total = files.reduce(0) { $0 + $1.size }
         let (observer, epoch) = lock.withLock { (self.observer, self.epoch) }
-        observer?(Snapshot(epoch: epoch, received: min(received, total), total: total, state: state))
+        guard let observer else { return }
+        let snapshot = Snapshot(epoch: epoch, received: min(received, total), total: total, state: state)
+        // ⭐⭐⭐ **切主线程再调**（观察者是 `@MainActor` ⇒ 必须）
+        DispatchQueue.main.async { observer(snapshot) }
     }
 
     private func saveParts(_ file: File) {
