@@ -121,12 +121,22 @@ ok(/engineLog\(.*造 AppModel/.test(host) && /engineLog\(.*AppModel 已建/.test
 
 console.log('\n── ② B 组：同款地雷（后台线程上被调的类型不许带 @MainActor）──');
 const lvCode = stripComments(read(LOCALVOICE_REL));
+const lvsCode = stripComments(read('LegadoEngine/Sources/ChaiyueReader/LocalVoiceStore.swift'));
 ok(/nonisolated\s+final\s+class\s+SystemVoiceEngine/.test(lvCode),
    '⭐ B1 SystemVoiceEngine 是 nonisolated（⇒ 后台队列上调它不会擦除隔离）');
 ok(/nonisolated\s+private\s+final\s+class\s+PCMCollector/.test(lvCode),
    '⭐ B2 PCMCollector 是 nonisolated 类（⇒ AVSpeechSynthesizer 的回调线程上调它不会擦除隔离）'
    + '｜⚠️ 试过 nonisolated(unsafe) 方法：编译器报「main actor-isolated property can not be mutated」'
    + ' ⇒ 只放宽调用点、不放宽方法体里的存储属性 ⇒ 必须标【类】');
+
+// B2B：⭐⭐⭐ 二进制普查发现的**最后一处擦除**（build337 的 allTasks）必须被钉住 ⭐⭐⭐
+ok(/nonisolated\s+private\s+static\s+func\s+collectTasks\s*\(/.test(lvsCode),
+   '⭐ B2B 语音包的 await 被挪进了 nonisolated 静态函数 collectTasks'
+   + '（⇒ Task 闭包不会被拖成 @MainActor ⇒ 嵌套的 addOperation 闭包不擦除 ⇒ 后台执行不炸）');
+const allTasksBlock = (lvsCode.match(/private func allTasks[\s\S]*?\n    \}/) || [''])[0];
+ok(allTasksBlock && !/await\s+session\.allTasks/.test(allTasksBlock),
+   '⭐ B2B allTasks 里不再直接 await session.allTasks（⇒ 那正是把 Task 闭包拖成 @MainActor 的元凶）',
+   allTasksBlock ? (allTasksBlock.match(/await[^\n]*/) || [''])[0] : '（找不到 allTasks）');
 
 // B3：阅读器模块里「后台回调点」的文件清单（新增必须显式登记 ⇒ 门禁才拦得住）
 const BG_SITES = [

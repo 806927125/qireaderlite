@@ -535,15 +535,31 @@ nonisolated final class VoicePackTransfer: NSObject, URLSessionDownloadDelegate,
     }
 
     /// 汇总所有会话的任务，回到 queue 上回调
+    ///
+    /// ⭐⭐⭐⭐⭐ **为什么把 await 挪进【nonisolated 静态函数】**（2026-11-30 · 二进制实证）⭐⭐⭐⭐⭐
+    ///   build337 的二进制普查：**本函数是全 App 仅剩的一处「隔离擦除」thunk**
+    ///   （mangled：`allTasks…YbcFyyYacfU0_yyYbScMYccfU0_` ⇒ 源类型非隔离、目标类型 @MainActor）⭐⭐⭐
+    ///   ⇒ 机制：`await session.allTasks`（SDK 里 `URLSession` 带 @MainActor 标注）
+    ///     ⇒ **Task 闭包被推成 @MainActor** ⇒ 里面嵌套的 `queue.addOperation { completion(found) }`
+    ///     也跟着变成 @MainActor ⇒ 而 `addOperation` 要的是**非隔离**块 ⇒ **类型不匹配 ⇒ 编译器插擦除** ⇒
+    ///     ⇒ 那个 thunk 在**后台队列**上执行 ⇒ 💥 **dispatch 断言炸** ⇒ 用本地音色下载语音包时闪退 ⭐⭐⭐⭐⭐
+    ///   ⇒ **正解**：把「要 await 的部分」放进一个 **nonisolated** 的静态函数
+    ///     ⇒ Task 闭包不再要求 @MainActor ⇒ 嵌套闭包保持 nonisolated ⇒ **无擦除** ⇒ 安全 ⭐⭐⭐⭐⭐
+    ///   ⇒ 顺带：`completion` 在**串行队列**上回调的语义**不变**（状态读写仍串行）⭐⭐⭐
     private func allTasks(_ completion: @escaping @Sendable ([URLSessionTask]) -> Void) {
         let sessions = lock.withLock { self.sessions }
         let queue = queue
         Task {
-            var tasks: [URLSessionTask] = []
-            for session in sessions { tasks += await session.allTasks }
-            let found = tasks
+            let found = await Self.collectTasks(sessions)
             queue.addOperation { completion(found) }
         }
+    }
+
+    /// ⭐⭐⭐ 汇总各会话的任务（**必须 nonisolated** ⇒ 否则调用方的 Task 闭包会被拖成 @MainActor ⇒ 擦除）⭐⭐⭐
+    nonisolated private static func collectTasks(_ sessions: [URLSession]) async -> [URLSessionTask] {
+        var tasks: [URLSessionTask] = []
+        for session in sessions { tasks += await session.allTasks }
+        return tasks
     }
 
     /// ⭐⭐⭐⭐⭐ **汇总进度并通知观察者**（2026-11-29 · 真机闪退的**真正**修法点）⭐⭐⭐⭐⭐
