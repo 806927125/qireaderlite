@@ -123,6 +123,15 @@ declare -a GATES=(
   #   ⇒ 覆盖改由：① 柴阅自带的权威测试（CI 上跑）② `chaiyue-port-contract` 钉契约 ⭐⭐⭐
   "explore-paging-glass:test/explore-paging-glass.test.js"
   "source-test:test/source-test.test.js"
+  # ⭐⭐⭐⭐⭐ **站方能力面体检 + 柴阅 store 映射层的【行为级】验证**（2026-11-30 重建）⭐⭐⭐⭐⭐
+  #   用户要求（2026-10-27）：「以后这种源能直接用，别只有这几个源能用」⇒ **不能逐源适配**
+  #   ⇒ 拿真实语料（125 源 + 聚合源）扫出「站方用到的 API 面」⇒ 跟实现对账 ⇒ 缺口必须登记 ⭐⭐⭐
+  #   ⚠️⚠️ **为什么重建**：老版扫的是**老引擎的 JS**（`QiReaderLite/Resources/engine/*.js`）
+  #     ⇒ 那些文件在 **build331 清老引擎残留时已被物理删除** ⇒ 老门禁从此每次都崩在 ENOENT
+  #     ⇒ 而且**它没注册进本文件** ⇒ ⇒ **这条链的审计事实上死了半年，没人发现** ⭐⭐⭐⭐⭐
+  #   ⇒ 现在实现面改扫**柴阅的 Swift 实现**（权威）+ **真编真跑**验映射层 + **宿主 Slot 覆盖完备性**
+  #     （Slot case 名单由**编译出的探针**给 ⇒ 加了新 case 立刻被抓 ⇒ 守住 build297–302 那个坑）⭐⭐⭐
+  "station-capability-audit:test/station-capability-audit.test.js"
   "reader-settings:test/reader-settings.test.js"
   "reader-api-surface:test/reader-api-surface.test.js"
   # ⭐⭐⭐⭐⭐ **正文阅读界面 = 柴阅那套**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
@@ -386,7 +395,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

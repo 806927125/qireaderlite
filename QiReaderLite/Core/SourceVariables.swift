@@ -9,7 +9,17 @@ import Foundation
 ///
 /// 这两个在 Legado 里是**同步** API，而轻阅的原生桥是异步的，
 /// 所以做法是「原生侧读出来塞进 payload → 引擎侧同步读 → 改完回传落盘」。
-/// 见 `Resources/engine/source-api.js`。
+///
+/// ⭐⭐⭐⭐⭐ **注意（2026-11-30 更正）**：上面这段是**老引擎时代**的写法 ⭐⭐⭐⭐⭐
+///   老引擎的 JS 桥（`QiReaderLite/Resources/engine/source-api.js`）**已随 build331 物理删除**
+///   ⇒ ⇒ **现在的实现**是：
+///   · 站方 JS 的 `source.getVariable()` / `setVariable()` / `put(k,v)` / `get(k)`
+///     ⇒ **柴阅引擎的 Swift 原生实现**（`ChaiyueEngine/JS/JSObjects.swift` 的 `JSSource`）⭐⭐⭐
+///   · 柴阅把状态写进 `KeyValueStore`（键 `cache_sourceVariable_*` / `cache_v_*` / `cache_userInfo_*`）
+///   · 本文件（UserDefaults 的 `sourcevariable.` / `sourcevars.` / `sourcelogin.` 三槽）
+///     是**宿主侧的仓**，通过 **`ChaiyueRuntime.readSlot/writeSlot`** 那层适配挂到柴阅的 store 上 ⭐⭐⭐
+///   ⇒ ⇒ 权威的映射规则在 `ChaiyueEngine/Compat/ChaiyueStoreMapping.swift`（**纯逻辑 ⇒ 门禁真跑验**）
+///   ⇒ 门禁：`test/station-capability-audit.test.js`（含行为级探针 + 宿主 Slot 覆盖完备性）⭐⭐⭐
 ///
 /// 按 `bookSourceUrl` 存 —— 一个源一份，互不串台。
 enum SourceVariables {
