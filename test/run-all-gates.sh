@@ -141,6 +141,14 @@ declare -a GATES=(
   #     `ExploreDiagnostics`（纯逻辑 ⇒ **门禁真跑** ⇒ 不会假绿）⭐⭐⭐⭐⭐
   #   ⇒ 另：封面「已取消」不再判成「失败」⇒ 自检面板的错误计数干净下来⭐⭐⭐
   "source-host-token:test/source-host-token.test.js"
+  # ⭐⭐⭐⭐⭐ **登录界面必须是【柴阅形态】，且轻阅的能力一个都不许丢**（2026-12-01）⭐⭐⭐⭐⭐
+  #   用户原话：「把登录界面的 ui 搬搬完啊，怎么只有按钮搬了，还有登录界面那些以前的东西全删了」
+  #   ⇒ 事实：柴阅的 `LoginForm` 是**整页**（大标题 + 卡片 + 按钮网格 + 底部吸底主按钮条），
+  #     而轻阅只 vendor 了**表单那一块** ⇒ 外面套着自己的壳（NavigationStack + 导航标题 + 「好」）
+  #     ⇒ 两个标题、底部条不吸底、嵌套滚动 ⭐⭐⭐
+  #   ⇒ 修：柴阅表单成为**唯一滚动容器**，轻阅的能力走三个插槽（extraActions / extraCards / bottomLeading）
+  #   ⇒ 插槽在包里**默认空** ⇒ 柴阅原版行为一字不变 ⭐⭐⭐
+  "reader-login-ui:test/reader-login-ui.test.js"
   "reader-settings:test/reader-settings.test.js"
   "reader-api-surface:test/reader-api-surface.test.js"
   # ⭐⭐⭐⭐⭐ **正文阅读界面 = 柴阅那套**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
@@ -404,7 +412,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

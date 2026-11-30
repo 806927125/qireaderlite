@@ -64,6 +64,49 @@ public struct ChaiyueLoginPalette {
     )
 }
 
+// MARK: - ⭐⭐⭐⭐⭐ 轻阅扩展插槽（默认空 ⇒ **柴阅原版行为一字不变**）⭐⭐⭐⭐⭐
+//
+// ⚠️⚠️ **为什么要有这三个插槽**（2026-12-01 用户「把登录界面的 UI 搬完」）⭐⭐⭐⭐⭐
+//   柴阅的 `LoginForm`（`App/Sources/Screens/Sources/SourceSheet.swift`）= **整页**：大标题 +
+//   卡片分组 + 按钮网格 + **底部吸底主按钮条** + onGlass + 半屏/大卡 ⭐⭐⭐
+//   ⇒ 轻阅原来只把**表单那一块**搬过来（`ChaiyueLoginForm`），**外面还套着轻阅自己的壳**
+//     （`NavigationStack` + 导航标题「登录」+ 右上角「好」+ 外层 `ScrollView`）⭐⭐⭐
+//   ⇒ 结果：**两个标题**（柴阅的大标题 + 轻阅的导航标题）、**底部主按钮条不吸底**（被塞进滚动流里）、
+//     **嵌套滚动** ⇒ 观感根本不是柴阅那样 ⇒ 用户「怎么只有按钮搬了」⭐⭐⭐⭐⭐
+//
+// ⭐⭐⭐⭐⭐ **正解**：让柴阅表单成为**唯一的滚动容器**，轻阅的自有能力**走插槽进去** ⭐⭐⭐⭐⭐
+//   ① `extraActions`  ⇒ 轻阅的自有按钮进**按钮网格**（同一套观感）⭐⭐⭐
+//   ② `extraCards`   ⇒ 轻阅的自有卡片区进**表单下方**（同一滚动流）⭐⭐⭐
+//   ③ `bottomLeading`⇒ 轻阅的「关闭」进**底部条左侧**（轻阅原本是右上角「好」）⭐⭐⭐
+//   ⇒ ⇒ **界面完全柴阅化，而轻阅的功能一个不丢** ⭐⭐⭐⭐⭐
+
+/// ⭐⭐⭐⭐⭐ **追加到按钮网格的动作**（轻阅的自有按钮：退出登录 / 重置引擎 / 检测登录状态 …）⭐⭐⭐⭐⭐
+public struct ChaiyueLoginAction: Identifiable {
+    public let id = UUID()
+    /// 显示名（用站方那套语义：退出 / 检测 / 切换 … 会自动配图标）
+    public var title: String
+    /// 图标名（留空 ⇒ 按 `title` 的关键字自动选，和站方按钮同款）
+    public var icon: String?
+    /// 进行中（显示转圈）
+    public var isBusy: Bool
+    /// 禁用
+    public var isDisabled: Bool
+    /// 点击
+    public var run: () -> Void
+
+    public init(title: String,
+                icon: String? = nil,
+                isBusy: Bool = false,
+                isDisabled: Bool = false,
+                run: @escaping () -> Void) {
+        self.title = title
+        self.icon = icon
+        self.isBusy = isBusy
+        self.isDisabled = isDisabled
+        self.run = run
+    }
+}
+
 // MARK: - 表单
 
 /// 登录表单（`loginUi`）：按书源给的顺序，连续的输入项合成一张卡片，连续的按钮排成网格（列数取自 flexBasisPercent）；
@@ -81,6 +124,14 @@ public struct ChaiyueLoginForm: View {
     /// 底部主按钮文案
     public var submitTitle = "登录"
     /// 点某个动作按钮（宿主去跑站方 JS —— 宿主那套带**超时**、**番茄自动抓**、**站方原文收集**）⭐⭐⭐
+    // MARK: - ⭐⭐⭐ 轻阅扩展插槽（默认空 ⇒ 柴阅原版不变）
+    /// ⭐⭐⭐ 追加到**按钮网格**的动作（轻阅的自有按钮）
+    public var extraActions: [ChaiyueLoginAction] = []
+    /// ⭐⭐⭐ 追加到**表单下方**的额外卡片区（轻阅的自有功能：站方原文 / 变量 / 检测 …）
+    public var extraCards: AnyView? = nil
+    /// ⭐⭐⭐ 底部主按钮条**左侧**（轻阅的「关闭」）
+    public var bottomLeading: AnyView? = nil
+
     public var onRun: (LoginRow, [String: String]) -> Void
     /// 底部「登录」主按钮（宿主去提交登录）
     public var onSubmit: () -> Void
@@ -136,19 +187,39 @@ public struct ChaiyueLoginForm: View {
                         .padding(.horizontal, 16)
                     }
                 }
+                // ⭐⭐⭐⭐⭐ **轻阅扩展：自有按钮进【按钮网格】**（同一套观感 ⇒ 观感统一）⭐⭐⭐⭐⭐
+                if !extraActions.isEmpty {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
+                        ForEach(extraActions) { item in
+                            extraAction(item)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                // ⭐⭐⭐⭐⭐ **轻阅扩展：自有卡片区**（在同一滚动流里 ⇒ 不再是「外挂的一堆旧卡片」）⭐⭐⭐⭐⭐
+                if let extraCards {
+                    extraCards
+                        .padding(.horizontal, 16)
+                }
             }
             .padding(.bottom, 20)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .modifier(ChaiyueLoginBottomBar {
-            if rows.contains(where: { $0.type != .button }) {
-                AccentButton(title: busy ? "登录中" : submitTitle, icon: nil, wide: true) { onSubmit() }
-                    .disabled(busy)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
+            HStack(spacing: 10) {
+                // ⭐⭐⭐⭐⭐ **轻阅扩展：底部条左侧**（放「关闭」⇒ 不再需要右上角那个「好」）⭐⭐⭐⭐⭐
+                if let bottomLeading {
+                    bottomLeading
+                }
+                if rows.contains(where: { $0.type != .button }) {
+                    AccentButton(title: busy ? "登录中" : submitTitle, icon: nil, wide: true) { onSubmit() }
+                        .disabled(busy)
+                }
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
         })
     }
 
@@ -264,6 +335,38 @@ public struct ChaiyueLoginForm: View {
         }
         .buttonStyle(.press)
         .disabled(busy)
+    }
+
+    /// ⭐⭐⭐⭐⭐ **轻阅扩展按钮**（与站方按钮**同一套观感**：圆角 16 / 行高 50 / 图标 + 文字）⭐⭐⭐⭐⭐
+    private func extraAction(_ item: ChaiyueLoginAction) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return Button {
+            item.run()
+        } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    if item.isBusy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(icon: item.icon ?? Self.symbol(for: item.title)).font(.system(size: 15, weight: .medium))
+                    }
+                }
+                .frame(width: 20)
+                .foregroundStyle(ChaiyueLoginPalette.chaiyue.secondary)
+                Text(item.title)
+                    .font(.ui(15))
+                    .foregroundStyle(ChaiyueLoginPalette.chaiyue.field)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(ChaiyueLoginPalette.chaiyue.buttonFill, in: shape)
+            .contentShape(shape)
+        }
+        .buttonStyle(.press)
+        .disabled(busy || item.isDisabled)
     }
 
     // MARK: - 文案与图标

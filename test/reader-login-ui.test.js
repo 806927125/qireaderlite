@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+/**
+ * ⭐⭐⭐⭐⭐ **门禁：登录界面必须是【柴阅形态】，且轻阅的能力一个都不许丢**（2026-12-01）⭐⭐⭐⭐⭐
+ *
+ * 跑法：node test/reader-login-ui.test.js
+ *
+ * ────────────────────────────────────────────────────────────
+ * **用户原话（2026-12-01）**：
+ *   「你把登录界面的 ui 搬搬完啊，怎么只有按钮搬了，还有登录界面那些以前的东西全删了」
+ *
+ * ────────────────────────────────────────────────────────────
+ * **当时的真实状况**（查出来的事实）：
+ *   · 柴阅的 `LoginForm`（上游 `App/Sources/Screens/Sources/SourceSheet.swift`）= **整页**：
+ *     大标题（衬线 24）+ CardGroup 卡片 + 按钮网格 + **底部吸底主按钮条** + onGlass + 半屏/大卡 ⭐⭐⭐
+ *   · 而轻阅只 vendor 了**表单那一块**（`ChaiyueLoginForm`）⇒ 外面还套着轻阅自己的壳：
+ *     `NavigationStack` + 导航标题「登录」+ 右上角「好」+ **外层 `ScrollView`** ⭐⭐⭐
+ *   ⇒ 结果：**两个标题**、**底部主按钮条不吸底**（被塞进滚动流里）、**嵌套滚动** ⭐⭐⭐
+ *   ⇒ 而轻阅的能力（站方原文 / 书源变量 / 番茄兜底 / 登录状态检测 / 退出登录 / 引擎急救）**还在**，
+ *     只是**风格不统一**（一堆旧玻璃卡片挂在柴阅表单下面）⭐⭐⭐
+ *
+ * ────────────────────────────────────────────────────────────
+ * **本门禁钉的四件事**：
+ *   ① **整页是柴阅的** ⇒ 宿主不许再有 `NavigationStack` / `navigationTitle("登录")` / 右上角「好」/ 外层 `ScrollView` ⭐⭐⭐
+ *   ② **柴阅表单是唯一的滚动容器** ⇒ 宿主不许自己再套 `ScrollView` ⭐⭐⭐
+ *   ③ **能力一个都不丢**（都走插槽进柴阅的布局）：
+ *      按钮 → `extraActions`：退出登录 / 检测登录状态 / 重置引擎 ⭐⭐⭐
+ *      卡片 → `extraCards`：站方原文 / 书源变量 / 番茄兜底 / 登录状态检测 / 检测结果 ⭐⭐⭐
+ *      关闭 → `bottomLeading` ⭐⭐⭐
+ *   ④ **三个插槽在包里是【默认空】** ⇒ 柴阅原版行为一字不变（扩展是轻阅自己的）⭐⭐⭐
+ */
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const read = (rel) => {
+  const p = path.join(root, rel);
+  return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
+};
+
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => {
+  if (c) { pass++; console.log(`  ✓ ${m}`); }
+  else { fail++; console.log(`  ✗ ${m}${extra ? '  → ' + extra : ''}`); }
+};
+
+// 剥注释（项目纪律：注释里写的东西不算代码）
+const stripComments = (src) => src
+  .split('\n')
+  .map((l) => {
+    const t = l.trim();
+    if (t.startsWith('//')) return '';
+    const i = l.indexOf('//');
+    return i >= 0 ? l.slice(0, i) : l;
+  })
+  .join('\n');
+
+const HOST_REL = 'QiReaderLite/Features/Sources/SourceLoginSheet.swift';
+const FORM_REL = 'LegadoEngine/Sources/ChaiyueReader/ChaiyueLoginForm.swift';
+const BRIDGE_REL = 'LegadoEngine/Sources/LegadoEngine/ChaiyueLoginFormBridge.swift';
+
+const host = stripComments(read(HOST_REL));
+const form = stripComments(read(FORM_REL));
+const bridge = stripComments(read(BRIDGE_REL));
+
+console.log('=== ① 整页 = 柴阅的（轻阅那层旧壳不许再有）===');
+ok(host.length > 0, `① ${HOST_REL} 在`);
+ok(!/NavigationStack/.test(host),
+   '⭐ 宿主登录界面没有 NavigationStack（⇒ 不会有第二个导航标题）');
+ok(!/navigationTitle\(/.test(host),
+   '⭐ 宿主没有 navigationTitle（⇒ 标题只有柴阅那个大标题）');
+ok(!/placement:\s*\.confirmationAction/.test(host),
+   '⭐ 宿主没有右上角「好」按钮（⇒ 关闭改到柴阅的底部条）');
+ok(!/\bScrollView\b/.test(host),
+   '⭐ 宿主没有自己套 ScrollView（⇒ 柴阅表单是唯一的滚动容器 ⇒ 没有嵌套滚动）');
+ok(/ChaiyueLoginFormBridge\(/.test(host),
+   '⭐ 宿主整页用的就是柴阅的登录表单');
+
+console.log('\n=== ② 轻阅的能力一个都不丢（都走插槽）===');
+ok(/extraActions:\s*loginActions/.test(host), '⭐ 宿主把自有按钮走 extraActions 插槽');
+ok(/extraCards:\s*AnyView\(extraCards\)/.test(host), '⭐ 宿主把自有卡片走 extraCards 插槽');
+ok(/bottomLeading:\s*AnyView\(closeButton\)/.test(host), '⭐ 宿主把「关闭」走 bottomLeading 插槽');
+// 三个能力按钮都在
+for (const [name, needle] of [
+  ['退出登录', 'title: "退出登录"'],
+  ['检测登录状态', 'title: "检测登录状态"'],
+  ['重置引擎', 'title: "重置引擎"'],
+]) {
+  ok(new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(host),
+     `⭐ 能力按钮「${name}」还在（进了按钮网格）`);
+}
+// 卡片区的老能力还在
+for (const [name, needle] of [
+  ['站方原文', 'stationMessages'],
+  ['书源变量', 'varsBox'],
+  ['番茄 sessionid', 'fqTokenBox'],
+  ['登录状态检测', 'detectBox'],
+  ['检测结果', 'report'],
+]) {
+  ok(host.includes(needle), `⭐ 能力「${name}」还在（进了卡片区）`);
+}
+
+console.log('\n=== ③ 包内插槽：默认空 ⇒ 柴阅原版行为一字不变 ===');
+ok(/public struct ChaiyueLoginAction/.test(form), '⭐ 包里有 ChaiyueLoginAction（轻阅扩展的动作类型）');
+ok(/public var extraActions:\s*\[ChaiyueLoginAction\]\s*=\s*\[\]/.test(form),
+   '⭐ extraActions 默认空（⇒ 柴阅原版不画任何额外按钮）');
+ok(/public var extraCards:\s*AnyView\?\s*=\s*nil/.test(form),
+   '⭐ extraCards 默认 nil（⇒ 柴阅原版没有额外卡片区）');
+ok(/public var bottomLeading:\s*AnyView\?\s*=\s*nil/.test(form),
+   '⭐ bottomLeading 默认 nil（⇒ 柴阅原版底部条只有主按钮）');
+ok(/if !extraActions\.isEmpty/.test(form) && /if let extraCards/.test(form) && /if let bottomLeading/.test(form),
+   '⭐ 三个插槽都被真正渲染了（不是摆设）');
+ok(/public typealias ChaiyueLoginAction = ChaiyueReader\.ChaiyueLoginAction/.test(bridge),
+   '⭐ 桥接模块转出了 ChaiyueLoginAction（宿主不能 import ChaiyueReader ⇒ 必须转出）');
+ok(/extraActions:\s*extraActions/.test(bridge) && /extraCards:\s*extraCards/.test(bridge)
+   && /bottomLeading:\s*bottomLeading/.test(bridge),
+   '⭐ 桥接层把三个插槽都透传了（没丢）');
+
+console.log(`\n通过 ${pass} / 失败 ${fail}`);
+process.exit(fail ? 1 : 0);

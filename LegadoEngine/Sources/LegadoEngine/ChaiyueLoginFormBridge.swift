@@ -10,6 +10,10 @@ import SwiftUI
 import ChaiyueEngine
 import ChaiyueReader
 
+// ⭐⭐⭐⭐⭐ **轻阅扩展动作（宿主可见）**⭐⭐⭐⭐⭐
+// ⚠️ 宿主**不能** `import ChaiyueReader`（模型撞名）⇒ ⇒ 在门面模块转出类型别名 ⭐⭐⭐
+public typealias ChaiyueLoginAction = ChaiyueReader.ChaiyueLoginAction
+
 /// 柴阅的登录表单（宿主可见）
 public struct ChaiyueLoginFormBridge: View {
     public typealias Row = ChaiyueEngine.LoginRow
@@ -22,6 +26,10 @@ public struct ChaiyueLoginFormBridge: View {
     public var submitTitle: String
     public var onRun: (Row, [String: String]) -> Void
     public var onSubmit: () -> Void
+    // ⭐⭐⭐⭐⭐ **轻阅扩展插槽**（默认空 ⇒ 柴阅原版不变）⭐⭐⭐⭐⭐
+    public var extraActions: [ChaiyueLoginAction]
+    public var extraCards: AnyView?
+    public var bottomLeading: AnyView?
 
     public init(rows: [Row],
                 title: String,
@@ -29,6 +37,9 @@ public struct ChaiyueLoginFormBridge: View {
                 busy: Bool = false,
                 runningAction: String? = nil,
                 submitTitle: String = "登录",
+                extraActions: [ChaiyueLoginAction] = [],
+                extraCards: AnyView? = nil,
+                bottomLeading: AnyView? = nil,
                 onRun: @escaping (Row, [String: String]) -> Void,
                 onSubmit: @escaping () -> Void) {
         self.rows = rows
@@ -37,6 +48,9 @@ public struct ChaiyueLoginFormBridge: View {
         self.busy = busy
         self.runningAction = runningAction
         self.submitTitle = submitTitle
+        self.extraActions = extraActions
+        self.extraCards = extraCards
+        self.bottomLeading = bottomLeading
         self.onRun = onRun
         self.onSubmit = onSubmit
     }
@@ -54,6 +68,9 @@ public struct ChaiyueLoginFormBridge: View {
                          busy: busy,
                          runningAction: runningAction,
                          submitTitle: submitTitle,
+                         extraActions: extraActions,
+                         extraCards: extraCards,
+                         bottomLeading: bottomLeading,
                          onRun: onRun,
                          onSubmit: onSubmit)
     }

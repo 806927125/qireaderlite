@@ -128,151 +128,130 @@ struct SourceLoginSheet: View {
     }
 
     var body: some View {
-        // ⭐⭐ **接上 PageBackdrop**（2026-10-22 用户截图对照栖阅）
-        //   栖阅那页的玻璃能透出**底下的插画** ⇒ 后面必须有高对比内容
-        //   轻阅的 `PageBackdrop` 就是干这个的（渐变 + 彩色光斑 + GlassBackdrop）
-        //   ⇒ 登录 sheet 之前**没有背景** ⇒ 玻璃后面只有系统材质 ⇒ 玻璃等于白做 ❗
+        // ⭐⭐⭐⭐⭐ **整页 = 柴阅的登录界面**（2026-12-01 用户「把登录界面的 UI 搬完」）⭐⭐⭐⭐⭐
+        //
+        // ⚠️⚠️⚠️ **轻阅原来那层壳全删了**（导航标题「登录」+ 右上角「好」+ 外层 `ScrollView`）⭐⭐⭐⭐⭐
+        //   原因：柴阅表单**自带**大标题（衬线 24）+ 卡片分组 + 按钮网格 + **底部吸底主按钮条**
+        //   ⇒ 套在轻阅的壳里 ⇒ **两个标题**、**底部条不吸底**、**嵌套滚动** ⇒ 观感根本不是柴阅那样⭐⭐⭐
+        //   ⇒ ⇒ 现在：**柴阅表单是唯一的滚动容器**，轻阅的能力**走插槽**进去 ⭐⭐⭐⭐⭐
+        //
+        // ⭐⭐⭐ **轻阅的这些能力一个都没删**（只是换了位置、进了柴阅的布局）：
+        //   按钮 → `extraActions`（进按钮网格）：退出登录 / 重置引擎 / 检测登录状态 ⭐⭐⭐
+        //   卡片 → `extraCards`（进同一滚动流）：站方原文 / 变量 / 番茄兜底 / 检测结果 ⭐⭐⭐
+        //   关闭 → `bottomLeading`（进底部条左侧）⭐⭐⭐
         ZStack {
             PageBackdrop()
-            NavigationStack {
-                ScrollView {
-                    VStack(spacing: 12) {
-                    // ── 按钮排成**两列**（栖阅登录页同款：站方那 19 个按钮两列排）──
-                    //    文本/密码框仍整行 ✅
-                    // ⚠️⚠️ **必须抽成独立属性**（2026-10-22 CI 报错）：
-                    //   `LazyVGrid` 埋在 `ZStack>NavigationStack>ScrollView>VStack` 四层里
-                    //   ⇒ Swift **类型推断超时**（the compiler is unable to type-check this expression）
-                    //   ⇒ 抽出来一层就没事了 ⭐
-                    // ⭐⭐⭐⭐⭐ **登录表单 = 柴阅的**（2026-11-27 用户「登录的 UI 也适配柴阅」）⭐⭐⭐⭐⭐
-                    //   柴阅的表单观感：连续输入项合成**一张卡片**（`CardGroup`）+ 行内标题 +
-                    //   行高 52；连续按钮排成**网格**（列数取站方的 `flexBasisPercent`）；
-                    //   按钮**图标按关键字映射**（退出/注册/扫码/检测/登录/后台/清空/更新/切换…）；
-                    //   底部**主按钮条**（`AccentButton`）⭐⭐⭐
-                    //   ⇒ **行的取法与执行仍在宿主手里**（宿主那套带**超时**、**番茄 sessionid 自动抓**、
-                    //     **站方原文收集**、**先静态后柴阅**的秒开策略）⇒ 观感换成柴阅、能力不丢 ⭐⭐⭐
-                    ChaiyueLoginFormBridge(rows: loginRows,
-                                     title: source.name,
-                                     values: formValuesBinding,
-                                     busy: busy,
-                                     runningAction: runningAction,
-                                     submitTitle: "登录",
-                                     onRun: { row, _ in self.run(row.action ?? "") },
-                                     onSubmit: { self.submitLogin() })
+            ChaiyueLoginFormBridge(rows: loginRows,
+                                   title: source.name,
+                                   values: formValuesBinding,
+                                   busy: busy,
+                                   runningAction: runningAction,
+                                   submitTitle: "登录",
+                                   extraActions: loginActions,
+                                   extraCards: AnyView(extraCards),
+                                   bottomLeading: AnyView(closeButton),
+                                   onRun: { row, _ in self.run(row.action ?? "") },
+                                   onSubmit: { self.submitLogin() })
+                .task {
+                    await load()
+                    // ⭐⭐⭐ **先挑一条最快的线路**（2026-10-24 真机「唯独大灰狼卡死」）
+                    //   大灰狼的站方 jsLib 里有 **8 条线路** ⇒ 站方 catch 循环会挨个试
+                    //   ⇒ 死线路每条等超时 ⇒ **每个 op 十几秒** ⇒ 面板一开就卡 ⭐⭐⭐
+                    //   ⇒ 挑一条通的写进 `server` ⇒ 之后所有 op 只打那一条 ⇒ 秒回
+                    await SourceService.shared.ensureFastLine(source: source)
+                    // ⚠️⚠️ **别在这儿拉站方默认变量**（2026-10-24 真机「打开登录把 app 卡死」）
+                    //   那个调用要**跑站方 jsLib + 发网络请求**（大灰狼的服务器经常 502）
+                    //   ⇒ 卡在引擎队列里 ⇒ 面板一直转 ⇒ 用户以为 App 死了 ⭐⭐⭐
+                    //   ⇒ 现在：**打开面板只读本地缓存**（同步、秒开）
+                    //   ⇒ 想拉默认值/测速，点下面的「测速并选最快线路」⭐
+                    variableText = SourceVariables.variable(for: source.bookSourceUrl)
+                }
+        }
+    }
 
-                    if fields.isEmpty {
-                        // ⭐⭐⭐ **说清「为什么空」+「怎么修」**（2026-10-24 真机）
-                        //   原来只写一句「loginUi 是空的」⇒ 用户一脸懵 ⇒ 只能来问
-                        //   ⚠️ 两种可能：
-                        //     ① **导入时字段被丢了**（模型白名单解码 ⇒ 老版本存的源缺 `loginUi`）
-                        //        ⇒ **重新导入一次源文件就能恢复** ⭐
-                        //     ② 源文件里本来就没有 ⇒ 这个源确实没有站方登录
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("这个书源没有登录界面（loginUi 是空的）")
-                                .font(.caption)
-                                .foregroundStyle(Theme.sub)
-                            Text("当前源：\(source.name)\n"
-                                 + "① 多半是**导入时这个字段被丢掉了**（老版本存的源）⇒ **重新导入一次源文件**就能恢复\n"
-                                 + "② 源文件里本来就没有 ⇒ 这个源确实没有站方登录界面")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.sub)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+    // MARK: - ⭐⭐⭐ 轻阅扩展：进柴阅布局的三块
 
-                    // ── 站方原文 ──────────────────────────────
-                    if !stationMessages.isEmpty {
-                        outputBox(title: "站方返回", text: stationMessages.joined(separator: "\n"))
-                    }
+    /// ⭐⭐⭐ **自有按钮**（进柴阅的按钮网格 ⇒ 与站方按钮同一套观感）⭐⭐⭐
+    private var loginActions: [ChaiyueLoginAction] {
+        var items: [ChaiyueLoginAction] = []
+        if hasLogoutAction {
+            items.append(ChaiyueLoginAction(title: "退出登录", icon: "rectangle.portrait.and.arrow.right") {
+                self.logoutLogin()
+            })
+        }
+        items.append(ChaiyueLoginAction(title: "检测登录状态", icon: "checkmark.shield", isBusy: probing) {
+            self.probe()
+        })
+        items.append(ChaiyueLoginAction(title: "重置引擎", icon: "arrow.clockwise") {
+            self.resetEngine()
+        })
+        return items
+    }
 
-                    if !message.isEmpty {
-                        Text(message)
-                            .font(.caption)
-                            .foregroundStyle(failed ? Color.red : Theme.sub)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+    /// ⭐⭐⭐ **自有卡片区**（进柴阅的同一滚动流 ⇒ 观感统一、位置合理）⭐⭐⭐
+    private var extraCards: some View {
+        VStack(spacing: 12) {
+            if fields.isEmpty {
+                // ⭐⭐⭐ **说清「为什么空」+「怎么修」**（2026-10-24 真机）
+                //   原来只写一句「loginUi 是空的」⇒ 用户一脸懵 ⇒ 只能来问
+                //   ⚠️ 两种可能：
+                //     ① **导入时字段被丢了**（模型白名单解码 ⇒ 老版本存的源缺 `loginUi`）
+                //        ⇒ **重新导入一次源文件就能恢复** ⭐
+                //     ② 源文件里本来就没有 ⇒ 这个源确实没有站方登录
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("这个书源没有登录界面（loginUi 是空的）")
+                        .font(.caption)
+                        .foregroundStyle(Theme.sub)
+                    Text("当前源：\(source.name)\n"
+                         + "① 多半是**导入时这个字段被丢掉了**（老版本存的源）⇒ **重新导入一次源文件**就能恢复\n"
+                         + "② 源文件里本来就没有 ⇒ 这个源确实没有站方登录界面")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.sub)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .glassCard(cornerRadius: 12, variant: .regular)
+            }
 
-                    // ── ⭐⭐⭐⭐⭐ **登录 / 退出登录**（柴阅同款 · 2026-11-22 移植）⭐⭐⭐
-                    //   ⇒ 「登录」跑站方 loginUrl + login()（**很多源就是直接打开登录网站**）⭐⭐⭐
-                    //   ⇒ 之前只有「行按钮」那条路 ⇒ 有些书源点登录**什么都不发生** ⭐⭐⭐
-                    // ⚠️ **「登录」主按钮已由柴阅的表单底部条提供**（上面）⇒ 这里只留「退出登录」⭐⭐⭐
-                    HStack(spacing: 10) {
-                        if hasLogoutAction {
-                            Button {
-                                logoutLogin()
-                            } label: {
-                                Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .padding(.vertical, 8)
-                                    .padding(.horizontal, 12)
-                            }
-                            .buttonStyle(GlassActionButtonStyle())
-                            .tint(Theme.sub)
-                            .disabled(busy)
-                        }
-                        Text("「登录」= 跑站方 loginUrl（不少源就是直接打开登录网站）")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.sub)
-                    }
+            // ── 站方原文（登录成败的唯一依据）───────────
+            if !stationMessages.isEmpty {
+                outputBox(title: "站方返回", text: stationMessages.joined(separator: "\n"))
+            }
+
+            if !message.isEmpty {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(failed ? Color.red : Theme.sub)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
                     .glassCard(cornerRadius: 12, variant: .regular)
-
-                    // ── 引擎急救（卡死时点这个，不用重装 App）──────────
-                    HStack(spacing: 10) {
-                        Button {
-                            resetEngine()
-                        } label: {
-                            Label("重置引擎", systemImage: "arrow.clockwise")
-                                .font(.system(size: 13, weight: .medium))
-                                .padding(.vertical, 8)
-                                .padding(.horizontal, 12)
-                        }
-                        .buttonStyle(GlassActionButtonStyle())
-                        .tint(Theme.accent)
-                        Text("点不动/没反应 = 引擎卡住了 → 点这个换掉它")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.sub)
-                    }
-                    .padding(12)
-                    .glassCard(cornerRadius: 12, variant: .regular)
-
-                    // ── 番茄 sessionid（手动兜底）──────────
-                    fqTokenBox
-                    varsBox
-                    // ── 登录状态检测 ──────────────────────────
-                    detectBox
-
-                    if let r = report {
-                        outputBox(title: "检测结果：\(r.verdict)", text: r.text)
-                    }
-                }
-                .padding(14)
             }
-            .navigationTitle("登录")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("好") { dismiss() }
-                }
-            }
-            .task {
-                await load()
-                // ⭐⭐⭐ **先挑一条最快的线路**（2026-10-24 真机「唯独大灰狼卡死」）
-                //   大灰狼的站方 jsLib 里有 **8 条线路** ⇒ 站方 catch 循环会挨个试
-                //   ⇒ 死线路每条等超时 ⇒ **每个 op 十几秒** ⇒ 面板一开就卡 ⭐⭐⭐
-                //   ⇒ 挑一条通的写进 `server` ⇒ 之后所有 op 只打那一条 ⇒ 秒回
-                await SourceService.shared.ensureFastLine(source: source)
-        variableText = SourceVariables.variable(for: source.bookSourceUrl)
-                variableText = SourceVariables.variable(for: source.bookSourceUrl)
-                variableText = SourceVariables.variable(for: source.bookSourceUrl)
-                // ⚠️⚠️ **别在这儿拉站方默认变量**（2026-10-24 真机「打开登录把 app 卡死」）
-                //   那个调用要**跑站方 jsLib + 发网络请求**（大灰狼的服务器经常 502）
-                //   ⇒ 卡在引擎队列里 ⇒ 面板一直转 ⇒ 用户以为 App 死了 ⭐⭐⭐
-                //   ⇒ 现在：**打开面板只读本地缓存**（同步、秒开）
-                //   ⇒ 想拉默认值/测速，点下面的「测速并选最快线路」⭐
-                variableText = SourceVariables.variable(for: source.bookSourceUrl)
-            }
+
+            // ── 番茄 sessionid（手动兜底）──────────
+            fqTokenBox
+            varsBox
+            // ── 登录状态检测 ──────────────────────────
+            detectBox
+
+            if let r = report {
+                outputBox(title: "检测结果：\(r.verdict)", text: r.text)
             }
         }
+    }
+
+    /// ⭐⭐⭐ **底部条左侧的「关闭」**（替代原来右上角那个「好」）⭐⭐⭐
+    private var closeButton: some View {
+        Button {
+            self.dismiss()
+        } label: {
+            Label("关闭", systemImage: "xmark")
+                .font(.system(size: 14, weight: .medium))
+                .padding(.vertical, 10)
+                .padding(.horizontal, 14)
+        }
+        .buttonStyle(GlassActionButtonStyle())
+        .tint(Theme.sub)
+        .disabled(busy)
     }
 
     // MARK: - 登录状态检测
