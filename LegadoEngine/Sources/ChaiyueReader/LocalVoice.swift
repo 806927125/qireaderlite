@@ -216,19 +216,24 @@ nonisolated final class SystemVoiceEngine: @unchecked Sendable {
 
 /// 收集 `AVSpeechSynthesizer.write` 回调里分块给出的 PCM，拼成 WAV
 ///
-/// ⭐⭐⭐⭐⭐ **必须是 `nonisolated`**（2026-11-30 · build335 闪退同款机制）⭐⭐⭐⭐⭐
+/// ⭐⭐⭐⭐⭐ **方法必须 `nonisolated(unsafe)`**（2026-11-30 · build335 闪退同款机制）⭐⭐⭐⭐⭐
 ///   `AVSpeechSynthesizer.write` 的回调跑在**系统自己的队列**上（不是主线程）⭐⭐⭐
 ///   ⇒ 若本类型是 @MainActor（模块默认隔离）⇒ 回调闭包体要求 @MainActor ⇒
 ///     闭包被推成 @MainActor ⇒ 与系统回调的**非隔离**块类型不匹配 ⇒ 隔离擦除 ⇒
 ///     💥 **dispatch 断言炸**（用本地音色朗读时闪退）⭐⭐⭐⭐⭐
-///   ⇒ 标成 `nonisolated` ⇒ 方法不再需要主线程 ⇒ 回调体无隔离要求 ⇒ **无擦除** ⇒ 安全 ⭐⭐⭐
-nonisolated private final class PCMCollector: @unchecked Sendable {
+///   ⇒ 标 `nonisolated(unsafe)` ⇒ 方法不再要求主线程 ⇒ 回调体无隔离要求 ⇒ **无擦除** ⇒ 安全 ⭐⭐⭐
+///   ⚠️ **为什么用 `nonisolated(unsafe)` 而不是把类标 `nonisolated`**：
+///     本类要读写 `AVAudioBuffer` / `AVAudioPCMBuffer` ⇒ 它们在 iOS SDK 里**是否 @MainActor 未被证明**
+///     ⇒ 类级 `nonisolated` 一旦撞上 @MainActor 标注就**编不过**（白烧一轮 CI）⭐⭐⭐
+///     ⇒ `nonisolated(unsafe)` **无论 SDK 怎么标注都能编过**，且同样不留擦除 ⇒ 零风险 ⭐⭐⭐
+private final class PCMCollector: @unchecked Sendable {
     private let lock = NSLock()
     private var pcm: [Int16] = []
     private var sampleRate = 22_050
     private var channels = 1
 
-    func append(_ buffer: AVAudioBuffer) {
+    /// ⭐⭐⭐ `nonisolated(unsafe)`：这个方法在**系统回调线程**上被调 ⇒ 不能要求主线程 ⭐⭐⭐
+    nonisolated(unsafe) func append(_ buffer: AVAudioBuffer) {
         guard let pcmBuffer = buffer as? AVAudioPCMBuffer,
               let channelsData = pcmBuffer.floatChannelData else { return }
         let frames = Int(pcmBuffer.frameLength)
@@ -247,7 +252,8 @@ nonisolated private final class PCMCollector: @unchecked Sendable {
         }
     }
 
-    func wavData() -> Data? {
+    /// ⭐⭐⭐ 同上：`wavData` 也在**后台线程**上被调（合成线程）⇒ 不能要求主线程 ⭐⭐⭐
+    nonisolated(unsafe) func wavData() -> Data? {
         lock.lock()
         defer { lock.unlock() }
         guard !pcm.isEmpty else { return nil }

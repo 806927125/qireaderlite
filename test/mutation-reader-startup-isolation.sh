@@ -108,15 +108,15 @@ else
 fi
 restore
 
-echo "▶ [⑤] 变异 D：去掉 PCMCollector 的 nonisolated（系统回调线程上调它 ⇒ 擦除）"
+echo "▶ [⑤] 变异 D：去掉 PCMCollector 方法的 nonisolated(unsafe)（系统回调线程上调它 ⇒ 擦除）"
 python3 - <<'PY'
 p = "LegadoEngine/Sources/ChaiyueReader/LocalVoice.swift"
 s = open(p, encoding="utf-8").read()
-old = "nonisolated private final class PCMCollector: @unchecked Sendable {"
-new = "private final class PCMCollector: @unchecked Sendable {"
-assert old in s, "没找到 PCMCollector 的声明（变异脚本与代码不同步）"
+old = "    nonisolated(unsafe) func append(_ buffer: AVAudioBuffer) {"
+new = "    func append(_ buffer: AVAudioBuffer) {"
+assert old in s, "没找到 append 的声明（变异脚本与代码不同步）"
 open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
-print("     （nonisolated 已去掉）")
+print("     （append 的 nonisolated(unsafe) 已去掉）")
 PY
 if node "$GATE" > "$TMP/mutD.txt" 2>&1; then
   ok 1 "⭐⭐⭐ **变异后门禁还是绿的 ⇒ 门禁没牙齿（假绿）**"
