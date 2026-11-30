@@ -144,6 +144,12 @@ declare -a GATES=(
   "reader-chaiyue-login:test/reader-chaiyue-login.test.js"
   # ⭐⭐⭐⭐⭐ **阅读器启动链不许有「必崩写法」**（2026-11-28 · 真机「点开始阅读闪退」）⭐⭐⭐⭐⭐
   "reader-launch-hardening:test/reader-launch-hardening.test.js"
+  # ⭐⭐⭐⭐⭐⭐⭐⭐⭐ **【隔离铁律】跨隔离边界的闭包参数，隔离必须由【类型】承载**（2026-11-29）⭐⭐⭐⭐⭐⭐⭐⭐⭐
+  #   真机 build335 闪退的**真正根因**：@MainActor 闭包被塞进 nonisolated `@Sendable` 参数
+  #   ⇒ 编译器插 `assumeIsolated` 桥接 thunk ⇒ 在后台 `OperationQueue` 上执行 ⇒ 隔离断言炸 ⇒ 💥 闪退 ⭐⭐⭐
+  #   ⇒ 这条门禁**用 Swift 编译器当裁判**：危险形态必须编译不过 / 生产形态 SIL 里必须 0 处 `@isolated(any)` ⭐⭐⭐
+  #   ⇒ 上一版门禁钉的是「闭包体写法」，**已被真机证伪** ⇒ 这条是它的替代品 ⭐⭐⭐
+  "isolation-type-gate:test/isolation-type-gate.test.js"
   "reader-platform-guards:test/reader-platform-guards.test.js"
   "reader-chaiyue-host:test/reader-chaiyue-host.test.js"
   # ⭐⭐⭐⭐⭐ **柴阅的【图标资源】与【外观切换】必须真的能用**（2026-11-26 真机反馈）⭐⭐⭐⭐⭐
@@ -301,7 +307,10 @@ fi
 #   ⇒ 门禁拿**旧 .swiftmodule** 继续编 App ⇒ **全绿** ⇒ ⇒ 我改的引擎文件**根本没被编过** ⭐⭐⭐
 #   ⇒ ⇒ 同样的错只能等 CI 才发现（build318 就这么挂了一轮）⭐⭐⭐
 #   ⇒ 本变异把引擎改坏 ⇒ 门禁**必须红** ⇒ 复原 ⇒ 必须绿 ⭐⭐⭐
-if git diff --quiet -- LegadoEngine/ 2>/dev/null; then
+# ⚠️⭐⭐⭐ **守卫只看【源码目录】**（2026-11-29）⭐⭐⭐
+#   ⇒ `LegadoEngine/Package.resolved` 会被 `swift build` **顺手改格式**（SwiftPM 版本差异）
+#   ⇒ 那**不是源码改动** ⇒ 不该把整个 `LegadoEngine/` 判成脏 ⇒ 否则所有引擎侧变异**全被跳过** ⭐⭐⭐
+if git diff --quiet -- LegadoEngine/Sources/ LegadoEngine/Package.swift 2>/dev/null; then
   if bash test/mutation-engine-build-gate.sh > /tmp/mutation-engbuild.out 2>&1; then
     printf "%-24s %-22s %s\n" "变异(引擎编译)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-engbuild.out | tail -1)"
     MP="$(grep -oE '通过 [0-9]+' /tmp/mutation-engbuild.out | tail -1 | grep -oE '[0-9]+')"
@@ -313,7 +322,7 @@ if git diff --quiet -- LegadoEngine/ 2>/dev/null; then
     FAILED+=("变异(引擎编译)")
   fi
 else
-  printf "%-24s %-22s %s\n" "变异(引擎编译)" "⚠️ 跳过" "LegadoEngine/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
+  printf "%-24s %-22s %s\n" "变异(引擎编译)" "⚠️ 跳过" "LegadoEngine/Sources/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
   SKIPPED+=("变异(引擎编译)")
 fi
 
@@ -360,6 +369,34 @@ if git diff --quiet -- QiReaderLite/ 2>/dev/null; then
 else
   printf "%-24s %-22s %s\n" "变异(凭据双写)" "⚠️ 跳过" "QiReaderLite/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
   SKIPPED+=("变异(凭据双写)")
+fi
+
+printf "%s\n" "────────────────────────────────────────────────────"
+
+# ── 变异测试（shell 层）：⭐⭐⭐⭐⭐ **阅读器启动链 / 隔离铁律**（2026-11-29）──
+#   ⇒ 上一版门禁钉的是「闭包体写法」，**已被真机 .ips 证伪**（build335 照那条改 ⇒ 栈帧逐帧未变）⭐⭐⭐
+#   ⇒ 这一版钉「隔离必须由【类型】承载」，并用 **Swift 编译器当裁判**（危险形态必须编译不过）⭐⭐⭐
+#   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
+#   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
+if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh"; do
+    mname="${mv%%:*}"; mfile="${mv#*:}"
+    if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
+      printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"
+      MP="$(grep -oE '通过 [0-9]+' "/tmp/mutation-$mname.out" | tail -1 | grep -oE '[0-9]+')"
+      TOTAL_PASS=$((TOTAL_PASS + ${MP:-0}))
+    else
+      printf "%-24s %-22s %s\n" "变异($mname)" "❌ 有失败" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"
+      grep -E "✗" "/tmp/mutation-$mname.out" | head -5
+      TOTAL_FAIL=$((TOTAL_FAIL+1))
+      FAILED+=("变异($mname)")
+    fi
+  done
+else
+  printf "%-24s %-22s %s\n" "变异(启动加固)" "⚠️ 跳过" "LegadoEngine/Sources/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
+  SKIPPED+=("变异(启动加固)")
+  printf "%-24s %-22s %s\n" "变异(隔离类型)" "⚠️ 跳过" "LegadoEngine/Sources/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
+  SKIPPED+=("变异(隔离类型)")
 fi
 
 printf "%s\n" "────────────────────────────────────────────────────"

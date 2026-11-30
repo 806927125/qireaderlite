@@ -32,6 +32,25 @@ if [ -z "$SWIFTC" ]; then
   exit 0
 fi
 
+# ⭐⭐⭐⭐⭐ **swift 驱动必须和 swiftc 来自【同一个工具链】**（2026-11-29 实测）⭐⭐⭐⭐⭐
+#   ⇒ 原来这里调的是**裸 `swift`**（靠 PATH）⇒ 而 SWIFTC 是上面【按优先级找】的
+#   ⇒ ⇒ 两者可能**不是同一个版本** ⇒ 用 6.1.2 的 swiftc + 6.3 的 swift（或反过来）⇒ 行为诡异 ⭐⭐⭐
+#   ⇒ ⇒ **Swift 6.1.2 不认 `-default-isolation`**（引擎包用这个 flag）⇒
+#      ⇒ 引擎包编译失败 ⇒ **整条 Linux 编译门禁红**（2026-11-29 实锤）⭐⭐⭐
+#   ⇒ ⇒ 现在：**从 SWIFTC 推导出 swift 驱动** ⇒ 单一真相 ⇒ 两者必然同版本 ⭐⭐⭐
+SWIFT_BIN_DIR="$(cd "$(dirname "$SWIFTC")" && pwd)"
+SWIFT_DRIVER="$SWIFT_BIN_DIR/swift"
+if [ ! -x "$SWIFT_DRIVER" ]; then
+  echo "⚠️ 跳过：找到 swiftc（$SWIFTC）但同目录没有 swift 驱动 ⇒ 编不了包"
+  exit 0
+fi
+# ⚠️ swiftc 是动态链的 ⇒ 不设 LD_LIBRARY_PATH 会报 libswiftCore.so 找不到
+SWIFT_LIB_DIR="$SWIFT_BIN_DIR/../lib/swift/linux"
+if [ -d "$SWIFT_LIB_DIR" ]; then
+  export LD_LIBRARY_PATH="$SWIFT_LIB_DIR:${LD_LIBRARY_PATH:-}"
+fi
+echo "  （工具链：$("$SWIFTC" --version 2>/dev/null | head -1)）"
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -139,8 +158,15 @@ if [ -d "$ENGINE_DIR" ]; then
     #   ⇒ **引擎包编译失败也不报红** ⇒ 后面拿**旧 .swiftmodule** 继续编 ⇒ **门禁全绿** ⭐⭐⭐
     #   ⇒ 而我改的引擎文件（`AnalyzeUrl.swift`）**根本没被编过** ⇒ **假绿** ⭐⭐⭐
     #   ⇒ 正解：**退出码必须被检查** ⇒ 引擎编不过 ⇒ **门禁必须红** ⭐⭐⭐
-    if (cd "$ENGINE_DIR" && rm -f .build/*.yaml && timeout 900 swift build > "$TMP/engine-build.txt" 2>&1); then
+    if (cd "$ENGINE_DIR" && rm -f .build/*.yaml && timeout 900 "$SWIFT_DRIVER" build > "$TMP/engine-build.txt" 2>&1); then
       tail -3 "$TMP/engine-build.txt"
+      # ⭐⭐⭐ **门禁不该把工作区留脏**（2026-11-29）⭐⭐⭐
+      #   `swift build` 会顺手把 `Package.resolved` 改成**当前 SwiftPM 的格式**（`originHash` / identity 改名）
+      #   ⇒ 那不是源码改动 ⇒ 还原 ⇒ 否则「引擎侧变异脚本」的脏检查会**把它们全跳过** ⇒ 变异对照形同虚设 ⭐⭐⭐
+      if [ -f "$ENGINE_DIR/Package.resolved" ] && ! git diff --quiet -- LegadoEngine/Package.resolved 2>/dev/null; then
+        git checkout -- LegadoEngine/Package.resolved 2>/dev/null || true
+        echo "  （已还原 swift build 顺手改写的 Package.resolved）"
+      fi
     else
       echo "❌ **引擎包编译失败**（这层原来吞错 ⇒ 门禁假绿 ⇒ 2026-11-24 build318 实证）⭐⭐⭐"
       grep -E "error:" "$TMP/engine-build.txt" | head -20 | sed 's/^/     /'
