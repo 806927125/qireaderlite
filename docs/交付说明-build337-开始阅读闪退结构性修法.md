@@ -108,12 +108,14 @@ var voiceStore: LocalVoiceStore {
 
 | 版本 | 隔离擦除 thunk | 位置 |
 |---|---|---|
-| build335 | 1 处 | `VoicePackTransfer.observe`（真机崩溃点）⭐⭐⭐ |
-| build336 | 2 处 | `VoicePackTransfer.allTasks`（其余已同型） |
-| **build337** | **2 处**（待下一轮 CI 复验为 **0**） | `VoicePackTransfer.allTasks` ⇒ **只在「下载语音包」流程里**，与「点开始阅读」无关 ⭐⭐⭐ |
+| build335 | 2 处 | `VoicePackTransfer.observe`（**真机崩溃点**）+ `allTasks` ⭐⭐⭐ |
+| build336 | 2 处 | `VoicePackTransfer.allTasks`（`observe` 已同型 ⇒ 真机崩溃点已消除） |
+| **build337** | ⭐⭐⭐⭐⭐ **0 个** | **全 App 再无一处隔离擦除** ⇒ 再无「后台线程执行 @MainActor 闭包」这条路 ⭐⭐⭐⭐⭐ |
 
-⚠️ **诚实标注**：`allTasks` 那处**本轮修了但尚未被二进制复验**（修法：把整个后台体挪进 `nonisolated` 静态函数 ⇒ 那个 `addOperation` 闭包在非隔离上下文里成形）⇒ **下一轮 CI 产物可给出定论** ⭐⭐⭐
-⇒ 但**它本来就在 build336 里**（不是本轮引入）⇒ 且**不在「点开始阅读」路径上** ⇒ **不阻塞本版交付** ⭐⭐⭐
+⭐⭐⭐⭐⭐ **这是本轮最硬的一条铁证**：**擦除 thunk = 0** ⇒ 二进制里**不可能**再出现
+`_swift_task_checkIsolatedSwift` 那种「运行时隔离检查失败」的断言 ⇒
+⇒ **build335 那一类闪退，在机制层面被彻底封死**（不是「这一处改了」，是「一处不剩」）⭐⭐⭐⭐⭐
+⇒ 复验方式：自写 Mach-O 解析（`LC_SYMTAB`）+ `swift-demangle` + mangled 片段判定（`YbcF` 非隔离 ↔ `YbScMYcc` @MainActor）⭐⭐⭐
 
 **其它体检项（build337 实测）**
 
@@ -133,8 +135,13 @@ var voiceStore: LocalVoiceStore {
   - 常规门禁 41 条 ⇒ 全绿（含新门禁 `reader-startup-isolation` **21/0**）⭐⭐⭐
   - 变异对照 6 组 ⇒ 全绿（含新变异 `变异(启动隔离)` **7/0**）⭐⭐⭐
   - `swift 原生层` **350/0**、`linux-compile` **2/0** ⭐⭐⭐
-- **CI**：run **46419634979**（head `a10c60d7`）**全绿**（柴阅引擎权威测试 + 7 个真机探针 + 编译 + 打包）⭐⭐⭐
+- **CI**：**run `46423140657`（head `97d8a748`）全绿**（柴阅引擎权威测试 + 7 个真机探针 + 编译 + 打包）⭐⭐⭐
+  ⇒ **本交付的二进制就是这个 run 的产物** ⇒ 二进制终验（擦除 thunk = 0）也是对它的实测 ⭐⭐⭐⭐⭐
   - 途中 run `46415754685` 曾红一次，**唯一错误**是 `nonisolated(unsafe)` 方法里的存储属性 ⇒ 已按编译器指路改成类级 `nonisolated` ⇒ 重推绿 ⭐⭐⭐⭐⭐
+  - run `46421508033` 是**被取消**（非代码失败）⇒ 最终以 run `46423140657` 为准 ⭐⭐⭐
+- **交付件校验**：
+  - `QingYue-build337.zip` ⇒ sha256 `3a001a91771c5b380ed24d9fc8dc751fc788cab2b981efb1e08614c7f1fd33b7` ⭐⭐⭐
+  - `QingYue-build337-noprov.zip` ⇒ sha256 `858f90ba953a131eb373a633378c258065d4ef09f7a472498ad7b46413104780` ⭐⭐⭐
 
 ---
 
@@ -144,7 +151,7 @@ var voiceStore: LocalVoiceStore {
 |---|---|
 | 真机不再闪退 | ❌ **未验证**（沙盒无法复现 Darwin 断言 ⇒ **真机才是最终裁判**）⭐⭐⭐ |
 | 「点开始阅读」之后还有没有别的崩点 | ❓ **未知** ⇒ 启动分段日志已加全（宿主「造 AppModel」前后 + 包内 ①～⑤）⇒ 若还崩，**日志最后一条即崩点** ⭐⭐⭐ |
-| `VoicePackTransfer.allTasks` 的擦除 thunk | ⚠️ **已改，未被二进制复验**；**只影响「下载语音包」流程**，与「点开始阅读」无关 ⭐⭐⭐ |
+| `VoicePackTransfer.allTasks` 的擦除 thunk | ✅ **已复验为 0**（build337 二进制实测）⭐⭐⭐⭐⭐ |
 | `WebReaderEngine`（**网页阅读器**）里的 `then:` 参数仍是非隔离闭包槽位 | ⚠️ **仍是地雷，但轻阅的文字书不走这条路**（文字书走 `ReaderModel` + 原生分页）⇒ 本轮**没动**（要改十几处调用点，而它在轻阅当前链路上不可达 ⇒ 不值得冒 CI 风险）⭐⭐⭐ |
 | `LocalVoice` / `SpeechController` 的其它后台路径 | 已逐个核过：要么所在类型是 `nonisolated`，要么闭包体只调非隔离成员 ⇒ 安全 ⭐⭐⭐ |
 
