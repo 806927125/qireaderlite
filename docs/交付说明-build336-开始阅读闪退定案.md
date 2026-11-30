@@ -116,8 +116,60 @@ func observe(_ observer: @escaping @Sendable (Snapshot) -> Void)   ← nonisolat
 
 ---
 
-## 5. 交付
+## 5. ⭐⭐⭐ **二进制级铁证**（build336 真机包 vs build335）
 
-- build 号：**335 → 336**
-- 产物：`QingYue-build336.zip`（内含 ipa）⇒ 解包验 **`CFBundleVersion = 336`** ✔
-- ⚠️ **build 号 CI 不会自动 +1** ⇒ 手动改 `QiReaderLite.xcodeproj/project.pbxproj` 两处 `CURRENT_PROJECT_VERSION` ⭐⭐⭐
+自写 Mach-O 解析（`LC_SYMTAB` + `LC_FUNCTION_STARTS`）对比两版 **`observe` 的重抽象 thunk**：
+
+| | thunk 的 mangled 名 | 含义 |
+|---|---|---|
+| **build335** | `observe…AC8SnapshotVYbcFyyYbScMYccfU0_` | 左侧 `YbcF`（**非隔离**）→ 右侧 `YbScMYcc`（**@MainActor @Sendable**）⇒ **隔离被擦除** ⇒ thunk 里必须做**运行时隔离检查** ⭐⭐⭐ |
+| **build336** | `observe…AC8SnapshotVYbScMYccFyyYbScMYccfU0_` | 左侧 `YbScMYcc` ⇒ 右侧 `YbScMYcc` ⇒ **两侧同型 ⇒ 不再擦除隔离** ⇒ **无运行时隔离检查** ⇒ 💥 **不可能再触发 `_swift_task_checkIsolatedSwift`** ⭐⭐⭐⭐⭐ |
+
+⭐⭐⭐⭐⭐ 交叉验证：用 **Swift 6.3 + `-default-isolation MainActor`**（CI 同款）编最小复刻，
+BAD（build335 形态）与 GOOD（build336 形态）的 `observe` 符号名**与真机包逐字同形**
+⇒ 判定成立、不是巧合 ⭐⭐⭐
+
+---
+
+## 6. ✅ 交付
+
+- build 号：**335 → 336**（手动改 `QiReaderLite.xcodeproj/project.pbxproj` 两处 `CURRENT_PROJECT_VERSION`；CI **不会**自动 +1）⭐⭐⭐
+- **CI**：run `46406082126`（commit `b2dc94a2`）**全绿** ⇒ 柴阅权威测试 + 5 个探针 + 编译 + 打包全过 ⭐⭐⭐
+- 产物：`QingYue-build336.zip` / `QingYue-build336-noprov.zip`（「全能签」用后者）⇒ 解包验 **`CFBundleVersion = 336`** ✔
+
+### 二进制体检（实测 · build336）
+
+| 项 | 结果 |
+|---|---|
+| `CFBundleVersion` | **336** ✔（`com.qireaderlite.app`） |
+| 架构 | Mach-O 64-bit **arm64** ✔（magic `0xFEEDFACF`） |
+| `Assets.car` | **2,156,888 B**（与 build325/326 同级）✔ |
+| 内置主题包 | **7 个** `.chaiyuetheme` 全在（`ChaiyueThemes.bundle/Themes/`）✔ |
+| 关键符号 | `VoicePackTransfer` 885 / `LocalVoiceStore` 158 / `ChaiyueLoginForm` 154 / `ChaiyueBrowserOverlay` 24 / `MediaSession` 290 / `SpeechController` 443 ✔（与 build335 逐项一致 ⇒ 无功能回退）✔ |
+| 老阅读器符号 | `PagedReaderUI` / `ReaderPaginator` / `PagedChapterPager` / `ReaderLayoutConfig` / `QRSlider` / `SwiftScrollReaderView` **全部 0 命中** ✔ |
+| 体积 | 可执行文件 **21.50 MB** / IPA **18.58 MB** / 交付 zip **18.52 MB** |
+
+---
+
+## 7. ⭐⭐⭐ **本轮顺手修好的【既有红灯】**（不修就没法说「全绿」）
+
+| # | 问题 | 后果 | 修法 |
+|---|---|---|---|
+| ① | **Linux 编译门禁自 build324 起一直红** | 引擎包用 `-default-isolation MainActor` ⇒ **Swift 6.1.2 不认** ⇒ 引擎编不过 ⇒ 整条门禁红 ⇒ 沙盒层面完全验不到引擎 ⭐⭐⭐ | 门禁改成**从 swiftc 推导 swift 驱动**（单一真相）⇒ 装 **Swift 6.3** ⇒ 通 ⭐⭐⭐ |
+| ② | 3 个 vendored 文件的 `import SwiftUI` 是**残留** | 一个 SwiftUI 符号都没用 ⇒ Linux 上 `no such module 'SwiftUI'` ⇒ 整个 target 编不过 ⭐⭐⭐ | 改条件 import（Apple 行为零变化）⇒ 另补 `import Foundation`（`CharacterSet` 之前靠 SwiftUI 转发）⭐⭐⭐ |
+| ③ | `SourceLoginSheet` 真用 SwiftUI | 同上 ⇒ 整份 `#if os(iOS)` ⭐⭐⭐ | 与 `ReaderChrome.swift` 的既有约定一致 ⭐⭐⭐ |
+| ④ | 4 条门禁断言被**柴阅迁移**弄陈旧 | `terminal-theme` / `login-rows-wiring` / `login-platform-wiring` / `real-timeout-guard` ⇒ **永远红** ⇒ 「交付前只认可全绿」形同虚设 ⭐⭐⭐ | 改成钉【当前真实契约】/【规则】而不是【变量名】⇒ 4 条都有变异对照 ⭐⭐⭐ |
+| ⑤ | **引擎侧变异脚本被 `Package.resolved` 挡住** | `swift build` 顺手改格式 ⇒ 守卫判成脏 ⇒ **三条引擎侧变异全被跳过**（显示「⚠️ 跳过」）⇒ 变异对照形同虚设 ⭐⭐⭐ | 守卫只盯 `LegadoEngine/Sources/` + 门禁 build 后**还原** `Package.resolved` ⇒ 三条**真跑** ⭐⭐⭐ |
+| ⑥ | **推送脚本只推【最后一个 commit】的文件** | 跨 4 个 commit 时 ⇒ 前 3 个 commit 的文件**全没推上去** ⇒ 远端「文件都在、内容是旧的」⇒ **CI 在编错代码** ⭐⭐⭐⭐⭐ | 改成**逐文件比 blob sha**（与 commit 数无关）⇒ 并加**内容级核对**（旧核对只查文件在不在 ⇒ 内容旧了照样报 ✅）⭐⭐⭐⭐⭐ |
+
+⭐⭐⭐⭐⭐ ⑥ 那条是本轮最险的一个：**第一次推送后 CI 编的是旧代码**，靠「远端 blob sha ≠ 本地」才发现 ⇒ 已取消该 run 并重推 ⭐⭐⭐
+
+---
+
+## 8. ⚠️ **仍未验证的（诚实标注）**
+
+- **真机不再闪退** ⇒ ❌ **未验证** ⇒ 要用户装 build336 再点一次「开始阅读」⭐⭐⭐
+- 「点开始阅读」之后**还有没有别的崩点** ⇒ ❓ **未知** ⇒ build335 加的**启动分段日志**保留着 ⇒
+  若还崩：**书源页 → 自检 → 复制** ⇒ 日志最后一条 = 崩在哪一步 ⭐⭐⭐
+- **Darwin 断言无法在沙盒复现**（`dispatch_assert_queue` 是 Darwin 专有）⇒
+  沙盒只能靠**类型级 + SIL 级 + 二进制级**三重取证 ⇒ **真机仍是最终裁判** ⭐⭐⭐
