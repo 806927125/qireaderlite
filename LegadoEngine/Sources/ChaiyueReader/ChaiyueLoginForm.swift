@@ -136,12 +136,18 @@ public struct ChaiyueLoginForm: View {
     /// 底部「登录」主按钮（宿主去提交登录）
     public var onSubmit: () -> Void
 
+    /// ⭐⭐⭐⭐⭐ **轻阅扩展插槽**（默认空 ⇒ 柴阅原版行为**一字不变**）⭐⭐⭐⭐⭐
+    /// ⚠️ **必须显式写进 init**（这个类有自定义 init ⇒ **Swift 不再生成成员wise init**
+    ///   ⇒ 少了这一步 ⇒ 编译器报「extra arguments at positions #7,#8,#9」⇒ CI640 实锤）⭐⭐⭐
     public init(rows: [LoginRow],
                 title: String = "登录",
                 values: Binding<[String: String]>,
                 busy: Bool = false,
                 runningAction: String? = nil,
                 submitTitle: String = "登录",
+                extraActions: [ChaiyueLoginAction] = [],
+                extraCards: AnyView? = nil,
+                bottomLeading: AnyView? = nil,
                 onRun: @escaping (LoginRow, [String: String]) -> Void,
                 onSubmit: @escaping () -> Void) {
         self.rows = rows
@@ -150,6 +156,9 @@ public struct ChaiyueLoginForm: View {
         self.busy = busy
         self.runningAction = runningAction
         self.submitTitle = submitTitle
+        self.extraActions = extraActions
+        self.extraCards = extraCards
+        self.bottomLeading = bottomLeading
         self.onRun = onRun
         self.onSubmit = onSubmit
     }

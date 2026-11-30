@@ -127,7 +127,24 @@ else
 fi
 restore
 
-echo "▶ [⑥] 复原后必须恢复绿"
+echo "▶ [⑥] 变异 E：把包里的 init 里的 extraCards 参数删掉（★ CI640 实锤过的错）"
+python3 - <<'PY'
+p = "LegadoEngine/Sources/ChaiyueReader/ChaiyueLoginForm.swift"
+s = open(p, encoding="utf-8").read()
+old = "                extraCards: AnyView? = nil,\n"
+assert old in s, "没找到 init 里的 extraCards 参数（变异脚本与代码不同步）"
+open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+print("     （init 里的 extraCards 参数已删）")
+PY
+if node "$GATE" > "$TMP/mutE.txt" 2>&1; then
+  ok 1 "⭐⭐⭐ **变异后门禁还是绿的 ⇒ 门禁没牙齿（假绿）**"
+else
+  ok 0 "⭐ 变异后门禁红了 ⇒ 「插槽必须写进 init」被钉住（这类错 CI640 才抓到过）"
+  grep -E "✗" "$TMP/mutE.txt" | head -3 | sed 's/^/     /'
+fi
+restore
+
+echo "▶ [⑦] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
   ok 0 "复原后门禁恢复绿"

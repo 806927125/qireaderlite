@@ -109,6 +109,19 @@ ok(/public var bottomLeading:\s*AnyView\?\s*=\s*nil/.test(form),
    '⭐ bottomLeading 默认 nil（⇒ 柴阅原版底部条只有主按钮）');
 ok(/if !extraActions\.isEmpty/.test(form) && /if let extraCards/.test(form) && /if let bottomLeading/.test(form),
    '⭐ 三个插槽都被真正渲染了（不是摆设）');
+// ⭐⭐⭐⭐⭐ **插槽必须写进 init**（这个类有自定义 init ⇒ Swift **不再生成成员wise init**）
+//   ⇒ 忘了写 ⇒ 编译器报「extra arguments at positions #7,#8,#9」⇒ **CI640 实锤过** ⭐⭐⭐⭐⭐
+const formInit = (form.match(/public init\(rows:[\s\S]*?\n    \}/) || [''])[0];
+ok(/extraActions:\s*\[ChaiyueLoginAction\]\s*=\s*\[\]/.test(formInit),
+   '⭐⭐⭐ init 里也有 extraActions（⇒ 有自定义 init 时不会生成成员wise init ⇒ 漏了就编译不过）');
+ok(/extraCards:\s*AnyView\?\s*=\s*nil/.test(formInit),
+   '⭐⭐⭐ init 里也有 extraCards');
+ok(/bottomLeading:\s*AnyView\?\s*=\s*nil/.test(formInit),
+   '⭐⭐⭐ init 里也有 bottomLeading');
+ok(/self\.extraActions\s*=\s*extraActions/.test(formInit)
+   && /self\.extraCards\s*=\s*extraCards/.test(formInit)
+   && /self\.bottomLeading\s*=\s*bottomLeading/.test(formInit),
+   '⭐⭐⭐ init 里把三个插槽都赋了值（⇒ 不会漏）');
 ok(/public typealias ChaiyueLoginAction = ChaiyueReader\.ChaiyueLoginAction/.test(bridge),
    '⭐ 桥接模块转出了 ChaiyueLoginAction（宿主不能 import ChaiyueReader ⇒ 必须转出）');
 ok(/extraActions:\s*extraActions/.test(bridge) && /extraCards:\s*extraCards/.test(bridge)
