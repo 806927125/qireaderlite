@@ -38,6 +38,8 @@ struct SourceLoginSheet: View {
     /// 登录状态检测报告
     @State private var report: LoginStatusReport?
     @State private var probing = false
+    /// ⭐⭐⭐⭐⭐ **「变量设置」区是否展开**（柴阅同款：默认收着，点那一行才展开）⭐⭐⭐⭐⭐
+    @State private var showVars = false
     /// ⭐⭐⭐⭐⭐ **这个源有没有「退出登录」按钮**（柴阅同款判据：行里 action 含 `logout`）⭐⭐⭐
     @State private var hasLogoutAction = false
     /// 番茄 sessionid（手动兜底）
@@ -172,23 +174,18 @@ struct SourceLoginSheet: View {
     // MARK: - ⭐⭐⭐ 轻阅扩展：进柴阅布局的三块
 
     /// ⭐⭐⭐ **自有按钮**（进柴阅的按钮网格 ⇒ 与站方按钮同一套观感）⭐⭐⭐
-    private var loginActions: [ChaiyueLoginAction] {
-        var items: [ChaiyueLoginAction] = []
-        if hasLogoutAction {
-            items.append(ChaiyueLoginAction(title: "退出登录", icon: "rectangle.portrait.and.arrow.right") {
-                self.logoutLogin()
-            })
-        }
-        items.append(ChaiyueLoginAction(title: "检测登录状态", icon: "checkmark.shield", isBusy: probing) {
-            self.probe()
-        })
-        items.append(ChaiyueLoginAction(title: "重置引擎", icon: "arrow.clockwise") {
-            self.resetEngine()
-        })
-        return items
-    }
+    /// ⭐⭐⭐⭐⭐ **自有按钮**：**空**（柴阅截图里没有这些按钮）⭐⭐⭐⭐⭐
+    ///   退出登录 / 检测登录状态 / 重置引擎 ⇒ 收进「**当前状态**」卡里（诊断与账号动作）⭐⭐⭐
+    ///   ⇒ 登录页的主界面只剩柴阅那套：大标题 + 入口行 + 当前状态 + 底部大按钮 ⭐⭐⭐⭐⭐
+    private var loginActions: [ChaiyueLoginAction] { [] }
 
-    /// ⭐⭐⭐ **自有卡片区**（进柴阅的同一滚动流 ⇒ 观感统一、位置合理）⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **自有卡片区**（结构照搬柴阅：**入口行 + 「当前状态」卡**）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ **柴阅截图的结构**（用户 2026-12-01 给的图）：
+    ///   ① 一行「变量设置」⇒ 图标 + 文字 + 右侧 `>` ⇒ 点它进二级/展开
+    ///   ② 一张「当前状态」卡 ⇒ 标题 + 右侧「点击复制」+ 下面**带分隔线**的多行
+    ///   ③ 底部吸底大按钮「登录」
+    /// ⇒ 轻阅的能力**全部保留**，只是改成柴阅这套形态 ⭐⭐⭐⭐⭐
     private var extraCards: some View {
         VStack(spacing: 12) {
             if fields.isEmpty {
@@ -213,6 +210,20 @@ struct SourceLoginSheet: View {
                 .glassCard(cornerRadius: 12, variant: .regular)
             }
 
+            // ── ① 柴阅同款：入口行「变量设置」（图标 + 文字 + 右侧 `>`）──────────
+            entryRow(icon: "slider.horizontal.3",
+                      title: "变量设置",
+                      subtitle: "站方变量（线路 / 服务器 / token）· 聚合源靠它选线路",
+                      expanded: showVars) {
+                withAnimation(.snappy) { showVars.toggle() }
+            }
+            if showVars {
+                varsBox
+            }
+
+            // ── ② 柴阅同款：「当前状态」卡（标题 + 点击复制 + 分隔线排版）──────────
+            statusCard
+
             // ── 站方原文（登录成败的唯一依据）───────────
             if !stationMessages.isEmpty {
                 outputBox(title: "站方返回", text: stationMessages.joined(separator: "\n"))
@@ -229,14 +240,126 @@ struct SourceLoginSheet: View {
 
             // ── 番茄 sessionid（手动兜底）──────────
             fqTokenBox
-            varsBox
-            // ── 登录状态检测 ──────────────────────────
-            detectBox
+        }
+    }
 
-            if let r = report {
-                outputBox(title: "检测结果：\(r.verdict)", text: r.text)
+    /// ⭐⭐⭐⭐⭐ **入口行**（柴阅同款：图标 + 文字 + 右侧 `>`）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ **必须 `.buttonStyle(.plain)` + 显式 `foregroundStyle`**
+    ///   ⇒ `.bordered` 会画自己的边框+底色 ⇒ 玻璃套边框 = 一坨糊（同 `GlassActionButtonStyle` 的道理）⭐⭐⭐
+    private func entryRow(icon: String, title: String, subtitle: String?,
+                          expanded: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.sub)
+                    .frame(width: 28, height: 28)
+                    .background(Color.white.opacity(0.10),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.caption2)
+                            .foregroundStyle(Theme.sub)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.sub)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .glassCard(cornerRadius: 12, variant: .regular)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// ⭐⭐⭐⭐⭐ **「当前状态」卡**（柴阅同款）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ **内容不用新造**：轻阅的检测**本来就有截图那种信息**
+    ///   （`report.lines` + 站方原文里带 `──────` 的分隔线排版）⭐⭐⭐⭐⭐
+    /// ⇒ ⇒ 只是把它**摆成柴阅的样子**：标题 + 右侧「点击复制」+ 等宽多行 ⭐⭐⭐
+    private var statusCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("当前状态")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                if let report {
+                    Button {
+                        UIPasteboard.general.string = report.text
+                    } label: {
+                        Text("点击复制")
+                            .font(.caption)
+                            .foregroundStyle(Theme.sub)
+                    }
+                }
+            }
+            if let report {
+                Text(report.text)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(Theme.ink)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text("未检测。点下面的「检测登录状态」问一次服务器：这个 cookie 认不认。")
+                    .font(.caption)
+                    .foregroundStyle(Theme.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // ── 三个诊断/账号动作（柴阅没有 ⇒ 收在这一张卡里，别占主界面）──────────
+            HStack(spacing: 8) {
+                Button {
+                    probe()
+                } label: {
+                    Label(probing ? "检测中…" : "检测登录状态", systemImage: "checkmark.shield")
+                        .font(.system(size: 13, weight: .medium))
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                }
+                .buttonStyle(GlassActionButtonStyle())
+                .tint(Theme.accent)
+                .disabled(probing || busy)
+
+                Button {
+                    resetEngine()
+                } label: {
+                    Label("重置引擎", systemImage: "arrow.clockwise")
+                        .font(.system(size: 13, weight: .medium))
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                }
+                .buttonStyle(GlassActionButtonStyle())
+                .tint(Theme.accent)
+                .disabled(busy)
+
+                if hasLogoutAction {
+                    Button {
+                        logoutLogin()
+                    } label: {
+                        Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
+                            .font(.system(size: 13, weight: .medium))
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 12)
+                    }
+                    .buttonStyle(GlassActionButtonStyle())
+                    .tint(Theme.sub)
+                    .disabled(busy)
+                }
             }
         }
+        .padding(12)
+        .glassCard(cornerRadius: 12, variant: .regular)
     }
 
     /// ⭐⭐⭐ **底部条左侧的「关闭」**（替代原来右上角那个「好」）⭐⭐⭐
@@ -255,37 +378,6 @@ struct SourceLoginSheet: View {
     }
 
     // MARK: - 登录状态检测
-
-    private var detectBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                probe()
-            } label: {
-                HStack(spacing: 6) {
-                    if probing {
-                        ProgressView().controlSize(.small)
-                        Text("检测中…")
-                    } else {
-                        Image(systemName: "checkmark.shield")
-                        Text("检测登录状态")
-                    }
-                }
-                .font(.system(size: 14, weight: .medium))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .padding(.horizontal, 10)
-            }
-            .buttonStyle(GlassActionButtonStyle())
-            .tint(Theme.accent)
-            .disabled(probing || busy)
-
-            Text("不看你填没填，直接问服务器：这个 cookie 认不认。")
-                .font(.caption2)
-                .foregroundStyle(Theme.sub)
-        }
-        .padding(12)
-        .glassCard(cornerRadius: 12, variant: .regular)
-    }
 
     private func outputBox(title: String, text: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
