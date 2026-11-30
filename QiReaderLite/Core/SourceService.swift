@@ -1145,6 +1145,8 @@ final class SourceService {
         //   柴阅的 `WolfCenter.base(for:environment:)` 读的是【**站方变量**】的 `server` 项
         //   ⇒ 那是**站方自己写的**线路 ⇒ 轻阅原先读书源变量 ⇒ 站方改了它就不同步了 ⭐⭐⭐
         var current = SourceVariables.currentLine(for: url)
+        // ⚠️ **换线时要合并站方默认变量** ⇒ 得拿到当前那份变量原文（否则只写一项 ⇒ 站方默认表失效 ⇒ 源被改坏）
+        let varsText = SourceVariables.vars(for: url)
         if !current.isEmpty && !hosts.contains(current) { hosts.insert(current, at: 0) }
         guard hosts.count > 1 else { return current.isEmpty ? nil : current }
 
