@@ -123,11 +123,10 @@ console.log('\n── ② B 组：同款地雷（后台线程上被调的类型�
 const lvCode = stripComments(read(LOCALVOICE_REL));
 ok(/nonisolated\s+final\s+class\s+SystemVoiceEngine/.test(lvCode),
    '⭐ B1 SystemVoiceEngine 是 nonisolated（⇒ 后台队列上调它不会擦除隔离）');
-ok(/nonisolated\(unsafe\)\s+func\s+append\s*\(/.test(lvCode) &&
-   /nonisolated\(unsafe\)\s+func\s+wavData\s*\(/.test(lvCode),
-   '⭐ B2 PCMCollector 的 append/wavData 是 nonisolated(unsafe)'
-   + '（⇒ AVSpeechSynthesizer 的回调线程上调它们不会擦除隔离；'
-   + '用 nonisolated(unsafe) 而不是类级 nonisolated ⇒ 不依赖 AVAudioBuffer 的 SDK 标注 ⇒ 零编译风险）');
+ok(/nonisolated\s+private\s+final\s+class\s+PCMCollector/.test(lvCode),
+   '⭐ B2 PCMCollector 是 nonisolated 类（⇒ AVSpeechSynthesizer 的回调线程上调它不会擦除隔离）'
+   + '｜⚠️ 试过 nonisolated(unsafe) 方法：编译器报「main actor-isolated property can not be mutated」'
+   + ' ⇒ 只放宽调用点、不放宽方法体里的存储属性 ⇒ 必须标【类】');
 
 // B3：阅读器模块里「后台回调点」的文件清单（新增必须显式登记 ⇒ 门禁才拦得住）
 const BG_SITES = [

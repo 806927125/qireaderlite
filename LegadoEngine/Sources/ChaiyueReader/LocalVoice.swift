@@ -216,24 +216,25 @@ nonisolated final class SystemVoiceEngine: @unchecked Sendable {
 
 /// 收集 `AVSpeechSynthesizer.write` 回调里分块给出的 PCM，拼成 WAV
 ///
-/// ⭐⭐⭐⭐⭐ **方法必须 `nonisolated(unsafe)`**（2026-11-30 · build335 闪退同款机制）⭐⭐⭐⭐⭐
+/// ⭐⭐⭐⭐⭐ **必须 `nonisolated`**（2026-11-30 · build335 闪退同款机制）⭐⭐⭐⭐⭐
 ///   `AVSpeechSynthesizer.write` 的回调跑在**系统自己的队列**上（不是主线程）⭐⭐⭐
 ///   ⇒ 若本类型是 @MainActor（模块默认隔离）⇒ 回调闭包体要求 @MainActor ⇒
 ///     闭包被推成 @MainActor ⇒ 与系统回调的**非隔离**块类型不匹配 ⇒ 隔离擦除 ⇒
 ///     💥 **dispatch 断言炸**（用本地音色朗读时闪退）⭐⭐⭐⭐⭐
-///   ⇒ 标 `nonisolated(unsafe)` ⇒ 方法不再要求主线程 ⇒ 回调体无隔离要求 ⇒ **无擦除** ⇒ 安全 ⭐⭐⭐
-///   ⚠️ **为什么用 `nonisolated(unsafe)` 而不是把类标 `nonisolated`**：
-///     本类要读写 `AVAudioBuffer` / `AVAudioPCMBuffer` ⇒ 它们在 iOS SDK 里**是否 @MainActor 未被证明**
-///     ⇒ 类级 `nonisolated` 一旦撞上 @MainActor 标注就**编不过**（白烧一轮 CI）⭐⭐⭐
-///     ⇒ `nonisolated(unsafe)` **无论 SDK 怎么标注都能编过**，且同样不留擦除 ⇒ 零风险 ⭐⭐⭐
-private final class PCMCollector: @unchecked Sendable {
+///   ⇒ 标成 `nonisolated` ⇒ 存储属性与方法都非隔离 ⇒ 回调体无隔离要求 ⇒ **无擦除** ⇒ 安全 ⭐⭐⭐
+///   ⚠️ **踩过的坑**（CI629 实锤）：先试过 `nonisolated(unsafe) func append(...)`
+///     ⇒ 编译器报「main actor-isolated property 'sampleRate' can not be mutated
+///       from a nonisolated context」⇒ **`nonisolated(unsafe)` 只放宽【调用点】，不放宽【方法体里的存储属性】** ⭐⭐⭐
+///     ⇒ 而**报错里没有** `AVAudioBuffer` / `AVAudioPCMBuffer` ⇒ 反证这两个类型**不是 @MainActor**
+///       ⇒ 类级 `nonisolated` 安全 ⇒ 这一步用编译器问出来的，别再猜 ⭐⭐⭐⭐⭐
+nonisolated private final class PCMCollector: @unchecked Sendable {
     private let lock = NSLock()
     private var pcm: [Int16] = []
     private var sampleRate = 22_050
     private var channels = 1
 
-    /// ⭐⭐⭐ `nonisolated(unsafe)`：这个方法在**系统回调线程**上被调 ⇒ 不能要求主线程 ⭐⭐⭐
-    nonisolated(unsafe) func append(_ buffer: AVAudioBuffer) {
+    /// ⭐⭐⭐ 这个方法在**系统回调线程**上被调 ⇒ 类已标 `nonisolated` ⇒ 它本身就是非隔离的 ⭐⭐⭐
+    func append(_ buffer: AVAudioBuffer) {
         guard let pcmBuffer = buffer as? AVAudioPCMBuffer,
               let channelsData = pcmBuffer.floatChannelData else { return }
         let frames = Int(pcmBuffer.frameLength)
@@ -252,8 +253,8 @@ private final class PCMCollector: @unchecked Sendable {
         }
     }
 
-    /// ⭐⭐⭐ 同上：`wavData` 也在**后台线程**上被调（合成线程）⇒ 不能要求主线程 ⭐⭐⭐
-    nonisolated(unsafe) func wavData() -> Data? {
+    /// ⭐⭐⭐ 同上：`wavData` 也在**后台线程**上被调（合成线程）⇒ 非隔离 ⭐⭐⭐
+    func wavData() -> Data? {
         lock.lock()
         defer { lock.unlock() }
         guard !pcm.isEmpty else { return nil }
