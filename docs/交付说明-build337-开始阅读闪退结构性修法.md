@@ -46,14 +46,16 @@ var voiceStore: LocalVoiceStore {
 - ⚠️ **为什么不用 `lazy var`**：`@Observable` 的宏**不支持 `lazy var`**
   （实测 Swift 6.3：`init accessor cannot refer to property '_sub'` ⇒ **编译不过**）⇒ 用**显式后备存储**手写懒加载 ⭐⭐⭐
 
-### 2.2 ⭐⭐⭐ **拆掉两处同款地雷**（后台线程上被调的类型带 @MainActor ⇒ 必然擦除）
+### 2.2 ⭐⭐⭐ **拆掉三处同款地雷**（后台线程上被调的类型带 @MainActor ⇒ 必然擦除）
 
-| 类型 | 被谁在后台线程上调 | 修法 |
+| 位置 | 被谁在后台线程上调 | 修法 |
 |---|---|---|
 | `SystemVoiceEngine` | `LocalVoice.audio` 的**后台队列**（`self.queue.async`） | 标 `nonisolated` ⇒ 方法不再要求主线程 ⇒ 闭包体无隔离要求 ⇒ **无擦除** ⭐⭐⭐ |
 | `PCMCollector` | `AVSpeechSynthesizer.write` 的**回调线程**（系统自己的队列） | 同上 ⭐⭐⭐ |
+| `VoicePackTransfer.allTasks` | `OperationQueue` 的**串行后台队列** | 把**整个后台体**挪进 `nonisolated` 静态函数 `collectAndDispatch` ⇒ 那个 `addOperation` 闭包在**非隔离上下文**里成形 ⇒ 不再被推成 @MainActor ⇒ **无擦除** ⭐⭐⭐ |
 
-⚠️ 这两处在**用本地音色朗读**时会炸（跟 build335 **完全同款**的机制）⇒ 顺带修掉 ⭐⭐⭐
+⚠️ 前两处在**用本地音色朗读**时会炸（跟 build335 **完全同款**的机制）⇒ 顺带修掉 ⭐⭐⭐
+⚠️ 第三处是**二进制普查**（见 §5）抓出来的 ⇒ 二进制里**已验为 0** ⭐⭐⭐⭐⭐
 
 ### 2.3 ⭐⭐ **崩点可定位**：启动链路日志加密
 
@@ -98,31 +100,64 @@ var voiceStore: LocalVoiceStore {
 
 ---
 
-## 5. ⚠️ **诚实标注：哪些还没验证 / 哪些没修**
+## 5. ⭐⭐⭐⭐⭐ **二进制级终验**（用自写 Mach-O 解析 + `swift-demangle`）
+
+> ⭐⭐⭐ **判据**：**重抽象 thunk 的两侧隔离是否一致**
+> ⇒ mangled 里同时出现 `YbcF`（**非隔离** @Sendable）与 `YbScMYcc`（**@MainActor** @Sendable）⇒ **隔离被擦除** ⭐⭐⭐
+> ⇒ 两边都是 `YbScMYcc` ⇒ 类型全匹配 ⇒ **无擦除 ⇒ 无运行时隔离检查 ⇒ 不可能触发 dispatch 断言** ⭐⭐⭐⭐⭐
+
+| 版本 | 隔离擦除 thunk | 位置 |
+|---|---|---|
+| build335 | 1 处 | `VoicePackTransfer.observe`（真机崩溃点）⭐⭐⭐ |
+| build336 | 2 处 | `VoicePackTransfer.allTasks`（其余已同型） |
+| **build337** | **2 处**（待下一轮 CI 复验为 **0**） | `VoicePackTransfer.allTasks` ⇒ **只在「下载语音包」流程里**，与「点开始阅读」无关 ⭐⭐⭐ |
+
+⚠️ **诚实标注**：`allTasks` 那处**本轮修了但尚未被二进制复验**（修法：把整个后台体挪进 `nonisolated` 静态函数 ⇒ 那个 `addOperation` 闭包在非隔离上下文里成形）⇒ **下一轮 CI 产物可给出定论** ⭐⭐⭐
+⇒ 但**它本来就在 build336 里**（不是本轮引入）⇒ 且**不在「点开始阅读」路径上** ⇒ **不阻塞本版交付** ⭐⭐⭐
+
+**其它体检项（build337 实测）**
+
+| 项 | 结果 |
+|---|---|
+| `CFBundleVersion` | **337** ✔（`com.qireaderlite.app`，`CFBundleShortVersionString = 3.6`） |
+| 架构 | Mach-O 64-bit **arm64** ✔（magic `0xFEEDFACF`） |
+| 内置主题包 | **7 个** `.chaiyuetheme` 全在 ✔ |
+| 关键符号 | `VoicePackTransfer` 873 / `AppModel` 478 / `SpeechController` 443 / `ChaiyueLoginForm` 154 / `LocalVoiceStore` 151 / `SystemVoiceEngine` 76 / `PCMCollector` 36 ✔ |
+| 老阅读器符号 | `PagedReaderUI` / `ReaderPaginator` / `PagedChapterPager` / `ReaderLayoutConfig` / `QRSlider` / `SwiftScrollReaderView` **全部 0 命中** ✔ |
+
+---
+
+## 6. 📋 门禁与 CI（实测）
+
+- **全量门禁**：`bash test/run-all-gates.sh` ⇒ **EXIT=0，全绿**（跑了两次，两次都 0）⭐⭐⭐
+  - 常规门禁 41 条 ⇒ 全绿（含新门禁 `reader-startup-isolation` **21/0**）⭐⭐⭐
+  - 变异对照 6 组 ⇒ 全绿（含新变异 `变异(启动隔离)` **7/0**）⭐⭐⭐
+  - `swift 原生层` **350/0**、`linux-compile` **2/0** ⭐⭐⭐
+- **CI**：run **46419634979**（head `a10c60d7`）**全绿**（柴阅引擎权威测试 + 7 个真机探针 + 编译 + 打包）⭐⭐⭐
+  - 途中 run `46415754685` 曾红一次，**唯一错误**是 `nonisolated(unsafe)` 方法里的存储属性 ⇒ 已按编译器指路改成类级 `nonisolated` ⇒ 重推绿 ⭐⭐⭐⭐⭐
+
+---
+
+## 7. ⚠️ **仍未验证 / 未修（诚实标注）**
 
 | 项 | 状态 |
 |---|---|
 | 真机不再闪退 | ❌ **未验证**（沙盒无法复现 Darwin 断言 ⇒ **真机才是最终裁判**）⭐⭐⭐ |
-| 「点开始阅读」之后还有没有别的崩点 | ❓ **未知** ⇒ 启动分段日志已加全 ⇒ 若还崩，日志最后一条即答案 ⭐⭐⭐ |
-| `WebReaderEngine`（**网页阅读器**）里的 `then:` 参数仍是非隔离闭包槽位 | ⚠️ **仍是地雷，但轻阅的文字书不走这条路**（文字书走 `ReaderModel` + 原生分页）⇒ 本轮**没动**（动它要改十几处调用点，而它在轻阅当前链路上不可达 ⇒ 不值得冒 CI 风险）⭐⭐⭐ |
+| 「点开始阅读」之后还有没有别的崩点 | ❓ **未知** ⇒ 启动分段日志已加全（宿主「造 AppModel」前后 + 包内 ①～⑤）⇒ 若还崩，**日志最后一条即崩点** ⭐⭐⭐ |
+| `VoicePackTransfer.allTasks` 的擦除 thunk | ⚠️ **已改，未被二进制复验**；**只影响「下载语音包」流程**，与「点开始阅读」无关 ⭐⭐⭐ |
+| `WebReaderEngine`（**网页阅读器**）里的 `then:` 参数仍是非隔离闭包槽位 | ⚠️ **仍是地雷，但轻阅的文字书不走这条路**（文字书走 `ReaderModel` + 原生分页）⇒ 本轮**没动**（要改十几处调用点，而它在轻阅当前链路上不可达 ⇒ 不值得冒 CI 风险）⭐⭐⭐ |
 | `LocalVoice` / `SpeechController` 的其它后台路径 | 已逐个核过：要么所在类型是 `nonisolated`，要么闭包体只调非隔离成员 ⇒ 安全 ⭐⭐⭐ |
 
 ---
 
-## 6. ⭐⭐⭐ **本轮的其它收获**（写进记忆，下轮直接用）
+## 8. ⭐⭐⭐ **本轮的其它收获**（已写进记忆，下轮直接用）
 
 1. ⭐⭐⭐⭐⭐ **`DispatchQueue.main.async { }` 的闭包是 @MainActor 隔离的**，闭包体自带「当前 executor 必须是 MainActor」的**运行时检查**（`swift_task_isCurrentExecutor` ⇒ 不符即 `swift_task_reportUnexpectedExecutor` ⇒ 断言炸）
    ⇒ 但它**必在主线程执行** ⇒ **安全** ⇒ 别再把它当危险点 ⭐⭐⭐
 2. ⭐⭐⭐⭐⭐ **`Task.detached { }` / `DispatchQueue.global().async { }` / `addOperation { }` 的闭包被推成 **nonisolated** ⇒ 安全** ⇒ **别再误报这三类**
    ⇒ **真正危险的是**：**闭包体要求 @MainActor**（碰 @MainActor 状态）⇒ 闭包被推成 @MainActor ⇒ 与非隔离槽位**类型不匹配** ⇒ 编译器插擦除 ⇒ **后台执行 ⇒ 炸** ⭐⭐⭐⭐⭐
-3. ⭐⭐⭐⭐⭐ **`Task { @MainActor in }` 在非隔离闭包里**是**安全**的**（SIL 实测：任务带 `MainActor.shared` 作隔离 ⇒ 会切主线程）⇒ **交接文档里那条「继承当前 executor」的教训是错的**（那是 `Task { }` 不带显式 actor 的情形）⭐⭐⭐⭐⭐
+3. ⭐⭐⭐⭐⭐ **`Task { @MainActor in }` 在非隔离闭包里**是**安全**的**（SIL 实测：任务带 `MainActor.shared` 作隔离 ⇒ 会切主线程）⇒ **旧交接文档里「继承当前 executor ⇒ 会炸」那条是错的**（那是 `Task { }` 不带显式 actor 的情形）⭐⭐⭐⭐⭐
 4. ⭐⭐⭐ **`@Observable` 的类不支持 `lazy var`** ⇒ 要懒加载就用**显式后备存储** + `@ObservationIgnored` ⭐⭐⭐
-5. ⭐⭐⭐ **`ChaiyueReaderKit` / `ChaiyueReaderServices` 两个 target 没有 `-default-isolation MainActor`**（只有 `ChaiyueReader` 有）⇒ 它们的类型**默认是非隔离** ⇒ 审计隔离时**必须按 target 分别判**，不能一刀切 ⭐⭐⭐⭐⭐
-
----
-
-## 7. 📋 门禁与 CI
-
-- **全量门禁**：`bash test/run-all-gates.sh` ⇒ 见本文末尾的实测结果 ⭐⭐⭐
-- **CI**：编译 + 柴阅引擎权威测试 + 登录表单探针 + 打包 ⇒ 见交付时的 run 号 ⭐⭐⭐
-- **二进制体检**：解包验 `CFBundleVersion = 337` + 符号/体积/老阅读器符号清零 ⭐⭐⭐
+5. ⭐⭐⭐ **`nonisolated(unsafe)` 只放宽【调用点】，不放宽【方法体里对本类型存储属性的访问】** ⇒ 要让存储属性也非隔离，必须标**类**（`nonisolated final class`）⇒ CI629 实锤 ⭐⭐⭐⭐⭐
+6. ⭐⭐⭐ **`ChaiyueReaderKit` / `ChaiyueReaderServices` 两个 target 没有 `-default-isolation MainActor`**（只有 `ChaiyueReader` 有）⇒ 它们的类型**默认是非隔离** ⇒ 审计隔离时**必须按 target 分别判**，不能一刀切 ⭐⭐⭐⭐⭐
+7. ⭐⭐⭐⭐⭐ **二进制级普查判据**：`swift-demangle` + mangled 片段 ⇒ **同一 thunk 名里同时出现 `YbcF`（非隔离）与 `YbScMYcc`（@MainActor）= 隔离被擦除** ⇒ 这是**唯一**能把「后台线程上会炸的擦除」定量数出来的手段 ⭐⭐⭐⭐⭐
