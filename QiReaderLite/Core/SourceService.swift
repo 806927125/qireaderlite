@@ -699,19 +699,16 @@ final class SourceService {
                 let code = diag["状态码"] ?? "?"
                 let bytes = diag["响应字节"] ?? "?"
                 let ruleJS = diag["规则是不是JS"] ?? "?"
-                var why = "书单 0 本"
-                if let c = Int(code), c >= 400 {
-                    why += "（站方返回 HTTP \(c) ⇒ 站方接口问题）"
-                } else if verdict.contains("站方返回空") {
-                    why += "（站方返回空内容，\(bytes) 字节 ⇒ 源站/站方问题）"
-                } else if let e = diag["站方msg"], !e.isEmpty {
-                    let c = diag["站方code"] ?? "?"
-                    why += "（站方接口报错 code=\(c)：\(e) ⇒ 站方/上游挂了，不是书源规则问题）"
-                } else if verdict.contains("规则未匹配") {
-                    why += "（站方有内容 \(bytes) 字节，但书的解析规则没匹配上 ⇒ 书源规则过时）"
-                } else {
-                    why += "（\(bytes) 字节，规则=\(ruleJS)）"
-                }
+                // ⭐⭐⭐⭐⭐ **归因判定搬进纯逻辑文件**（2026-11-30）⭐⭐⭐⭐⭐
+                //   ⇒ 理由：原先写在这里 ⇒ 门禁只能做**文本匹配** ⇒ **变异「把分支禁掉」时门禁不红**（假绿）⭐⭐⭐
+                //   ⇒ 现在判定在 `ExploreDiagnostics`（纯 Foundation ⇒ **Linux 可编 ⇒ 门禁真跑**）⭐⭐⭐⭐⭐
+                //   ⇒ 401/403 会带**可操作的下一步**（去该源登录面板取 token）⭐⭐⭐⭐⭐
+                let why = ExploreDiagnostics.reason(statusCode: Int(code),
+                                                      verdict: verdict,
+                                                      bytes: bytes,
+                                                      stationMsg: diag["站方msg"] ?? "",
+                                                      stationCode: diag["站方code"] ?? "?",
+                                                      ruleJS: ruleJS)
                 return why
             }
             return "书单 0 本"
@@ -1144,10 +1141,10 @@ final class SourceService {
 
         // ① 站方的全部线路（jsLib 的 host 数组）+ 当前线路
         var hosts = (try? await sourceHosts(source: source)) ?? []
-        let varsText = SourceVariables.vars(for: url)
-        var current = ""
-        if let m = try? JSONSerialization.jsonObject(with: Data(varsText.utf8)) as? [String: Any],
-           let sv = m["server"] as? String { current = sv }
+        // ⭐⭐⭐⭐⭐ **当前线路用【柴阅口径】读**（2026-11-30 上游源码实证）⭐⭐⭐⭐⭐
+        //   柴阅的 `WolfCenter.base(for:environment:)` 读的是【**站方变量**】的 `server` 项
+        //   ⇒ 那是**站方自己写的**线路 ⇒ 轻阅原先读书源变量 ⇒ 站方改了它就不同步了 ⭐⭐⭐
+        var current = SourceVariables.currentLine(for: url)
         if !current.isEmpty && !hosts.contains(current) { hosts.insert(current, at: 0) }
         guard hosts.count > 1 else { return current.isEmpty ? nil : current }
 
@@ -1251,7 +1248,10 @@ final class SourceService {
         //     ⇒ 顺带修掉「凭据形态」误判（大灰狼是 map 形态 ⇒ 不该被当凭据清掉）⭐⭐⭐
         let vars = SourceVariables.stationVarObject(for: source.bookSourceUrl)
         if vars.isEmpty {
-            engineLog("[变量] 站方变量槽里没有 map ⇒ 取不到默认表（★ 柴阅无 sourceVars op）")
+            // ⚠️⚠️ **措辞要中性**（2026-11-30 真机自检面板实锤）⭐⭐⭐
+            //   原来写「（★ 柴阅无 sourceVars op）」⇒ **★ + 自责式措辞** ⇒ 看着像故障 ⇒ 误导用户⭐⭐⭐
+            //   ⇒ 事实只是：**这个源没写过站方变量** ⇒ 默认表取不到 ⇒ 按站方自己写的为准 ⭐⭐⭐
+            engineLog("[变量] 站方变量槽里没有 map ⇒ 默认表取不到（按站方自己写的为准）")
         }
         // ⭐⭐⭐ **哪怕是空的也要落盘** ⇒ 记下「取过了」⭐
         //   （「默认表是空的」有两种意思：① 取过了、站方确实没有 ② **还没取过**）

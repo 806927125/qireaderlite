@@ -72,6 +72,54 @@ final class LegadoEngineBackend {
         }
     }
 
+    // MARK: - ⭐⭐⭐⭐⭐ 站方线路的取法（jsLib 里的 hosts）⭐⭐⭐⭐⭐
+
+    /// ⭐⭐⭐⭐⭐ **从站方 jsLib 里取「全部线路」**（2026-11-30 · 补回柴阅没有的 `sourceHosts` op）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️ **线路的形态各家不一样**（真机实测）⭐⭐⭐
+    ///   · UAA 四合一 ⇒ 顶层**数组变量** `hosts = ["uaa010.com", "uameta.ai", …]`⭐⭐⭐
+    ///   · 书山聚合 ⇒ **函数** `getHosts() { return [...] }`（适配版还叫 `ssh_getHosts()`）⭐⭐⭐
+    ///   ⇒ ⇒ 所以**变量形态与函数形态都要试**，且**名字不固定** ⇒ 逐个试一遍 ⭐⭐⭐
+    ///
+    /// ⚠️ **为什么不能用 `window.xxx`**：jsLib 顶层的 `let`/`const` 是**全局词法绑定**，
+    ///   **不是** `window` 的属性 ⇒ 只能靠**标识符解析**取到 ⇒ 这里用 `eval(name)`（try/catch 兜住未声明）⭐⭐⭐
+    ///
+    /// ⭐⭐⭐ **这段 JS 是【单一真相】** ⇒ 门禁（`test/source-host-token.test.js`）会**把它从本文件抽出来真跑**
+    ///   ⇒ 证明「hosts 数组能取到 / getHosts() 能取到 / 取不到时返回空数组」⭐⭐⭐⭐⭐
+    static let sourceHostsScript = """
+    (function () {
+      function norm(v) {
+        if (typeof v === 'string') { return v ? [v] : [] }
+        if (v && typeof v.length === 'number') {
+          var a = []
+          for (var i = 0; i < v.length; i++) { a.push(String(v[i])) }
+          return a
+        }
+        return []
+      }
+      var names = ['hosts', 'host', 'HOSTS', 'HOST', 'apiHosts', 'apiHost', 'servers', 'server', 'lines', 'domains']
+      for (var i = 0; i < names.length; i++) {
+        try {
+          var v = eval(names[i])
+          var a = norm(v)
+          if (a.length) { return JSON.stringify(a) }
+        } catch (e) {}
+      }
+      var fns = ['getHosts', 'getHost', 'getApiHosts', 'getServers', 'getLines',
+                 'ssh_getHosts', 'ssh_getStvHosts', 'getDomains']
+      for (var j = 0; j < fns.length; j++) {
+        try {
+          var f = eval(fns[j])
+          if (typeof f === 'function') {
+            var a = norm(f())
+            if (a.length) { return JSON.stringify(a) }
+          }
+        } catch (e) {}
+      }
+      return '[]'
+    })()
+    """
+
     // MARK: - 主链（全部走柴阅的 `WebBook`）
 
     private static func run(_ op: String, _ payload: [String: Any],
@@ -243,6 +291,30 @@ final class LegadoEngineBackend {
             } catch {
                 return ["ok": false, "error": String(describing: error), "msgs": []]
             }
+
+        case "sourceHosts":
+            // ⭐⭐⭐⭐⭐ **站方的全部线路**（jsLib 里的 hosts 数组）—— 2026-11-30 补回 ⭐⭐⭐⭐⭐
+            //
+            // ⚠️⚠️⚠️ **为什么这个 op 之前是坏的**（真机自检面板实锤）⭐⭐⭐⭐⭐
+            //   柴阅**没有** `sourceHosts` 这个 op ⇒ 宿主一调就报「新引擎不支持「sourceHosts」这个操作」⭐⭐⭐
+            //   ⇒ 而 `try?` 把错误吞了 ⇒ hosts = [] ⇒ **三处功能静默残废**（2026-11-30 实查）⭐⭐⭐
+            //     ① `autoPickFastestLineImpl`（自动挑最快线路）⇒ 不挑
+            //     ② `ensureFastLine`（确保用快线路 · 30 分钟缓存）⇒ 不换
+            //     ③ 登录面板里的「选线路」⇒ 选不了
+            //   ⇒ 后果：**站方变量里那条线路挂了，用户没法自救**（换不了线路）⭐⭐⭐
+            //
+            // ⭐⭐⭐ **为什么现在能做**（不是硬编码线路）⭐⭐⭐⭐⭐
+            //   柴阅有**公开 API** `web.evalJS(_:)`（`ChaiyueEngine/Engine/WebBook.swift`）
+            //   ⇒ 而 `JSRuntime.evalValue` **先加载 jsLib 再执行脚本**（`JSRuntime.swift`）
+            //   ⇒ ⇒ 跑一次就能读到站方 jsLib 里的**全局线路量** ⭐⭐⭐
+            //   ⇒ 线路的**名字各家不一样**（UAA = `hosts` 数组；书山 = `getHosts()` 函数）
+            //   ⇒ ⇒ 所以这段 JS 要**两种形态都试**（变量 + 函数）⭐⭐⭐
+            let raw = try await web.evalJS(Self.sourceHostsScript)
+            let list = (raw as? String).flatMap { s -> [String]? in
+                guard let data = s.data(using: .utf8) else { return nil }
+                return (try? JSONSerialization.jsonObject(with: data)) as? [String]
+            } ?? []
+            return ["hosts": list]
 
         case "loginViewNames":
             // ⭐⭐⭐⭐⭐ **批量求值登录项的 `viewName` 表达式**（2026-11-21 真机实证）⭐⭐⭐

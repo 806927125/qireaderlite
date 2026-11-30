@@ -132,6 +132,15 @@ declare -a GATES=(
   #   ⇒ 现在实现面改扫**柴阅的 Swift 实现**（权威）+ **真编真跑**验映射层 + **宿主 Slot 覆盖完备性**
   #     （Slot case 名单由**编译出的探针**给 ⇒ 加了新 case 立刻被抓 ⇒ 守住 build297–302 那个坑）⭐⭐⭐
   "station-capability-audit:test/station-capability-audit.test.js"
+  # ⭐⭐⭐⭐⭐ **站方线路（sourceHosts）+ 401 鉴权引导 + 自检面板的「假错误」**（2026-11-30）⭐⭐⭐⭐⭐
+  #   真机自检面板实锤：「新引擎跑「sourceHosts」失败：engineFailed("新引擎不支持「sourceHosts」这个操作")」
+  #   ⇒ **柴阅没有这个 op** ⇒ 宿主还在调老引擎的 op ⇒ `try?` 吞掉 ⇒
+  #     **线路测速 / 自动挑快线路 / 登录面板选线 三处静默残废** ⇒ 站方线路挂了也没法换 ⭐⭐⭐
+  #   ⇒ 修：用柴阅**公开的 `web.evalJS`** 跑一次 jsLib ⇒ 读到站方的线路量（hosts 数组 / getHosts()）⭐⭐⭐
+  #   ⇒ 另：401/403 的归因必须带**可操作的下一步**（去该源登录面板取 token）⇒ 判定抽到
+  #     `ExploreDiagnostics`（纯逻辑 ⇒ **门禁真跑** ⇒ 不会假绿）⭐⭐⭐⭐⭐
+  #   ⇒ 另：封面「已取消」不再判成「失败」⇒ 自检面板的错误计数干净下来⭐⭐⭐
+  "source-host-token:test/source-host-token.test.js"
   "reader-settings:test/reader-settings.test.js"
   "reader-api-surface:test/reader-api-surface.test.js"
   # ⭐⭐⭐⭐⭐ **正文阅读界面 = 柴阅那套**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
@@ -395,7 +404,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

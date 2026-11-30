@@ -186,8 +186,17 @@ struct CoverImage: View {
             guard let img = UIImage(data: data), code == 200 else { failed = true; return }
             await MainActor.run { image = img; failed = false }
         } catch {
-            engineLog("[封面] 请求失败：\(String(error.localizedDescription.prefix(80)))")
-            failed = true
+            // ⭐⭐⭐ **「取消」不是「失败」**（2026-11-30 真机自检面板实锤）⭐⭐⭐
+            //   封面请求被取消 = 视图先走了（正常）⇒ 原来打「请求失败：已取消」
+            //   ⇒ 自检面板按关键词「失败/异常/错误/超时/不可用/崩」判红 ⇒ **22 条警告里有一堆是这个**⭐⭐⭐
+            //   ⇒ ⇒ 取消单独归类 ⇒ 不再污染错误计数（真失败仍然照报）⭐⭐⭐
+            let nsErr = error as NSError
+            if nsErr.domain == NSURLErrorDomain, nsErr.code == NSURLErrorCancelled {
+                engineLog("[封面] 请求已取消（视图已离开，正常）")
+            } else {
+                engineLog("[封面] 请求失败：\(String(error.localizedDescription.prefix(80)))")
+                failed = true
+            }
         }
     }
 }

@@ -259,6 +259,28 @@ enum SourceVariables {
         return o
     }
 
+    /// ⭐⭐⭐⭐⭐ **当前线路**（**柴阅口径**）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️ **照搬柴阅的 `WolfCenter.base(for:environment:)`**（2026-11-30 上游源码实证）⭐⭐⭐⭐⭐
+    ///   柴阅读的是【**站方变量**】（`sourceVariable_`）里的 `server` 项 ⇒ 那是**站方自己写的**线路 ⭐⭐⭐
+    ///   ⇒ 而轻阅原先读的是【**书源变量**】（`sourcevars.`）⇒ **读的不是站方写的那一份** ⭐⭐⭐
+    ///   ⇒ （目前因为 `setLineVars` 是**双写**的 ⇒ 两边内容常常一样 ⇒ 看不出问题）
+    ///   ⇒ 但**站方自己改了站方变量**（`source.put`/setVariable）而宿主没同步时 ⇒ 轻阅读到的是**过期的线路** ⭐⭐⭐
+    ///   ⇒ ⇒ **对齐柴阅**：站方变量优先、书源变量兜底 ⭐⭐⭐⭐⭐
+    static func currentLine(for sourceUrl: String) -> String {
+        // ① 站方变量（柴阅的权威口径 ⇒ 站方自己写的那份）
+        if let sv = stationVarObject(for: sourceUrl)["server"] as? String {
+            let t = sv.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { return t }
+        }
+        // ② 兜底：书源变量（`setLineVars` 双写 ⇒ 通常与①一致）
+        if let sv = varsMap(for: sourceUrl)["server"] {
+            let t = sv.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { return t }
+        }
+        return ""
+    }
+
     /// ⭐⭐⭐ **把 JSON 串解析成字典**（容错 ⇒ 解析不了就当空）⭐⭐⭐
     static func varsJSONObject(_ raw: String) -> [String: Any] {
         guard let d = raw.data(using: .utf8),
