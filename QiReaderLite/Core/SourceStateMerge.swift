@@ -56,13 +56,19 @@ enum SourceStateMerge {
 
     /// ⭐⭐⭐⭐⭐ **登录信息：合并引擎回传的那份** ⭐⭐⭐⭐⭐
     ///
-    /// ⚠️ **引擎那份整个是空** ⇒ ⇒ 返回 `nil` = **「整份清空」** ⭐⭐⭐
-    ///   ⇒ 站方 `putLoginInfo({})`（logout）⇒ **仍然生效** ⭐⭐⭐
-    ///   ⇒ 而并发的旧快照若整份为空 ⇒ 本地也基本是空 ⇒ 无害 ⭐⭐⭐
+    /// ⚠️⚠️⚠️ **引擎那份整个是空 ⇒ 【不动本地】**（2026-12-01 真机实证后改判）⭐⭐⭐
+    ///   ⇒ 用户报：「UAA 的口令获取，**App 一重启登录口令就没了**」⭐⭐⭐
+    ///   ⇒ 而「整份空」有**两种**可能：站方主动清（logout）**或** 引擎那边这次没读到 ⭐⭐⭐
+    ///     ⇒ **分不清** ⇒ ⇒ **保守：不动本地**（宁可留着旧的，也别把用户的口令/令牌吃掉）⭐⭐⭐
+    ///   ⇒ 代价：站方 `putLoginInfo({})`（**整份**清空）不生效了 ⭐⭐⭐
+    ///     ⇒ 但站方**单键置空**（`putLoginInfo({token:""})`）仍会生效 ⭐⭐⭐
+    ///       （那是非空 map 里某个键为空 ⇒ 走逐键合并 ⇒ 采纳空值）⭐⭐⭐
+    ///   ⇒ **彻底解决要靠【引擎侧按键级增量】**（下一版）⭐⭐⭐
     static func mergeLoginInfo(local: [String: String],
                                incomingJSON: String) -> [String: String]? {
         let incoming = decodeStringMap(incomingJSON)
-        guard !incoming.isEmpty else { return nil }   // ⇒ 整份清空
+        // ⚠️ 引擎那份整个是空 ⇒ ⇒ **不动本地**（★ 别把用户的口令/令牌吃掉）⭐⭐⭐
+        guard !incoming.isEmpty else { return nil }
         return mergeMapPreservingLocal(local: local, incoming: incoming)
     }
 

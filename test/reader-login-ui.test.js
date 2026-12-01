@@ -215,6 +215,11 @@ ok(/AppPaths\.appVersionLine/.test(host),
    '⭐⭐⭐⭐⭐ 登录页底部显示 App 版本行（★ 一眼确认装的是哪一版）');
 ok(/ChaiyueGlassBadge\(\)/.test(host),
    '⭐⭐⭐⭐⭐ 登录页底部显示「玻璃：开/关」（★ 读的是柴阅的 `onGlass` 真值）');
+// ⭐⭐⭐⭐⭐ **槽位诊断**（2026-12-01 用户报「UAA 口令一重启就没了」）⭐⭐⭐⭐⭐
+//   ⇒ 口令/令牌可能落在**四个槽**里 ⇒ 哪个被清了一眼就能看出来 ⭐⭐⭐
+ok(/槽位：登录信息/.test(host) && /表单值/.test(host)
+   && /书源变量/.test(host) && /站方变量/.test(host),
+   '⭐⭐⭐⭐⭐ 登录页底部显示四个槽的条目数（★ 一眼看出哪个槽被清了）');
 // ⚠️⚠️⚠️ **徽章必须定义在【柴阅模块】里**（2026-12-01 CI 实锤过的错）⭐⭐⭐
 //   ⇒ `onGlass` 是柴阅的 **internal EnvironmentKey** ⇒ 跨模块读不到 ⭐⭐⭐
 //   ⇒ 曾经把它放在宿主门面模块里 ⇒ CI 报「'onGlass' is inaccessible due to

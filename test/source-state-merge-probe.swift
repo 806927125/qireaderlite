@@ -31,11 +31,23 @@ if let m = SourceStateMerge.mergeLoginInfo(local: local, incomingJSON: oldSnapsh
     check(false, "★ 并发的旧快照吃不掉新登录态（合并却返回 nil）")
 }
 
-// ── ② ⭐⭐⭐⭐⭐ **站方 logout（整份清空）仍然生效** ⭐⭐⭐⭐⭐
+// ── ② ⭐⭐⭐⭐⭐ **引擎那份整份空 ⇒ 【不动本地】**（2026-12-01 真机实证后改判）⭐⭐⭐⭐⭐
+//   ⇒ 用户报：「UAA 的口令获取，App 一重启登录口令就没了」⭐⭐⭐
+//   ⇒ 「整份空」分不清是【站方 logout】还是【引擎这次没读到】⇒ ⇒ 保守：不动本地 ⭐⭐⭐
+//   ⇒ 站方**单键置空**（非空 map 里某键为空）仍会被采纳 ⇒ 那才是真 logout 的形状 ⭐⭐⭐
 check(SourceStateMerge.mergeLoginInfo(local: local, incomingJSON: "") == nil,
-      "★ 引擎那份整份空 ⇒ 判「整份清空」（logout 生效）")
+      "★ 引擎那份整份空 ⇒ 判「不动本地」（★ 别把口令/令牌吃掉）")
 check(SourceStateMerge.mergeLoginInfo(local: local, incomingJSON: "{}") == nil,
-      "★ 引擎那份是 {} ⇒ 同样判「整份清空」")
+      "★ 引擎那份是 {} ⇒ 同样判「不动本地」")
+// ⚠️⚠️⚠️ **单键置空也【保留本地】**（取舍写在这里，别再改反）⭐⭐⭐
+//   ⇒ 「引擎那份某键是空」有两种可能：站方主动清（logout）**或** 并发旧快照里那格本来就空 ⭐⭐⭐
+//   ⇒ **分不清** ⇒ ⇒ 既然用户报的是「口令/令牌被吃掉」⇒ ⇒ **一律保留本地**（宁可留旧的）⭐⭐⭐
+//   ⇒ 代价：站方 logout（单键置空）不生效 ⇒ 彻底解决靠【引擎侧按键级增量】⭐⭐⭐
+if let m = SourceStateMerge.mergeLoginInfo(local: ["token": "V1"], incomingJSON: #"{"token":""}"#) {
+    check(m["token"] == "V1", "★ 单键置空 ⇒ 也保留本地（★ 宁可留旧的，也别吃掉用户刚写的）")
+} else {
+    check(false, "★ 单键置空 ⇒ 保留本地（合并却返回 nil）")
+}
 
 // ── ③ 站方**新增**的键要采纳 ──
 if let m = SourceStateMerge.mergeLoginInfo(local: ["a": "1"], incomingJSON: #"{"a":"1","b":"2"}"#) {

@@ -295,6 +295,20 @@ struct SourceLoginSheet: View {
                     .foregroundStyle(palette.secondary)
                 // ⭐ 玻璃徽章（读柴阅的 `onGlass` ⇒ 只有放在表单内部才读得到）⭐⭐⭐
                 ChaiyueGlassBadge()
+                // ⭐⭐⭐⭐⭐ **槽位诊断**（2026-12-01）⭐⭐⭐⭐⭐
+                //   ⇒ 用户报：「UAA 的口令获取，App 一重启登录口令就没了」⭐⭐⭐
+                //   ⇒ 口令/令牌可能落在**四个槽**里 ⇒ ⇒ 哪个槽被清了一眼就能看出来 ⭐⭐⭐
+                //   ⇒ ① 登录信息槽（站方 `getLoginInfoMap()` 读它）
+                //     ② 表单值槽（宿主回填输入框用它）
+                //     ③ 书源变量槽（站方 `source.get/put` 写它）
+                //     ④ 站方变量槽（站方 `source.setVariable` 写它）⭐⭐⭐
+                Text("槽位：登录信息 \(SourceVariables.loginInfo(for: source.bookSourceUrl).count) 项"
+                     + " · 表单值 \(SourceVariables.loginFormValues(for: source.bookSourceUrl).count) 项"
+                     + " · 书源变量 \(SourceVariables.varsMap(for: source.bookSourceUrl).count) 项"
+                     + " · 站方变量 \(SourceVariables.variable(for: source.bookSourceUrl).isEmpty ? "空" : "有")")
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

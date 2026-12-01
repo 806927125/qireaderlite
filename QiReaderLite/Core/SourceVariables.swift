@@ -664,9 +664,11 @@ enum SourceVariables {
     static func mergeLoginInfoJSON(_ json: String, for sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
         let cur = loginInfo(for: sourceUrl)
-        // ⚠️ 引擎那份整个是空 ⇒ ⇒ 整份清空（站方 logout ⇒ **仍然生效**）⭐⭐⭐
+        // ⚠️⚠️⚠️ 引擎那份**整个是空** ⇒ ⇒ **不动本地**（2026-12-01 真机实证后改判）⭐⭐⭐
+        //   ⇒ 用户报：「UAA 的口令获取，App 一重启登录口令就没了」⭐⭐⭐
+        //   ⇒ 「整份空」分不清是【站方 logout】还是【引擎这次没读到】⇒ ⇒ 保守：保留本地 ⭐⭐⭐
+        //   ⇒ 代价：整份 logout 不生效（单键置空仍生效）⇒ 彻底解决靠引擎侧增量 ⭐⭐⭐
         guard let merged = SourceStateMerge.mergeLoginInfo(local: cur, incomingJSON: json) else {
-            setLoginInfoJSON("", for: sourceUrl)
             return
         }
         setLoginInfoJSON(jsonString(merged.mapValues { $0 as Any }), for: sourceUrl)
