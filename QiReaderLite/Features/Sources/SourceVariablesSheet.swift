@@ -385,7 +385,11 @@ struct SourceVariablesSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("变量设置")
-                    .font(.serif(22))
+                    // ⚠️⭐⭐⭐ **不能用 `.serif(22)`**（2026-12-01 CI 实锤）⭐⭐⭐
+                    //   ⇒ 那是柴阅模块里的 **internal** 扩展 ⇒ 宿主（另一个模块）**看不见**⭐⭐⭐
+                    //   ⇒ CI 报「'serif' is inaccessible due to 'internal' protection level」⭐⭐⭐
+                    //   ⇒ 正解：用系统字体的 serif 设计（=.system(design: .serif)）⇒ 观感一致 ⭐⭐⭐
+                    .font(.system(size: 22, weight: .regular, design: .serif))
                     .foregroundStyle(palette.title)
                     .padding(.horizontal, 24)
                     .padding(.top, 24)

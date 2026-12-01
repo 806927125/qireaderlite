@@ -68,8 +68,17 @@ struct SourceDetailView: View {
         return false
     }
 
+    /// ⭐⭐⭐ 分组文字（柴阅详情面板那一行右侧显示的东西）⭐⭐⭐
+    ///
+    /// ⚠️⭐⭐⭐ **不能用 `source.groups`**（2026-12-01 CI 实锤）⭐⭐⭐
+    ///   ⇒ `groups` 是**柴阅模型**（`ChaiyueModels.BookSource`）上的计算属性 ⭐⭐⭐
+    ///   ⇒ 而宿主用的是**自己的** `BookSource`（`QiReaderLite/Core/BookSource.swift`）
+    ///     ⇒ 那边只有 `bookSourceGroup`（**一个字符串**，多个分组用逗号分隔）⭐⭐⭐
+    ///   ⇒ CI 报「value of type 'BookSource' has no member 'groups'」⭐⭐⭐
+    ///   ⇒ 正解：用宿主自己的 **`groupPath`**（按逗号拆成数组）⇒ 用「、」连接（与柴阅一致）⭐⭐⭐
+    ///     （空 ⇒ 柴阅面板自己显示「无」）⭐⭐⭐
     private var groupText: String {
-        source?.groups.joined(separator: "、") ?? ""
+        source?.groupPath.joined(separator: "、") ?? ""
     }
 
     /// ⭐⭐⭐ **宿主扩展行**（插在「分组」与「校验」之间 —— 柴阅同款层级）⭐⭐⭐

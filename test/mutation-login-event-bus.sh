@@ -31,6 +31,8 @@ FILES=("$BRIDGE" "$BUS" "$RUNTIME" "$HOST" "$DETAIL")
 # ⚠️⭐⭐⭐ **凡是被变异脚本改过的文件，都必须进这个名单**（2026-12-01 实锤）⭐⭐⭐
 #   ⇒ 漏一个 ⇒ 变异后**还原不回去** ⇒ 工作区被改坏 ⇒ 下一个变异在坏基线上跑 ⭐⭐⭐
 FILES+=("LegadoEngine/Sources/ChaiyueReader/Shims/Support/SettingRows.swift")
+FILES+=("QiReaderLite/Features/Sources/SourceVariablesSheet.swift")
+FILES+=("QiReaderLite/Features/Sources/SourceLoginSheet.swift")
 for f in "${FILES[@]}"; do cp "$f" "$TMP/$(basename "$f").bak"; done
 restore() {
   for f in "${FILES[@]}"; do cp "$TMP/$(basename "$f").bak" "$f"; done
@@ -207,6 +209,18 @@ print("     （vendor 里那个扩展被删了 ⇒ 「不传右侧值」的行�
 PY
 echo "▶ [⑫] 变异 K：把 vendor 里「不传右侧值」的构造删掉（★ CI 实锤过的错）"
 run_mutation "变异 K" "「柴阅 vendor 不能漏段」" "$TMP/mK.py"
+
+cat > "$TMP/mL.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceVariablesSheet.swift"
+s = open(p, encoding="utf-8").read()
+old = ".font(.system(size: 22, weight: .regular, design: .serif))"
+new = ".font(.serif(22))"
+assert old in s, "没找到系统字体那行"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     （宿主又用了柴阅 internal 的 .serif(22) ⇒ CI 编译不过）")
+PY
+echo "▶ [⑬] 变异 L：宿主又用柴阅 internal 的 .serif()（★ CI 实锤过的错）"
+run_mutation "变异 L" "「宿主不许用柴阅 internal API」" "$TMP/mL.py"
 
 echo "▶ [⑫] 复原后必须恢复绿"
 restore

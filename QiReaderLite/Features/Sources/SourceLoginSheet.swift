@@ -63,17 +63,10 @@ struct SourceLoginSheet: View {
     ///   ② 文字显式 `foregroundStyle` —— `.plain` 下 `.tint()` 不生效 ⇒ 蓝字要自己给
     /// ⭐⭐⭐⭐⭐ **柴阅观感的按钮样式**（浅色底 + 柴阅字色；不用轻阅那套深色玻璃）⭐⭐⭐⭐⭐
     /// ⚠️ **颜色必须由外面传进来**（`palette` 是外层 View 的实例成员 ⇒ 嵌套类型访问不到）⭐⭐⭐
-    private struct ChaiyueActionButtonStyle: ButtonStyle {
-        var tint: Color
-        var background: Color
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .foregroundStyle(tint)
-                .background(background, in: Capsule())
-                // 按压反馈（`.plain` 没有系统反馈 ⇒ 自己给一个轻微透明）
-                .opacity(configuration.isPressed ? 0.55 : 1.0)
-        }
-    }
+    /// ⚠️⭐⭐⭐ **2026-12-01：这个样式已提到【文件级】**（`ChaiyueActionButtonStyle.swift`）⭐⭐⭐
+    ///   ⇒ 原来它是**本 struct 的嵌套类型** ⇒ 「变量设置」面板（另一个文件）**用不了**
+    ///     ⇒ CI 实锤「cannot find 'ChaiyueActionButtonStyle' in scope」⭐⭐⭐
+    ///   ⇒ 现在两个面板共用一份 ⇒ 观感统一、也不重复写 ⭐⭐⭐
 
     // ⭐⭐⭐⭐⭐ **旧的手写登录表单（`loginFields` + `actionButtonsGrid`）已删**（2026-11-27）⭐⭐⭐⭐⭐
     //   ⇒ 整页现在是**柴阅的登录表单**（`ChaiyueLoginFormBridge`）⇒ 这两段已成死代码 ⭐⭐⭐

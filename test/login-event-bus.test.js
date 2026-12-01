@@ -245,5 +245,42 @@ ok(/value = EmptyView\(\)/.test(settingRows), '⭐⭐⭐ 它的 value 置空（�
 ok(/SettingRow\(icon: "key", title: "登录"\)/.test(panel),
    '⭐ 详情面板里有「不传右侧值」的行（⇒ 编译期就依赖那个扩展）');
 
+// ── ⑧ ⭐⭐⭐ 宿主不许用【柴阅模块的 internal API】（2026-12-01 CI 实锤）⭐⭐⭐
+//   ⚠️⭐⭐⭐ **为什么要有这条**：柴阅的 `Tok` / `.serif()` / `.ui()` / `.num()` / `Image(icon:)` /
+//     `.glassRow` / `.press` … **都是柴阅模块里的 internal** ⇒ 宿主（另一个模块）**用不了**⭐⭐⭐
+//   ⇒ 用错 ⇒ **只有 CI 能抓**（沙盒编不了 SwiftUI）⇒ 已连错两次 ⇒ 这里用文本提前钉住 ⭐⭐⭐
+console.log('\n=== ⑧ 宿主不许用柴阅 internal API（★ CI 才炸 ⇒ 这里提前钉）===');
+const HOST_FILES = [
+  'QiReaderLite/Features/Sources/SourceLoginSheet.swift',
+  'QiReaderLite/Features/Sources/SourceDetailView.swift',
+  'QiReaderLite/Features/Sources/SourceVariablesSheet.swift',
+  'QiReaderLite/Features/Sources/ChaiyueActionButtonStyle.swift',
+];
+const CHAIYUE_ONLY = [
+  [/\.serif\(/, '柴阅的 `.serif()` 字体扩展'],
+  [/\.ui\(/, '柴阅的 `.ui()` 字体扩展'],
+  [/\.num\(/, '柴阅的 `.num()` 字体扩展'],
+  [/Tok\./, '柴阅的 `Tok` 颜色'],
+  [/Image\(icon:/, '柴阅的 `Image(icon:)` 扩展'],
+  [/\.glassCard\(/, '柴阅的 `.glassCard`'],
+  [/\.glassRow\(/, '柴阅的 `.glassRow`'],
+  [/\.cardSurface\(/, '柴阅的 `.cardSurface`'],
+  [/\.qSheet\(/, '柴阅的 `.qSheet`'],
+  [/\.groups\b/, '柴阅模型的 `groups` 属性（宿主模型只有 `groupPath`）'],
+];
+for (const rel of HOST_FILES) {
+  const code = stripComments(read(rel));
+  ok(code.length > 0, `⑧ ${rel.split('/').pop()} 在`);
+  const hits = CHAIYUE_ONLY.filter(([pat]) => pat.test(code)).map(([, what]) => what);
+  ok(hits.length === 0,
+     `⭐ ${rel.split('/').pop()} 里没有柴阅 internal API（★ 宿主用不了）`,
+     hits.join('、'));
+}
+// ⭐⭐⭐ **「嵌套类型跨文件看不见」**（CI 实锤：`ChaiyueActionButtonStyle` 原来是嵌套的 ⇒ 变量面板用不了）
+ok(/^struct ChaiyueActionButtonStyle: ButtonStyle/m.test(read('QiReaderLite/Features/Sources/ChaiyueActionButtonStyle.swift')),
+   '⭐⭐⭐ `ChaiyueActionButtonStyle` 是【文件级】类型（★ 嵌套类型别的文件用不了 ⇒ CI 实锤）');
+ok(!/private struct ChaiyueActionButtonStyle/.test(read('QiReaderLite/Features/Sources/SourceLoginSheet.swift')),
+   '⭐⭐⭐ 登录页里不再有嵌套的那份（⇒ 只有一份实现、两个面板共用）');
+
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

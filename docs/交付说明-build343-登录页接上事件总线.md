@@ -123,6 +123,43 @@ environment.setEventHandler { event in
 
 实现面扫描补上 `define(java: "…")` 与 `loginExtensionNames` ⇒ **`reLoginView` / `upLoginData` / `upUiData` 不再被误登记成缺口**（以前清单说「`reLoginView`【待补】」而它早就实现了 ⇒ **清单在骗人**）。
 
+### ④ ⭐⭐⭐ **CI 实锤的编译错 ⇒ 已修 + 已钉进门禁**
+
+CI 第一轮 run `46592070598` 在「打包」那步红了（编译步骤被 `|| true` 吞了，真正的错在 b.log 里）：
+
+```
+ChaiyueSourceDetailPanel.swift:193:29: error: generic parameter 'Value' could not be inferred
+ChaiyueSourceDetailPanel.swift:193:68: error: missing argument for parameter 'value' in call
+```
+
+**根因不是**详情面板自己写错，而是**我们 vendor 柴阅 `SettingRows.swift` 时漏了上游那一段**：
+
+```swift
+// 柴阅上游 App/Sources/Screens/Common/SettingRows.swift
+extension SettingRow where Value == EmptyView {
+    init(icon: String? = nil, title: String, chevron: Bool = true, tint: Color? = nil) { … value = EmptyView() }
+}
+```
+
+⇒ 没有它 ⇒ `SettingRow(icon: "key", title: "登录")`（**不传右侧值**）⇒ 泛型 `Value` 推不出来 ⭐⭐⭐
+⇒ 正解：**照搬上游那段扩展**（柴阅原版一字不差）⇒ 而不是在自己这边绕 ⭐⭐⭐
+
+CI 第二轮 run `46593747812` 又抓到 **3 类宿主侧错误**（都是新面板里的「柴阅写法」搬到宿主后失效）：
+
+| 错 | 原因 | 修法 |
+|---|---|---|
+| `value of type 'BookSource' has no member 'groups'` | `groups` 是**柴阅模型**的计算属性；宿主有自己的 `BookSource` | 改用宿主的 `groupPath`（按逗号拆）⇒ 用「、」连接（与柴阅一致） |
+| `cannot find 'ChaiyueActionButtonStyle' in scope`（4 处） | 它是 `SourceLoginSheet` 的**嵌套类型** ⇒ 跨文件看不见 | **提到文件级**（新文件 `ChaiyueActionButtonStyle.swift`）⇒ 两个面板共用一份 |
+| `'serif' is inaccessible due to 'internal' protection level` | `.serif()` 是**柴阅模块的 internal** 字体扩展 | 改用系统字体 `.system(size: 22, design: .serif)`（观感一致） |
+
+**并把这一类错钉进门禁**（沙盒编不了 SwiftUI ⇒ 只有 CI 能抓 ⇒ 用文本提前钉）：
+
+- `test/login-event-bus.test.js` 新增第 ⑦ 节「柴阅 vendor 完整性」+ 第 ⑧ 节「宿主不许用柴阅 internal API」
+  （扫 `.serif(` / `.ui(` / `.num(` / `Tok.` / `Image(icon:` / `.glassCard` / `.glassRow` / `.qSheet` / `.groups` 等 10 类 + 「按钮样式必须是文件级」）⇒ **67 项**
+- `test/mutation-login-event-bus.sh` 新增**变异 K**（删掉 vendor 那段扩展）与**变异 L**（宿主又用 `.serif()`）⇒ 门禁必须红（**14/14 绿**）
+
+⚠️ 顺带修**变异脚本自己的一个 bug**：被变异改过的文件没进备份/还原名单 ⇒ 变异 K 跑完**没还原** ⇒ 工作区被改坏 ⇒ 下一个变异在坏基线上跑（实测基线直接红）⇒ 现在 `FILES+=(…)` 补齐，还原已验证 ✓
+
 ---
 
 ## 4. ⭐⭐⭐⭐⭐ **顺手修了一条【长期假绿】的门禁**（这条你要知道）
