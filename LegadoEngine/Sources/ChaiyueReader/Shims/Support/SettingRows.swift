@@ -39,6 +39,30 @@ struct SettingRow<Value: View>: View {
     }
 }
 
+// ⭐⭐⭐⭐⭐ **【搬运补齐】`SettingRow` 的「无右侧值」构造**（2026-12-01 CI 实锤）⭐⭐⭐⭐⭐
+//   ⚠️⚠️⚠️ **为什么必须补**：柴阅上游有这一段扩展（`App/Sources/Screens/Common/SettingRows.swift`），
+//     **我们 vendor 时漏了** ⇒ 于是 `SettingRow(icon: "key", title: "登录")`（**不传右侧值**）
+//     ⇒ 编译器推不出泛型 `Value` ⇒ CI 报：
+//     「generic parameter 'Value' could not be inferred」
+//     +「missing argument for parameter 'value' in call」⭐⭐⭐
+//   ⇒ 正解：**照搬上游**（`where Value == EmptyView` 的 init）⇒ 柴阅原版一字不差 ⭐⭐⭐
+// ⭐⭐⭐⭐⭐ **【搬运补齐】`SettingRow` 的「无右侧值」构造**（2026-12-01 CI 实锤）⭐⭐⭐⭐⭐
+//   ⚠️⚠️⚠️ **为什么必须补**：柴阅上游有这一段扩展（`App/Sources/Screens/Common/SettingRows.swift`），
+//     **我们 vendor 时漏了** ⇒ 于是 `SettingRow(icon: "key", title: "登录")`（**不传右侧值**）
+//     ⇒ 编译器推不出泛型 `Value` ⇒ CI 报：
+//     「generic parameter 'Value' could not be inferred」
+//     +「missing argument for parameter 'value' in call」⭐⭐⭐
+//   ⇒ 正解：**照搬上游**（`where Value == EmptyView` 的 init）⇒ 柴阅原版一字不差 ⭐⭐⭐
+extension SettingRow where Value == EmptyView {
+    init(icon: String? = nil, title: String, chevron: Bool = true, tint: Color? = nil) {
+        self.icon = icon
+        self.title = title
+        self.chevron = chevron
+        self.tint = tint
+        value = EmptyView()
+    }
+}
+
 struct RowIcon: View {
     let symbol: String
     var tint: Color?

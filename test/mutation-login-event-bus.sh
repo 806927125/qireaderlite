@@ -28,6 +28,9 @@ DETAIL="QiReaderLite/Features/Sources/SourceDetailView.swift"
 
 TMP="$(mktemp -d)"
 FILES=("$BRIDGE" "$BUS" "$RUNTIME" "$HOST" "$DETAIL")
+# ⚠️⭐⭐⭐ **凡是被变异脚本改过的文件，都必须进这个名单**（2026-12-01 实锤）⭐⭐⭐
+#   ⇒ 漏一个 ⇒ 变异后**还原不回去** ⇒ 工作区被改坏 ⇒ 下一个变异在坏基线上跑 ⭐⭐⭐
+FILES+=("LegadoEngine/Sources/ChaiyueReader/Shims/Support/SettingRows.swift")
 for f in "${FILES[@]}"; do cp "$f" "$TMP/$(basename "$f").bak"; done
 restore() {
   for f in "${FILES[@]}"; do cp "$TMP/$(basename "$f").bak" "$f"; done
@@ -183,6 +186,27 @@ print("     （详情面板的「变量设置」行被改名/删了）")
 PY
 echo "▶ [⑪] 变异 J：详情面板不接「变量设置」"
 run_mutation "变异 J" "「书源级的事得有地方放」" "$TMP/mJ.py"
+
+cat > "$TMP/mK.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueReader/Shims/Support/SettingRows.swift"
+s = open(p, encoding="utf-8").read()
+old = """extension SettingRow where Value == EmptyView {
+    init(icon: String? = nil, title: String, chevron: Bool = true, tint: Color? = nil) {
+        self.icon = icon
+        self.title = title
+        self.chevron = chevron
+        self.tint = tint
+        value = EmptyView()
+    }
+}
+
+"""
+assert old in s, "没找到 vendor 的 EmptyView 扩展"
+open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+print("     （vendor 里那个扩展被删了 ⇒ 「不传右侧值」的行编译不过）")
+PY
+echo "▶ [⑫] 变异 K：把 vendor 里「不传右侧值」的构造删掉（★ CI 实锤过的错）"
+run_mutation "变异 K" "「柴阅 vendor 不能漏段」" "$TMP/mK.py"
 
 echo "▶ [⑫] 复原后必须恢复绿"
 restore

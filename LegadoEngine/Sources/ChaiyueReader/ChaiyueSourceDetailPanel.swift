@@ -175,6 +175,11 @@ public struct ChaiyueSourceDetailPanel: View {
                         Button {
                             row.run()
                         } label: {
+                            // ⚠️ **这里可以带右侧值**（`SettingRow` 的 `value` 是 @ViewBuilder 属性 ⇒
+                            //   闭包里写 `if let` 没问题 ⇒ 泛型 `Value` 推得出来）⭐⭐⭐
+                            //   ⇒ 而**不传右侧值**的那些行（「登录 / 分享 / 删除」）靠的是
+                            //     **上游那个 `where Value == EmptyView` 的扩展**
+                            //     （我们 vendor 时漏了 ⇒ CI 实锤 ⇒ 已补齐）⭐⭐⭐
                             SettingRow(icon: row.icon,
                                        title: row.title,
                                        chevron: row.chevron,

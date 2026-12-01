@@ -227,5 +227,23 @@ if (!swiftc) {
   }
 }
 
+// ── ⑦ ⭐⭐⭐ 柴阅 vendor 完整性：搬运时不能漏段 ⭐⭐⭐
+//   ⚠️⭐⭐⭐ **2026-12-01 CI 实锤**：我们 vendor 柴阅 `SettingRows.swift` 时**漏了**上游那段
+//   `extension SettingRow where Value == EmptyView`（不传右侧值的构造）⭐⭐⭐
+//   ⇒ 于是书源详情面板里的「登录 / 分享 / 删除」行（不传右侧值）⇒ **泛型 `Value` 推不出来**
+//     ⇒ CI 报「generic parameter 'Value' could not be inferred」⭐⭐⭐
+//   ⇒ 沙盒编不了 SwiftUI ⇒ **只有 CI 能抓** ⇒ 这里用文本把「vendor 不能漏段」钉住 ⭐⭐⭐
+console.log('\n=== ⑦ 柴阅 vendor 完整性（搬运时漏一段 ⇒ CI 才炸）===');
+const settingRows = stripComments(read('LegadoEngine/Sources/ChaiyueReader/Shims/Support/SettingRows.swift'));
+ok(settingRows.length > 0, '⑦ 柴阅的 SettingRows.swift 在');
+ok(/extension SettingRow where Value == EmptyView/.test(settingRows),
+   '⭐⭐⭐ vendor 里有「不传右侧值」的 SettingRow 构造（★ 上游有、我们曾漏 ⇒ CI 实锤）');
+ok(/init\(icon: String\? = nil, title: String, chevron: Bool = true, tint: Color\? = nil\)/.test(settingRows),
+   '⭐⭐⭐ 那个构造的参数与上游一致');
+ok(/value = EmptyView\(\)/.test(settingRows), '⭐⭐⭐ 它的 value 置空（⇒ 右侧不画）');
+// ⭐ 面板里「不传右侧值」的行必须存在（⇒ 依赖上面那个扩展）
+ok(/SettingRow\(icon: "key", title: "登录"\)/.test(panel),
+   '⭐ 详情面板里有「不传右侧值」的行（⇒ 编译期就依赖那个扩展）');
+
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);
