@@ -196,4 +196,14 @@ CI 第二轮 run `46593747812` 又抓到 **3 类宿主侧错误**（都是新面
 - `QingYue-build343-noprov.zip`（去掉描述文件，给想自己签名的场合）
 - CI：`main` 推送触发（出 IPA + 跑柴阅引擎的权威测试 + 三个真引擎探针）
 
-⚠️ CI 跑的是 **iOS 目标编译**（沙盒只能编 Linux 那部分）⇒ **SwiftUI 层的类型错只有 CI 能抓** ⇒ 这一版的 UI 改动以 CI 结果为准。
+**本版实测数据**：
+
+| 项 | 结果 |
+|---|---|
+| 全量门禁（**最终代码**上跑的） | ⭐ **总计 通过 2415 / 失败 0 / 跳过 0 · EXIT=0**（★ 这次退出码是**有意义**的：脚本已修成「有失败就 exit 1」）⭐⭐⭐ |
+| CI run `46624606632` | ⭐ **全绿**（柴阅引擎权威测试 + 5 个真引擎探针 + iOS 编译 + 打包）⇒ **交付产物出自此 run** ⭐⭐⭐ |
+| CI run `46627115597` | ⭐ **全绿**（只推了一次门禁判据微调，**App 代码未变**）⭐⭐⭐ |
+| 二进制复验 | `CFBundleVersion = 343`；**隔离擦除 thunk = 0**；`glassSurface` 9 符号 / `glassEffect` 74 符号（玻璃完好）；`LoginEventBus` 92 符号；`upUiData` 字面量在二进制里（别名已编译进去）⭐⭐⭐ |
+| 新界面进包 | `ChaiyueSourceDetailPanel` 192 / `SourceDetailView` 146 / `SourceVariablesSheet` 177 / `ChaiyueActionButtonStyle` 123 个符号 ⇒ 三个新面板**确实编进 App target** ⭐⭐⭐ |
+
+⚠️ CI 跑的是 **iOS 目标编译**（沙盒只能编 Linux 那部分）⇒ **SwiftUI 层的类型错只有 CI 能抓** ⇒ 这一版的 UI 改动以 CI 结果为准（本次 CI 连抓 **2 轮**编译错，都已修并钉进门禁）。
