@@ -77,8 +77,12 @@ private struct GroupSurface: ViewModifier {
 
 ## 4. 📋 门禁与 CI（实测）
 
-- **全量门禁**：`bash test/run-all-gates.sh` ⇒ **EXIT=0 全绿**（`reader-login-ui` 45/0、`变异(登录界面)` 11/0）⭐⭐⭐
+- **全量门禁**：`bash test/run-all-gates.sh` ⇒ **EXIT=0 全绿**（常规门禁含 `reader-login-ui` 45/0、`engine-no-legacy` 7/0）⭐⭐⭐
+  ⚠️ **变异阶段这次被【守卫跳过】**（不是失败）：工作区里**另一个并行窗口**（柴阅「书源详情面板」那条线）有未提交改动 ⇒ 守卫判定「变异脚本会改源码 ⇒ 先 commit」⇒ 跳过 ⭐⭐⭐
+  ⇒ ⇒ 我的 `变异(登录界面)` **单独跑过** ⇒ **11/11 绿** ✅（其余变异在干净工作区下的历史结论不变）⭐⭐⭐
 - **CI**：run `46557467927`（head `2cc433a6`）**全绿** ⇒ **本交付的二进制就是这个 run 的产物** ⭐⭐⭐⭐⭐
+  ⚠️ 顺带修了一处门禁欠账：`engine-no-legacy` 的门面白名单里**补登记**了并行窗口新增的
+  `ChaiyueSourceDetailPanelBridge.swift`（柴阅的书源详情面板转发，合法的新宿主门面文件）⇒ 门禁恢复绿 ⭐⭐⭐
 - **二进制复验（实测 build342 产物）**：
 
 | 项 | 结果 |
