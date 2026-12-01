@@ -248,6 +248,8 @@ ok(/SettingRow\(icon: "key", title: "登录"\)/.test(panel),
 // ── ⑧ ⭐⭐⭐ 宿主不许用【柴阅模块的 internal API】（2026-12-01 CI 实锤）⭐⭐⭐
 //   ⚠️⭐⭐⭐ **为什么要有这条**：柴阅的 `Tok` / `.serif()` / `.ui()` / `.num()` / `Image(icon:)` /
 //     `.glassRow` / `.press` … **都是柴阅模块里的 internal** ⇒ 宿主（另一个模块）**用不了**⭐⭐⭐
+//   ⚠️ **`glassCard` 不在禁列**：宿主**自己**就有一个 `glassCard`（`App/Components.swift`）⭐⭐⭐
+//   ⇒ 禁它会误伤宿主自己的实现 ⇒ 只禁**柴阅独有**的那些 ⭐⭐⭐
 //   ⇒ 用错 ⇒ **只有 CI 能抓**（沙盒编不了 SwiftUI）⇒ 已连错两次 ⇒ 这里用文本提前钉住 ⭐⭐⭐
 console.log('\n=== ⑧ 宿主不许用柴阅 internal API（★ CI 才炸 ⇒ 这里提前钉）===');
 const HOST_FILES = [
@@ -262,7 +264,6 @@ const CHAIYUE_ONLY = [
   [/\.num\(/, '柴阅的 `.num()` 字体扩展'],
   [/Tok\./, '柴阅的 `Tok` 颜色'],
   [/Image\(icon:/, '柴阅的 `Image(icon:)` 扩展'],
-  [/\.glassCard\(/, '柴阅的 `.glassCard`'],
   [/\.glassRow\(/, '柴阅的 `.glassRow`'],
   [/\.cardSurface\(/, '柴阅的 `.cardSurface`'],
   [/\.qSheet\(/, '柴阅的 `.qSheet`'],
