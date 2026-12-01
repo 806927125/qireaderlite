@@ -145,10 +145,12 @@ struct SourceLoginSheet: View {
         //   卡片 → `extraCards`（进同一滚动流）：站方原文 / 变量 / 番茄兜底 / 检测结果 ⭐⭐⭐
         //   关闭 → `bottomLeading`（进底部条左侧）⭐⭐⭐
         ZStack {
-            // ⭐⭐⭐⭐⭐ **整页底色 = 柴阅的 `Tok.bg`（浅色）**⭐⭐⭐⭐⭐
-            //   ⚠️ 轻阅根部强制 `.preferredColorScheme(.dark)` ⇒ 柴阅的动态色会取【深色】那套
-            //   ⇒ ⇒ 这里**强制浅色**（与柴阅一致）⇒ 登录页整页是柴阅那套浅色玻璃 + 明黄 ⭐⭐⭐⭐⭐
-            palette.bg.ignoresSafeArea()
+            // ⭐⭐⭐⭐⭐ **不铺不透明底** ⇒ 露出【系统玻璃】⭐⭐⭐⭐⭐
+            //   ⇒ 柴阅的做法：`presentSheet` **直接呈现、不加背景**（`SourcePresenter.swift`）
+            //     ⇒ iOS 26 上系统 sheet 就是 Liquid Glass ⇒ **整页一块大玻璃**
+            //     ⇒ 玻璃透出**下面的书源列表页** ⇒ 那才是柴阅登录页的样子 ⭐⭐⭐⭐⭐
+            //   ⚠️ 我上一版铺了不透明的 `palette.bg` ⇒ **把玻璃盖死了** ⇒ 用户：「你搬过来的不是玻璃啊」⭐⭐⭐
+            //   ⇒ ⇒ 现在：**什么底都不铺** ⇒ 系统玻璃自己会处理 ⭐⭐⭐⭐⭐
             ChaiyueLoginFormBridge(rows: loginRows,
                                    title: source.name,
                                    values: formValuesBinding,
@@ -250,10 +252,10 @@ struct SourceLoginSheet: View {
     private func chaiyueCard<C: View>(@ViewBuilder content: () -> C) -> some View {
         content()
             .padding(12)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(palette.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(palette.separator, lineWidth: 1)
+                    .stroke(palette.separator, lineWidth: 0.5)
             )
     }
 
@@ -313,10 +315,10 @@ struct SourceLoginSheet: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(palette.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(palette.separator, lineWidth: 1)
+                    .stroke(palette.separator, lineWidth: 0.5)
             )
         }
         .buttonStyle(.plain)
@@ -418,9 +420,9 @@ struct SourceLoginSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
-        .background(palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(palette.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(palette.separator, lineWidth: 1))
+                .stroke(palette.separator, lineWidth: 0.5))
     }
 
     // MARK: - 书源变量（线路/服务器）
@@ -490,9 +492,9 @@ struct SourceLoginSheet: View {
                 .padding(8)
                 // ⚠️ 这里用 `.regular` 磨砂档（等宽小字要看得清）；
                 //    站方的邮箱/密码框用 `.clear` 通透档（栖阅同款）
-                .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(palette.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(palette.separator, lineWidth: 1))
+                    .stroke(palette.separator, lineWidth: 0.5))
             // ⚠️ 空的时候**说清为什么空**（2026-10-24 真机：空框让人以为是 App 坏了）
             if variableText.isEmpty {
                 Text("现在是空的 ⇒ 站方走它自己的默认表（Legado 语义）。点下面的「**测速并选最快线路**」会跑一次站方 jsLib，把默认变量和线路一起拉回来。")
@@ -724,9 +726,9 @@ struct SourceLoginSheet: View {
             }
         }
         .padding(12)
-        .background(palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(palette.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(palette.separator, lineWidth: 1))
+                .stroke(palette.separator, lineWidth: 0.5))
     }
 
     // MARK: - 动作
@@ -1081,8 +1083,8 @@ extension View {
             .foregroundStyle(p.field)
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
-            .background(p.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(p.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(p.separator, lineWidth: 1))
+                .stroke(p.separator, lineWidth: 0.5))
     }
 }

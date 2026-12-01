@@ -168,7 +168,18 @@ PY
 echo "▶ [⑨] 变异 H：文件级 extension 里改用实例成员 palette（★ CI646 实锤过的错）"
 run_mutation "变异 H" "「文件级 extension 拿不到实例成员」" "$TMP/mH.py"
 
-echo "▶ [⑩] 复原后必须恢复绿"
+cat > "$TMP/mI.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceLoginSheet.swift"
+s = open(p, encoding="utf-8").read()
+n = s.count("palette.fill")
+assert n > 0, "没找到 palette.fill"
+open(p, "w", encoding="utf-8").write(s.replace("palette.fill", "palette.card"))
+print("     （玻璃底 fill 换成不透明 card ⇒ 玻璃没了）")
+PY
+echo "▶ [⑩] 变异 I：把玻璃底 fill 换成不透明 card（★ 用户点破过的错）"
+run_mutation "变异 I" "「登录界面必须是玻璃」" "$TMP/mI.py"
+
+echo "▶ [⑪] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
   ok 0 "复原后门禁恢复绿"

@@ -115,8 +115,16 @@ ok(!/glassCard/.test(host),
    '⭐ 登录界面里不再用轻阅的 glassCard（⇒ 卡片也是柴阅观感：card 底 + separator 描边）');
 ok(!/PageBackdrop/.test(host),
    '⭐ 登录界面不再用轻阅的 PageBackdrop（⇒ 底色换成柴阅的 Tok.bg）');
-ok(/ChaiyueLoginPalette/.test(host) && /palette\.bg/.test(host) && /palette\.card/.test(host),
-   '⭐ 用的是柴阅的 ChaiyueLoginPalette（bg / card / field / secondary / accent 全套）');
+ok(/ChaiyueLoginPalette/.test(host) && /palette\.fill/.test(host)
+   && /palette\.field/.test(host) && /palette\.accent/.test(host),
+   '⭐ 用的是柴阅的 ChaiyueLoginPalette（fill / field / secondary / accent 全套）');
+// ⭐⭐⭐⭐⭐ **必须是【玻璃】**（2026-12-01 用户：「柴阅的登录 ui 是一块大玻璃……你搬过来的不是玻璃」）⭐⭐⭐⭐⭐
+ok(!/palette\.card/.test(host),
+   '⭐⭐⭐⭐⭐ 登录界面没有不透明底 card（⇒ 玻璃透得出来；柴阅玻璃卡 = Tok.gFill 半透明底）');
+ok(!/palette\.bg\.ignoresSafeArea/.test(host),
+   '⭐⭐⭐⭐⭐ 登录界面没有铺不透明底（⇒ 柴阅 presentSheet 就是「直接呈现不加背景」⇒ 系统玻璃透出下面的书源列表页）');
+ok(/palette\.fill/.test(host),
+   '⭐⭐⭐⭐⭐ 卡片底用柴阅的玻璃色 fill（= Tok.gFill）+ separator（= Tok.gLine）描边');
 ok(/preferredColorScheme\(\.light\)/.test(host),
    '⭐ 登录页强制浅色（⇒ 柴阅那套动态色取浅色值；轻阅根部强制深色会取深色那套）');
 ok(/public typealias ChaiyueLoginPalette = ChaiyueReader\.ChaiyueLoginPalette/.test(bridge),
