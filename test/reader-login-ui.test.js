@@ -128,8 +128,12 @@ ok(!/palette\.bg\.ignoresSafeArea/.test(host),
    '⭐⭐⭐⭐⭐ 登录界面没有铺不透明底（⇒ 柴阅 presentSheet 就是「直接呈现不加背景」⇒ 系统玻璃透出下面的书源列表页）');
 ok(/palette\.fill/.test(host),
    '⭐⭐⭐⭐⭐ 卡片底用柴阅的玻璃色 fill（= Tok.gFill）+ separator（= Tok.gLine）描边');
-ok(/preferredColorScheme\(\.light\)/.test(host),
-   '⭐ 登录页强制浅色（⇒ 柴阅那套动态色取浅色值；轻阅根部强制深色会取深色那套）');
+// ⚠️⚠️⚠️ **2026-12-01 改判**：不再强制浅色 ⭐⭐⭐
+//   ⇒ 柴阅/栖阅的玻璃是**动态色**（`Tok` 随系统深浅）⇒ 深色 App 下就是深色玻璃 ⭐⭐⭐
+//   ⇒ 轻阅以前强制浅色 ⇒ **浅色玻璃压深色底** ⇒ 不通透 ⇒ 「不像一块大玻璃」⭐⭐⭐
+//   ⇒ 现在**跟随 App 主题** ⇒ 玻璃与字色自洽（深色玻璃 + 浅色字）⭐⭐⭐
+ok(!/preferredColorScheme\(\.light\)/.test(host),
+   '⭐⭐⭐ 登录页**跟随 App 主题**（★ 强制浅色 ⇒ 浅色玻璃压深色底 ⇒ 不通透）');
 ok(/public typealias ChaiyueLoginPalette = ChaiyueReader\.ChaiyueLoginPalette/.test(bridge),
    '⭐ 门面转出了 ChaiyueLoginPalette（宿主不能 import ChaiyueReader ⇒ 必须转出）');
 ok(/public var bg: Color/.test(form) && /public var card: Color/.test(form),
@@ -216,6 +220,25 @@ ok(/public struct ChaiyueGlassBadge/.test(badgeSrc),
    '⭐⭐⭐ 玻璃徽章在门面里（★ `onGlass` 是柴阅模块的 internal key ⇒ 宿主读不到 ⇒ 必须柴阅侧读）');
 ok(/@Environment\(\\\.onGlass\)/.test(badgeSrc),
    '⭐⭐⭐⭐⭐ 徽章读的就是柴阅的 `onGlass`（★ 不是自己编的状态）');
+
+// ── ②E ⭐⭐⭐⭐⭐ **外面那一层也要是玻璃**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐
+//   ⇒ 用户原话：「现在是玻璃了，但是**外面这一层没有**」⭐⭐⭐
+//   ⇒ 里面的卡片玻璃生效了（`onGlass` ⇒ `Tok.gFill`）⇒ 但**面板整体**还是
+//     SwiftUI sheet 的浅色不透明底 ⇒ 不通透 ⇒ 不像柴阅那块「一整块大玻璃」⭐⭐⭐
+//   ⇒ 柴阅那块 = **整个 sheet 一块系统玻璃**（它是 UIKit `present`）⭐⭐⭐
+console.log('\n=== ②E 外面那一层也要是玻璃（★ 一整块大玻璃）===');
+ok(/\.presentationBackground\(\.clear\)/.test(host),
+   '⭐⭐⭐⭐⭐ 登录页 sheet 背景透明（★ 玻璃才采得到下面的书源列表页）');
+ok(/\.liquidGlass\(cornerRadius: 38, variant: \.clear/.test(host),
+   '⭐⭐⭐⭐⭐ 登录页整体套【系统玻璃】（★ iOS 26 的 `.glassEffect` ⇒ 柴阅那套）');
+ok(/\.frame\(maxWidth: \.infinity, maxHeight: \.infinity\)/.test(host),
+   '⭐⭐⭐ 玻璃铺满整块面板（★ 否则只有内容那一段是玻璃）');
+ok(/preferredColorScheme\(\.light\)/.test(host) === false,
+   '⭐⭐⭐⭐⭐ 登录页**不强制浅色**（★ 柴阅的玻璃是动态色 ⇒ 浅色玻璃压深色底就不通透）');
+const detailTxt = stripComments(read('QiReaderLite/Features/Sources/SourceDetailView.swift'));
+ok(/\.presentationBackground\(\.clear\)/.test(detailTxt)
+   && /\.liquidGlass\(cornerRadius: 38, variant: \.clear/.test(detailTxt),
+   '⭐⭐⭐⭐⭐ 书源详情面板同样是「一整块大玻璃」');
 
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

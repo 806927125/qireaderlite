@@ -164,8 +164,9 @@ ok(/title: "变量设置"/.test(detail) && /showVars = true/.test(detail),
    '⭐⭐⭐ 详情面板里有「变量设置」行（⇒ 点它开变量面板）');
 ok(/sheet\(isPresented: \$showVars\)/.test(detail) && /SourceVariablesSheet\(source:/.test(detail),
    '⭐⭐⭐ 「变量设置」⇒ 打开 `SourceVariablesSheet`');
-ok(/title: "登录与设置"/.test(detail) && /showLogin = true/.test(detail),
-   '⭐⭐⭐ 详情面板里有「登录与设置」行');
+// ⚠️ 2026-12-01：这行**改名成「登录」**（照搬柴阅措辞 ⇒ 见第 ⑩ 节）⭐⭐⭐
+ok(/title: "登录"/.test(detail) && /showLogin = true/.test(detail),
+   '⭐⭐⭐ 详情面板里有「登录」行（★ 柴阅原版措辞）');
 ok(/sheet\(isPresented: \$showLogin\)/.test(detail) && /SourceLoginSheet\(source:/.test(detail),
    '⭐⭐⭐ 「登录与设置」⇒ 打开 `SourceLoginSheet`');
 ok(panel.length > 0 && facade.length > 0, '⑤ 柴阅的书源详情面板 + 门面转发在');
@@ -290,6 +291,18 @@ ok(!/private struct ChaiyueActionButtonStyle/.test(read('QiReaderLite/Features/S
 console.log('\n=== ⑨ 静态解析丢 label（★ 否则登录页会冒出一堆输入框）===');
 ok(/== "label" \{ return nil \}/.test(host),
    '⭐⭐⭐ 静态解析跳过 `label` 行（★ 与柴阅解析器一致）');
+
+// ── ⑩ ⭐⭐⭐⭐⭐ **层级：登录必须先进【书源详情面板】（柴阅层级）** ⭐⭐⭐⭐⭐
+//   ⇒ 用户原话（2026-12-01）：「登录应该先进的是图二这种，然后点登录再试书源登录」⭐⭐⭐
+//   ⇒ 柴阅：点源行 ⇒ 书源详情面板 ⇒ 点「登录」⇒ 才进书源登录页 ⭐⭐⭐
+//   ⇒ 轻阅以前在列表行上直接给一个钥匙 ⇒ **绕过详情面板** ⇒ 层级不一致 ⭐⭐⭐
+console.log('\n=== ⑩ 层级：登录只从【书源详情面板】进（柴阅层级）===');
+ok(!/loginTarget/.test(list) && !/key\.horizontal/.test(list),
+   '⭐⭐⭐⭐⭐ 书源列表页没有钥匙登录入口（★ 绕过详情面板 ⇒ 层级跟柴阅不一致）');
+ok(/title: "登录"/.test(detail),
+   '⭐⭐⭐⭐⭐ 详情面板里那行就叫「登录」（★ 柴阅原版的措辞）');
+ok(/showLogin = true/.test(detail) && /SourceLoginSheet\(source:/.test(detail),
+   '⭐⭐⭐⭐⭐ 点「登录」⇒ 进书源登录页');
 
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

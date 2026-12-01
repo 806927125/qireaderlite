@@ -91,7 +91,10 @@ struct SourceDetailView: View {
         ]
         if hasLogin {
             rows.append(
-                ChaiyueSourceDetailRow(icon: "key", title: "登录与设置") {
+                // ⚠️⭐⭐⭐ **标题照搬柴阅：就叫「登录」**（2026-12-01 用户截图实证）⭐⭐⭐
+                //   ⇒ 用户原话：「登录应该先进的是图二这种，然后点登录再试书源登录」⭐⭐⭐
+                //   ⇒ 柴阅那行就叫「登录」⇒ 轻阅叫「登录与设置」⇒ 措辞就不像柴阅 ⭐⭐⭐
+                ChaiyueSourceDetailRow(icon: "key", title: "登录") {
                     showLogin = true
                 })
         }
@@ -134,13 +137,21 @@ struct SourceDetailView: View {
                 Color.clear.onAppear { dismiss() }
             }
         }
-        // ⭐⭐⭐ **浅色玻璃**（柴阅的详情面板就是浅色玻璃 + 明黄）⭐⭐⭐
-        .preferredColorScheme(.light)
+        // ⚠️⚠️⚠️ **不再强制浅色**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐
+        //   ⇒ 柴阅/栖阅的玻璃是**动态色** ⇒ 深色 App 下就是深色玻璃 ⭐⭐⭐
+        //   ⇒ 轻阅以前强制浅色 ⇒ 浅色玻璃压深色底 ⇒ 不通透 ⇒ 「不像一块大玻璃」⭐⭐⭐
+        //   ⇒ 现在**跟随 App 主题** ⇒ 与柴阅的深色模式一致 ⭐⭐⭐
         // ⭐⭐⭐⭐⭐ **柴阅的呈现方式：半屏 / 大卡 + 顶部拖拽条**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐
-        //   ⇒ 柴阅的 `qSheet([.medium, .large])` = 这两件 ⇒ **iOS 26 上不加背景 ⇒ 一块大玻璃** ⭐⭐⭐
-        //   ⇒ 用户原话：「**你看柴阅的是一块大玻璃**」⇒ 差的就是这个 ⭐⭐⭐
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        // ⭐⭐⭐⭐⭐⭐ **外面这一层也要是玻璃**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐⭐
+        //   ⇒ 用户原话：「现在是玻璃了，但是**外面这一层没有**」⭐⭐⭐
+        //   ⇒ ① sheet 背景透明（玻璃才采得到下面的书源列表页）
+        //     ② 面板整体套**宿主自己的系统玻璃**（`liquidGlass` = iOS 26 的 `.glassEffect`）⭐⭐⭐
+        .presentationBackground(.clear)
+        // ⭐⭐⭐ **玻璃要【铺满】整块面板**（否则只有内容那一段是玻璃 ⇒ 外面还是空的）⭐⭐⭐
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0)
         // ── 变量设置 ─────────────────────────────────────────────
         .sheet(isPresented: $showVars) {
             if let s = source {

@@ -11,8 +11,6 @@ struct SourcesView: View {
     @State private var netDiagText: String?
     @State private var netDiagBusy = false
     @State private var filter = ""
-    /// 要登录的书源（点书源行右侧的钥匙图标）
-    @State private var loginTarget: BookSource?
     /// ⭐⭐⭐⭐⭐ **要打开【书源详情面板】的书源**（2026-12-01 · 柴阅层级）⭐⭐⭐⭐⭐
     ///   ⇒ 柴阅：**点源行 ⇒ 弹书源详情面板**（搜索/发现开关 · 分组 · 变量设置 · 登录与设置 · 校验）⭐⭐⭐
     ///   ⇒ 轻阅以前：点源行 = **直接切换启用/停用** ⇒ **永远进不去「这个源怎么配」** ⭐⭐⭐
@@ -45,10 +43,6 @@ struct SourcesView: View {
         }
         .navigationTitle("书源 (\(store.enabled.count))")
         .searchable(text: $filter, prompt: "搜书源名 / 分组")
-        // 书源登录：点行右侧的钥匙图标
-        .sheet(item: $loginTarget) { src in
-            SourceLoginSheet(source: src)
-        }
         // ⭐⭐⭐⭐⭐ **书源详情面板**：点源行 ⇒ 弹柴阅那一层（2026-12-01）⭐⭐⭐⭐⭐
         .sheet(item: $detailTarget) { src in
             SourceDetailView(sourceURL: src.bookSourceUrl)
@@ -209,17 +203,11 @@ struct SourcesView: View {
                 }
             }
             Spacer(minLength: 0)
-            // 有 loginUrl 的源给一个登录入口（登录信息/书籍变量存在本地）
-            if let lu = s.loginUrl, !lu.isEmpty {
-                Button {
-                    loginTarget = s
-                } label: {
-                    Image(systemName: "key.horizontal.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.accent)
-                }
-                .buttonStyle(.plain)
-            }
+            // ⚠️⚠️⚠️ **钥匙图标删了**（2026-12-01 用户截图实证）⭐⭐⭐
+            //   ⇒ 用户原话：「登录应该先进的是图二这种，然后点登录再试书源登录」⭐⭐⭐
+            //   ⇒ 柴阅的层级：**点源行 ⇒ 书源详情面板 ⇒ 点「登录」⇒ 才进书源登录页** ⭐⭐⭐
+            //   ⇒ 轻阅以前在列表行上直接给一个钥匙 ⇒ **绕过详情面板** ⇒ 层级跟柴阅不一致 ⭐⭐⭐
+            //   ⇒ 现在：登录**只**从详情面板进（面板里那行就叫「登录」）⇒ 与柴阅逐字一致 ⭐⭐⭐
             Image(systemName: "chevron.right")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.sub.opacity(0.55))
@@ -253,9 +241,9 @@ struct SourcesView: View {
         //    这里给一个**能出结论**的入口（服务器说了算），不用去点钥匙再猜。
         .contextMenu {
             if let lu = s.loginUrl, !lu.isEmpty {
-                Button {
-                    loginTarget = s
-                } label: { Label("登录…", systemImage: "key.horizontal") }
+                // ⚠️ **「登录…」入口删了**（2026-12-01）⇒ 登录**只**从【书源详情面板】进⭐⭐⭐
+                //   ⇒ 柴阅层级：点源行 ⇒ 详情面板 ⇒ 点「登录」⭐⭐⭐
+                //   ⇒ 长按这里只留**诊断**（检测登录状态）—— 它不绕层级 ⭐⭐⭐
                 Button {
                     probeTarget = s
                 } label: { Label("检测登录状态", systemImage: "checkmark.shield") }

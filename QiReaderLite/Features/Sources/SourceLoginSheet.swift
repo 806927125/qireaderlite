@@ -176,8 +176,10 @@ struct SourceLoginSheet: View {
                     //   ⇒ 现在：**打开面板只读本地缓存**（同步、秒开）
                     //   ⇒ 想拉默认值/测速，去【书源详情面板 → 变量设置】⭐
                 }
-                // ⭐⭐⭐⭐⭐ **强制浅色**（柴阅登录页就是浅色玻璃 + 明黄）⭐⭐⭐⭐⭐
-                .preferredColorScheme(.light)
+                // ⚠️⚠️⚠️ **不再强制浅色**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐
+                //   ⇒ 柴阅/栖阅的玻璃是**动态色**（`Tok` 随系统深浅）⇒ 深色 App 下就是深色玻璃 ⭐⭐⭐
+                //   ⇒ 轻阅以前强制浅色 ⇒ **浅色玻璃压深色底** ⇒ 不通透 ⇒ 「不像一块大玻璃」⭐⭐⭐
+                //   ⇒ 现在**跟随 App 主题**（深色 App ⇒ 深色玻璃 + 浅色字）⇒ 与柴阅的深色模式一致 ⭐⭐⭐
                 // ── ⭐⭐⭐⭐⭐ **站方要【重画登录界面】**（`java.reLoginView()`）⭐⭐⭐⭐⭐
                 //   ⇒ 站方的登录页是**二级菜单**（点「UAA」⇒ 换成 UAA 那个子菜单）⭐⭐⭐
                 //   ⇒ 站方改菜单的方式就是**重新生成一遍登录界面** ⇒ 引擎发 `.reLoginView` ⭐⭐⭐
@@ -209,12 +211,22 @@ struct SourceLoginSheet: View {
         }
         // ⭐⭐⭐⭐⭐ **柴阅的呈现方式：半屏 / 大卡 + 顶部拖拽条**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐
         //   ⇒ 柴阅的 `qSheet([.medium, .large])` 就是这两件（`presentationDetents` +
-        //     `presentationDragIndicator`）⇒ **iOS 26 上不加任何背景 ⇒ 系统玻璃** ⭐⭐⭐
-        //   ⇒ 轻阅以前用默认 `.sheet`（**满屏**）⇒ 不像柴阅那块「可拖成半屏的大玻璃」⭐⭐⭐
-        //   ⇒ 用户原话：「**你看柴阅的是一块大玻璃**」⇒ 差的就是这个 ⭐⭐⭐
-        //   ⚠️ 柴阅模块里那份（`ChaiyueLoginForm` 的 `.qSheet`）也补上了 ⇒ 双保险 ⭐⭐⭐
+        //     `presentationDragIndicator`）⭐⭐⭐
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        // ⭐⭐⭐⭐⭐⭐ **外面这一层也要是玻璃**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐⭐
+        //   ⚠️⚠️⚠️ **用户原话**：「现在是玻璃了，但是**外面这一层没有**」⭐⭐⭐
+        //   ⇒ 里面的卡片玻璃生效了（`onGlass` ⇒ `Tok.gFill` 半透明）⇒ 透得出下面的彩色光斑 ⭐⭐⭐
+        //   ⇒ 但**面板整体**（标题区 + 边缘）还是**SwiftUI sheet 的浅色不透明底** ⇒ 不通透 ⭐⭐⭐
+        //   ⇒ 柴阅那块玻璃 = **整个 sheet 一块系统玻璃**（它是 UIKit `present` ⇒ iOS 26 默认玻璃）⭐⭐⭐
+        //   ⇒ SwiftUI `.sheet` 的默认背景**不是**系统玻璃 ⇒ ⇒ 必须自己补 ⭐⭐⭐
+        //
+        //   ⇒ ⭐⭐⭐ **两步**：① sheet 背景透明（玻璃才采得到下面的书源列表页）
+        //                  ② 面板整体套**宿主自己的系统玻璃**（`liquidGlass` = iOS 26 的 `.glassEffect`）⭐⭐⭐
+        .presentationBackground(.clear)
+        // ⭐⭐⭐ **玻璃要【铺满】整块面板**（否则只有内容那一段是玻璃 ⇒ 外面还是空的）⭐⭐⭐
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0)
     }
 
     // MARK: - ⭐⭐⭐ 轻阅扩展：进柴阅布局的三块

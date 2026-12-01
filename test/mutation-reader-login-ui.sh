@@ -60,9 +60,9 @@ old = "            ChaiyueLoginFormBridge(rows: loginRows,"
 new = "            NavigationStack {\n            ChaiyueLoginFormBridge(rows: loginRows,"
 assert old in s, "没找到表单调用"
 s = s.replace(old, new, 1)
-old2 = "                .preferredColorScheme(.light)"
-new2 = "                .navigationTitle(\"登录\")\n                .preferredColorScheme(.light)"
-assert old2 in s, "没找到配色那行"
+old2 = "                .onChange(of: bus.reloadTick) { _, _ in"
+new2 = "                .navigationTitle(\"登录\")\n                .onChange(of: bus.reloadTick) { _, _ in"
+assert old2 in s, "没找到监听那行"
 s = s.replace(old2, new2, 1)
 open(p, "w", encoding="utf-8").write(s)
 print("     （NavigationStack 壳 + 导航标题已加回来）")
@@ -202,6 +202,17 @@ print("     （详情面板不再声明半屏/大卡）")
 PY
 echo "▶ [⑭] 变异 L：删掉详情面板的半屏/大卡"
 run_mutation "变异 L" "「详情面板也要是柴阅那块大玻璃」" "$TMP/mL.py"
+
+cat > "$TMP/mM.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceDetailView.swift"
+s = open(p, encoding="utf-8").read()
+old = "        .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0)\n"
+assert old in s, "没找到详情面板的外层玻璃"
+open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+print("     （详情面板外面那层玻璃被删了 ⇒ 又变回浅色不透明底）")
+PY
+echo "▶ [⑮] 变异 M：详情面板外面那层玻璃被删掉"
+run_mutation "变异 M" "「外面那一层也要是玻璃」" "$TMP/mM.py"
 
 echo "▶ [⑪] 复原后必须恢复绿"
 restore
