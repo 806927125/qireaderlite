@@ -67,9 +67,26 @@
 
 - **全量门禁**：`bash test/run-all-gates.sh` ⇒ **EXIT=0 全绿**
   （`reader-login-ui` 38/0、`变异(登录界面)` 8/0 …）⭐⭐⭐
-- **CI**：见交付时的 run 号 ⇒ **本交付的二进制就是这个 run 的产物** ⭐⭐⭐⭐⭐
-- **二进制复验**：见交付时的实测表（`CFBundleVersion` / 隔离擦除 thunk / 新符号是否进包 / 老阅读器符号）⭐⭐⭐
-- **交付件校验**：见交付时的 sha256 ⭐⭐⭐
+- **CI**：run `46548486964`（head `68bdd011`）**全绿** ⇒ **本交付的二进制就是这个 run 的产物** ⭐⭐⭐⭐⭐
+- **二进制复验（实测 build341 产物）**：
+
+| 项 | 结果 |
+|---|---|
+| `CFBundleVersion` | **341** ✔（`com.qireaderlite.app`） |
+| **隔离擦除 thunk** | **0 个**（335=2 → 336=2 → 337=0 → 338=0 → 339=0 → 340=0 → **341=0**）⭐⭐⭐⭐⭐ |
+| 登录页新能力进包 | `ChaiyueLoginAction` 18 ✔｜`extraCards` 38 ✔｜`bottomLeading` 21 ✔｜`glassField` 2 ✔ |
+| 老阅读器符号 | `PagedReaderUI` / `ReaderPaginator` / `PagedChapterPager` / `ReaderLayoutConfig` / `QRSlider` / `SwiftScrollReaderView` **全部 0 命中** ✔ |
+
+- **交付件校验**：
+  - `QingYue-build341.zip` ⇒ sha256 `66e168e1879e97274b456936855a758a2999729f58f26a64877c7ec18a0244c2` ⭐⭐⭐
+  - `QingYue-build341-noprov.zip` ⇒ sha256 `522487b3376e8910d9c0603f95a54ec8ccfe00ceaee73f3694ef67b8216e0ce6` ⭐⭐⭐
+
+- ⚠️ **途中 CI 抓了我两次**（都是这一版引入的）：
+  ① run645：`enum 'Tok' is internal and cannot be referenced from a default argument value`
+     ⇒ **public 类型的默认参数属于 API 面 ⇒ 不许引用 internal 类型** ⇒ 改成必填参数 + 在 `chaiyue` 静态量里显式传 ⭐⭐⭐⭐⭐
+  ② run646：`cannot find 'palette' in scope`（文件级 `extension View` 拿不到实例成员）
+     ⇒ 改用静态的 `ChaiyueLoginPalette.chaiyue` ⭐⭐⭐⭐⭐
+  ⇒ ⇒ 两条都**写进了门禁**（42 项）+ 对应变异（G/H）⇒ 这类错以后沙盒就能抓 ⭐⭐⭐⭐⭐
 
 ---
 
