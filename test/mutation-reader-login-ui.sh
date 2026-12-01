@@ -61,12 +61,16 @@ assert old in s, "没找到表单调用"
 s = s.replace(old, new, 1)
 old2 = """                    variableText = SourceVariables.variable(for: source.bookSourceUrl)
                 }
+                // ⭐⭐⭐⭐⭐ **强制浅色**（柴阅登录页就是浅色玻璃 + 明黄）⭐⭐⭐⭐⭐
+                .preferredColorScheme(.light)
         }
     }"""
 new2 = """                    variableText = SourceVariables.variable(for: source.bookSourceUrl)
                 }
             }
             .navigationTitle("登录")
+                // ⭐⭐⭐⭐⭐ **强制浅色**（柴阅登录页就是浅色玻璃 + 明黄）⭐⭐⭐⭐⭐
+                .preferredColorScheme(.light)
         }
     }"""
 assert old2 in s
@@ -80,17 +84,9 @@ run_mutation "变异 A" "「整页必须是柴阅的」" "$TMP/mA.py"
 cat > "$TMP/mB.py" <<'PY'
 p = "QiReaderLite/Features/Sources/SourceLoginSheet.swift"
 s = open(p, encoding="utf-8").read()
-old = """                Button {
-                    resetEngine()
-                } label: {
-                    Label("重置引擎", systemImage: "arrow.clockwise")
-                        .font(.system(size: 13, weight: .medium))
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 12)
-                }
-                .buttonStyle(GlassActionButtonStyle())
-                .tint(Theme.accent)
-                .disabled(busy)
+old = """                    chaiyueAction(title: "重置引擎", icon: "arrow.clockwise", disabled: busy) {
+                        self.resetEngine()
+                    }
 """
 assert old in s, "没找到「重置引擎」按钮"
 open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))

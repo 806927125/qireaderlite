@@ -38,9 +38,14 @@ public struct ChaiyueLoginPalette {
     public var buttonFill: Color
     public var accent: Color
     public var onAccent: Color
+    /// ⭐⭐⭐⭐⭐ **页面底色**（柴阅原版 `Tok.bg`）—— 登录页整页的背景 ⭐⭐⭐⭐⭐
+    public var bg: Color = Tok.bg
+    /// ⭐⭐⭐⭐⭐ **卡片底色**（柴阅原版 `Tok.card`）—— 登录页里那些卡片 ⭐⭐⭐⭐⭐
+    public var card: Color = Tok.card
 
     public init(title: Color, field: Color, secondary: Color, fill: Color, separator: Color,
-                buttonFill: Color, accent: Color, onAccent: Color) {
+                buttonFill: Color, accent: Color, onAccent: Color,
+                bg: Color = Tok.bg, card: Color = Tok.card) {
         self.title = title
         self.field = field
         self.secondary = secondary
@@ -49,6 +54,8 @@ public struct ChaiyueLoginPalette {
         self.buttonFill = buttonFill
         self.accent = accent
         self.onAccent = onAccent
+        self.bg = bg
+        self.card = card
     }
 
     /// ⭐⭐⭐ **柴阅原版**（`Tok` 玻璃/浅色）⭐⭐⭐

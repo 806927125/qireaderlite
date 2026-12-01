@@ -61,12 +61,15 @@ struct SourceLoginSheet: View {
     /// ⚠️ 必须同时做两件事，少一个就露馅：
     ///   ① `buttonStyle(.plain)` —— `.bordered` 会画自己的边框+底色 ⇒ **玻璃套边框 = 一坨糊**
     ///   ② 文字显式 `foregroundStyle` —— `.plain` 下 `.tint()` 不生效 ⇒ 蓝字要自己给
-    private struct GlassActionButtonStyle: ButtonStyle {
-        var tint: Color = Theme.accent
+    /// ⭐⭐⭐⭐⭐ **柴阅观感的按钮样式**（浅色底 + 柴阅字色；不用轻阅那套深色玻璃）⭐⭐⭐⭐⭐
+    /// ⚠️ **颜色必须由外面传进来**（`palette` 是外层 View 的实例成员 ⇒ 嵌套类型访问不到）⭐⭐⭐
+    private struct ChaiyueActionButtonStyle: ButtonStyle {
+        var tint: Color
+        var background: Color
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
                 .foregroundStyle(tint)
-                .glassCapsule()
+                .background(background, in: Capsule())
                 // 按压反馈（`.plain` 没有系统反馈 ⇒ 自己给一个轻微透明）
                 .opacity(configuration.isPressed ? 0.55 : 1.0)
         }
@@ -142,7 +145,10 @@ struct SourceLoginSheet: View {
         //   卡片 → `extraCards`（进同一滚动流）：站方原文 / 变量 / 番茄兜底 / 检测结果 ⭐⭐⭐
         //   关闭 → `bottomLeading`（进底部条左侧）⭐⭐⭐
         ZStack {
-            PageBackdrop()
+            // ⭐⭐⭐⭐⭐ **整页底色 = 柴阅的 `Tok.bg`（浅色）**⭐⭐⭐⭐⭐
+            //   ⚠️ 轻阅根部强制 `.preferredColorScheme(.dark)` ⇒ 柴阅的动态色会取【深色】那套
+            //   ⇒ ⇒ 这里**强制浅色**（与柴阅一致）⇒ 登录页整页是柴阅那套浅色玻璃 + 明黄 ⭐⭐⭐⭐⭐
+            palette.bg.ignoresSafeArea()
             ChaiyueLoginFormBridge(rows: loginRows,
                                    title: source.name,
                                    values: formValuesBinding,
@@ -168,6 +174,8 @@ struct SourceLoginSheet: View {
                     //   ⇒ 想拉默认值/测速，点下面的「测速并选最快线路」⭐
                     variableText = SourceVariables.variable(for: source.bookSourceUrl)
                 }
+                // ⭐⭐⭐⭐⭐ **强制浅色**（柴阅登录页就是浅色玻璃 + 明黄）⭐⭐⭐⭐⭐
+                .preferredColorScheme(.light)
         }
     }
 
@@ -179,35 +187,27 @@ struct SourceLoginSheet: View {
     ///   ⇒ 登录页的主界面只剩柴阅那套：大标题 + 入口行 + 当前状态 + 底部大按钮 ⭐⭐⭐⭐⭐
     private var loginActions: [ChaiyueLoginAction] { [] }
 
-    /// ⭐⭐⭐⭐⭐ **自有卡片区**（结构照搬柴阅：**入口行 + 「当前状态」卡**）⭐⭐⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **自有卡片区**（结构 + **配色**都照搬柴阅）⭐⭐⭐⭐⭐
     ///
-    /// ⚠️ **柴阅截图的结构**（用户 2026-12-01 给的图）：
-    ///   ① 一行「变量设置」⇒ 图标 + 文字 + 右侧 `>` ⇒ 点它进二级/展开
-    ///   ② 一张「当前状态」卡 ⇒ 标题 + 右侧「点击复制」+ 下面**带分隔线**的多行
-    ///   ③ 底部吸底大按钮「登录」
-    /// ⇒ 轻阅的能力**全部保留**，只是改成柴阅这套形态 ⭐⭐⭐⭐⭐
+    /// ⚠️ **配色必须用柴阅的**（`ChaiyueLoginPalette.chaiyue`）⇒ 否则登录页就是「柴阅表单 + 轻阅深色卡片」
+    ///   ⇒ **两套皮** ⇒ 观感割裂（2026-12-01 用户：「我说的是 ui」）⭐⭐⭐⭐⭐
     private var extraCards: some View {
         VStack(spacing: 12) {
             if fields.isEmpty {
                 // ⭐⭐⭐ **说清「为什么空」+「怎么修」**（2026-10-24 真机）
-                //   原来只写一句「loginUi 是空的」⇒ 用户一脸懵 ⇒ 只能来问
-                //   ⚠️ 两种可能：
-                //     ① **导入时字段被丢了**（模型白名单解码 ⇒ 老版本存的源缺 `loginUi`）
-                //        ⇒ **重新导入一次源文件就能恢复** ⭐
-                //     ② 源文件里本来就没有 ⇒ 这个源确实没有站方登录
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("这个书源没有登录界面（loginUi 是空的）")
-                        .font(.caption)
-                        .foregroundStyle(Theme.sub)
-                    Text("当前源：\(source.name)\n"
-                         + "① 多半是**导入时这个字段被丢掉了**（老版本存的源）⇒ **重新导入一次源文件**就能恢复\n"
-                         + "② 源文件里本来就没有 ⇒ 这个源确实没有站方登录界面")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.sub)
-                        .fixedSize(horizontal: false, vertical: true)
+                chaiyueCard {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("这个书源没有登录界面（loginUi 是空的）")
+                            .font(.caption)
+                            .foregroundStyle(palette.field)
+                        Text("当前源：\(source.name)\n"
+                             + "① 多半是**导入时这个字段被丢掉了**（老版本存的源）⇒ **重新导入一次源文件**就能恢复\n"
+                             + "② 源文件里本来就没有 ⇒ 这个源确实没有站方登录界面")
+                            .font(.caption2)
+                            .foregroundStyle(palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .padding(12)
-                .glassCard(cornerRadius: 12, variant: .regular)
             }
 
             // ── ① 柴阅同款：入口行「变量设置」（图标 + 文字 + 右侧 `>`）──────────
@@ -230,12 +230,12 @@ struct SourceLoginSheet: View {
             }
 
             if !message.isEmpty {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(failed ? Color.red : Theme.sub)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .glassCard(cornerRadius: 12, variant: .regular)
+                chaiyueCard {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(failed ? Color.red : palette.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
 
             // ── 番茄 sessionid（手动兜底）──────────
@@ -243,10 +243,46 @@ struct SourceLoginSheet: View {
         }
     }
 
+    /// ⭐⭐⭐⭐⭐ **柴阅的登录页配色**（`ChaiyueLoginPalette.chaiyue` = 柴阅原版 8+2 色）⭐⭐⭐⭐⭐
+    private var palette: ChaiyueLoginPalette { .chaiyue }
+
+    /// ⭐⭐⭐⭐⭐ **柴阅观感的卡片**（card 底 + separator 描边 + 圆角 14）⭐⭐⭐⭐⭐
+    private func chaiyueCard<C: View>(@ViewBuilder content: () -> C) -> some View {
+        content()
+            .padding(12)
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(palette.separator, lineWidth: 1)
+            )
+    }
+
+    /// ⭐⭐⭐⭐⭐ **柴阅观感的动作按钮**（主按钮 = 明黄 accent；次级 = buttonFill）⭐⭐⭐⭐⭐
+    private func chaiyueAction(title: String, icon: String, prominent: Bool = false,
+                               busy: Bool = false, disabled: Bool = false,
+                               action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+        } label: {
+            HStack(spacing: 6) {
+                if busy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: icon)
+                }
+                Text(title).font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(prominent ? palette.onAccent : palette.field)
+            .padding(.vertical, 9)
+            .padding(.horizontal, 12)
+            .background(prominent ? palette.accent : palette.buttonFill,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(busy || disabled)
+    }
+
     /// ⭐⭐⭐⭐⭐ **入口行**（柴阅同款：图标 + 文字 + 右侧 `>`）⭐⭐⭐⭐⭐
-    ///
-    /// ⚠️ **必须 `.buttonStyle(.plain)` + 显式 `foregroundStyle`**
-    ///   ⇒ `.bordered` 会画自己的边框+底色 ⇒ 玻璃套边框 = 一坨糊（同 `GlassActionButtonStyle` 的道理）⭐⭐⭐
     private func entryRow(icon: String, title: String, subtitle: String?,
                           expanded: Bool, action: @escaping () -> Void) -> some View {
         Button {
@@ -255,18 +291,17 @@ struct SourceLoginSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Theme.sub)
+                    .foregroundStyle(palette.secondary)
                     .frame(width: 28, height: 28)
-                    .background(Color.white.opacity(0.10),
-                                in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(palette.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(Theme.ink)
+                        .foregroundStyle(palette.title)
                     if let subtitle {
                         Text(subtitle)
                             .font(.caption2)
-                            .foregroundStyle(Theme.sub)
+                            .foregroundStyle(palette.secondary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -274,11 +309,15 @@ struct SourceLoginSheet: View {
                 Spacer(minLength: 8)
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.sub)
+                    .foregroundStyle(palette.secondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .glassCard(cornerRadius: 12, variant: .regular)
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(palette.separator, lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
     }
@@ -289,77 +328,54 @@ struct SourceLoginSheet: View {
     ///   （`report.lines` + 站方原文里带 `──────` 的分隔线排版）⭐⭐⭐⭐⭐
     /// ⇒ ⇒ 只是把它**摆成柴阅的样子**：标题 + 右侧「点击复制」+ 等宽多行 ⭐⭐⭐
     private var statusCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("当前状态")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                Spacer()
+        chaiyueCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("当前状态")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.title)
+                    Spacer()
+                    if let report {
+                        Button {
+                            UIPasteboard.general.string = report.text
+                        } label: {
+                            Text("点击复制")
+                                .font(.caption)
+                                .foregroundStyle(palette.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 if let report {
-                    Button {
-                        UIPasteboard.general.string = report.text
-                    } label: {
-                        Text("点击复制")
-                            .font(.caption)
-                            .foregroundStyle(Theme.sub)
+                    Text(report.text)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(palette.field)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text("未检测。点下面的「检测登录状态」问一次服务器：这个 cookie 认不认。")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // ── 三个诊断/账号动作（柴阅没有 ⇒ 收在这一张卡里，别占主界面）──────────
+                HStack(spacing: 8) {
+                    chaiyueAction(title: probing ? "检测中…" : "检测登录状态",
+                                  icon: "checkmark.shield", prominent: true,
+                                  busy: probing, disabled: busy) {
+                        self.probe()
                     }
-                }
-            }
-            if let report {
-                Text(report.text)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(Theme.ink)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text("未检测。点下面的「检测登录状态」问一次服务器：这个 cookie 认不认。")
-                    .font(.caption)
-                    .foregroundStyle(Theme.sub)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            // ── 三个诊断/账号动作（柴阅没有 ⇒ 收在这一张卡里，别占主界面）──────────
-            HStack(spacing: 8) {
-                Button {
-                    probe()
-                } label: {
-                    Label(probing ? "检测中…" : "检测登录状态", systemImage: "checkmark.shield")
-                        .font(.system(size: 13, weight: .medium))
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 12)
-                }
-                .buttonStyle(GlassActionButtonStyle())
-                .tint(Theme.accent)
-                .disabled(probing || busy)
-
-                Button {
-                    resetEngine()
-                } label: {
-                    Label("重置引擎", systemImage: "arrow.clockwise")
-                        .font(.system(size: 13, weight: .medium))
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 12)
-                }
-                .buttonStyle(GlassActionButtonStyle())
-                .tint(Theme.accent)
-                .disabled(busy)
-
-                if hasLogoutAction {
-                    Button {
-                        logoutLogin()
-                    } label: {
-                        Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
-                            .font(.system(size: 13, weight: .medium))
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 12)
+                    chaiyueAction(title: "重置引擎", icon: "arrow.clockwise", disabled: busy) {
+                        self.resetEngine()
                     }
-                    .buttonStyle(GlassActionButtonStyle())
-                    .tint(Theme.sub)
-                    .disabled(busy)
+                    if hasLogoutAction {
+                        chaiyueAction(title: "退出登录", icon: "rectangle.portrait.and.arrow.right") {
+                            self.logoutLogin()
+                        }
+                    }
                 }
             }
         }
-        .padding(12)
-        .glassCard(cornerRadius: 12, variant: .regular)
     }
 
     /// ⭐⭐⭐ **底部条左侧的「关闭」**（替代原来右上角那个「好」）⭐⭐⭐
@@ -372,8 +388,8 @@ struct SourceLoginSheet: View {
                 .padding(.vertical, 10)
                 .padding(.horizontal, 14)
         }
-        .buttonStyle(GlassActionButtonStyle())
-        .tint(Theme.sub)
+        .buttonStyle(ChaiyueActionButtonStyle(tint: palette.field, background: palette.buttonFill))
+            .tint(palette.secondary)
         .disabled(busy)
     }
 
@@ -384,7 +400,7 @@ struct SourceLoginSheet: View {
             HStack {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
+                    .foregroundStyle(palette.field)
                 Spacer()
                 Button {
                     UIPasteboard.general.string = text
@@ -397,12 +413,14 @@ struct SourceLoginSheet: View {
             }
             Text(text)
                 .font(.caption.monospaced())
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(palette.field)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
-        .glassCard(cornerRadius: 12, variant: .regular)
+        .background(palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(palette.separator, lineWidth: 1))
     }
 
     // MARK: - 书源变量（线路/服务器）
@@ -456,9 +474,9 @@ struct SourceLoginSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("站方变量（线路 / 服务器 / token）")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(palette.field)
             Text("⭐ Legado 的「源变量」：**一整串**。聚合源把服务器地址存这儿（默认线路不通时详情页会逐条试 8 条，很慢 ⇒ 把 server 改成一条通的线路）；token / 凭据也放这儿。")
-                .font(.caption2).foregroundStyle(Theme.sub)
+                .font(.caption2).foregroundStyle(palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // ⭐⭐⭐ **用 LimitedTextEditor**（不是 TextEditor）
             //   真机崩溃日志：TextEditor 粘贴/赋值巨量文本 ⇒ CoreText 排版 10 秒 ⇒ watchdog 杀进程
@@ -472,12 +490,14 @@ struct SourceLoginSheet: View {
                 .padding(8)
                 // ⚠️ 这里用 `.regular` 磨砂档（等宽小字要看得清）；
                 //    站方的邮箱/密码框用 `.clear` 通透档（栖阅同款）
-                .glassCard(cornerRadius: 10, variant: .regular)
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(palette.separator, lineWidth: 1))
             // ⚠️ 空的时候**说清为什么空**（2026-10-24 真机：空框让人以为是 App 坏了）
             if variableText.isEmpty {
                 Text("现在是空的 ⇒ 站方走它自己的默认表（Legado 语义）。点下面的「**测速并选最快线路**」会跑一次站方 jsLib，把默认变量和线路一起拉回来。")
                     .font(.caption2)
-                    .foregroundStyle(Theme.sub)
+                    .foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
@@ -524,7 +544,7 @@ struct SourceLoginSheet: View {
                         .padding(.vertical, 8)
                         .padding(.horizontal, 12)
                 }
-                .buttonStyle(GlassActionButtonStyle())
+                .buttonStyle(ChaiyueActionButtonStyle(tint: palette.field, background: palette.buttonFill))
                 if !variableText.isEmpty {
                     Button {
                         variableText = ""
@@ -537,7 +557,7 @@ struct SourceLoginSheet: View {
                             .padding(.vertical, 8)
                             .padding(.horizontal, 12)
                     }
-                    .buttonStyle(GlassActionButtonStyle())
+                    .buttonStyle(ChaiyueActionButtonStyle(tint: palette.field, background: palette.buttonFill))
                 }
             }
             // ── 本地 / 云端（站方的 proxy 变量）────────────────
@@ -556,7 +576,7 @@ struct SourceLoginSheet: View {
                 Spacer()
             }
             Text(proxyHint)
-                .font(.caption2).foregroundStyle(Theme.sub)
+                .font(.caption2).foregroundStyle(palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // ── 线路测速：并发试所有站方线路，挑最快的一条写进变量 ──
             Button {
@@ -567,12 +587,12 @@ struct SourceLoginSheet: View {
                 Label(probingHosts ? "测速中…" : "测速并选最快线路", systemImage: "speedometer")
                     .font(.system(size: 13, weight: .medium))
             }
-            .buttonStyle(GlassActionButtonStyle())
+            .buttonStyle(ChaiyueActionButtonStyle(tint: palette.field, background: palette.buttonFill))
             .disabled(probingHosts)
             if !probeResult.isEmpty {
                 Text(probeResult)
                     .font(.caption2)
-                    .foregroundStyle(Theme.sub)
+                    .foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -653,7 +673,7 @@ struct SourceLoginSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("番茄 sessionid（可选）")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(palette.field)
             TextField("从 fanqienovel.com 复制 sessionid", text: $fqToken)
                 .glassField()
                 .font(.system(size: 13))
@@ -667,7 +687,7 @@ struct SourceLoginSheet: View {
                  ? "✅ App 的 cookie 罐里已有番茄 sessionid（内置浏览器登录成功）"
                  : "⚠️ App 的 cookie 罐里**没有**番茄 sessionid（在 Safari 登录的读不到）")
                 .font(.caption2)
-                .foregroundStyle(hasJar ? Theme.sub : Color.orange)
+                .foregroundStyle(hasJar ? palette.secondary : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Button {
@@ -695,16 +715,18 @@ struct SourceLoginSheet: View {
                     Label(fqTokenSaved ? "已保存" : "保存", systemImage: fqTokenSaved ? "checkmark" : "square.and.arrow.down")
                         .font(.system(size: 13, weight: .medium))
                 }
-                .buttonStyle(GlassActionButtonStyle())
-                .tint(Theme.accent)
+                .buttonStyle(ChaiyueActionButtonStyle(tint: palette.field, background: palette.buttonFill))
+                .tint(palette.accent)
                 Text("App 读不到 Safari 的 cookie；在 App 内置浏览器登录番茄最省事，这个是兜底")
                     .font(.caption2)
-                    .foregroundStyle(Theme.sub)
+                    .foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(12)
-        .glassCard(cornerRadius: 12, variant: .regular)
+        .background(palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(palette.separator, lineWidth: 1))
     }
 
     // MARK: - 动作
@@ -1053,9 +1075,11 @@ extension View {
     func glassField() -> some View {
         self
             .textFieldStyle(.plain)
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(palette.field)
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
-            .glassCard(cornerRadius: 12, variant: .clear)
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(palette.separator, lineWidth: 1))
     }
 }

@@ -14,6 +14,11 @@ import ChaiyueReader
 // ⚠️ 宿主**不能** `import ChaiyueReader`（模型撞名）⇒ ⇒ 在门面模块转出类型别名 ⭐⭐⭐
 public typealias ChaiyueLoginAction = ChaiyueReader.ChaiyueLoginAction
 
+// ⭐⭐⭐⭐⭐ **柴阅的登录页配色**（宿主可见）⭐⭐⭐⭐⭐
+// ⚠️ 宿主要**整页**用柴阅那套 UI（浅色玻璃 + 明黄 accent）⇒ ⇒ 不能用轻阅自己的 `Theme`
+//   ⇒ ⇒ 这里把柴阅的 palette 转出来（`ChaiyueLoginPalette.chaiyue` = 柴阅原版 8+2 个色）⭐⭐⭐⭐⭐
+public typealias ChaiyueLoginPalette = ChaiyueReader.ChaiyueLoginPalette
+
 /// 柴阅的登录表单（宿主可见）
 public struct ChaiyueLoginFormBridge: View {
     public typealias Row = ChaiyueEngine.LoginRow

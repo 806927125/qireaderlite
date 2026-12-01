@@ -89,9 +89,9 @@ ok(/report\.text/.test(host),
    '⭐ 「当前状态」显示的就是检测全文（【结论】+ 明细 + 站方原文，带分隔线排版）');
 // 三个动作收在「当前状态」卡里（柴阅截图里没有它们 ⇒ 不占主界面）
 for (const [name, needle] of [
-  ['退出登录', 'Label("退出登录"'],
-  ['检测登录状态', 'Label(probing ? "检测中…" : "检测登录状态"'],
-  ['重置引擎', 'Label("重置引擎"'],
+  ['退出登录', 'title: "退出登录"'],
+  ['检测登录状态', 'title: probing ? "检测中…" : "检测登录状态"'],
+  ['重置引擎', 'title: "重置引擎"'],
 ]) {
   ok(host.includes(needle), `⭐ 能力动作「${name}」还在（收在「当前状态」卡里）`);
 }
@@ -107,6 +107,22 @@ for (const [name, needle] of [
 // ⭐ 主界面不该再挂柴阅没有的按钮（它们挪进「当前状态」卡了）
 ok(/private var loginActions: \[ChaiyueLoginAction\] \{ \[\] \}/.test(host),
    '⭐ 主界面的自有按钮列表是空的（⇒ 只剩柴阅那套：大标题 + 入口行 + 当前状态 + 底部按钮）');
+
+console.log('\n=== ②B UI 配色：整页必须是【柴阅那套】（浅色玻璃 + 明黄），不许混进轻阅深色 ===');
+ok(!/Theme\./.test(host),
+   '⭐ 登录界面里不再出现轻阅的 Theme.*（⇒ 整页配色都是柴阅的，不是两套皮）');
+ok(!/glassCard/.test(host),
+   '⭐ 登录界面里不再用轻阅的 glassCard（⇒ 卡片也是柴阅观感：card 底 + separator 描边）');
+ok(!/PageBackdrop/.test(host),
+   '⭐ 登录界面不再用轻阅的 PageBackdrop（⇒ 底色换成柴阅的 Tok.bg）');
+ok(/ChaiyueLoginPalette/.test(host) && /palette\.bg/.test(host) && /palette\.card/.test(host),
+   '⭐ 用的是柴阅的 ChaiyueLoginPalette（bg / card / field / secondary / accent 全套）');
+ok(/preferredColorScheme\(\.light\)/.test(host),
+   '⭐ 登录页强制浅色（⇒ 柴阅那套动态色取浅色值；轻阅根部强制深色会取深色那套）');
+ok(/public typealias ChaiyueLoginPalette = ChaiyueReader\.ChaiyueLoginPalette/.test(bridge),
+   '⭐ 门面转出了 ChaiyueLoginPalette（宿主不能 import ChaiyueReader ⇒ 必须转出）');
+ok(/public var bg: Color = Tok\.bg/.test(form) && /public var card: Color = Tok\.card/.test(form),
+   '⭐ 柴阅 palette 里有页面底色(bg=Tok.bg)与卡片底色(card=Tok.card)');
 
 console.log('\n=== ③ 包内插槽：默认空 ⇒ 柴阅原版行为一字不变 ===');
 ok(/public struct ChaiyueLoginAction/.test(form), '⭐ 包里有 ChaiyueLoginAction（轻阅扩展的动作类型）');
