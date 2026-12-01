@@ -144,7 +144,19 @@ PY
 echo "▶ [⑦] 变异 F：把包里的 init 里的 extraCards 参数删掉（★ CI640 实锤过的错）"
 run_mutation "变异 F" "「插槽必须写进 init」" "$TMP/mF.py"
 
-echo "▶ [⑧] 复原后必须恢复绿"
+cat > "$TMP/mG.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueReader/ChaiyueLoginForm.swift"
+s = open(p, encoding="utf-8").read()
+old = "                bg: Color, card: Color) {"
+new = "                bg: Color = Tok.bg, card: Color = Tok.card) {"
+assert old in s, "没找到 init 的 bg/card 参数"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     （init 的 bg/card 改成默认值引用 Tok ⇒ public API 引用 internal 类型 ⇒ CI645 那类错）")
+PY
+echo "▶ [⑧] 变异 G：把 init 的 bg/card 改成【默认值引用 Tok】（★ CI645 实锤过的错）"
+run_mutation "变异 G" "「public API 不许引用 internal 类型」" "$TMP/mG.py"
+
+echo "▶ [⑨] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
   ok 0 "复原后门禁恢复绿"

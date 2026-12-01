@@ -121,8 +121,17 @@ ok(/preferredColorScheme\(\.light\)/.test(host),
    '⭐ 登录页强制浅色（⇒ 柴阅那套动态色取浅色值；轻阅根部强制深色会取深色那套）');
 ok(/public typealias ChaiyueLoginPalette = ChaiyueReader\.ChaiyueLoginPalette/.test(bridge),
    '⭐ 门面转出了 ChaiyueLoginPalette（宿主不能 import ChaiyueReader ⇒ 必须转出）');
-ok(/public var bg: Color = Tok\.bg/.test(form) && /public var card: Color = Tok\.card/.test(form),
-   '⭐ 柴阅 palette 里有页面底色(bg=Tok.bg)与卡片底色(card=Tok.card)');
+ok(/public var bg: Color/.test(form) && /public var card: Color/.test(form),
+   '⭐ 柴阅 palette 里有页面底色(bg)与卡片底色(card)');
+// ⭐⭐⭐⭐⭐ **public API 的默认参数不许引用 internal 类型**（CI645 实锤过的错）⭐⭐⭐⭐⭐
+const paletteInit = (form.match(/public init\(title:[\s\S]*?\n    \}/) || [''])[0];
+ok(!/Tok\./.test(paletteInit),
+   '⭐⭐⭐⭐⭐ ChaiyueLoginPalette 的 init 签名里不引用 Tok'
+   + '（★ CI645 实锤：「public API 的默认参数属于 API 面 ⇒ 不许引用 internal 类型」）');
+ok(/bg: Color, card: Color/.test(paletteInit),
+   '⭐⭐⭐⭐⭐ bg / card 是【必填参数】⇒ 在同模块的 chaiyue 静态量里显式传 Tok.bg / Tok.card');
+ok(/bg: Tok\.bg/.test(form) && /card: Tok\.card/.test(form),
+   '⭐⭐⭐⭐⭐ chaiyue 静态量里显式传了 Tok.bg / Tok.card（⇒ 静态量的初始化表达式不是 API 面 ⇒ 合法）');
 
 console.log('\n=== ③ 包内插槽：默认空 ⇒ 柴阅原版行为一字不变 ===');
 ok(/public struct ChaiyueLoginAction/.test(form), '⭐ 包里有 ChaiyueLoginAction（轻阅扩展的动作类型）');

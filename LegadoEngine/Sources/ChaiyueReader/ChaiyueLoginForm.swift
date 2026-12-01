@@ -39,13 +39,18 @@ public struct ChaiyueLoginPalette {
     public var accent: Color
     public var onAccent: Color
     /// ⭐⭐⭐⭐⭐ **页面底色**（柴阅原版 `Tok.bg`）—— 登录页整页的背景 ⭐⭐⭐⭐⭐
-    public var bg: Color = Tok.bg
+    public var bg: Color
     /// ⭐⭐⭐⭐⭐ **卡片底色**（柴阅原版 `Tok.card`）—— 登录页里那些卡片 ⭐⭐⭐⭐⭐
-    public var card: Color = Tok.card
+    public var card: Color
 
+    // ⚠️⚠️⚠️ **bg / card 不能给默认值**（CI645 实锤）⭐⭐⭐⭐⭐
+    //   `public` 类型的**默认参数属于 API 面** ⇒ **不许引用 internal 的 `Tok`**
+    //   ⇒ 报「enum 'Tok' is internal and cannot be referenced from a default argument value」⭐⭐⭐
+    //   ⇒ 正解：**必填参数** + 在同模块的 `chaiyue` 静态量里显式传 `Tok.bg` / `Tok.card`
+    //     （静态量的初始化表达式不是 API 面 ⇒ 可以引用 internal 类型 ✅ 已有 `Tok.gFg` 就是这么写的）⭐⭐⭐
     public init(title: Color, field: Color, secondary: Color, fill: Color, separator: Color,
                 buttonFill: Color, accent: Color, onAccent: Color,
-                bg: Color = Tok.bg, card: Color = Tok.card) {
+                bg: Color, card: Color) {
         self.title = title
         self.field = field
         self.secondary = secondary
@@ -67,7 +72,10 @@ public struct ChaiyueLoginPalette {
         separator: Tok.gLine,
         buttonFill: Tok.gFill,
         accent: Tok.accent,
-        onAccent: Tok.onAccent
+        onAccent: Tok.onAccent,
+        // ⭐⭐⭐⭐⭐ **页面底色与卡片底色**（柴阅原版）⇒ 宿主整页用柴阅配色时要用 ⭐⭐⭐⭐⭐
+        bg: Tok.bg,
+        card: Tok.card
     )
 }
 
