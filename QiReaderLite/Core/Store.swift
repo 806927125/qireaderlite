@@ -92,6 +92,25 @@ final class SourceStore: ObservableObject {
         persist()
     }
 
+    /// ⭐⭐⭐⭐⭐ **发现开关**（Legado 的 `enabledExplore`）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ **以前没有这个方法** ⇒ 柴阅书源详情面板里的「发现」行**接不上** ⭐⭐⭐
+    ///   ⇒ 轻阅的源虽然存着 `enabledExplore`（`BookSource.swift`）⇒ **但没人能改它** ⭐⭐⭐
+    ///   ⇒ 2026-12-01 搬柴阅详情面板 ⇒ 「搜索」开关管 `enabled`、
+    ///     「发现」开关管 `enabledExplore`（两个开关**各管各的**，跟 Legado 一致）⭐⭐⭐
+    func setExploreEnabled(_ on: Bool, for id: String) {
+        guard let i = sources.firstIndex(where: { $0.bookSourceUrl == id }) else { return }
+        sources[i].enabledExplore = on
+        persist()
+    }
+
+    /// ⭐⭐⭐ **改分组**（柴阅详情面板的「分组」行）⭐⭐⭐
+    func setGroup(_ name: String, for id: String) {
+        guard let i = sources.firstIndex(where: { $0.bookSourceUrl == id }) else { return }
+        sources[i].bookSourceGroup = name
+        persist()
+    }
+
     private func load() {
         guard let d = try? Data(contentsOf: AppPaths.sourcesFile) else { return }
         sources = (try? AppDecoder.decode([BookSource].self, from: d)) ?? []

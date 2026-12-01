@@ -27,6 +27,9 @@ const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, 
 const api = strip(read('LegadoEngine/Sources/ChaiyueEngine/Compat/LegadoPublicAPI.swift'));
 const host = strip(read('QiReaderLite/Core/LegadoEngineBackend.swift'));
 const svc = strip(read('QiReaderLite/Core/SourceService.swift'));
+// ⚠️⭐⭐⭐ **2026-12-01**：判定文案搬到了 `ExploreDiagnostics`（build338 的纯逻辑抽离）⭐⭐⭐
+//   ⇒ 老断言盯着 `SourceService.swift` ⇒ **文案在那儿只剩注释** ⇒ 断言永远红 ⭐⭐⭐
+const diag = strip(read('QiReaderLite/Core/ExploreDiagnostics.swift'));
 
 console.log('=== 1. 引擎：explore 的诊断出口（一次请求 ⇒ 书单 + 诊断） ===');
 ok(/public func exploreBookWithDiagnostics\(url: String, page: Int = 1\)/.test(api),
@@ -46,9 +49,12 @@ ok(/engineLog\("\[explore\] 0 本/.test(host), '★ 0 本时把诊断写进引�
 
 console.log('\n=== 3. UI 提示：必须带原因（不是干巴巴一句「书单 0 本」） ===');
 ok(/case "explore":/.test(svc) && /__diag/.test(svc), 'explore 的提示读 __diag');
-ok(/站方返回 HTTP/.test(svc), '★ 非 2xx ⇒ 明说「站方接口问题」');
-ok(/源站\/站方问题/.test(svc), '★ 空内容 ⇒ 明说「源站/站方问题」');
-ok(/书源规则过时/.test(svc), '★ 有内容但没匹配 ⇒ 明说「书源规则过时」');
+// ⭐⭐⭐ **判定文案在 `ExploreDiagnostics`（纯 Foundation ⇒ Linux 可编 ⇒ 门禁能真跑）**⭐⭐⭐
+ok(/站方返回 HTTP/.test(diag), '★ 非 2xx ⇒ 明说「站方接口问题」');
+ok(/源站\/站方问题/.test(diag), '★ 空内容 ⇒ 明说「源站/站方问题」');
+ok(/书源规则过时/.test(diag), '★ 有内容但没匹配 ⇒ 明说「书源规则过时」');
+ok(/ExploreDiagnostics\.reason\(/.test(svc),
+   '★ 宿主走 `ExploreDiagnostics.reason`（★ 判定只有一处 ⇒ 不会两处漂）');
 
 console.log('\n=== 5. ★ 筛选栏为 0 时必须能【分辨：站方没给 vs 适配层丢了】 ===');
 {

@@ -13,6 +13,10 @@ struct SourcesView: View {
     @State private var filter = ""
     /// 要登录的书源（点书源行右侧的钥匙图标）
     @State private var loginTarget: BookSource?
+    /// ⭐⭐⭐⭐⭐ **要打开【书源详情面板】的书源**（2026-12-01 · 柴阅层级）⭐⭐⭐⭐⭐
+    ///   ⇒ 柴阅：**点源行 ⇒ 弹书源详情面板**（搜索/发现开关 · 分组 · 变量设置 · 登录与设置 · 校验）⭐⭐⭐
+    ///   ⇒ 轻阅以前：点源行 = **直接切换启用/停用** ⇒ **永远进不去「这个源怎么配」** ⭐⭐⭐
+    @State private var detailTarget: BookSource?
     /// 要检测登录状态的书源（长按书源行）
     @State private var probeTarget: BookSource?
     @State private var testTarget: BookSource?
@@ -44,6 +48,10 @@ struct SourcesView: View {
         // 书源登录：点行右侧的钥匙图标
         .sheet(item: $loginTarget) { src in
             SourceLoginSheet(source: src)
+        }
+        // ⭐⭐⭐⭐⭐ **书源详情面板**：点源行 ⇒ 弹柴阅那一层（2026-12-01）⭐⭐⭐⭐⭐
+        .sheet(item: $detailTarget) { src in
+            SourceDetailView(sourceURL: src.bookSourceUrl)
         }
         // 登录状态检测：长按书源行
         .sheet(item: $probeTarget) { src in
@@ -220,7 +228,20 @@ struct SourcesView: View {
         .padding(.vertical, 11)
         .glassCard(cornerRadius: 16)
         .contentShape(Rectangle())
-        .onTapGesture { store.setEnabled(!s.enabled, for: s.bookSourceUrl) }
+        // ⭐⭐⭐⭐⭐ **点源行 ⇒ 弹【书源详情面板】**（柴阅层级 · 2026-12-01）⭐⭐⭐⭐⭐
+        //   ⇒ 以前这里是「切换启用/停用」⇒ 用户永远进不去「这个源怎么配」⭐⭐⭐
+        //   ⇒ 快速启用/停用挪到**左滑手势**（右边还是删除）⭐⭐⭐
+        .onTapGesture { detailTarget = s }
+        .swipeActions(edge: .leading) {
+            // ⭐⭐ 左滑 = 启用/停用（点行不再干这个 ⇒ 免得与详情面板打架）⭐⭐
+            Button {
+                store.setEnabled(!s.enabled, for: s.bookSourceUrl)
+            } label: {
+                Label(s.enabled ? "停用" : "启用",
+                      systemImage: s.enabled ? "pause.circle" : "play.circle")
+            }
+            .tint(Theme.accent)
+        }
         .swipeActions {
             Button(role: .destructive) {
                 store.remove(ids: [s.bookSourceUrl])

@@ -101,10 +101,13 @@ if (script) {
      '⭐ JS：取不到时返回空数组（不抛异常 ⇒ 宿主不会整条链炸）', JSON.stringify(c));
 }
 // ⭐ 三处调用点都还在（说明不是把功能删了，而是把 op 补回来了）
+// ⚠️⭐⭐⭐ **2026-12-01**：「登录面板选线路」搬去了【书源详情面板 → 变量设置】
+//   ⇒ 调用点现在在 `SourceVariablesSheet.swift`（登录页不再放书源级的东西）⭐⭐⭐
 for (const [file, code, needle, name] of [
   ['QiReaderLite/Core/SourceService.swift', serviceCode, 'sourceHosts(source:', '自动挑最快线路'],
-  ['QiReaderLite/Features/Sources/SourceLoginSheet.swift', stripComments(read('QiReaderLite/Features/Sources/SourceLoginSheet.swift')),
-   'sourceHosts(source:', '登录面板选线路'],
+  ['QiReaderLite/Features/Sources/SourceVariablesSheet.swift',
+   stripComments(read('QiReaderLite/Features/Sources/SourceVariablesSheet.swift')),
+   'sourceHosts(source:', '变量面板选线路'],
 ]) {
   ok(code.includes(needle), `⭐ ${name} 的调用点还在（${file}）`);
 }

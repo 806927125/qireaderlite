@@ -395,7 +395,17 @@ final class JavaBridge {
     // MARK: - 登录界面扩展（Legado SourceLoginJsExtensions）
 
     private var loginDepth = 0
-    private static let loginExtensionNames = ["reLoginView", "upLoginData"]
+    // ⭐⭐⭐⭐⭐ **【轻阅补】`java.upUiData`**（2026-12-01 · 用户「登录界面有些按钮是进去子菜单的」）⭐⭐⭐⭐⭐
+    //
+    // ⚠️⚠️⚠️ **为什么必须补**（柴阅只有 `upLoginData` ⇒ 站方那句话**静默失败**）⭐⭐⭐⭐⭐
+    //   Legado/安卓的 `SourceLoginJsExtensions` 用的函数名是 **`handleUpUiData`**
+    //   ⇒ 站方脚本往登录界面写输入框时用的就是 **`java.upUiData(...)`** ⭐⭐⭐
+    //   ⇒ 柴阅只注册了 `java.upLoginData` ⇒ 站方那句 `java.upUiData(...)` **抛异常** ⭐⭐⭐
+    //     ⇒ 而站方自己 `try{...}catch(e){}` **把异常吞了** ⇒ **外面什么都看不到** ⭐⭐⭐
+    //   ⇒ 典型症状（NovelHub 的 `nhSay`）：点按钮 ⇒ 「📌 当前状态」那一行**永远写不进去**
+    //     ⇒ 用户看到的就是「点了没反应」⭐⭐⭐
+    //   ⇒ 正解：**把 `upUiData` 当作 `upLoginData` 的别名**一起注册（行为逐字一致）⭐⭐⭐
+    private static let loginExtensionNames = ["reLoginView", "upLoginData", "upUiData"]
 
     func enterLoginContext() {
         loginDepth += 1
@@ -404,18 +414,21 @@ final class JavaBridge {
             session.env.notify(.reLoginView(sourceKey: session.source.key))
             return nil
         }
-        Self.define(java, "upLoginData") { [unowned self] args in
-            guard let value = Self.arg(args, 0) else { return nil }
-            var data: [String: String?] = [:]
-            if let dict = JSRuntime.fromJS(value) as? [String: Any] {
-                for (k, v) in dict { data[k] = v is NSNull ? nil : RuleValue.jsString(v) }
-            } else if let text = JSRuntime.stringArgument(value), let map = LenientJSON.stringMap(text) {
-                data = map.mapValues { Optional($0) }
+        // ⭐⭐⭐⭐⭐ **`upLoginData` 与 `upUiData` 是同一个东西**（两个名字都要注册）⭐⭐⭐⭐⭐
+        for name in ["upLoginData", "upUiData"] {
+            Self.define(java, name) { [unowned self] args in
+                guard let value = Self.arg(args, 0) else { return nil }
+                var data: [String: String?] = [:]
+                if let dict = JSRuntime.fromJS(value) as? [String: Any] {
+                    for (k, v) in dict { data[k] = v is NSNull ? nil : RuleValue.jsString(v) }
+                } else if let text = JSRuntime.stringArgument(value), let map = LenientJSON.stringMap(text) {
+                    data = map.mapValues { Optional($0) }
+                }
+                guard !data.isEmpty else { return nil }
+                let changed = session.mergeLoginInfo(data)
+                session.env.notify(.upLoginData(data: changed, sourceKey: session.source.key))
+                return nil
             }
-            guard !data.isEmpty else { return nil }
-            let changed = session.mergeLoginInfo(data)
-            session.env.notify(.upLoginData(data: changed, sourceKey: session.source.key))
-            return nil
         }
     }
 

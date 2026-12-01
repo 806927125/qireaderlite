@@ -149,6 +149,14 @@ declare -a GATES=(
   #   ⇒ 修：柴阅表单成为**唯一滚动容器**，轻阅的能力走三个插槽（extraActions / extraCards / bottomLeading）
   #   ⇒ 插槽在包里**默认空** ⇒ 柴阅原版行为一字不变 ⭐⭐⭐
   "reader-login-ui:test/reader-login-ui.test.js"
+  # ⭐⭐⭐⭐⭐⭐⭐⭐⭐ **登录页的【书源事件总线】必须整条接通**（2026-12-01）⭐⭐⭐⭐⭐⭐⭐⭐⭐
+  #   用户现象：「登录界面有些按钮是进去子菜单的」⇒ 点平台按钮**没反应** ⇒ 要重进登录才切得过去⭐⭐⭐
+  #   根因（三段链）：① 站方 `nhMenuGo` ⇒ `source.put(nhMenuTag)` + `java.reLoginView()` + `java.upUiData()`
+  #     ② 引擎：`upUiData` 是**安卓的名字**（柴阅只注册 `upLoginData` ⇒ 站方那句抛异常且被 try/catch 吞掉）
+  #     ③ 宿主：**从来没注册过引擎事件回调** ⇒ 通知打到空气 ⇒ 登录页不换行 ⭐⭐⭐
+  #   ⇒ 修：引擎补 `upUiData` 别名 + 宿主 `LoginEventBus` + 登录页监听（重画行 / 写表单值）⭐⭐⭐
+  #   ⇒ 门禁：**行为级**（Linux 编 Swift 真跑总线 ⇒ 计数必须单调递增）+ 10 条变异对照 ⭐⭐⭐
+  "login-event-bus:test/login-event-bus.test.js"
   "reader-settings:test/reader-settings.test.js"
   "reader-api-surface:test/reader-api-surface.test.js"
   # ⭐⭐⭐⭐⭐ **正文阅读界面 = 柴阅那套**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
@@ -412,7 +420,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"
@@ -435,3 +443,29 @@ fi
 printf "%s\n" "────────────────────────────────────────────────────"
 
 
+
+# ── ⭐⭐⭐⭐⭐ **收尾：退出码必须【如实反映失败数】**（2026-12-01 实证）⭐⭐⭐⭐⭐
+#   ⚠️⚠️⚠️ **为什么必须修**（这是一条**假绿**的老毛病）⭐⭐⭐⭐⭐
+#   ⇒ 以前这个脚本**跑完就 exit 0**（压根没有退出码判断）⭐⭐⭐
+#   ⇒ 于是「全量门禁 EXIT=0」这句话**永远是真的** ⇒ **跟失败数毫无关系** ⭐⭐⭐
+#   ⇒ 实测：build342 的交付说明写「全量门禁 EXIT=0 全绿」，
+#     而实际上有 **3 个门禁是红的**（`login-rows-wiring` / `explore-diag-attribution` /
+#     `explore-paging-glass`）⇒ 那句「全绿」是**不实**的 ⭐⭐⭐
+#   ⇒ 正解：**有失败就 exit 1** ⇒ 「EXIT=0」从此才有意义 ⭐⭐⭐
+printf "%s\n" "────────────────────────────────────────────────────"
+printf "总计：通过 %s / 失败 %s / 跳过 %s\n" "$TOTAL_PASS" "$TOTAL_FAIL" "${#SKIPPED[@]}"
+if [ "${#CRASHED[@]}" -gt 0 ]; then
+  printf "崩溃：%s\n" "${CRASHED[*]}"
+fi
+if [ "${#NOSUMMARY[@]}" -gt 0 ]; then
+  printf "无汇总行（疑似提前退出）：%s\n" "${NOSUMMARY[*]}"
+fi
+if [ "$TOTAL_FAIL" -gt 0 ]; then
+  printf "❌ 失败项：%s\n" "${FAILED[*]}"
+  exit 1
+fi
+if [ "${#SKIPPED[@]}" -gt 0 ]; then
+  printf "⚠️ 跳过项（不算通过）：%s\n" "${SKIPPED[*]}"
+fi
+printf "✅ 全部通过\n"
+exit 0

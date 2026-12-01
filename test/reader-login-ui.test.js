@@ -79,10 +79,10 @@ console.log('\n=== ② 轻阅的能力一个都不丢（都走插槽）===');
 ok(/extraActions:\s*loginActions/.test(host), '⭐ 宿主把自有按钮走 extraActions 插槽');
 ok(/extraCards:\s*AnyView\(extraCards\)/.test(host), '⭐ 宿主把自有卡片走 extraCards 插槽');
 ok(/bottomLeading:\s*AnyView\(closeButton\)/.test(host), '⭐ 宿主把「关闭」走 bottomLeading 插槽');
-// ⭐⭐⭐ 柴阅截图的结构：入口行「变量设置」+ 「当前状态」卡
-ok(/entryRow\(icon: "slider\.horizontal\.3"/.test(host)
-   && /title: "变量设置"/.test(host),
-   '⭐ 柴阅同款【入口行「变量设置」】（图标 + 文字 + 右侧 `>`）在');
+// ⭐⭐⭐ 层级归位（2026-12-01 用户截图实证）：「变量设置」在**书源详情面板**里，不在登录页
+ok(!/entryRow\(icon: "slider\.horizontal\.3"/.test(host)
+   && !/title: "变量设置"/.test(host),
+   '⭐⭐⭐ 登录页没有「变量设置」入口行（⇒ 变量设置归【书源详情面板】，柴阅层级）');
 ok(/Text\("当前状态"\)/.test(host) && /点击复制/.test(host),
    '⭐ 柴阅同款【「当前状态」卡】（标题 + 右侧「点击复制」）在');
 ok(/report\.text/.test(host),
@@ -95,18 +95,21 @@ for (const [name, needle] of [
 ]) {
   ok(host.includes(needle), `⭐ 能力动作「${name}」还在（收在「当前状态」卡里）`);
 }
-// 卡片区的老能力还在
+// 卡片区的老能力还在（变量编辑那块已搬到【书源详情面板 → 变量设置】⇒ 这里查那边）
 for (const [name, needle] of [
   ['站方原文', 'stationMessages'],
-  ['书源变量', 'varsBox'],
   ['番茄 sessionid', 'fqTokenBox'],
   ['检测结果', 'report'],
 ]) {
   ok(host.includes(needle), `⭐ 能力「${name}」还在（进了卡片区）`);
 }
+const varsSheet = read('QiReaderLite/Features/Sources/SourceVariablesSheet.swift');
+ok(varsSheet.length > 0 && varsSheet.includes('varsBox')
+   && varsSheet.includes('proxyBinding') && varsSheet.includes('probeLines'),
+   '⭐ 能力「书源变量 / 抓取方式 / 线路测速」搬到【书源详情面板 → 变量设置】了（一个都没丢）');
 // ⭐ 主界面不该再挂柴阅没有的按钮（它们挪进「当前状态」卡了）
 ok(/private var loginActions: \[ChaiyueLoginAction\] \{ \[\] \}/.test(host),
-   '⭐ 主界面的自有按钮列表是空的（⇒ 只剩柴阅那套：大标题 + 入口行 + 当前状态 + 底部按钮）');
+   '⭐ 主界面的自有按钮列表是空的（⇒ 只剩柴阅那套：大标题 + 表单 + 当前状态 + 底部按钮）');
 
 console.log('\n=== ②B UI 配色：整页必须是【柴阅那套】（浅色玻璃 + 明黄），不许混进轻阅深色 ===');
 ok(!/Theme\./.test(host),

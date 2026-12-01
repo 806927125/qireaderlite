@@ -59,24 +59,12 @@ old = "            ChaiyueLoginFormBridge(rows: loginRows,"
 new = "            NavigationStack {\n            ChaiyueLoginFormBridge(rows: loginRows,"
 assert old in s, "没找到表单调用"
 s = s.replace(old, new, 1)
-old2 = """                    variableText = SourceVariables.variable(for: source.bookSourceUrl)
-                }
-                // ⭐⭐⭐⭐⭐ **强制浅色**（柴阅登录页就是浅色玻璃 + 明黄）⭐⭐⭐⭐⭐
-                .preferredColorScheme(.light)
-        }
-    }"""
-new2 = """                    variableText = SourceVariables.variable(for: source.bookSourceUrl)
-                }
-            }
-            .navigationTitle("登录")
-                // ⭐⭐⭐⭐⭐ **强制浅色**（柴阅登录页就是浅色玻璃 + 明黄）⭐⭐⭐⭐⭐
-                .preferredColorScheme(.light)
-        }
-    }"""
-assert old2 in s
+old2 = "                .preferredColorScheme(.light)"
+new2 = "                .navigationTitle(\"登录\")\n                .preferredColorScheme(.light)"
+assert old2 in s, "没找到配色那行"
 s = s.replace(old2, new2, 1)
 open(p, "w", encoding="utf-8").write(s)
-print("     （NavigationStack 壳已加回来）")
+print("     （NavigationStack 壳 + 导航标题已加回来）")
 PY
 echo "▶ [②] 变异 A：宿主把 NavigationStack 那层壳加回来"
 run_mutation "变异 A" "「整页必须是柴阅的」" "$TMP/mA.py"
@@ -103,6 +91,8 @@ new = "    public var extraCards: AnyView? = AnyView(Text(\"x\"))"
 assert old in s, "没找到 extraCards 默认值"
 open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
 print("     （extraCards 默认值已改成非 nil）")
+PY
+
 PY
 echo "▶ [④] 变异 C：把包里的 extraCards 默认值改成非 nil（污染柴阅原版）"
 run_mutation "变异 C" "「插槽默认空 ⇒ 柴阅原版不变」" "$TMP/mC.py"

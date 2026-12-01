@@ -62,4 +62,9 @@ public enum LegadoEngineHost {
     //   ⇒ 之前放在 `#if canImport(WebKit)` 里 ⇒ **Linux 沙盒上不存在** ⇒ 宿主编不过 ⭐⭐⭐
     //   ⇒ 而 `LoginRow` 本身**不依赖 WebKit** ⇒ 无条件暴露才对 ⭐⭐⭐
     public typealias LoginRow = ChaiyueEngine.LoginRow
+    /// ⭐⭐⭐⭐⭐ **书源事件**（`java.reLoginView` / `java.upLoginData` / 刷新发现页 …）⭐⭐⭐⭐⭐
+    ///   ⚠️ **2026-12-01 补**：宿主以前**从来没注册过事件回调** ⇒
+    ///   ⇒ 站方的 `java.reLoginView()`（**登录页二级菜单切换**）**被整条丢掉** ⭐⭐⭐
+    ///   ⇒ 用户看到的就是「点按钮要重进登录才会切菜单」⭐⭐⭐
+    public typealias SourceEvent = ChaiyueEngine.SourceEvent
 }

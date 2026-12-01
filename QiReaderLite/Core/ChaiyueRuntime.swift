@@ -52,6 +52,19 @@ enum ChaiyueRuntime {
     static func installUI() {
         #if canImport(WebKit) && !os(Linux)
         environment.setUIDelegate(platformUI)
+        // ⭐⭐⭐⭐⭐ **注册【书源事件】回调**（2026-12-01 用户「登录界面有些按钮是进去子菜单的」）⭐⭐⭐⭐⭐
+        //
+        // ⚠️⚠️⚠️ **为什么以前没注册 ⇒ 站方的二级菜单切不过去**⭐⭐⭐⭐⭐
+        //   站方脚本在登录页里靠 `java.reLoginView()` **重新生成登录界面**（读 `nhMenuTag`
+        //   ⇒ 取对应子菜单）⇒ 引擎 `.notify(.reLoginView(...))` ⭐⭐⭐
+        //   ⇒ 以前**没有任何人接这个事件** ⇒ 通知打到空气 ⇒ 轻阅的登录页**不换行** ⭐⭐⭐
+        //   ⇒ ⇒ 用户看到的现象：「点按钮没反应，**要重进登录**才会切到子菜单」⭐⭐⭐
+        //   ⇒ ⇒ 正解：**接住事件** ⇒ 交 `LoginEventBus` ⇒ 开着的登录页收到就换行 ⭐⭐⭐
+        //
+        // ⚠️ **回调来自后台线程** ⇒ `LoginEventBus` 是 `@MainActor` ⇒ 必须切主线程 ⭐⭐⭐
+        environment.setEventHandler { event in
+            Task { @MainActor in LoginEventBus.shared.handle(event) }
+        }
         #endif
     }
 

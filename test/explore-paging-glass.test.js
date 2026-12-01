@@ -73,20 +73,24 @@ ok(!/\.sorted/.test(pickerCode),
    '**不按名字排序** ⇒ 按站方给的顺序（栖阅是「分类 → 当前为: XX → 分类 → 图书」）');
 
 console.log('');
-console.log('=== 6. 登录页接入液态玻璃（按钮也要玻璃，栖阅同款）===');
-ok(/struct GlassActionButtonStyle/.test(login), '有专用的玻璃按钮样式');
+console.log('=== 6. 登录页接入液态玻璃（柴阅那套玻璃表单）===');
+// ⚠️⭐⭐⭐⭐⭐ **2026-12-01 陈旧断言修正**（这条门禁从 build340 起就一直红）⭐⭐⭐⭐⭐
+//   ⇒ 老断言钉的是**轻阅自己那套**玻璃实现（`GlassActionButtonStyle` / `PageBackdrop` /
+//     `glassCard`）⇒ 而 build339~343 把登录页换成了**柴阅的登录表单**（玻璃 sheet）⭐⭐⭐
+//   ⇒ 玻璃没丢 ⇒ **丢的是「轻阅那套实现」** ⇒ 断言要改钉「柴阅玻璃 + 不铺不透明底」⭐⭐⭐
+ok(/ChaiyueLoginFormBridge\(/.test(login), '⭐ 登录页整页用柴阅的登录表单（玻璃 sheet）');
+ok(!/palette\.bg\.ignoresSafeArea/.test(login),
+   '⭐⭐⭐ 登录页不铺不透明底（⇒ iOS 26 系统玻璃透得出来）');
+ok(/palette\.fill/.test(login) && /palette\.separator/.test(login),
+   '⭐⭐⭐ 卡片用柴阅的玻璃色（fill 半透明底 + separator 描边）');
+ok(/preferredColorScheme\(\.light\)/.test(login), '⭐ 登录页强制浅色（柴阅那套动态色）');
 const bordered = (login.match(/buttonStyle\(\.bordered\)/g) || []).length;
 ok(bordered === 0, '登录页不该还有 .buttonStyle(.bordered)（那是描边实心，不是玻璃；实际 ' + bordered + ' 处）');
-const glassBtns = (login.match(/buttonStyle\(GlassActionButtonStyle\(\)\)/g) || []).length;
-ok(glassBtns >= 7, '登录页按钮改成玻璃（实际 ' + glassBtns + ' 处）');
+ok(!/PageBackdrop\(\)/.test(login),
+   '⭐ 登录页不用轻阅的 PageBackdrop（⇒ 柴阅的 sheet 是直接呈现，不加背景）');
 ok(/func glassField\(\)/.test(login), '有玻璃输入框');
-ok(/glassField\(\)/.test(login), '站方的邮箱/密码框用了玻璃输入框');
-ok(/PageBackdrop\(\)/.test(login),
-   '登录页接上了 PageBackdrop（玻璃后面要有高对比内容才有折射效果）');
-const n = (login.match(/\.glassCard\(cornerRadius: 12, variant: \.regular\)/g) || []).length;
-ok(n >= 3, '登录页至少 3 处玻璃卡片（实际 ' + n + ' 处）');
 ok(login.indexOf('Color.white.opacity(0.55), in: .rect(cornerRadius: 12)') < 0,
-   '登录页不再有「半透明白背景」（已换成玻璃）');
+   '登录页不再有「半透明白背景」（已换成柴阅玻璃色）');
 
 console.log('');
 console.log((fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail);

@@ -49,16 +49,16 @@ const ok = (c, m, extra) => {
 /** ⭐ 已登记的缺口（= 有意不实现 / 已改名等价）—— **每条都要写清原因** ⭐ */
 const REGISTERED = {
   'java.qread': '站方自造（🍅大灰狼自己那套聚合协议）· 站方 try/catch 包着 ⇒ 缺了不影响',
-  'java.upUiData': '站方自造的 UI 钩子（NovelHub）· try/catch 包着 ⇒ 缺了不影响',
+  // ⚠️⭐⭐⭐ **2026-12-01**：`java.upUiData` / `java.upLoginData` / `java.reLoginView`
+  //   **已经实现了**（引擎侧注册 + 宿主侧接住事件 ⇒ 登录页能切二级菜单）⭐⭐⭐
+  //   ⇒ 以前登记成「缺了不影响 / 【待补】」⇒ 清单在骗人 ⇒ **必须删**⭐⭐⭐
   'java.reUiView': '站方自造的 UI 钩子（NovelHub）· try/catch 包着 ⇒ 缺了不影响',
-  'java.upLoginData': '站方自造的 UI 钩子（NovelHub）· try/catch 包着 ⇒ 缺了不影响',
   'java.ajaxTestAll': '站方自造（NovelHub 的批量测速）· try/catch 包着',
   'java.openVideoPlayer': '轻阅没有站方那种内嵌视频页 ⇒ 站方 try/catch 包着 ⇒ 降级到网页播放',
   'source.putVariable': '站方防御式调用（`typeof fqS_.putVariable === "function"` 才调）· 缺了没事',
   'source.refreshExplore': '站方自造的 UI 钩子（NovelHub 聚合源 · 2026-11）· try/catch 包着 ⇒ 缺了不影响（App 跑完 action 自己刷新发现页）',
   // ⚠️⭐⭐⭐ **下面这几条是【已排期的真缺口】** —— 不是「有意不实现」⇒
   //   通用性体检**每次都会报出来** ⇒ 修完一条就删一条 ⭐
-  'java.reLoginView': '【待补】站方要求重开登录界面（7 次）· 柴阅**已有宿主侧事件**（`ChaiyueEngine/Engine/SourceUI.swift` 的 `case reLoginView`）⇒ 只差 JS 侧暴露 `java.reLoginView`',
   'source.putLoginInfoMap': '【待补】整份写登录信息 map（3 次）· 柴阅只有 `putLoginInfo`（单个）',
   'chapter.substring': '【待补】章节对象缺 substring（3 次）· 柴阅的 chapter 只有 title/url/index 等',
   // ⚠️⭐⭐⭐ **改名等价**（不是真缺口，但必须登记，否则门禁红）⭐⭐⭐
@@ -109,6 +109,14 @@ ok(bridgeTxt.length > 0 && objectsTxt.length > 0,
 
 const impl = {};
 impl.java = new Set([...bridgeTxt.matchAll(/d\("([A-Za-z_][A-Za-z0-9_]*)"/g)].map(m => m[1]));
+// ⭐⭐⭐⭐⭐ **登录扩展也要算进实现面**（2026-12-01 实锤漏了）⭐⭐⭐⭐⭐
+//   ⇒ `java.reLoginView` / `java.upLoginData` / `java.upUiData` 是用
+//     **`Self.define(java, "名字")`** 注册的（不是 `d("名字")`）⭐⭐⭐
+//   ⇒ 老扫描看不见它们 ⇒ 清单说「reLoginView【待补】」而**它早就实现了** ⇒ 清单在骗人⭐⭐⭐
+//   ⇒ 而且 `upUiData` 与 `upLoginData` 是**别名**（同一个循环注册）⇒ 名单里有几个就注册几个⭐⭐⭐
+for (const m of bridgeTxt.matchAll(/define\(java,\s*"([A-Za-z_][A-Za-z0-9_]*)"/g)) impl.java.add(m[1]);
+const extList = (bridgeTxt.match(/loginExtensionNames\s*=\s*\[([^\]]*)\]/) || ['', ''])[1];
+for (const m of extList.matchAll(/"([^"]+)"/g)) impl.java.add(m[1]);
 
 // `@objc protocol JS*Exports` ⇒ 命名空间与成员的对应表
 const NS_MAP = {

@@ -50,8 +50,14 @@ console.log('\n=== 3. 登录面板：用它取行（静态只是兜底） ===');
 ok(/await load\(\)/.test(sheet), '.task 里 await load()（load 是 async）');
 ok(/SourceService\.shared\.loginRows\(source: source\)/.test(sheet),
    '★ 面板调 loginRows（★ @js: 的 loginUi 才有行）');
-ok(/if fields\.isEmpty, !mapped\.isEmpty \{ fields = mapped \}/.test(sheet),
+// ⚠️⭐⭐⭐ **2026-12-01：这条断言跟着 `loadRows(preferStation:)` 重构改了写法**⭐⭐⭐
+//   旧写法是 `if fields.isEmpty, !mapped.isEmpty { fields = mapped }`；
+//   现在取行拆成了 `loadRows(preferStation:)`（**站方要求重画时站方行必须赢**）⭐⭐⭐
+//   ⇒ 语义不变：**初次加载静态优先**（柴阅只求值 @js: ⇒ 静态源不能被预设行顶掉）⭐⭐⭐
+ok(/fields = staticFields\.isEmpty \? stationFields : staticFields/.test(sheet),
    '★ 静态优先（★ 柴阅只求值 @js: ⇒ 静态源不能被预设行顶掉）');
+ok(/if preferStation \{[\s\S]{0,200}stationFields\.isEmpty \? staticFields : stationFields/.test(sheet),
+   '★ 站方要求重画时【站方行赢】（★ 少了它 ⇒ 二级菜单切不过去 ⇒「点了没反应」）');
 ok(/JSONSerialization\.jsonObject\(with: data\) as\? \[\[String: Any\]\]/.test(sheet),
    '静态 JSON 解析仍在（兜底 ⇒ 静态源秒开）');
 ok(!/guard let raw = src\.loginUi, !raw\.isEmpty,[\s\S]{0,200}else \{ return \}/.test(sheet),
@@ -130,7 +136,12 @@ console.log('\n=== 7. ★ 柴阅登录面板的【三种动作】必须齐全（
   //   ⇒ 断言旧写法（`Label("登录", systemImage:)`）会**永远红** ⇒ 那是【陈旧断言】不是真 bug ⭐⭐⭐
   ok(/ChaiyueLoginFormBridge\(/.test(sheet2) && /submitTitle:\s*"登录"/.test(sheet2),
      '★ 面板的「登录」主按钮 = 柴阅登录表单（submitTitle: "登录"）');
-  ok(/Label\("退出登录"/.test(sheet2), '★ 面板有「退出登录」按钮');
+  // ⚠️⭐⭐⭐ **2026-12-01 修正陈旧断言**（这条从 build340 起就一直红 ⇒ build342 的
+  //   「全量门禁 EXIT=0 全绿」不实 ⇒ 本次一并修好）⭐⭐⭐
+  //   ⇒ build340 把「退出登录 / 重置引擎 / 检测登录状态」收进了【当前状态】卡
+  //     （柴阅截图里主界面没有这些按钮）⇒ 旧写法 `Label("退出登录"` 已被
+  //     `chaiyueAction(title: "退出登录"` 取代 ⇒ 断言不跟代码走就永远红 ⭐⭐⭐
+  ok(/chaiyueAction\(title: "退出登录"/.test(sheet2), '★ 面板有「退出登录」按钮（收在「当前状态」卡里）');
   ok(/hasLogoutAction/.test(sheet2), '★ 面板会判「这个源有没有退出按钮」');
 }
 
