@@ -215,11 +215,20 @@ ok(/AppPaths\.appVersionLine/.test(host),
    '⭐⭐⭐⭐⭐ 登录页底部显示 App 版本行（★ 一眼确认装的是哪一版）');
 ok(/ChaiyueGlassBadge\(\)/.test(host),
    '⭐⭐⭐⭐⭐ 登录页底部显示「玻璃：开/关」（★ 读的是柴阅的 `onGlass` 真值）');
-const badgeSrc = stripComments(read('LegadoEngine/Sources/LegadoEngine/ChaiyueLoginFormBridge.swift'));
-ok(/public struct ChaiyueGlassBadge/.test(badgeSrc),
-   '⭐⭐⭐ 玻璃徽章在门面里（★ `onGlass` 是柴阅模块的 internal key ⇒ 宿主读不到 ⇒ 必须柴阅侧读）');
+// ⚠️⚠️⚠️ **徽章必须定义在【柴阅模块】里**（2026-12-01 CI 实锤过的错）⭐⭐⭐
+//   ⇒ `onGlass` 是柴阅的 **internal EnvironmentKey** ⇒ 跨模块读不到 ⭐⭐⭐
+//   ⇒ 曾经把它放在宿主门面模块里 ⇒ CI 报「'onGlass' is inaccessible due to
+//     'internal' protection level」⇒ ⇒ 白跑一轮 CI ⇒ ⇒ 这里钉住**文件位置** ⭐⭐⭐
+const badgeFile = 'LegadoEngine/Sources/ChaiyueReader/ChaiyueGlassBadge.swift';
+const badgeSrc = stripComments(read(badgeFile));
+ok(badgeSrc.length > 0, `⭐⭐⭐ 玻璃徽章在柴阅模块里（${badgeFile}）`);
 ok(/@Environment\(\\\.onGlass\)/.test(badgeSrc),
    '⭐⭐⭐⭐⭐ 徽章读的就是柴阅的 `onGlass`（★ 不是自己编的状态）');
+const badgeFacade = stripComments(read('LegadoEngine/Sources/LegadoEngine/ChaiyueLoginFormBridge.swift'));
+ok(/public typealias ChaiyueGlassBadge = ChaiyueReader\.ChaiyueGlassBadge/.test(badgeFacade),
+   '⭐⭐⭐ 门面只做 typealias 转发（★ 定义不能放门面 ⇒ internal key 跨模块不可见）');
+ok(!/@Environment\(\\\.onGlass\)/.test(badgeFacade),
+   '⭐⭐⭐⭐⭐ 门面里**不**直接读 `onGlass`（★ CI 实锤：跨模块 internal 不可见）');
 
 // ── ②E ⭐⭐⭐⭐⭐ **外面那一层也要是玻璃**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐
 //   ⇒ 用户原话：「现在是玻璃了，但是**外面这一层没有**」⭐⭐⭐
