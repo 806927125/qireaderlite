@@ -605,8 +605,15 @@ enum SourceVariables {
         //   ⇒ 后果：① 登录面板的 TextEditor 排版巨量文本 ⇒ **10 秒排不完 ⇒ watchdog 杀进程**
         //        ② 每个 op 都背着它跑 ⇒ 发现页又慢又卡 ⭐⭐⭐
         //   ⇒ 现在：**超长的一律忽略**（只留前 8K）⇒ 老数据也不会再撑爆 ⭐
-        let merged = mergeVars(userJSON: vars(for: sourceUrl), defaults: defaultVars(for: sourceUrl))
-        return String(merged.prefix(Self.maxVarsLength))
+        // ⚠️⭐⭐⭐⭐⭐ **改成「先保用户变量」**（2026-12-01 真机实证）⭐⭐⭐⭐⭐
+        //   ⇒ 以前是「合并后按【字符串】截断前 8K」⇒ **JSON 键顺序不稳定**
+        //     ⇒ ⇒ 每次重建 JSON 切掉的键可能不同 ⇒ ⇒ 令牌**时有时无**（★ 概率性的真正来源）⭐⭐⭐⭐⭐
+        //     ⇒ ⇒ 「重启后就没了」只是因为重启后第一次 op 重建了一次 JSON ⭐⭐⭐
+        //   ⇒ 现在：**超长时先砍【站方默认表】**（可再生 ⇒ 零损失）⇒ ⇒ **用户变量一个都不丢** ⭐⭐⭐⭐⭐
+        //     （默认表砍光还超长 ⇒ 那是用户变量自己异常大 ⇒ 才截它 ⇒ 且优先保「像凭据」的键）⭐⭐⭐
+        return SourceStateMerge.mergeVarsPreservingUser(userJSON: vars(for: sourceUrl),
+                                                         defaults: defaultVars(for: sourceUrl),
+                                                         limit: Self.maxVarsLength)
     }
 
     /// **变量串的最大长度**（8K）—— 超了就当没有

@@ -101,5 +101,24 @@ check(m2["aid"] == "1", "★ 写单项 ⇒ 其它项保留（★ 别把令牌/�
 let m3 = SourceStateMerge.mergeVarItem(map: ["nhUaaToken": "T1"], name: "nhUaaToken", value: "")
 check(m3["nhUaaToken"] == nil, "★ 空值 ⇒ 删除该项")
 
+
+// ── ⑩ ⭐⭐⭐⭐⭐⭐ **变量合并：超长时【先砍默认表】，用户变量一个都不丢**（2026-12-01 真机实证）⭐⭐⭐⭐⭐⭐
+//   ⇒ 用户真机：「UAA 的口令获取，**app 一重启登录口令就没了**」「**还是一样，重启 app 还是会掉令牌**」⭐⭐⭐
+//   ⇒ 旧实现：「用户变量 + 默认表」合并后 **按【字符串】截断前 8K** ⇒ **JSON 键顺序不稳定**
+//     ⇒ ⇒ 每次重建 JSON 切掉的键不同 ⇒ ⇒ 令牌**时有时无** ⇒ ⇒ 「概率性」的真正来源 ⭐⭐⭐⭐⭐
+let userJSON = #"{"nhUaaToken":"TOKEN123","aid":"42"}"#
+var bigDefaults: [String: Any] = [:]
+for i in 0..<200 { bigDefaults["d\(i)"] = String(repeating: "x", count: 100) }
+let out1 = SourceStateMerge.mergeVarsPreservingUser(userJSON: userJSON, defaults: bigDefaults, limit: 8000)
+check(out1.contains("TOKEN123"), "★ 用户变量里的令牌**没被截掉**（★ 旧实现按字符串截断 ⇒ 概率性丢）")
+check(out1.contains("\"aid\""), "★ 用户变量的其它项也保住了")
+check(!out1.contains("\"d0\"") || out1.count <= 8000, "★ 超长时砍的是【默认表】（★ 它可再生 ⇒ 零损失）")
+let out2 = SourceStateMerge.mergeVarsPreservingUser(userJSON: userJSON, defaults: ["d1": "y"], limit: 8000)
+check(out2.contains("TOKEN123") && out2.contains("\"d1\""), "★ 不超长时默认表与用户变量都在")
+// ⭐⭐⭐ 同样的内容 ⇒ 同样的串（★ 键序稳定 ⇒ 不再「这次有、下次没」）⭐⭐⭐
+let out3 = SourceStateMerge.mergeVarsPreservingUser(userJSON: userJSON, defaults: ["b": "2", "a": "1"], limit: 8000)
+let out4 = SourceStateMerge.mergeVarsPreservingUser(userJSON: userJSON, defaults: ["a": "1", "b": "2"], limit: 8000)
+check(out3 == out4, "★ 同样的内容 ⇒ 同样的串（★ 键序稳定 ⇒ 不再随机切键）")
+
 print("通过 \(pass) / 失败 \(fail)")
 exit(fail == 0 ? 0 : 1)

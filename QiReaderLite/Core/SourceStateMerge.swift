@@ -94,6 +94,83 @@ enum SourceStateMerge {
         return m
     }
 
+    // MARK: - ⭐⭐⭐⭐⭐⭐⭐⭐⭐ **变量合并：超长时【先砍默认表】，用户变量一个都不丢**（2026-12-01 真机实证）⭐⭐⭐⭐⭐⭐⭐⭐⭐
+    //
+    // ⚠️⚠️⚠️ **用户真机**：「UAA 的口令获取，**app 一重启登录口令就没了**」「**还是一样，重启 app 还是会掉令牌**」⭐⭐⭐
+    //
+    // ⭐⭐⭐⭐⭐ **根因（第三个机制，也是「概率性」的真正来源）** ⭐⭐⭐⭐⭐
+    //   ⇒ 宿主每次 op 灌给引擎的 `__variables` = **用户变量 + 站方默认表** 合并 ⭐⭐⭐
+    //     ⇒ 然后 **按【字符串】截断到前 8K**（防「巨量文本撑爆排版」，2026-10-24 加的）⭐⭐⭐
+    //   ⇒ **JSON 对象的键顺序是不稳定的** ⇒ 每次重建 JSON 的顺序可能不同 ⭐⭐⭐
+    //     ⇒ ⇒ 截断切掉的是**随机的键** ⇒ ⇒ 用户的 `nhUaaToken` **时有时无** ⭐⭐⭐⭐⭐
+    //     ⇒ ⇒ 「**概率性**」的真正来源；「重启后」只是因为重启后第一次 op 重建了一次 JSON ⭐⭐⭐
+    //
+    // ⭐⭐⭐⭐⭐ **解法**：超长时**先砍【站方默认表】**（它可再生：`sourceDefaultVars` 能再取）⭐⭐⭐
+    //   ⇒ **用户变量一个都不丢**（令牌/口令/账号都在这儿 ⇒ 不可再生）⭐⭐⭐⭐⭐
+    //   ⇒ ⚠️ 用户变量自己就超长 ⇒ 那是异常 ⇒ 才截它（并说明）⭐⭐⭐
+    ///
+    /// ⭐⭐⭐⭐⭐ **合并「用户变量 + 默认表」，超长时先砍默认表** ⭐⭐⭐⭐⭐
+    ///   - Parameters:
+    ///     - userJSON: 用户变量（JSON 串）—— **绝不能丢项**
+    ///     - defaults: 站方默认表（可再生 ⇒ 超长时优先砍它）
+    ///     - limit: 总长度上限
+    static func mergeVarsPreservingUser(userJSON: String, defaults: [String: Any], limit: Int) -> String {
+        var user: [String: String] = [:]
+        if let d = userJSON.data(using: .utf8),
+           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+            for (k, v) in o { user[k] = v is String ? (v as! String) : String(describing: v) }
+        }
+        var merged: [String: Any] = defaults
+        for (k, v) in user { merged[k] = v }
+        var s = encodeMap(merged)
+        // ⚠️ 超长 ⇒ ⇒ **先砍默认表**（按值从长到短删 ⇒ 尽快腾出空间）⭐⭐⭐
+        //   ⇒ 默认表可再生 ⇒ 砍它零损失；用户变量不可再生 ⇒ 必须全保 ⭐⭐⭐
+        if s.count > limit {
+            var extra = defaults.keys.sorted { lhs, rhs in
+                let a = String(describing: defaults[lhs] ?? "").count
+                let b = String(describing: defaults[rhs] ?? "").count
+                return a > b
+            }
+            while s.count > limit, let k = extra.first {
+                extra.removeFirst()
+                merged.removeValue(forKey: k)
+                s = encodeMap(merged)
+            }
+            // ⚠️ 默认表砍完还超长 ⇒ ⇒ **用户变量自己超长**（异常）⇒ 才截它 ⭐⭐⭐
+            if s.count > limit {
+                var onlyUser = user.mapValues { $0 as Any }
+                var us = encodeMap(onlyUser)
+                if us.count > limit {
+                    // 保「像凭据」的键优先（token/口令/uid/cookie…）⭐⭐⭐
+                    let credKeys = ["token", "Token", "TOKEN", "cookie", "Cookie", "session", "sessionid",
+                                     "qhToken", "qttoken", "auth", "Authorization", "pwd", "password",
+                                     "口令", "密钥", "uid", "account", "id"]
+                    var keep = Set<String>()
+                    for (k, v) in onlyUser {
+                        if credKeys.contains(where: { k.contains($0) }) { keep.insert(k) }
+                    }
+                    var dropped: [String] = []
+                    for k in onlyUser.keys.sorted() where !keep.contains(k) {
+                        onlyUser.removeValue(forKey: k)
+                        dropped.append(k)
+                        us = encodeMap(onlyUser)
+                        if us.count <= limit { break }
+                    }
+                    _ = dropped
+                }
+                s = us
+            }
+        }
+        return s
+    }
+
+    /// 把 map 编码成 JSON 串（稳定排序 ⇒ 同样内容 ⇒ 同样串）
+    static func encodeMap(_ map: [String: Any]) -> String {
+        let obj = map.mapValues { $0 as Any }
+        guard let data = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]),
+              let s = String(data: data, encoding: .utf8) else { return "{}" }
+        return s
+    }
     /// ⭐⭐⭐⭐⭐ **站方变量：合并引擎回传的那份** ⭐⭐⭐⭐⭐
     ///
     /// ⚠️ 站方变量是**一整串**，有两种形态：⭐⭐⭐

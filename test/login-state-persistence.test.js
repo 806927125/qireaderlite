@@ -143,5 +143,14 @@ for (const f of ['QiReaderLite/Core/SourceVariables.swift', 'QiReaderLite/Core/C
   ok(mutSrc.includes(base), `⭐⭐⭐⭐⭐ 变异脚本的备份名单里有 ${base}（★ 漏了 ⇒ 变异后没还原）`);
 }
 
+// ── ⑤ ⭐⭐⭐⭐⭐⭐ **变量合并不许【按字符串截断】**（★ 概率性丢失的真正来源）⭐⭐⭐⭐⭐⭐
+//   ⇒ 旧实现：「用户变量 + 默认表」合并后 `String(merged.prefix(8000))`
+//     ⇒ **JSON 对象的键顺序不稳定** ⇒ 每次重建切掉的键不同 ⇒ ⇒ 令牌时有时无 ⭐⭐⭐⭐⭐
+console.log('\n=== ⑤ 变量合并先保用户变量（★ 概率性丢失的真正来源）===');
+ok(/mergeVarsPreservingUser/.test(varsTxt),
+   '⭐⭐⭐⭐⭐ 变量合并走「先保用户变量」的纯逻辑（★ 不再按字符串截断）');
+ok(!/String\(merged\.prefix\(Self\.maxVarsLength\)\)/.test(varsTxt),
+   '⭐⭐⭐⭐⭐ 不再「合并后按字符串截断前 8K」（★ 那会随机切掉令牌 ⇒ 概率性丢失）');
+
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

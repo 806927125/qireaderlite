@@ -132,6 +132,25 @@ PY
 echo "▶ [⑧] 变异 O：单项写入不加锁（读-改-写竞态）"
 run_mutation "变异 O" "「单项写入必须原子」" "$TMP/mO.py"
 
+cat > "$TMP/mP.py" <<'PY'
+p = "QiReaderLite/Core/SourceVariables.swift"
+lines = open(p, encoding="utf-8").read().splitlines(keepends=True)
+out = []
+for l in lines:
+    if "return SourceStateMerge.mergeVarsPreservingUser(userJSON: vars(for: sourceUrl)," in l:
+        out.append("        let merged = mergeVars(userJSON: vars(for: sourceUrl), defaults: defaultVars(for: sourceUrl))\n")
+        out.append("        return String(merged.prefix(Self.maxVarsLength))\n")
+    elif "defaults: defaultVars(for: sourceUrl)," in l or "limit: Self.maxVarsLength)" in l:
+        continue
+    else:
+        out.append(l)
+assert any("String(merged.prefix" in l for l in out), "替换失败"
+open(p, "w", encoding="utf-8").write("".join(out))
+print("     (merged 又改回按字符串截断)")
+PY
+echo "▶ [⑨] 变异 P：变量合并改回按字符串截断（★ 概率性丢失的真正来源）"
+run_mutation "变异 P" "「变量合并必须先保用户变量」" "$TMP/mP.py"
+
 echo "▶ [⑥] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
