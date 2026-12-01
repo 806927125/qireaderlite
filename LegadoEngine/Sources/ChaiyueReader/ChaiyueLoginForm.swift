@@ -245,6 +245,19 @@ public struct ChaiyueLoginForm: View {
             .padding(.top, 8)
             .padding(.bottom, 12)
         })
+        // ⭐⭐⭐⭐⭐⭐⭐⭐⭐ **【搬运补齐】柴阅的「一块大玻璃」两行**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐⭐⭐⭐⭐
+        //   ⚠️⚠️⚠️ **柴阅上游的 `LoginForm` 结尾就是这两行**：
+        //       `.environment(\.onGlass, true)` + `.qSheet([.medium, .large])`
+        //     ⇒ **我们移植时把这两行剥掉了** ⇒ 轻阅的登录页：
+        //       ① `CardGroup` 走 `cardSurface()`（**不透明卡**）⇒ 不是玻璃上的玻璃 ⭐⭐⭐
+        //       ② sheet 是**满屏**（没有 detents）⇒ 柴阅那边能拖成**半屏**、透出下面的书源列表页 ⭐⭐⭐
+        //     ⇒ 用户原话：「**你看柴阅的是一块大玻璃**」⇒ **差的正是这两行** ⭐⭐⭐
+        //   ⇒ 正解：**照搬上游**（`onGlass` 是柴阅模块的 internal key ⇒ 只能在柴阅模块内设 ⇒
+        //     宿主改不了 ⇒ 必须补在**这里**）⭐⭐⭐
+        //   ⇒ `.qSheet` 在 iOS 26 上**不加任何背景** ⇒ 系统玻璃 ⇒ **整页一块大玻璃** ⭐⭐⭐
+        //     （更早的系统加 `.ultraThinMaterial`）⭐⭐⭐
+        .environment(\.onGlass, true)
+        .qSheet([.medium, .large])
     }
 
     // MARK: - 分组（连续同类合并）

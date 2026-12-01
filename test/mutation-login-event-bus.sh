@@ -167,9 +167,9 @@ run_mutation "变异 H" "「计数必须单调递增」" "$TMP/mH.py"
 cat > "$TMP/mI.py" <<'PY'
 p = "QiReaderLite/Features/Sources/SourceLoginSheet.swift"
 s = open(p, encoding="utf-8").read()
-old = """            // ── ① 柴阅同款：「当前状态」卡"""
+old = """            // ── ① ⭐⭐⭐⭐⭐ **站方的「当前状态」卡**"""
 new = """            entryRow(icon: "slider.horizontal.3", title: "变量设置", subtitle: nil, expanded: false) {}
-            // ── ① 柴阅同款：「当前状态」卡"""
+            // ── ① ⭐⭐⭐⭐⭐ **站方的「当前状态」卡**"""
 assert old in s, "没找到当前状态卡"
 open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
 print("     （「变量设置」入口行又塞回登录页了）")
@@ -221,6 +221,17 @@ print("     （宿主又用了柴阅 internal 的 .serif(22) ⇒ CI 编译不过
 PY
 echo "▶ [⑬] 变异 L：宿主又用柴阅 internal 的 .serif()（★ CI 实锤过的错）"
 run_mutation "变异 L" "「宿主不许用柴阅 internal API」" "$TMP/mL.py"
+
+cat > "$TMP/mM.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceLoginSheet.swift"
+s = open(p, encoding="utf-8").read()
+old = '                if ((item["type"] as? String) ?? "") == "label" { return nil }\n'
+assert old in s, "没找到跳过 label 那行"
+open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+print("     （静态解析又保留 label 了 ⇒ 登录页会冒出一堆输入框）")
+PY
+echo "▶ [⑮] 变异 M：静态解析不丢 label 行"
+run_mutation "变异 M" "「label 行必须丢掉（与柴阅一致）」" "$TMP/mM.py"
 
 echo "▶ [⑫] 复原后必须恢复绿"
 restore

@@ -19,11 +19,12 @@ GATE="test/reader-login-ui.test.js"
 HOST="QiReaderLite/Features/Sources/SourceLoginSheet.swift"
 FORM="LegadoEngine/Sources/ChaiyueReader/ChaiyueLoginForm.swift"
 BRIDGE="LegadoEngine/Sources/LegadoEngine/ChaiyueLoginFormBridge.swift"
+DETAIL="QiReaderLite/Features/Sources/SourceDetailView.swift"
 
 TMP="$(mktemp -d)"
-for f in "$HOST" "$FORM" "$BRIDGE"; do cp "$f" "$TMP/$(basename "$f").bak"; done
+for f in "$HOST" "$FORM" "$BRIDGE" "$DETAIL"; do cp "$f" "$TMP/$(basename "$f").bak"; done
 restore() {
-  for f in "$HOST" "$FORM" "$BRIDGE"; do cp "$TMP/$(basename "$f").bak" "$f"; done
+  for f in "$HOST" "$FORM" "$BRIDGE" "$DETAIL"; do cp "$TMP/$(basename "$f").bak" "$f"; done
 }
 trap 'restore; rm -rf "$TMP"' EXIT
 
@@ -168,6 +169,39 @@ print("     （玻璃底 fill 换成不透明 card ⇒ 玻璃没了）")
 PY
 echo "▶ [⑩] 变异 I：把玻璃底 fill 换成不透明 card（★ 用户点破过的错）"
 run_mutation "变异 I" "「登录界面必须是玻璃」" "$TMP/mI.py"
+
+cat > "$TMP/mJ.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueReader/ChaiyueLoginForm.swift"
+s = open(p, encoding="utf-8").read()
+old = "        .environment(\\.onGlass, true)\n"
+assert old in s, "没找到 onGlass 那行"
+open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+print("     （登录表单的 onGlass 被删了 ⇒ 表单卡片变不透明卡 ⇒ 不是「一块大玻璃」）")
+PY
+echo "▶ [⑫] 变异 J：删掉登录表单的 onGlass（★ 用户点破过：柴阅是一块大玻璃）"
+run_mutation "变异 J" "「表单卡片必须是玻璃上的玻璃」" "$TMP/mJ.py"
+
+cat > "$TMP/mK.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceLoginSheet.swift"
+s = open(p, encoding="utf-8").read()
+old = "        .presentationDetents([.medium, .large])\n"
+assert old in s, "没找到宿主登录页的 detents"
+open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+print("     （宿主登录页不再声明半屏/大卡 ⇒ 满屏 ⇒ 不像柴阅那块玻璃）")
+PY
+echo "▶ [⑬] 变异 K：删掉宿主登录页的半屏/大卡"
+run_mutation "变异 K" "「登录页要能拖成半屏」" "$TMP/mK.py"
+
+cat > "$TMP/mL.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceDetailView.swift"
+s = open(p, encoding="utf-8").read()
+old = "        .presentationDetents([.medium, .large])\n"
+assert old in s, "没找到详情面板的 detents"
+open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+print("     （详情面板不再声明半屏/大卡）")
+PY
+echo "▶ [⑭] 变异 L：删掉详情面板的半屏/大卡"
+run_mutation "变异 L" "「详情面板也要是柴阅那块大玻璃」" "$TMP/mL.py"
 
 echo "▶ [⑪] 复原后必须恢复绿"
 restore

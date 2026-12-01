@@ -178,5 +178,30 @@ ok(/extraActions:\s*extraActions/.test(bridge) && /extraCards:\s*extraCards/.tes
    && /bottomLeading:\s*bottomLeading/.test(bridge),
    '⭐ 桥接层把三个插槽都透传了（没丢）');
 
+console.log('\n=== ②C ⭐⭐⭐⭐⭐ 柴阅的【一块大玻璃】：onGlass + 半屏/大卡（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐');
+// ⚠️⚠️⚠️ **用户原话**：「你看柴阅的是一块大玻璃」⇒ 差的就是下面这几件 ⭐⭐⭐
+//   ① 柴阅上游 `LoginForm` 结尾有 `.environment(\.onGlass, true)` ⇒ `CardGroup` 走
+//      **玻璃上的玻璃**（`Tok.gFill` 半透明）⇒ 而**不是**不透明卡 ⭐⭐⭐
+//   ② 柴阅上游有 `.qSheet([.medium, .large])` ⇒ **可拖成半屏** ⇒ 透出下面的书源列表页 ⭐⭐⭐
+//   ⇒ 我们移植时把这两行剥掉了 ⇒ 轻阅的登录页 = 「满屏 + 不透明卡」⇒ **一眼就不是柴阅** ⭐⭐⭐
+ok(/\.environment\(\\\.onGlass, true\)/.test(form),
+   '⭐⭐⭐⭐⭐ 柴阅的登录表单开了 `onGlass`（★ 表单卡片才是玻璃上的玻璃）');
+ok(/\.qSheet\(\[\.medium, \.large\]\)/.test(form),
+   '⭐⭐⭐⭐⭐ 柴阅的登录表单是【半屏 / 大卡】（★ 能拖成半屏、透出下面的页面）');
+// ⚠️ 宿主侧也要有（双保险：柴阅那份被谁删了，宿主侧还在）
+ok(/\.presentationDetents\(\[\.medium, \.large\]\)/.test(host),
+   '⭐⭐⭐ 宿主登录页也声明了半屏 / 大卡（★ 柴阅那份是内部修饰符 ⇒ 宿主侧兜底）');
+ok(/\.presentationDragIndicator\(\.visible\)/.test(host),
+   '⭐⭐⭐ 宿主登录页有顶部拖拽条（★ 与柴阅同款）');
+const detailView = stripComments(read('QiReaderLite/Features/Sources/SourceDetailView.swift'));
+ok(/\.presentationDetents\(\[\.medium, \.large\]\)/.test(detailView),
+   '⭐⭐⭐ 书源详情面板也是半屏 / 大卡（★ 柴阅那块大玻璃）');
+// ⭐⭐⭐ 柴阅的详情面板本来就自带这两行（照搬上游 ⇒ 别被删掉）
+const panel = stripComments(read('LegadoEngine/Sources/ChaiyueReader/ChaiyueSourceDetailPanel.swift'));
+ok(/\.environment\(\\\.onGlass, true\)/.test(panel),
+   '⭐⭐⭐ 柴阅的书源详情面板开了 `onGlass`');
+ok(/\.qSheet\(\[\.medium, \.large\]\)/.test(panel),
+   '⭐⭐⭐ 柴阅的书源详情面板是半屏 / 大卡');
+
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

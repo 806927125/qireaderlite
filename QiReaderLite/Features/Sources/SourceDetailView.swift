@@ -136,6 +136,11 @@ struct SourceDetailView: View {
         }
         // ⭐⭐⭐ **浅色玻璃**（柴阅的详情面板就是浅色玻璃 + 明黄）⭐⭐⭐
         .preferredColorScheme(.light)
+        // ⭐⭐⭐⭐⭐ **柴阅的呈现方式：半屏 / 大卡 + 顶部拖拽条**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐
+        //   ⇒ 柴阅的 `qSheet([.medium, .large])` = 这两件 ⇒ **iOS 26 上不加背景 ⇒ 一块大玻璃** ⭐⭐⭐
+        //   ⇒ 用户原话：「**你看柴阅的是一块大玻璃**」⇒ 差的就是这个 ⭐⭐⭐
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         // ── 变量设置 ─────────────────────────────────────────────
         .sheet(isPresented: $showVars) {
             if let s = source {

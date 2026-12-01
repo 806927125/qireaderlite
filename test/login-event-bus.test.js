@@ -283,5 +283,13 @@ ok(/^struct ChaiyueActionButtonStyle: ButtonStyle/m.test(read('QiReaderLite/Feat
 ok(!/private struct ChaiyueActionButtonStyle/.test(read('QiReaderLite/Features/Sources/SourceLoginSheet.swift')),
    '⭐⭐⭐ 登录页里不再有嵌套的那份（⇒ 只有一份实现、两个面板共用）');
 
+// ── ⑨ ⭐⭐⭐ 静态解析必须丢掉 label 行（与柴阅解析器一致）⭐⭐⭐
+//   ⚠️ 站方的 loginUi 有几十条 `type: "label"`（分节标题）⭐⭐⭐
+//   ⇒ 柴阅的解析器只认 5 种 type ⇒ label 被丢掉 ⭐⭐⭐
+//   ⇒ 轻阅以前保留了 ⇒ 静态解析一成功 ⇒ 几十个 label 变成**几十个输入框** ⇒ 登录页没法看 ⭐⭐⭐
+console.log('\n=== ⑨ 静态解析丢 label（★ 否则登录页会冒出一堆输入框）===');
+ok(/== "label" \{ return nil \}/.test(host),
+   '⭐⭐⭐ 静态解析跳过 `label` 行（★ 与柴阅解析器一致）');
+
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

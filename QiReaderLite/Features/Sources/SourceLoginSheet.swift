@@ -48,6 +48,14 @@ struct SourceLoginSheet: View {
     @State private var probing = false
     /// ⭐⭐⭐⭐⭐ **这个源有没有「退出登录」按钮**（柴阅同款判据：行里 action 含 `logout`）⭐⭐⭐
     @State private var hasLogoutAction = false
+    // ⭐⭐⭐⭐⭐ **站方「当前状态」行的键**（2026-12-01 · 照搬参考 App）⭐⭐⭐⭐⭐
+    //   ⇒ 站方在 `loginUi` **第 0 行**放了一行「📌 当前状态（点击复制）」（type=text）⭐⭐⭐
+    //   ⇒ 站方 `nhSay(msg)` 用 `java.upUiData({"📌 当前状态（点击复制）": msg})` **往这一行写状态**⭐⭐⭐
+    //   ⇒ 参考 App 把这一行渲染成【一张卡】（标题「当前状态」+「点击复制」+ 站方文本）⭐⭐⭐
+    //   ⇒ 轻阅以前自己造了一张「检测报告」卡顶替它 ⇒ **那是轻阅自己的，不是柴阅的**⭐⭐⭐
+    //     （用户原话：「这个弹窗我让你照搬柴阅的啊，你这个还是轻阅自己的」）⭐⭐⭐
+    //   ⇒ 现在：**这一行单独成卡**，内容就是**站方写来的** ⇒ 与参考 App 逐字同款 ⭐⭐⭐
+    @State private var stationStatusKey: String = ""
     /// 番茄 sessionid（手动兜底）
     @State private var fqToken = ""
     /// ⭐⭐⭐ 番茄 token 有没有保存过
@@ -199,14 +207,31 @@ struct SourceLoginSheet: View {
                     values = merged
                 }
         }
+        // ⭐⭐⭐⭐⭐ **柴阅的呈现方式：半屏 / 大卡 + 顶部拖拽条**（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐
+        //   ⇒ 柴阅的 `qSheet([.medium, .large])` 就是这两件（`presentationDetents` +
+        //     `presentationDragIndicator`）⇒ **iOS 26 上不加任何背景 ⇒ 系统玻璃** ⭐⭐⭐
+        //   ⇒ 轻阅以前用默认 `.sheet`（**满屏**）⇒ 不像柴阅那块「可拖成半屏的大玻璃」⭐⭐⭐
+        //   ⇒ 用户原话：「**你看柴阅的是一块大玻璃**」⇒ 差的就是这个 ⭐⭐⭐
+        //   ⚠️ 柴阅模块里那份（`ChaiyueLoginForm` 的 `.qSheet`）也补上了 ⇒ 双保险 ⭐⭐⭐
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     // MARK: - ⭐⭐⭐ 轻阅扩展：进柴阅布局的三块
 
     /// ⭐⭐⭐ **自有按钮**（进柴阅的按钮网格 ⇒ 与站方按钮同一套观感）⭐⭐⭐
-    /// ⭐⭐⭐⭐⭐ **自有按钮**：**空**（柴阅截图里没有这些按钮）⭐⭐⭐⭐⭐
-    ///   退出登录 / 检测登录状态 / 重置引擎 ⇒ 收进「**当前状态**」卡里（诊断与账号动作）⭐⭐⭐
-    ///   ⇒ 登录页的主界面只剩柴阅那套：大标题 + 入口行 + 当前状态 + 底部大按钮 ⭐⭐⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **自有按钮**：轻阅的**诊断 / 账号动作**（进柴阅的按钮网格 ⇒ 与站方按钮同一套观感）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⭐⭐⭐ **2026-12-01 用户点破**：「这个弹窗我让你照搬柴阅的啊，你这个还是轻阅自己的」⭐⭐⭐
+    ///   ⇒ 以前这三个按钮**塞在「当前状态」卡里** ⇒ 那张卡是**轻阅自己造的**（检测报告）⭐⭐⭐
+    ///   ⇒ 参考 App 的登录页里**只有站方的状态卡**（站方自己那一行）⇒ 没有轻阅的检测报告 ⭐⭐⭐
+    ///   ⇒ 正解：**状态卡还给站方**（显示站方写来的文本），
+    ///     轻阅的三个动作**降级到按钮网格**（同一套玻璃按钮 ⇒ 观感统一）⭐⭐⭐
+    ///   ⇒ ⚠️ **检测报告本身**（`report`）挪到下面的「检测结果」卡 ⇒ **只在检测过之后才出现**⭐⭐⭐
+    ///     ⇒ 打开登录页时**主界面干干净净**（柴阅那套）⇒ 不再像「轻阅自己的一层」⭐⭐⭐
+    /// ⚠️⭐⭐⭐ **空**（2026-12-01 用户：「照搬柴阅」⇒ 按钮网格里**只放站方按钮**）⭐⭐⭐
+    ///   ⇒ 轻阅自己的三个诊断动作放回「当前状态」卡的底部（那一块两边都有）⭐⭐⭐
+    ///   ⇒ 网格里混着轻阅的按钮 ⇒ **一眼就不是柴阅那套** ⇒ 用户一眼看出来 ⇒ 不行 ⭐⭐⭐
     private var loginActions: [ChaiyueLoginAction] { [] }
 
     /// ⭐⭐⭐⭐⭐ **自有卡片区**（结构 + **配色**都照搬柴阅）⭐⭐⭐⭐⭐
@@ -232,18 +257,13 @@ struct SourceLoginSheet: View {
                 }
             }
 
-            // ── ① 柴阅同款：「当前状态」卡（标题 + 点击复制 + 分隔线排版）──────────
-            //   ⚠️ **「变量设置」不在这儿**（2026-12-01 用户截图实证）⭐⭐⭐
-            //   ⇒ 参考 App 的登录页**没有**「变量设置」入口行 ⇒ 它在**书源详情面板**里⭐⭐⭐
-            //   ⇒ 轻阅以前把它塞在登录表单里 ⇒ **层级放错** ⇒ 用户两个地方都找不到规律⭐⭐⭐
-            //   ⇒ 现在：登录页只留柴阅那套（表单 + 当前状态 + 底部按钮）⭐⭐⭐
-            //   ⇒ 变量 / 线路 / 番茄兜底 ⇒ 【书源详情面板 → 变量设置】（`SourceVariablesSheet`）⭐⭐⭐
-            statusCard
+            // ── ① ⭐⭐⭐⭐⭐ **站方的「当前状态」卡**（照搬参考 App）⭐⭐⭐⭐⭐
+            //   ⇒ **内容是站方自己写来的**（`java.upUiData` 写进 loginUi 第 0 行）⭐⭐⭐
+            //   ⇒ 不是轻阅的检测报告（那是轻阅自己的 ⇒ 用户：「还是轻阅自己的」）⭐⭐⭐
+            stationStatusCard
 
-            // ── 站方原文（登录成败的唯一依据）───────────
-            if !stationMessages.isEmpty {
-                outputBox(title: "站方返回", text: stationMessages.joined(separator: "\n"))
-            }
+            // ⚠️ **检测结果已经并进上面那张「当前状态」卡**（照搬参考 App：一张卡说完）⭐⭐⭐
+            // ⚠️ **站方原文也并进那张卡的「站方原文」节** ⇒ 不再另起一卡 ⭐⭐⭐
 
             if !message.isEmpty {
                 chaiyueCard {
@@ -254,8 +274,9 @@ struct SourceLoginSheet: View {
                 }
             }
 
-            // ── 番茄 sessionid（手动兜底）──────────
-            fqTokenBox
+            // ⚠️⭐⭐⭐ **番茄 sessionid 兜底不在登录页了**（2026-12-01 层级归位）⭐⭐⭐
+            //   ⇒ 它在【书源详情面板 → 变量设置】（`SourceVariablesSheet`）里 ⇒ 能力没丢 ⭐⭐⭐
+            //   ⇒ 登录页**不再**挂书源级的东西 ⇒ 与参考 App 一致 ⭐⭐⭐
         }
     }
 
@@ -298,14 +319,22 @@ struct SourceLoginSheet: View {
         .disabled(busy || disabled)
     }
 
-    /// ⭐⭐⭐⭐⭐ **「当前状态」卡**（柴阅同款）⭐⭐⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **「当前状态」卡（照搬参考 App 的 UI）** ⭐⭐⭐⭐⭐
     ///
-    /// ⚠️ **内容不用新造**：轻阅的检测**本来就有截图那种信息**
-    ///   （`report.lines` + 站方原文里带 `──────` 的分隔线排版）⭐⭐⭐⭐⭐
-    /// ⇒ ⇒ 只是把它**摆成柴阅的样子**：标题 + 右侧「点击复制」+ 等宽多行 ⭐⭐⭐
-    private var statusCard: some View {
+    /// ⚠️⚠️⚠️ **用户原话（2026-12-01）**：「这个弹窗我让你照搬柴阅的啊，你这个还是轻阅自己的」
+    ///   +「**我说的是 ui**」⇒ **要的是【排版】，不是内容** ⭐⭐⭐
+    ///   ⇒ 参考 App 的那张卡长这样（逐项照搬）⭐⭐⭐：
+    ///     · 标题「当前状态」+ 右侧「点击复制」⭐⭐⭐
+    ///     · 标题下**一条横贯的分隔线**⭐⭐⭐
+    ///     · **一行结论**（左对齐，可截断）⭐⭐⭐
+    ///     · **居中的分节标题**（`—— 标题 ——`，横线是文字的一部分）⭐⭐⭐
+    ///     · 每节里是**左说明 / 右状态两列**（右列右对齐、长文单行截断）⭐⭐⭐
+    ///   ⇒ 轻阅以前是**一整段等宽纯文本** ⇒ **观感完全不是那样** ⇒ 现在按上面逐项重排 ⭐⭐⭐
+    ///   ⇒ 内容仍是轻阅自己的检测结果（结论 / 明细 / 站方原文）⭐⭐⭐
+    private var stationStatusCard: some View {
         chaiyueCard {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
+                // ── 卡头：标题 + 「点击复制」──
                 HStack {
                     Text("当前状态")
                         .font(.subheadline.weight(.semibold))
@@ -322,19 +351,43 @@ struct SourceLoginSheet: View {
                         .buttonStyle(.plain)
                     }
                 }
+                // ── 分隔线（横贯整卡）──
+                Rectangle()
+                    .fill(palette.separator)
+                    .frame(height: 0.5)
                 if let report {
-                    Text(report.text)
-                        .font(.caption.monospaced())
+                    // ── 结论行（参考 App：分节之前那一行）──
+                    Text(report.verdict)
+                        .font(.system(size: 15))
                         .foregroundStyle(palette.field)
-                        .textSelection(.enabled)
+                        .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    // ── 分节：居中标题 + 左说明/右状态两列 ──
+                    statusSection("检测结果", rows: report.lines.map(Self.statusRow))
+                    // ⚠️⭐⭐⭐ **站方原文（登录成败的唯一依据）必须显示** ⭐⭐⭐
+                    //   ⇒ 两处来源都进这一节：① 检测时的站方原文 ② 刚跑的登录动作返回的原文 ⭐⭐⭐
+                    let stationRows = (report.stationMessages + stationMessages)
+                        .reduce(into: [String]()) { acc, t in
+                            let line = t.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !line.isEmpty && !acc.contains(line) { acc.append(line) }
+                        }
+                    if !stationRows.isEmpty {
+                        statusSection("站方原文", rows: stationRows.map { Self.statusRow($0) })
+                    }
+                    // ── 站方自己写来的状态（`java.upUiData` 写进 loginUi 第 0 行）──
+                    let stationText = stationStatusKey.isEmpty ? "" : (values[stationStatusKey] ?? "")
+                    if !stationText.isEmpty {
+                        statusSection("站方状态", rows: [Self.statusRow(stationText)])
+                    }
                 } else {
                     Text("未检测。点下面的「检测登录状态」问一次服务器：这个 cookie 认不认。")
                         .font(.caption)
                         .foregroundStyle(palette.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                // ── 三个诊断/账号动作（柴阅没有 ⇒ 收在这一张卡里，别占主界面）──────────
+                // ── 轻阅自己的三个诊断/账号动作（**放在卡里**，不污染站方按钮网格）⭐⭐⭐
+                //   ⇒ 站方自己也有「❓ 查当前解锁状态 / 🩺 换机自检」这类按钮，
+                //     但轻阅这个是**独立硬验证**（直连服务器、不经站方 JS）⇒ 站方做不到 ⇒ 保留 ⭐⭐⭐
                 HStack(spacing: 8) {
                     chaiyueAction(title: probing ? "检测中…" : "检测登录状态",
                                   icon: "checkmark.shield", prominent: true,
@@ -354,6 +407,54 @@ struct SourceLoginSheet: View {
         }
     }
 
+    /// ⭐⭐⭐⭐⭐ **一个分节**（居中标题 + 左说明/右状态两列）⭐⭐⭐⭐⭐
+    private func statusSection(_ title: String, rows: [StatusRow]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // ⭐ 居中的分节标题（横线是文字的一部分 ⇒ 与参考 App 逐字同款）
+            Text("—— \(title) ——")
+                .font(.system(size: 13))
+                .foregroundStyle(palette.secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+            ForEach(rows) { row in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(row.left)
+                        .font(.system(size: 13))
+                        .foregroundStyle(palette.field)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 8)
+                    if !row.right.isEmpty {
+                        Text(row.right)
+                            .font(.system(size: 13))
+                            .foregroundStyle(palette.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+            }
+        }
+    }
+
+    /// ⭐⭐⭐⭐⭐ **一行 ⇒ 左说明 + 右状态**（参考 App 的两列排版）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ 轻阅的检测行都是「标签：值」的形式 ⇒ 按**第一个「：」**拆 ⇒ 左列=标签、右列=值 ⭐⭐⭐
+    ///   ⇒ 没有「：」的整条放左列（右列空）⭐⭐⭐
+    static func statusRow(_ line: String) -> StatusRow {
+        if let idx = line.firstIndex(of: "：") {
+            let left = String(line[line.startIndex..<idx])
+            let right = String(line[line.index(after: idx)...])
+            return StatusRow(left: left, right: right)
+        }
+        return StatusRow(left: line, right: "")
+    }
+
+    /// 一行（左右两列）
+    struct StatusRow: Identifiable {
+        let id = UUID()
+        let left: String
+        let right: String
+    }
+
     /// ⭐⭐⭐ **底部条左侧的「关闭」**（替代原来右上角那个「好」）⭐⭐⭐
     private var closeButton: some View {
         Button {
@@ -371,33 +472,6 @@ struct SourceLoginSheet: View {
 
     // MARK: - 登录状态检测
 
-    private func outputBox(title: String, text: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.field)
-                Spacer()
-                Button {
-                    UIPasteboard.general.string = text
-                } label: {
-                    Label("复制", systemImage: "doc.on.clipboard")
-                        .font(.caption)
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 10)
-                }
-            }
-            Text(text)
-                .font(.caption.monospaced())
-                .foregroundStyle(palette.field)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(12)
-        .background(palette.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(palette.separator, lineWidth: 0.5))
-    }
 
     // MARK: - 番茄 sessionid（手动兜底）
 
@@ -606,6 +680,13 @@ struct SourceLoginSheet: View {
            let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
             staticFields = arr.compactMap { item in
                 guard let name = item["name"] as? String else { return nil }
+                // ⚠️⭐⭐⭐ **`label` 行要丢掉**（2026-12-01 补）⭐⭐⭐
+                //   ⇒ 站方的 loginUi 里有几十条 `type: "label"`（分节标题，如「━━━ 🦄 UAA ━━━」）⭐⭐⭐
+                //   ⇒ 柴阅的解析器**只认 5 种 type**（text/password/button/toggle/select）⇒ label 被丢掉 ⭐⭐⭐
+                //   ⇒ 轻阅的静态解析以前**保留了 label** ⇒ 一旦静态解析成功
+                //     ⇒ 几十条 label 会变成**几十个输入框** ⇒ 登录页直接没法看 ⭐⭐⭐
+                //   ⇒ 正解：**与柴阅一致**（丢 label）⇒ 两边观感统一 ⭐⭐⭐
+                if ((item["type"] as? String) ?? "") == "label" { return nil }
                 viewExprs.append((item["viewName"] as? String) ?? "")
                 // ⭐⭐⭐ **技术名进 `name`，显示名先等于技术名**（2026-11-27 修正）⭐⭐⭐
                 //   ⇒ 下面 ③ 求值完 `viewName` 后**只改 `displayName`** ⇒ **`name`（表单键）保住** ⭐⭐⭐
