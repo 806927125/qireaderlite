@@ -82,6 +82,8 @@ FILES=(
   "QiReaderLite/Core/BookSource.swift"
   "QiReaderLite/Core/Book.swift"
   "QiReaderLite/Core/SourceVariables.swift"
+  # ⭐⭐⭐ 写穿合并的纯逻辑（沙盒能编 ⇒ 门禁能真跑）
+  "QiReaderLite/Core/SourceStateMerge.swift"
   "QiReaderLite/Core/StationVarForm.swift"
   "QiReaderLite/Core/SourceDictCache.swift"
   # ⭐⭐⭐⭐⭐ **TokenFingerprint.swift**（2026-11-24 真机「Token 格式错误」）

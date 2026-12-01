@@ -655,6 +655,64 @@ enum SourceVariables {
     ///
     /// ⚠️ **为什么是合并而不是覆盖**：站方的 `loginInfo` 里可能有它自己写的键（token/uid…）⭐⭐⭐
     ///   ⇒ 覆盖 ⇒ 那些键没了 ⇒ 登录态坏掉 ⭐⭐⭐
+    // MARK: - ⭐⭐⭐⭐⭐⭐⭐⭐ **写穿时的【按键级保守合并】**（2026-12-01 · 登录态「概率性丢失」根因）⭐⭐⭐⭐⭐⭐⭐⭐
+    //
+    // ⚠️ **规则与理由全在 `SourceStateMerge.swift`**（纯逻辑 ⇒ 沙盒能编能跑 ⇒ 门禁能**真跑**）⭐⭐⭐⭐⭐
+    //   ⇒ 这里只负责「读本地 / 写回本地」⭐⭐⭐
+
+    /// ⭐⭐⭐⭐⭐ **写穿登录信息时用（不是整份覆盖）** ⭐⭐⭐⭐⭐
+    static func mergeLoginInfoJSON(_ json: String, for sourceUrl: String) {
+        guard !sourceUrl.isEmpty else { return }
+        let cur = loginInfo(for: sourceUrl)
+        // ⚠️ 引擎那份整个是空 ⇒ ⇒ 整份清空（站方 logout ⇒ **仍然生效**）⭐⭐⭐
+        guard let merged = SourceStateMerge.mergeLoginInfo(local: cur, incomingJSON: json) else {
+            setLoginInfoJSON("", for: sourceUrl)
+            return
+        }
+        setLoginInfoJSON(jsonString(merged.mapValues { $0 as Any }), for: sourceUrl)
+    }
+
+    /// ⭐⭐⭐⭐⭐ **写穿站方变量时用（map 形态才按键合；凭据形态整份覆盖）** ⭐⭐⭐⭐⭐
+    static func mergeStationVariable(_ value: String, for sourceUrl: String) {
+        guard !sourceUrl.isEmpty else { return }
+        let localRaw = variable(for: sourceUrl)
+        // ⚠️ 本地/引擎有一边不是 map（凭据形态）⇒ ⇒ 没法按键合 ⇒ 整份处理⭐⭐⭐
+        guard let merged = SourceStateMerge.mergeStationVariable(localJSON: localRaw, incomingJSON: value) else {
+            if SourceStateMerge.decodeStringMap(value).isEmpty {
+                // ⚠️ 引擎那份是空 ⇒ ⇒ 站方清空了这一格 ⇒ 照旧（清空）⭐⭐⭐
+                setVariable("", for: sourceUrl, origin: .station)
+            } else {
+                setVariable(value, for: sourceUrl, origin: .station)
+            }
+            return
+        }
+        setVariable(jsonString(merged.mapValues { $0 as Any }), for: sourceUrl, origin: .station)
+    }
+
+    /// ⭐⭐⭐⭐⭐ **把表单值【合并】进登录信息槽**（不覆盖站方的其它键）⭐⭐⭐
+    ///
+    /// ⚠️ **为什么是合并而不是覆盖**：站方的 `loginInfo` 里可能有它自己写的键（token/uid…）⭐⭐⭐
+    ///   ⇒ 覆盖 ⇒ 那些键没了 ⇒ 登录态坏掉 ⭐⭐⭐
+    // MARK: - ⭐⭐⭐⭐⭐⭐⭐⭐ **写穿时的【按键级保守合并】**（2026-12-01 · 登录态「概率性丢失」根因）⭐⭐⭐⭐⭐⭐⭐⭐
+    //
+    // ⚠️⚠️⚠️ **用户真机现象**：「有些书源登录是有了，但是是概率性的，第二次点进去又变回原样了」⭐⭐⭐
+    //
+    // ⭐⭐⭐⭐⭐ **根因（三段）**：
+    //   ① 柴阅的 `SourceState.loginInfo` / `.variable` 的 setter **无条件把整份写穿 store** ⭐⭐⭐
+    //      （`RuleSession.swift`：`cache.put("userInfo_…")` / `cache.put("sourceVariable_…")`）⭐⭐⭐
+    //   ② 而登录页打开时**同时**在跑好几个 op（取行 / 挑最快线路 / 用户点的站方按钮 / 检测）⭐⭐⭐
+    //   ③ **先开始的 op 后结束** ⇒ 它写穿的是**它开始时读到的旧快照** ⇒ **盖掉新值** ⭐⭐⭐
+    //   ⇒ ⇒ **表现正好是「概率性」**（看谁最后写）⭐⭐⭐⭐⭐
+    //
+    // ⭐⭐⭐⭐⭐ **解法：写穿时按键级【保守】合并**（纯逻辑 ⇒ 沙盒可编可跑 ⇒ 门禁能真跑）⭐⭐⭐⭐⭐
+    //   · **引擎那份整个是空** ⇒ ⇒ **整份清空本地**（⇒ 站方 logout（`putLoginInfo({})`）**仍然生效**）⭐⭐⭐
+    //   · **引擎那份非空** ⇒ ⇒ 逐键合并：⭐⭐⭐
+    //       - 本地**没有**这个键 ⇒ 采纳引擎的（站方新增）⭐⭐⭐
+    //       - 两边同值 ⇒ 不动 ⭐⭐⭐
+    //       - 两边都非空但不同 ⇒ **保留本地**（★ 并发的旧快照吃不掉新登录态）⭐⭐⭐
+    //   ⇒ ⚠️ **代价（如实记录）**：站方**换** token（不是清空）时不会立刻生效 ⇒
+    //     旧 token 一般仍可用 ⇒ 影响可控；彻底解决要靠【引擎侧按键级增量】（下一版）⭐⭐⭐
+    //
     static func mergeLoginInfoValues(_ values: [String: String], for sourceUrl: String) {
         guard !sourceUrl.isEmpty, !values.isEmpty else { return }
         var cur = loginInfo(for: sourceUrl)          // 现有（站方写的 + 用户填的）

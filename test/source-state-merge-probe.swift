@@ -1,0 +1,77 @@
+import Foundation
+
+// ⭐⭐⭐⭐⭐⭐⭐⭐⭐ **行为探针：写穿时的【按键级保守合并】**（2026-12-01）⭐⭐⭐⭐⭐⭐⭐⭐⭐
+//
+// ⚠️ **为什么是真跑而不是文本匹配**：
+//   ⇒ 这段逻辑决定「登录态会不会被并发 op 的旧快照吃掉」⭐⭐⭐
+//   ⇒ 文本断言只能证明「代码在那儿」，**证不了它算得对** ⇒ ⇒ 必须真跑 ⭐⭐⭐
+//   ⇒ 好在它是**纯逻辑**（不碰 UserDefaults / 引擎）⇒ 沙盒能 swiftc 单独编 + 跑 ⭐⭐⭐
+//
+// ⚠️ **用户真机现象**：「有些书源登录是有了，但是是概率性的，第二次点进去又变回原样了」⭐⭐⭐
+
+var pass = 0
+var fail = 0
+func check(_ cond: Bool, _ msg: String) {
+    if cond {
+        pass += 1
+        print("OK \(msg)")
+    } else {
+        fail += 1
+        print("BAD \(msg)")
+    }
+}
+
+// ── ① ⭐⭐⭐⭐⭐ **并发旧快照吃不掉新登录态**（★ 用户报告的现象）⭐⭐⭐⭐⭐
+let local: [String: String] = ["token": "V1-新", "uid": "42"]
+let oldSnapshot = #"{"token":"V0-旧"}"#
+if let m = SourceStateMerge.mergeLoginInfo(local: local, incomingJSON: oldSnapshot) {
+    check(m["token"] == "V1-新", "★ 并发的旧快照吃不掉新登录态（token 仍是新值）")
+    check(m["uid"] == "42", "★ 本地独有的键保留")
+} else {
+    check(false, "★ 并发的旧快照吃不掉新登录态（合并却返回 nil）")
+}
+
+// ── ② ⭐⭐⭐⭐⭐ **站方 logout（整份清空）仍然生效** ⭐⭐⭐⭐⭐
+check(SourceStateMerge.mergeLoginInfo(local: local, incomingJSON: "") == nil,
+      "★ 引擎那份整份空 ⇒ 判「整份清空」（logout 生效）")
+check(SourceStateMerge.mergeLoginInfo(local: local, incomingJSON: "{}") == nil,
+      "★ 引擎那份是 {} ⇒ 同样判「整份清空」")
+
+// ── ③ 站方**新增**的键要采纳 ──
+if let m = SourceStateMerge.mergeLoginInfo(local: ["a": "1"], incomingJSON: #"{"a":"1","b":"2"}"#) {
+    check(m["b"] == "2", "★ 站方新增的键被采纳")
+    check(m["a"] == "1", "★ 同值的键原样")
+} else {
+    check(false, "★ 站方新增的键被采纳（合并却返回 nil）")
+}
+
+// ── ④ 同值不动 ──
+if let m = SourceStateMerge.mergeLoginInfo(local: ["a": "1"], incomingJSON: #"{"a":"1"}"#) {
+    check(m == ["a": "1"], "★ 同值不动")
+} else {
+    check(false, "★ 同值不动（合并却返回 nil）")
+}
+
+// ── ⑤ ⭐⭐⭐ 站方变量（map 形态）同款规则 ──
+if let m = SourceStateMerge.mergeStationVariable(localJSON: #"{"server":"S1-新","nhAuthed":"1"}"#,
+                                                 incomingJSON: #"{"server":"S0-旧"}"#) {
+    check(m["server"] == "S1-新", "★ 站方变量：旧快照吃不掉新值")
+    check(m["nhAuthed"] == "1", "★ 站方变量：本地独有的键保留")
+} else {
+    check(false, "★ 站方变量：旧快照吃不掉新值（合并却返回 nil）")
+}
+
+// ── ⑥ 凭据形态（非 JSON）⇒ 没法按键合 ⇒ 交回整份处理 ──
+check(SourceStateMerge.mergeStationVariable(localJSON: "TOKEN-旧", incomingJSON: "TOKEN-新") == nil,
+      "★ 凭据形态 ⇒ 交回整份处理（不硬合）")
+check(SourceStateMerge.mergeStationVariable(localJSON: "", incomingJSON: #"{"a":"1"}"#) == nil,
+      "★ 本地还是空 ⇒ 交回整份处理")
+
+// ── ⑦ 解析规则 ──
+check(SourceStateMerge.decodeStringMap("not json") == [:], "非 JSON ⇒ 空 map")
+check(SourceStateMerge.decodeStringMap("") == [:], "空串 ⇒ 空 map")
+check(SourceStateMerge.decodeStringMap(#"{"a":"b"}"#) == ["a": "b"], "JSON 对象 ⇒ map")
+check(SourceStateMerge.decodeStringMap(#"{"a":null}"#) == ["a": ""], "null ⇒ 空串（站方主动清空的形状）")
+
+print("通过 \(pass) / 失败 \(fail)")
+exit(fail == 0 ? 0 : 1)

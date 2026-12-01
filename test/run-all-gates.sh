@@ -157,6 +157,13 @@ declare -a GATES=(
   #   ⇒ 修：引擎补 `upUiData` 别名 + 宿主 `LoginEventBus` + 登录页监听（重画行 / 写表单值）⭐⭐⭐
   #   ⇒ 门禁：**行为级**（Linux 编 Swift 真跑总线 ⇒ 计数必须单调递增）+ 10 条变异对照 ⭐⭐⭐
   "login-event-bus:test/login-event-bus.test.js"
+  # ⭐⭐⭐⭐⭐⭐⭐⭐⭐ **登录态不能被并发的 op 吃掉**（2026-12-01 真机实证）⭐⭐⭐⭐⭐⭐⭐⭐⭐
+  #   用户现象：「有些书源登录是有了，但是是概率性的，第二次点进去又变回原样了」⭐⭐⭐
+  #   ⇒ 根因：柴阅的 `state.loginInfo`/`.variable` setter **无条件整份写穿** ⇒ 登录页同时跑好几个 op
+  #     ⇒ **先开始的 op 后结束 ⇒ 旧快照盖掉新值** ⇒ 表现正好是「概率性」⭐⭐⭐
+  #   ⇒ 修：写穿改成【按键级保守合并】（旧快照吃不掉新登录态；站方 logout 仍生效）⭐⭐⭐
+  #   ⇒ 门禁**行为级**（Linux 编 Swift 真跑合并逻辑）+ 4 条变异对照 ⭐⭐⭐
+  "login-state-persistence:test/login-state-persistence.test.js"
   "reader-settings:test/reader-settings.test.js"
   "reader-api-surface:test/reader-api-surface.test.js"
   # ⭐⭐⭐⭐⭐ **正文阅读界面 = 柴阅那套**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
@@ -420,7 +427,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

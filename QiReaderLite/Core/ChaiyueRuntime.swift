@@ -205,12 +205,18 @@ enum ChaiyueRuntime {
     static func writeSlot(_ slot: ChaiyueKeyValueStore.SlotRef, _ value: String?) {
         switch slot {
         case .stationVariable(let sourceKey):
-            SourceVariables.setVariable(value ?? "", for: sourceKey)
+            // ⚠️⭐⭐⭐⭐⭐ **按键级【保守】合并**（不是整份覆盖）⭐⭐⭐⭐⭐
+            //   ⇒ 引擎写穿的是「这次会话开始时读到的快照」⇒ 并发的 op 会用旧快照盖掉新值 ⭐⭐⭐
+            //   ⇒ 用户真机：「有些书源登录是有了，但是是概率性的，第二次点进去又变回原样了」⭐⭐⭐
+            //   ⇒ 合并规则见 `SourceVariables.mergeMapPreservingLocal` ⭐⭐⭐
+            SourceVariables.mergeStationVariable(value ?? "", for: sourceKey)
         case .sourceVar(let sourceKey, let name):
             // ⚠️⚠️ **单写一项**（保留其它项 ⇒ 走 SourceVariables 的专用方法）⭐⭐⭐
             SourceVariables.setSourceVarItem(name, value ?? "", for: sourceKey)
         case .loginInfo(let sourceKey):
-            SourceVariables.setLoginInfoJSON(value ?? "", for: sourceKey)
+            // ⚠️⭐⭐⭐⭐⭐ **按键级【保守】合并**（不是整份覆盖）⭐⭐⭐⭐⭐
+            //   ⇒ 同上：旧快照不能吃掉新登录态 ⇒ 但站方 logout（整份清空）**仍然生效** ⭐⭐⭐
+            SourceVariables.mergeLoginInfoJSON(value ?? "", for: sourceKey)
         case .loginHeader(let sourceKey):
             SourceVariables.setLoginHeader(value ?? "", for: sourceKey)
         case .deviceID:
