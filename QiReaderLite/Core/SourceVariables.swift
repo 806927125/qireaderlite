@@ -25,6 +25,10 @@ import Foundation
 enum SourceVariables {
     private static let varsPrefix = "sourcevars."
     private static let loginPrefix = "sourcelogin."
+
+    /// ⭐⭐⭐⭐⭐ **书源变量槽的写锁**（读-改-写原子化 ⇒ 并发写不互相覆盖）⭐⭐⭐⭐⭐
+    ///   ⇒ 2026-12-01 真机：「令牌/口令有时候在、有时候没了」⇒ 就是并发写覆盖 ⭐⭐⭐
+    private static let varsLock = NSLock()
     /// ⭐⭐⭐ **站方变量**（Legado `source.variable`）的键前缀 —— 与「书籍变量」**分开存** ⭐
     private static let variablePrefix = "sourcevariable."
     /// ⭐⭐⭐ **「站方变量是什么形态」的证据**（**站方自己写的**才算）
@@ -67,9 +71,12 @@ enum SourceVariables {
     ///   ⇒ 现在：**超 8K 直接拒收**（并回一份空 ⇒ 调用方能察觉）⭐
     static func setVars(_ value: String, for sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
-        if value.count > maxVarsLength {
-            NSLog("[vars] 拒绝存超长变量（\(value.count) 字符 > \(maxVarsLength)）· \(sourceUrl)")
-            UserDefaults.standard.set("", forKey: varsPrefix + sourceUrl)
+        // ⚠️⚠️⚠️ **超长只拒收这一份新内容，【原值原样保留】**（2026-12-01 真机实证）⭐⭐⭐
+        //   ⇒ 以前是 `set("", …)` ⇒ **整份清空** ⇒ 站方「📦 一键诊断包」写出超长 JSON
+        //     ⇒ ⇒ **一次就把令牌/口令全清掉** ⇒ 用户报「app 一重启登录口令就没了」⭐⭐⭐
+        //   ⇒ 现在：**保留旧的**（★ 宁可内容旧，也别把凭据弄没）⭐⭐⭐
+        guard SourceStateMerge.varsWriteAcceptable(incoming: value, limit: maxVarsLength) else {
+            NSLog("[vars] 拒绝存超长变量（\(value.count) 字符 > \(maxVarsLength)）· 原值保留 · \(sourceUrl)")
             return
         }
         UserDefaults.standard.set(value, forKey: varsPrefix + sourceUrl)
@@ -105,9 +112,9 @@ enum SourceVariables {
     ///   · `.app` = **宿主自己合成的**（线路表 / 面板 / 回传时值没变）⇒ **不算证据** ⭐
     static func setVariable(_ value: String, for sourceUrl: String, origin: Origin = .station) {
         guard !sourceUrl.isEmpty else { return }
-        if value.count > maxVarsLength {
-            NSLog("[变量] 拒绝存超长站方变量（\(value.count) 字符 > \(maxVarsLength)）· \(sourceUrl)")
-            UserDefaults.standard.set("", forKey: variablePrefix + sourceUrl)
+        // ⚠️ 同上：**超长只拒收，原值保留**（★ 以前清空 ⇒ 会把凭据一起弄没）⭐⭐⭐
+        guard SourceStateMerge.varsWriteAcceptable(incoming: value, limit: maxVarsLength) else {
+            NSLog("[变量] 拒绝存超长站方变量（\(value.count) 字符 > \(maxVarsLength)）· 原值保留 · \(sourceUrl)")
             return
         }
         UserDefaults.standard.set(value, forKey: variablePrefix + sourceUrl)
@@ -462,8 +469,13 @@ enum SourceVariables {
     /// ⭐⭐⭐ **写书源变量 map 的单项**（保留其它项 ⇒ 不许整体覆盖）⭐⭐⭐
     static func setSourceVarItem(_ name: String, _ value: String, for sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
-        var m = varsMap(for: sourceUrl)
-        if value.isEmpty { m.removeValue(forKey: name) } else { m[name] = value }
+        // ⚠️⭐⭐⭐ **读-改-写必须【原子】**（2026-12-01 真机实证）⭐⭐⭐
+        //   ⇒ 以前是「读 map ⇒ 改一项 ⇒ 整份写回」⇒ **两个并发写互相覆盖** ⇒ 丢键 ⭐⭐⭐
+        //     ⇒ 症状：令牌/口令「有时候有、有时候没了」⇒ **概率性** ⭐⭐⭐
+        //   ⇒ 现在：**同一把锁**把「读-改-写」包起来 ⇒ 并发写不再互相覆盖 ⭐⭐⭐
+        varsLock.lock()
+        defer { varsLock.unlock() }
+        var m = SourceStateMerge.mergeVarItem(map: varsMap(for: sourceUrl), name: name, value: value)
         let json = varsJSON(m)
         setVars(json.isEmpty ? "{}" : json, for: sourceUrl)
     }

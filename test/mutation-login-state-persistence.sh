@@ -18,6 +18,8 @@ MERGE="QiReaderLite/Core/SourceStateMerge.swift"
 
 TMP="$(mktemp -d)"
 FILES=("$RUNTIME" "$MERGE")
+# ⚠️⭐⭐⭐ **凡是被变异改过的文件都必须进这个名单**（2026-12-01 实锤踩坑两次：漏一个 ⇒ 变异后没还原 ⇒ 后面全乱）⭐⭐⭐
+FILES+=("QiReaderLite/Core/SourceVariables.swift")
 for f in "${FILES[@]}"; do cp "$f" "$TMP/$(basename "$f").bak"; done
 restore() {
   for f in "${FILES[@]}"; do cp "$TMP/$(basename "$f").bak" "$f"; done
@@ -103,6 +105,32 @@ print("     （站方新增的键也不采纳 ⇒ 登录/解锁态写不进去�
 PY
 echo "▶ [⑤] 变异 D：站方新增的键也不采纳（保守过头）"
 run_mutation "变异 D" "「站方新增的键必须被采纳」" "$TMP/mD.py"
+
+cat > "$TMP/mN.py" <<'PY'
+p = "QiReaderLite/Core/SourceVariables.swift"
+s = open(p, encoding="utf-8").read()
+old = """        guard SourceStateMerge.varsWriteAcceptable(incoming: value, limit: maxVarsLength) else {
+            NSLog("[vars] 拒绝存超长变量"""
+new = """        guard SourceStateMerge.varsWriteAcceptable(incoming: value, limit: maxVarsLength) else {
+            UserDefaults.standard.set("", forKey: varsPrefix + sourceUrl)
+            NSLog("[vars] 拒绝存超长变量"""
+assert old in s, "没找到书源变量的超长分支"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     （超长又改成清空 ⇒ 令牌/口令会被清掉）")
+PY
+echo "▶ [⑦] 变异 N：超长又改成【清空】（★ 真机实证过的错）"
+run_mutation "变异 N" "「超长只拒收，原值保留」" "$TMP/mN.py"
+
+cat > "$TMP/mO.py" <<'PY'
+p = "QiReaderLite/Core/SourceVariables.swift"
+lines = open(p, encoding="utf-8").read().splitlines(keepends=True)
+out = [l for l in lines if "varsLock.lock()" not in l and "defer { varsLock.unlock() }" not in l]
+assert len(out) < len(lines), "no varsLock.lock()"
+open(p, "w", encoding="utf-8").write("".join(out))
+print("     (lock removed)")
+PY
+echo "▶ [⑧] 变异 O：单项写入不加锁（读-改-写竞态）"
+run_mutation "变异 O" "「单项写入必须原子」" "$TMP/mO.py"
 
 echo "▶ [⑥] 复原后必须恢复绿"
 restore

@@ -673,10 +673,15 @@ struct SourceLoginSheet: View {
         //   ⇒ 手滑存过一次大文本（158KB 那种）⇒ **永久**撑大
         //   ⇒ 登录面板一弹出来就排版巨量文本 ⇒ **10 秒排不完 ⇒ watchdog 杀进程** ⭐⭐⭐
         //   ⇒ 现在：**自动清掉**（`effectiveVars` 也会截断到 8K ⇒ 双保险）
+        // ⚠️⚠️⚠️ **超长只【提示】，绝不【清空】**（2026-12-01 真机实证后改判）⭐⭐⭐
+        //   ⇒ 以前这里直接 `setVars("", …)` ⇒ **整份清空** ⇒ 令牌/口令/线路**全没** ⭐⭐⭐
+        //     ⇒ 而站方那个「📦 一键诊断包」会写出超长 JSON ⇒ ⇒ 一次就清光 ⭐⭐⭐
+        //     ⇒ ⇒ 用户看到的现象：「**app 一重启，登录口令就没了**」⭐⭐⭐⭐⭐
+        //   ⇒ 现在：**只提示**（去变量面板看/清）⇒ 凭据原样保留 ⭐⭐⭐
         if SourceVariables.varsTooLong(for: source.bookSourceUrl) {
-            SourceVariables.setVars("", for: source.bookSourceUrl)
-            message = "你之前存了一份超大的书源变量（已被丢弃）⇒ 现在变量是干净的，可以在【书源详情面板 → 变量设置】里重填 server"
-            failed = true
+            message = "这份书源变量超长（站方写过一大坨）⇒ 已原样保留，**没有清空**（令牌/口令不会丢）。"
+                + "要去清理请到【书源详情面板 → 变量设置】。"
+            failed = false
         }
         // ── 取行（静态优先 ⇒ 站方求值兜底）────────────────────────────
         await loadRows(preferStation: false)

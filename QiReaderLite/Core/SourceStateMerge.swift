@@ -72,6 +72,28 @@ enum SourceStateMerge {
         return mergeMapPreservingLocal(local: local, incoming: incoming)
     }
 
+    // MARK: - ⭐⭐⭐⭐⭐ **超长拒收（★ 绝不清空！）与【单项合并】**（2026-12-01 真机实证）⭐⭐⭐⭐⭐
+    //
+    // ⚠️⚠️⚠️ **用户真机**：「UAA 的口令获取，**app 一重启登录口令就没了**」⭐⭐⭐
+    //   ⇒ 根因之一：`setVars` 遇到**超长**内容时**直接把整份清空**（`set("", …)`）⭐⭐⭐
+    //     ⇒ 站方那个「📦 一键诊断包」写出一坨超长 JSON ⇒ ⇒ **一次就把令牌/口令全清掉** ⭐⭐⭐
+    //     ⇒ 而登录页 `load()` 里还有「变量超长就自动清空」⇒ ⇒ **每次打开登录页都再清一次** ⭐⭐⭐
+    //     ⇒ ⇒ 于是表现为「**重启后打开登录页，令牌就没了**」⭐⭐⭐⭐⭐
+    //   ⇒ 正解：**超长只拒收这一份新内容，原值原样保留**（★ 宁可内容旧，也别把凭据弄没）⭐⭐⭐
+    //
+    /// ⭐⭐⭐⭐⭐ **这次写入能不能接受**（超长 ⇒ 不接受 ⇒ **原值保留**）⭐⭐⭐⭐⭐
+    static func varsWriteAcceptable(incoming: String, limit: Int) -> Bool {
+        incoming.count <= limit
+    }
+
+    /// ⭐⭐⭐⭐⭐ **单项合并（读-改-写的纯逻辑部分）** ⭐⭐⭐⭐⭐
+    ///   ⇒ 空值 = 删除该项；非空 = 写入该项；**其它项一律保留** ⭐⭐⭐
+    static func mergeVarItem(map: [String: String], name: String, value: String) -> [String: String] {
+        var m = map
+        if value.isEmpty { m.removeValue(forKey: name) } else { m[name] = value }
+        return m
+    }
+
     /// ⭐⭐⭐⭐⭐ **站方变量：合并引擎回传的那份** ⭐⭐⭐⭐⭐
     ///
     /// ⚠️ 站方变量是**一整串**，有两种形态：⭐⭐⭐

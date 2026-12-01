@@ -111,5 +111,37 @@ if (!swiftc) {
   }
 }
 
+// ── ③ ⭐⭐⭐⭐⭐ **超长不许清空（★ 清空 = 把令牌/口令一起弄没）**（2026-12-01 真机实证）⭐⭐⭐⭐⭐
+console.log('\n=== ③ 超长只拒收，原值保留（★ 绝不清空）===');
+const varsTxt = read('QiReaderLite/Core/SourceVariables.swift');
+ok(!/UserDefaults\.standard\.set\("", forKey: varsPrefix/.test(varsTxt),
+   '⭐⭐⭐⭐⭐ 书源变量超长时**不清空**（★ 以前清空 ⇒ 令牌/口令全没 ⇒「重启就没了」）');
+ok(!/UserDefaults\.standard\.set\("", forKey: variablePrefix/.test(varsTxt),
+   '⭐⭐⭐⭐⭐ 站方变量超长时**不清空**');
+ok(/varsWriteAcceptable/.test(varsTxt), '⭐ 写入前先判长度（纯逻辑层）');
+// ⚠️ **要剥注释**（★ 否则注释里写的 `setVars("", …)` 也会被匹配上 ⇒ 假红）⭐⭐⭐
+const loginTxt = read('QiReaderLite/Features/Sources/SourceLoginSheet.swift')
+  .split('\n').map(l => {
+    const t = l.trim();
+    if (t.startsWith('//')) return '';
+    const i = l.indexOf('//');
+    return i >= 0 ? l.slice(0, i) : l;
+  }).join('\n');
+ok(!/setVars\(""/.test(loginTxt),
+   '⭐⭐⭐⭐⭐ 登录页**不再**因为「变量超长」就清空变量（★ 那是「重启就没了」的第二半）');
+ok(/varsTooLong/.test(loginTxt), '⭐ 仍然提示用户（★ 只提示，不清空）');
+// ⭐⭐⭐ 单项写入要【原子】（读-改-写加锁）⇒ 并发写不互相覆盖 ⭐⭐⭐
+ok(/varsLock\.lock\(\)/.test(varsTxt),
+   '⭐⭐⭐⭐⭐ 书源变量单项写入加锁（★ 读-改-写原子化 ⇒ 并发不丢键 ⇒ 不再「概率性」）');
+
+// ── ④ ⭐⭐⭐⭐⭐ **变异脚本的备份名单必须覆盖所有被改文件**（2026-12-01 实锤踩坑两次）⭐⭐⭐⭐⭐
+//   ⇒ 漏一个 ⇒ 变异跑完**没还原** ⇒ 工作区被改坏 ⇒ 后面全乱（基线直接红）⭐⭐⭐
+console.log('\n=== ④ 变异脚本的备份名单（★ 漏文件 ⇒ 变异后没还原）===');
+const mutSrc = read('test/mutation-login-state-persistence.sh');
+for (const f of ['QiReaderLite/Core/SourceVariables.swift', 'QiReaderLite/Core/ChaiyueRuntime.swift']) {
+  const base = f.split('/').pop();
+  ok(mutSrc.includes(base), `⭐⭐⭐⭐⭐ 变异脚本的备份名单里有 ${base}（★ 漏了 ⇒ 变异后没还原）`);
+}
+
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

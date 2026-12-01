@@ -85,5 +85,21 @@ check(SourceStateMerge.decodeStringMap("") == [:], "空串 ⇒ 空 map")
 check(SourceStateMerge.decodeStringMap(#"{"a":"b"}"#) == ["a": "b"], "JSON 对象 ⇒ map")
 check(SourceStateMerge.decodeStringMap(#"{"a":null}"#) == ["a": ""], "null ⇒ 空串（站方主动清空的形状）")
 
+// ── ⑧ ⭐⭐⭐⭐⭐ **超长拒收 ⇒ 原值保留（★ 绝不清空！）**（2026-12-01 真机实证）⭐⭐⭐⭐⭐
+//   ⇒ 用户报：「UAA 的口令获取，**app 一重启登录口令就没了**」⭐⭐⭐
+//   ⇒ 根因之一：超长时 `setVars` 以前直接 `set("", …)` ⇒ **整份清空** ⇒ 令牌/口令全没 ⭐⭐⭐
+//   ⇒ 而站方「📦 一键诊断包」会写出超长 JSON ⇒ 一次就清光 ⭐⭐⭐
+check(!SourceStateMerge.varsWriteAcceptable(incoming: String(repeating: "x", count: 100), limit: 50),
+      "★ 超长 ⇒ 不接受这次写入（★ 于是原值保留 ⇒ 不会被清空）")
+check(SourceStateMerge.varsWriteAcceptable(incoming: "abc", limit: 50),
+      "★ 不超长 ⇒ 接受")
+
+// ── ⑨ ⭐⭐⭐ **单项合并：其它项一律保留** ⭐⭐⭐ ──
+let m2 = SourceStateMerge.mergeVarItem(map: ["nhUaaToken": "T1", "aid": "1"], name: "nhUaaToken", value: "T2")
+check(m2["nhUaaToken"] == "T2", "★ 写单项 ⇒ 覆盖该项")
+check(m2["aid"] == "1", "★ 写单项 ⇒ 其它项保留（★ 别把令牌/口令/账号一起弄没）")
+let m3 = SourceStateMerge.mergeVarItem(map: ["nhUaaToken": "T1"], name: "nhUaaToken", value: "")
+check(m3["nhUaaToken"] == nil, "★ 空值 ⇒ 删除该项")
+
 print("通过 \(pass) / 失败 \(fail)")
 exit(fail == 0 ? 0 : 1)
