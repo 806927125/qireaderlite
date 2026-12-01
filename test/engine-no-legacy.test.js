@@ -99,6 +99,8 @@ console.log('\n── ④ 宿主门面模块里不许混进老引擎代码 ─�
     'ChaiyueKeyValueStore.swift',      // 柴阅的持久化后端接线
     'ChaiyueBrowserOverlayBridge.swift',// 段评浮层浏览器转发（build333）
     'ChaiyueLoginFormBridge.swift',    // 柴阅登录表单转发（build334）
+    // ⭐⭐⭐ 柴阅的书源详情面板转发（2026-12-01 · 与登录面板同一套门面机制）
+    'ChaiyueSourceDetailPanelBridge.swift',
   ];
   const extra = files.filter(f => !ALLOWED.includes(f));
   ok(extra.length === 0,
