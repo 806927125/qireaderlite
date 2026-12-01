@@ -156,7 +156,19 @@ PY
 echo "▶ [⑧] 变异 G：把 init 的 bg/card 改成【默认值引用 Tok】（★ CI645 实锤过的错）"
 run_mutation "变异 G" "「public API 不许引用 internal 类型」" "$TMP/mG.py"
 
-echo "▶ [⑨] 复原后必须恢复绿"
+cat > "$TMP/mH.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceLoginSheet.swift"
+s = open(p, encoding="utf-8").read()
+old = """        let p = ChaiyueLoginPalette.chaiyue"""
+new = """        let p = palette"""
+assert old in s, "没找到 glassField 里的静态配色"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     （文件级 extension 改用实例成员 palette ⇒ 拿不到 ⇒ CI646 那类错）")
+PY
+echo "▶ [⑨] 变异 H：文件级 extension 里改用实例成员 palette（★ CI646 实锤过的错）"
+run_mutation "变异 H" "「文件级 extension 拿不到实例成员」" "$TMP/mH.py"
+
+echo "▶ [⑩] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
   ok 0 "复原后门禁恢复绿"

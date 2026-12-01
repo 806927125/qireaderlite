@@ -1073,13 +1073,16 @@ extension View {
     ///    ⇒ 只有那个 struct 能用 ⇒ `TextField` 用不了（CI 报 no member 'glassField'）
     ///    ⇒ 必须是 **View 的扩展** ⭐
     func glassField() -> some View {
-        self
+        // ⚠️⚠️ **这里是【文件级 extension】⇒ 拿不到 SourceLoginSheet 的实例成员 `palette`**（CI646 实锤：
+        //   「cannot find 'palette' in scope」）⇒ ⇒ 用**静态的**柴阅配色 ⭐⭐⭐
+        let p = ChaiyueLoginPalette.chaiyue
+        return self
             .textFieldStyle(.plain)
-            .foregroundStyle(palette.field)
+            .foregroundStyle(p.field)
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(p.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(palette.separator, lineWidth: 1))
+                .stroke(p.separator, lineWidth: 1))
     }
 }

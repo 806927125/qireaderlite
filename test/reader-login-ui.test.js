@@ -133,6 +133,11 @@ ok(/bg: Color, card: Color/.test(paletteInit),
 ok(/bg: Tok\.bg/.test(form) && /card: Tok\.card/.test(form),
    '⭐⭐⭐⭐⭐ chaiyue 静态量里显式传了 Tok.bg / Tok.card（⇒ 静态量的初始化表达式不是 API 面 ⇒ 合法）');
 
+// ⚠️⚠️ **文件级 extension 拿不到实例成员**（CI646 实锤：「cannot find 'palette' in scope」）⭐⭐⭐⭐⭐
+const extPart = host.slice(host.indexOf('\nextension View {'));
+ok(!/\bpalette\./.test(extPart),
+   '⭐⭐⭐⭐⭐ 文件级 extension 里不出现实例成员 palette.（⇒ 用静态的 ChaiyueLoginPalette.chaiyue）');
+
 console.log('\n=== ③ 包内插槽：默认空 ⇒ 柴阅原版行为一字不变 ===');
 ok(/public struct ChaiyueLoginAction/.test(form), '⭐ 包里有 ChaiyueLoginAction（轻阅扩展的动作类型）');
 ok(/public var extraActions:\s*\[ChaiyueLoginAction\]\s*=\s*\[\]/.test(form),
