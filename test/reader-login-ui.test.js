@@ -203,5 +203,19 @@ ok(/\.environment\(\\\.onGlass, true\)/.test(panel),
 ok(/\.qSheet\(\[\.medium, \.large\]\)/.test(panel),
    '⭐⭐⭐ 柴阅的书源详情面板是半屏 / 大卡');
 
+// ── ②D ⭐⭐⭐⭐⭐ **诊断行**：build 号 + 玻璃状态（2026-12-01 用户连着说「还是一样」）⭐⭐⭐⭐⭐
+//   ⇒ 教训：连续几轮都在**猜**「玻璃开没开 / 装的是哪一版」⇒ ⇒ 猜错就白改一轮 ⭐⭐⭐
+//   ⇒ 正解：**让 App 自己说** —— build 号（装的是哪一版）+ 「玻璃：开/关」（柴阅的 onGlass 真值）⭐⭐⭐
+console.log('\n=== ②D 诊断行（★ 别再猜：App 自己报版本 + 玻璃状态）===');
+ok(/AppPaths\.appVersionLine/.test(host),
+   '⭐⭐⭐⭐⭐ 登录页底部显示 App 版本行（★ 一眼确认装的是哪一版）');
+ok(/ChaiyueGlassBadge\(\)/.test(host),
+   '⭐⭐⭐⭐⭐ 登录页底部显示「玻璃：开/关」（★ 读的是柴阅的 `onGlass` 真值）');
+const badgeSrc = stripComments(read('LegadoEngine/Sources/LegadoEngine/ChaiyueLoginFormBridge.swift'));
+ok(/public struct ChaiyueGlassBadge/.test(badgeSrc),
+   '⭐⭐⭐ 玻璃徽章在门面里（★ `onGlass` 是柴阅模块的 internal key ⇒ 宿主读不到 ⇒ 必须柴阅侧读）');
+ok(/@Environment\(\\\.onGlass\)/.test(badgeSrc),
+   '⭐⭐⭐⭐⭐ 徽章读的就是柴阅的 `onGlass`（★ 不是自己编的状态）');
+
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

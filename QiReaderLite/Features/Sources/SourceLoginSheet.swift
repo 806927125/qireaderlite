@@ -274,6 +274,18 @@ struct SourceLoginSheet: View {
                 }
             }
 
+            // ── ⭐⭐⭐⭐⭐ **诊断行**：build 号 + 玻璃状态（2026-12-01）⭐⭐⭐⭐⭐
+            //   ⇒ 用户一眼就能确认「装的是哪一版」+「玻璃到底开没开」⭐⭐⭐
+            //   ⇒ 不用再靠肉眼猜（这几轮就是因为猜错方向白改）⭐⭐⭐
+            VStack(alignment: .leading, spacing: 3) {
+                Text("App \(AppPaths.appVersionLine)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.secondary)
+                // ⭐ 玻璃徽章（读柴阅的 `onGlass` ⇒ 只有放在表单内部才读得到）⭐⭐⭐
+                ChaiyueGlassBadge()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
             // ⚠️⭐⭐⭐ **番茄 sessionid 兜底不在登录页了**（2026-12-01 层级归位）⭐⭐⭐
             //   ⇒ 它在【书源详情面板 → 变量设置】（`SourceVariablesSheet`）里 ⇒ 能力没丢 ⭐⭐⭐
             //   ⇒ 登录页**不再**挂书源级的东西 ⇒ 与参考 App 一致 ⭐⭐⭐

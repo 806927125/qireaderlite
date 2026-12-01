@@ -19,6 +19,25 @@ public typealias ChaiyueLoginAction = ChaiyueReader.ChaiyueLoginAction
 //   ⇒ ⇒ 这里把柴阅的 palette 转出来（`ChaiyueLoginPalette.chaiyue` = 柴阅原版 8+2 个色）⭐⭐⭐⭐⭐
 public typealias ChaiyueLoginPalette = ChaiyueReader.ChaiyueLoginPalette
 
+// ⭐⭐⭐⭐⭐ **玻璃状态徽章**（宿主可见 · 2026-12-01）⭐⭐⭐⭐⭐
+//
+// ⚠️⚠️⚠️ **为什么要有它**（用户连着说「还是轻阅自己的 / 不是大玻璃」）⭐⭐⭐
+//   ⇒ `onGlass` 是**柴阅模块的 internal EnvironmentKey** ⇒ **宿主读不到** ⭐⭐⭐
+//   ⇒ 宿主**没法自己判断**「onGlass 到底开没开」⇒ ⇒ 只能靠肉眼猜 ⇒ ⇒ 猜错就白改⭐⭐⭐
+//   ⇒ 正解：**在柴阅模块里读它、在门面转出、宿主只负责显示** ⭐⭐⭐
+//   ⇒ 用户一眼就能看到「玻璃：开 / 关」⇒ 不用再猜 ⭐⭐⭐
+//
+// ⚠️ **必须放在柴阅表单【内部】**（`extraCards` 插槽里）⇒ 才能读到 `.environment(\.onGlass, true)` ⭐⭐⭐
+public struct ChaiyueGlassBadge: View {
+    @Environment(\.onGlass) private var onGlass
+    public init() {}
+    public var body: some View {
+        Text(onGlass ? "玻璃：开（柴阅那套）" : "玻璃：关（★ 没生效 ⇒ 这不是柴阅的玻璃）")
+            .font(.system(size: 11))
+            .foregroundStyle(Color.secondary)
+    }
+}
+
 /// 柴阅的登录表单（宿主可见）
 public struct ChaiyueLoginFormBridge: View {
     public typealias Row = ChaiyueEngine.LoginRow
