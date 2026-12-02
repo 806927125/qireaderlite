@@ -80,6 +80,9 @@ private struct GlassRim: View {
     /// ⭐⭐⭐⭐⭐ **底边铺到屏底** ⇒ 底角半径 0 ⇒ **没有底边高光线**（不横切内容行）⭐⭐⭐⭐⭐
     var bleedBottom: Bool = false
 
+    // ⚠️ **必须有 `@ViewBuilder`**：下面的 if/else 各支是**不同的具体类型**（两种 Shape）
+    //   ⇒ 没有它 ⇒ `some View` 推不出来 ⇒ CI 编译错 ⭐⭐⭐⭐⭐
+    @ViewBuilder
     var body: some View {
         // 镜面描边：左上最亮，这是玻璃感的关键一笔
         // ⚠️⚠️ **不能用 `AnyShape`** ⇒ 它只保证 `Shape` ⇒ **没有 `strokeBorder`** ⇒ 编译不过 ⭐⭐⭐
@@ -108,6 +111,29 @@ private struct GlassRim: View {
     }
 }
 
+/// ⭐⭐⭐⭐⭐ **底边铺到屏底的系统玻璃**（2026-12-02 用户截图实证）⭐⭐⭐⭐⭐
+///
+/// ⚠️ **单独一个 View 的原因**：它比普通玻璃多一个 `.ignoresSafeArea` ⇒ **类型不同**
+///   ⇒ 若把它直接塞进 `systemGlass` 的 if/else 链 ⇒ `some View` 推不出来 ⇒ CI 编译错 ⭐⭐⭐⭐⭐
+///   ⇒ 包成独立 View 后，两支都是「某个具体 View」⇒ 类型一致 ⭐⭐⭐⭐⭐
+private struct BleedBottomGlass<Content: View>: View {
+    let content: Content
+    let glass: Glass
+    let veil: Color
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        // 底部圆角半径 **0** ⇒ 没有底边高光线 ⇒ 不会横切内容行 ⭐⭐⭐
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: cornerRadius, bottomLeadingRadius: 0,
+            bottomTrailingRadius: 0, topTrailingRadius: cornerRadius,
+            style: .continuous)
+        content.glassEffect(glass, in: shape)
+            .background(veil, in: shape)
+            .ignoresSafeArea(.container, edges: .bottom)
+    }
+}
+
 /// ⭐⭐⭐ **内层描边**（镜面细线）—— 单独一个 View，**因为 `AnyShape` 没有 `strokeBorder`** ⭐⭐⭐
 private struct GlassInnerStroke: View {
     var cornerRadius: CGFloat
@@ -117,6 +143,8 @@ private struct GlassInnerStroke: View {
     /// ⭐⭐⭐⭐⭐ **底边铺到屏底** ⇒ 底角半径 0（跟外层 rim 一致）⭐⭐⭐⭐⭐
     var bleedBottom: Bool = false
 
+    // ⚠️ **必须有 `@ViewBuilder`**：if/else 各支是不同具体类型 ⇒ 没有它编不过 ⭐⭐⭐⭐⭐
+    @ViewBuilder
     var body: some View {
         let gradient = LinearGradient(
             colors: [.white.opacity(0.10 * strength),
@@ -227,6 +255,7 @@ struct LiquidGlass: ViewModifier {
     @available(iOS 26.0, *)
     @ViewBuilder
     private func systemGlass(_ content: Content) -> some View {
+        // ⚠️ **必须有 `@ViewBuilder`**：下面的 if/else 链各支类型不同（普通玻璃 vs BleedBottomGlass）⭐⭐⭐⭐⭐
         // ⚠️ 这里**不**用 `Glass.tint()` 来控不透明度。
         //
         //    Apple 官方（WWDC25 "Meet Liquid Glass"）说得很清楚：
@@ -252,13 +281,9 @@ struct LiquidGlass: ViewModifier {
             // ⭐⭐⭐⭐⭐ **底边铺到物理屏底**（2026-12-02 用户截图实证）⭐⭐⭐⭐⭐
             //   ⇒ 底部圆角半径 **0** ⇒ 玻璃**没有底边高光线** ⇒ 不会横切内容行 ⭐⭐⭐
             //   ⇒ 背景层自己 ignoresSafeArea ⇒ 玻璃一路铺到屏底 ⇒ 与柴阅一致 ⭐⭐⭐⭐⭐
-            let shape = UnevenRoundedRectangle(
-                topLeadingRadius: cornerRadius, bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0, topTrailingRadius: cornerRadius,
-                style: .continuous)
-            content.glassEffect(g, in: shape)
-                .background(veil, in: shape)
-                .ignoresSafeArea(.container, edges: .bottom)
+            // ⚠️ 这一支必须**单独包一个 View**：它比别的支多一个 `.ignoresSafeArea`
+            //   ⇒ 类型不同 ⇒ 直接放进 if/else 链 ⇒ `some View` 推不出来 ⇒ CI 编译错 ⭐⭐⭐⭐⭐
+            BleedBottomGlass(content: content, glass: g, veil: veil, cornerRadius: cornerRadius)
         } else if let top = unevenTop, let bottom = unevenBottom {
             // ⭐⭐⭐ 异形玻璃（柴阅底栏的形状）⇒ 系统的 glassEffect 接受任意 Shape ✔
             let shape = UnevenRoundedRectangle(
@@ -279,7 +304,6 @@ struct LiquidGlass: ViewModifier {
     ///
     /// ⚠️ 每一层都拆成独立小 View / 局部 let：
     ///    整条修饰链直接串起来会触发 "unable to type-check in reasonable time"。
-    @ViewBuilder
     private func legacyGlass(_ content: Content) -> some View {
         // 手搓版没有"档位"这个概念，用**降低白色层**来近似 `.clear`：
         // 磨砂（.ultraThinMaterial）还在，但上面的白渐变和高光压到 45% → 更透。
@@ -313,17 +337,16 @@ struct LiquidGlass: ViewModifier {
                              unevenTop: unevenTop, unevenBottom: unevenBottom,
                              strength: s, bleedBottom: bleedBottom)
         ).compositingGroup()
+        // ⭐⭐⭐⭐⭐ **底边铺到物理屏底** ⇒ 玻璃一路盖到 home indicator 那条 ⭐⭐⭐⭐⭐
+        // ⚠️⚠️⚠️ **绝不能用 if/else 或三元来分支**（`.ignoresSafeArea` 修饰过的类型 ≠ 未修饰的类型
+        //   ⇒ `some View` 推不出来 ⇒ CI 编译错「return statements do not have matching underlying types」）⭐⭐⭐⭐⭐
+        //   ⇒ 正解：**无条件**加在同一条修饰链上 ⇒ 类型始终一致 ⇒ 且 bleedBottom=false 时
+        //     玻璃本来就是全屏尺寸 ⇒ 无条件忽略安全区**不改变观感**（只是允许铺到 home indicator）⭐⭐⭐
         let withShadow = withInner
             .shadow(color: .black.opacity(0.13 * s), radius: 12, x: 0, y: 5)
             .shadow(color: .white.opacity(0.10 * s), radius: 2, x: 0, y: -1)
-        // ⭐⭐⭐⭐⭐ **底边铺到物理屏底** ⇒ 玻璃一路盖到 home indicator 那条 ⭐⭐⭐⭐⭐
-        // ⚠️ 用 if/else 而不是三元（`? :` 两支类型不一致 ⇒ Swift 报错）⭐⭐⭐
-        // ⚠️ 外层有 `@ViewBuilder` ⇒ 两支会被统一成同一个 `some View` 类型 ⭐⭐⭐
-        if bleedBottom {
-            withShadow.ignoresSafeArea(.container, edges: .bottom)
-        } else {
-            withShadow
-        }
+            .ignoresSafeArea(.container, edges: .bottom)
+        return withShadow
     }
 }
 
