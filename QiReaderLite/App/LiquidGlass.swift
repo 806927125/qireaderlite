@@ -91,8 +91,8 @@ private struct GlassRim: View {
             startPoint: .topLeading, endPoint: .bottomTrailing)
         if bleedBottom {
             UnevenRoundedRectangle(
-                topLeadingRadius: cornerRadius, topTrailingRadius: cornerRadius,
-                bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                topLeadingRadius: cornerRadius, bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0, topTrailingRadius: cornerRadius,
                 style: .continuous)
                 .strokeBorder(gradient, lineWidth: 1)
         } else if let top = unevenTop, let bottom = unevenBottom {
@@ -125,8 +125,8 @@ private struct GlassInnerStroke: View {
             startPoint: .topLeading, endPoint: .bottomTrailing)
         if bleedBottom {
             UnevenRoundedRectangle(
-                topLeadingRadius: max(cornerRadius - 1, 1), topTrailingRadius: max(cornerRadius - 1, 1),
-                bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                topLeadingRadius: max(cornerRadius - 1, 1), bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0, topTrailingRadius: max(cornerRadius - 1, 1),
                 style: .continuous)
                 .strokeBorder(gradient, lineWidth: 1)
         } else if let top = unevenTop, let bottom = unevenBottom {
@@ -253,8 +253,8 @@ struct LiquidGlass: ViewModifier {
             //   ⇒ 底部圆角半径 **0** ⇒ 玻璃**没有底边高光线** ⇒ 不会横切内容行 ⭐⭐⭐
             //   ⇒ 背景层自己 ignoresSafeArea ⇒ 玻璃一路铺到屏底 ⇒ 与柴阅一致 ⭐⭐⭐⭐⭐
             let shape = UnevenRoundedRectangle(
-                topLeadingRadius: cornerRadius, topTrailingRadius: cornerRadius,
-                bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                topLeadingRadius: cornerRadius, bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0, topTrailingRadius: cornerRadius,
                 style: .continuous)
             content.glassEffect(g, in: shape)
                 .background(veil, in: shape)
@@ -291,8 +291,8 @@ struct LiquidGlass: ViewModifier {
             // ⭐⭐⭐⭐⭐ **底边铺到物理屏底**（2026-12-02 用户截图实证）⭐⭐⭐⭐⭐
             //   ⇒ 底部圆角半径 **0** ⇒ 没有底边高光线 ⇒ 不会横切内容行 ⭐⭐⭐
             shape = AnyShape(UnevenRoundedRectangle(
-                topLeadingRadius: cornerRadius, topTrailingRadius: cornerRadius,
-                bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                topLeadingRadius: cornerRadius, bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0, topTrailingRadius: cornerRadius,
                 style: .continuous))
         } else if let top = unevenTop, let bottom = unevenBottom {
             shape = AnyShape(UnevenRoundedRectangle(
@@ -316,7 +316,12 @@ struct LiquidGlass: ViewModifier {
             .shadow(color: .black.opacity(0.13 * s), radius: 12, x: 0, y: 5)
             .shadow(color: .white.opacity(0.10 * s), radius: 2, x: 0, y: -1)
         // ⭐⭐⭐⭐⭐ **底边铺到物理屏底** ⇒ 玻璃一路盖到 home indicator 那条 ⭐⭐⭐⭐⭐
-        return bleedBottom ? withShadow.ignoresSafeArea(.container, edges: .bottom) : withShadow
+        // ⚠️ 用 if/else 而不是三元（`? :` 两支类型不一致 ⇒ Swift 报错）⭐⭐⭐
+        if bleedBottom {
+            return withShadow.ignoresSafeArea(.container, edges: .bottom)
+        } else {
+            return withShadow
+        }
     }
 }
 
