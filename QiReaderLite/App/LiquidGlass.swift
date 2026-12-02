@@ -279,6 +279,7 @@ struct LiquidGlass: ViewModifier {
     ///
     /// ⚠️ 每一层都拆成独立小 View / 局部 let：
     ///    整条修饰链直接串起来会触发 "unable to type-check in reasonable time"。
+    @ViewBuilder
     private func legacyGlass(_ content: Content) -> some View {
         // 手搓版没有"档位"这个概念，用**降低白色层**来近似 `.clear`：
         // 磨砂（.ultraThinMaterial）还在，但上面的白渐变和高光压到 45% → 更透。
@@ -317,10 +318,11 @@ struct LiquidGlass: ViewModifier {
             .shadow(color: .white.opacity(0.10 * s), radius: 2, x: 0, y: -1)
         // ⭐⭐⭐⭐⭐ **底边铺到物理屏底** ⇒ 玻璃一路盖到 home indicator 那条 ⭐⭐⭐⭐⭐
         // ⚠️ 用 if/else 而不是三元（`? :` 两支类型不一致 ⇒ Swift 报错）⭐⭐⭐
+        // ⚠️ 外层有 `@ViewBuilder` ⇒ 两支会被统一成同一个 `some View` 类型 ⭐⭐⭐
         if bleedBottom {
-            return withShadow.ignoresSafeArea(.container, edges: .bottom)
+            withShadow.ignoresSafeArea(.container, edges: .bottom)
         } else {
-            return withShadow
+            withShadow
         }
     }
 }
