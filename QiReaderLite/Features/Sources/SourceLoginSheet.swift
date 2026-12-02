@@ -235,9 +235,10 @@ struct SourceLoginSheet: View {
         //     ⇒ 用户：「ui 下面那个显示 bug」⭐⭐⭐
         //   ⇒ 根因（像素实测）：轻阅玻璃底边停在屏幕 **95.68%**（= 底部安全区上沿），
         //     而**柴阅那边是一路铺到屏幕底**的（实测无此横线）⇒ 差的就是这 34pt ⭐⭐⭐⭐⭐
-        //   ⇒ 修法：**玻璃忽略底部安全区** ⇒ 底边往下挪到面板真正的底 ⇒ 与柴阅一致 ⭐⭐⭐⭐⭐
-        .ignoresSafeArea(.container, edges: .bottom)
-        .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0)
+        //   ⇒ ⚠️ **build351 的教训：光给内容加 `.ignoresSafeArea` 没用**（实测亮线位置一模一样）
+        //     ⇒ 它只改【布局】，玻璃形状仍按被修饰视图的 frame 画 ⇒ 底边原地不动 ⭐⭐⭐⭐⭐
+        //   ⇒ 正解：**玻璃形状自己**改成「底角 0 + 往下延伸」⇒ `bleedBottom: true` ⭐⭐⭐⭐⭐
+        .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0, bleedBottom: true)
     }
 
     // MARK: - ⭐⭐⭐ 轻阅扩展：进柴阅布局的三块

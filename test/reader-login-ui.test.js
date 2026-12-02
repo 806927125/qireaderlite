@@ -272,13 +272,19 @@ ok(/\.presentationBackground\(\.clear\)/.test(detailTxt)
 //   ⇒ ⚠️ **不许钉死 `.large` 档位**（用户原话：「不要默认大卡啊」）⭐⭐⭐⭐⭐
 //     ⇒ 柴阅上游是 `qSheet([.medium, .large])`（**没有 selection**）⇒ 照搬上游
 console.log('\n=== ②F 玻璃底边跟面板底对齐（★ 不钉死大卡）===');
+// ⚠️⭐⭐⭐⭐⭐ **2026-12-02 修正断言**（build351 的 `.ignoresSafeArea` 写法**实测无效**：亮线位置一模一样）⭐⭐⭐⭐⭐
+//   ⇒ 原因：`.ignoresSafeArea` 只改【布局】，玻璃形状仍按**被修饰视图的 frame** 画 ⇒ 底边原地不动 ⭐⭐⭐⭐⭐
+//   ⇒ 正解：**玻璃形状自己**改成「底角 0 + 往下延伸到屏底」⇒ `bleedBottom: true` ⭐⭐⭐⭐⭐
 const glassBottomAligned = (src) =>
-   /\.ignoresSafeArea\(\.container, edges: \.bottom\)/.test(src)
-   && /\.liquidGlass\(cornerRadius: 38, variant: \.clear/.test(src);
+   /\.liquidGlass\(cornerRadius: 38, variant: \.clear, minVeil: 0, bleedBottom: true\)/.test(src);
 ok(glassBottomAligned(host),
-   '⭐⭐⭐⭐⭐ 登录页玻璃**忽略底部安全区**（★ 底边跟面板底对齐，不横切内容）');
+   '⭐⭐⭐⭐⭐ 登录页玻璃**底边延伸到屏底**（★ `bleedBottom` ⇒ 没有底边高光线横切内容）');
 ok(glassBottomAligned(detailTxt),
-   '⭐⭐⭐⭐⭐ 书源详情面板玻璃**忽略底部安全区**（★ 底边跟面板底对齐，不横切内容）');
+   '⭐⭐⭐⭐⭐ 书源详情面板玻璃**底边延伸到屏底**（★ `bleedBottom` ⇒ 没有底边高光线横切内容）');
+// ⚠️⭐⭐⭐ **不许退回上一版的无效写法**（它看着对、其实不改玻璃形状）⭐⭐⭐
+ok(!/\.ignoresSafeArea\(\.container, edges: \.bottom\)\s*\n\s*\.liquidGlass/.test(host)
+   && !/\.ignoresSafeArea\(\.container, edges: \.bottom\)\s*\n\s*\.liquidGlass/.test(detailTxt),
+   '⭐⭐⭐⭐⭐ 两个面板都**不用**「内容加 ignoresSafeArea」的写法（★ 实测无效 ⇒ 底边不动）');
 ok(!/PresentationDetent = \.large/.test(host)
    && !/PresentationDetent = \.large/.test(detailTxt)
    && !/presentationDetents\(\[\.medium, \.large\], selection:/.test(host)

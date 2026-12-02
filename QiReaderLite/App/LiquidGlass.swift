@@ -77,6 +77,8 @@ private struct GlassRim: View {
     /// ⭐⭐⭐ **异形（上窄下宽）** —— 柴阅阅读页底栏的形状 ⇒ 描边要跟外形一致 ⭐⭐⭐
     var unevenTop: CGFloat? = nil
     var unevenBottom: CGFloat? = nil
+    /// ⭐⭐⭐⭐⭐ **底边铺到屏底** ⇒ 底角半径 0 ⇒ **没有底边高光线**（不横切内容行）⭐⭐⭐⭐⭐
+    var bleedBottom: Bool = false
 
     var body: some View {
         // 镜面描边：左上最亮，这是玻璃感的关键一笔
@@ -87,7 +89,13 @@ private struct GlassRim: View {
                      .white.opacity(0.10 * strength),
                      .white.opacity(0.30 * strength)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
-        if let top = unevenTop, let bottom = unevenBottom {
+        if bleedBottom {
+            UnevenRoundedRectangle(
+                topLeadingRadius: cornerRadius, topTrailingRadius: cornerRadius,
+                bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                style: .continuous)
+                .strokeBorder(gradient, lineWidth: 1)
+        } else if let top = unevenTop, let bottom = unevenBottom {
             UnevenRoundedRectangle(
                 topLeadingRadius: top, bottomLeadingRadius: bottom,
                 bottomTrailingRadius: bottom, topTrailingRadius: top,
@@ -106,6 +114,8 @@ private struct GlassInnerStroke: View {
     var unevenTop: CGFloat?
     var unevenBottom: CGFloat?
     var strength: Double
+    /// ⭐⭐⭐⭐⭐ **底边铺到屏底** ⇒ 底角半径 0（跟外层 rim 一致）⭐⭐⭐⭐⭐
+    var bleedBottom: Bool = false
 
     var body: some View {
         let gradient = LinearGradient(
@@ -113,7 +123,13 @@ private struct GlassInnerStroke: View {
                      .white.opacity(0.04 * strength),
                      .white.opacity(0.08 * strength)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
-        if let top = unevenTop, let bottom = unevenBottom {
+        if bleedBottom {
+            UnevenRoundedRectangle(
+                topLeadingRadius: max(cornerRadius - 1, 1), topTrailingRadius: max(cornerRadius - 1, 1),
+                bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                style: .continuous)
+                .strokeBorder(gradient, lineWidth: 1)
+        } else if let top = unevenTop, let bottom = unevenBottom {
             UnevenRoundedRectangle(
                 topLeadingRadius: max(top - 1, 1), bottomLeadingRadius: max(bottom - 1, 1),
                 bottomTrailingRadius: max(bottom - 1, 1), topTrailingRadius: max(top - 1, 1),
@@ -172,6 +188,16 @@ struct LiquidGlass: ViewModifier {
     ///   ⇒ 不给就是普通圆角矩形（**老行为不变**）⭐⭐⭐
     var unevenTop: CGFloat? = nil
     var unevenBottom: CGFloat? = nil
+    /// ⭐⭐⭐⭐⭐ **玻璃底边【一直铺到物理屏底】**（2026-12-02 用户截图实证）⭐⭐⭐⭐⭐
+    ///   ⇒ 症状：书源详情面板的玻璃底边（那条高光）**横切在「分享」行中间**，
+    ///     下面还漏出【底部安全区】一条深色带 ⇒ 用户原话：「ui 下面那个显示 bug」⭐⭐⭐
+    ///   ⇒ 根因（像素实测）：玻璃底边停在屏幕 **95.68%**（= 底部安全区上沿），
+    ///     而**柴阅那边是一路铺到屏底**的（实测无此横线）⇒ 差的就是这 34pt ⭐⭐⭐⭐⭐
+    ///   ⇒ ⚠️ **光加 `.ignoresSafeArea` 没用**（build351 实锤：亮线位置一模一样）：
+    ///     它只改**布局**，玻璃形状仍按被修饰视图的 frame 画 ⇒ 底边原地不动 ⭐⭐⭐⭐⭐
+    ///   ⇒ 正解：**玻璃形状自己**改成「底边不收角 + 往下延伸」，
+    ///     并让**玻璃背景层** `ignoresSafeArea` ⇒ 底边落到物理屏底 ⇒ 与柴阅一致 ⭐⭐⭐⭐⭐
+    var bleedBottom: Bool = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -222,6 +248,17 @@ struct LiquidGlass: ViewModifier {
         if isCircle {
             content.glassEffect(g, in: .circle)
                 .background(veil, in: Circle())
+        } else if bleedBottom {
+            // ⭐⭐⭐⭐⭐ **底边铺到物理屏底**（2026-12-02 用户截图实证）⭐⭐⭐⭐⭐
+            //   ⇒ 底部圆角半径 **0** ⇒ 玻璃**没有底边高光线** ⇒ 不会横切内容行 ⭐⭐⭐
+            //   ⇒ 背景层自己 ignoresSafeArea ⇒ 玻璃一路铺到屏底 ⇒ 与柴阅一致 ⭐⭐⭐⭐⭐
+            let shape = UnevenRoundedRectangle(
+                topLeadingRadius: cornerRadius, topTrailingRadius: cornerRadius,
+                bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                style: .continuous)
+            content.glassEffect(g, in: shape)
+                .background(veil, in: shape)
+                .ignoresSafeArea(.container, edges: .bottom)
         } else if let top = unevenTop, let bottom = unevenBottom {
             // ⭐⭐⭐ 异形玻璃（柴阅底栏的形状）⇒ 系统的 glassEffect 接受任意 Shape ✔
             let shape = UnevenRoundedRectangle(
@@ -250,7 +287,14 @@ struct LiquidGlass: ViewModifier {
         // ⭐⭐⭐ 异形玻璃（柴阅底栏）⇒ 两层都用同一个形状，否则描边会跟外形错位 ⭐⭐⭐
         // ⚠️ `AnyShape` **没有 `strokeBorder`** ⇒ 描边那一层必须用**具体形状**（下面的 GlassInnerStroke）⭐⭐⭐
         let shape: AnyShape
-        if let top = unevenTop, let bottom = unevenBottom {
+        if bleedBottom {
+            // ⭐⭐⭐⭐⭐ **底边铺到物理屏底**（2026-12-02 用户截图实证）⭐⭐⭐⭐⭐
+            //   ⇒ 底部圆角半径 **0** ⇒ 没有底边高光线 ⇒ 不会横切内容行 ⭐⭐⭐
+            shape = AnyShape(UnevenRoundedRectangle(
+                topLeadingRadius: cornerRadius, topTrailingRadius: cornerRadius,
+                bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                style: .continuous))
+        } else if let top = unevenTop, let bottom = unevenBottom {
             shape = AnyShape(UnevenRoundedRectangle(
                 topLeadingRadius: top, bottomLeadingRadius: bottom,
                 bottomTrailingRadius: bottom, topTrailingRadius: top,
@@ -261,16 +305,18 @@ struct LiquidGlass: ViewModifier {
 
         let withFill = content.background(fill).clipShape(shape)
         let withRim = withFill.overlay(GlassRim(cornerRadius: cornerRadius, strength: s,
-                                                unevenTop: unevenTop, unevenBottom: unevenBottom))
+                                                unevenTop: unevenTop, unevenBottom: unevenBottom,
+                                                bleedBottom: bleedBottom))
         let withInner = withRim.overlay(
             GlassInnerStroke(cornerRadius: cornerRadius,
                              unevenTop: unevenTop, unevenBottom: unevenBottom,
-                             strength: s)
+                             strength: s, bleedBottom: bleedBottom)
         ).compositingGroup()
         let withShadow = withInner
             .shadow(color: .black.opacity(0.13 * s), radius: 12, x: 0, y: 5)
             .shadow(color: .white.opacity(0.10 * s), radius: 2, x: 0, y: -1)
-        return withShadow
+        // ⭐⭐⭐⭐⭐ **底边铺到物理屏底** ⇒ 玻璃一路盖到 home indicator 那条 ⭐⭐⭐⭐⭐
+        return bleedBottom ? withShadow.ignoresSafeArea(.container, edges: .bottom) : withShadow
     }
 }
 
@@ -278,13 +324,17 @@ extension View {
     /// 圆角液态玻璃卡片
     ///
     /// - Parameter variant: `.regular` = 磨砂（字清楚）/ `.clear` = 通透（透背景）
+    /// - Parameter bleedBottom: **底边铺到物理屏底**（2026-12-02 用户截图实证）⭐⭐⭐⭐⭐
+    ///   ⇒ 面板类玻璃（书源详情 / 登录页）用它 ⇒ 玻璃没有底边高光线、不会横切内容行 ⭐⭐⭐
     func liquidGlass(cornerRadius: CGFloat = 20,
                      tint: [Color] = [.white.opacity(0.22), .white.opacity(0.08)],
                      strength: Double = 1.0,
                      variant: GlassVariant = .regular,
-                     minVeil: Double = 0.10) -> some View {
+                     minVeil: Double = 0.10,
+                     bleedBottom: Bool = false) -> some View {
         modifier(LiquidGlass(cornerRadius: cornerRadius, tint: tint,
-                             strength: strength, variant: variant, minVeil: minVeil))
+                             strength: strength, variant: variant, minVeil: minVeil,
+                             bleedBottom: bleedBottom))
     }
 
     /// 玻璃圆按钮（顶栏那个返回键）

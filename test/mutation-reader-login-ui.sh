@@ -93,8 +93,6 @@ assert old in s, "没找到 extraCards 默认值"
 open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
 print("     （extraCards 默认值已改成非 nil）")
 PY
-
-PY
 echo "▶ [④] 变异 C：把包里的 extraCards 默认值改成非 nil（污染柴阅原版）"
 run_mutation "变异 C" "「插槽默认空 ⇒ 柴阅原版不变」" "$TMP/mC.py"
 
@@ -205,10 +203,11 @@ run_mutation "变异 L" "「详情面板也要是柴阅那块大玻璃」" "$TMP
 
 cat > "$TMP/mM.py" <<'PY'
 p = "QiReaderLite/Features/Sources/SourceDetailView.swift"
-s = open(p, encoding="utf-8").read()
-old = "        .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0)\n"
-assert old in s, "没找到详情面板的外层玻璃"
-open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+lines = open(p, encoding="utf-8").read().splitlines(keepends=True)
+# ⚠️ 按【行】匹配（不吃参数差异）⇒ 以后玻璃加参数也不会让这个变异锚点失配 ⭐⭐⭐
+out = [l for l in lines if not (".liquidGlass(cornerRadius: 38, variant: .clear" in l)]
+assert len(out) < len(lines), "没找到详情面板的外层玻璃"
+open(p, "w", encoding="utf-8").write("".join(out))
 print("     （详情面板外面那层玻璃被删了 ⇒ 又变回浅色不透明底）")
 PY
 echo "▶ [⑮] 变异 M：详情面板外面那层玻璃被删掉"
@@ -228,13 +227,27 @@ run_mutation "变异 Q" "「玻璃要贴合内容高度」" "$TMP/mQ.py"
 cat > "$TMP/mR.py" <<'PY'
 p = "QiReaderLite/Features/Sources/SourceDetailView.swift"
 s = open(p, encoding="utf-8").read()
-old = "        .ignoresSafeArea(.container, edges: .bottom)\n"
-assert old in s, "没找到详情面板的 ignoresSafeArea"
-open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+old = "        .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0, bleedBottom: true)\n"
+assert old in s, "没找到详情面板的 bleedBottom 玻璃"
+new = "        .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0)\n"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
 print("     (玻璃底边又停在安全区上沿 ⇒ 横切在内容行中间)")
 PY
 echo "▶ [⑬] 变异 R：玻璃底边又停在安全区上沿（★ 2026-12-02 用户截图实证过的 bug）"
 run_mutation "变异 R" "「玻璃底边要跟面板底对齐」" "$TMP/mR.py"
+
+cat > "$TMP/mT.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceDetailView.swift"
+s = open(p, encoding="utf-8").read()
+old = "        .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0, bleedBottom: true)\n"
+assert old in s, "没找到详情面板的 bleedBottom 玻璃"
+new = ("        .ignoresSafeArea(.container, edges: .bottom)\n"
+       "        .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0)\n")
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     (退回 build351 的无效写法 ⇒ 看着对、其实底边不动)")
+PY
+echo "▶ [⑮] 变异 T：退回「内容加 ignoresSafeArea」的无效写法（★ build351 实锤无效）"
+run_mutation "变异 T" "「别用无效的 ignoresSafeArea 写法」" "$TMP/mT.py"
 
 cat > "$TMP/mS.py" <<'PY'
 p = "QiReaderLite/Features/Sources/SourceDetailView.swift"
