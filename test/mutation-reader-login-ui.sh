@@ -214,6 +214,17 @@ PY
 echo "▶ [⑮] 变异 M：详情面板外面那层玻璃被删掉"
 run_mutation "变异 M" "「外面那一层也要是玻璃」" "$TMP/mM.py"
 
+cat > "$TMP/mQ.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceDetailView.swift"
+lines = open(p, encoding="utf-8").read().splitlines(keepends=True)
+out = [l.replace("        .frame(maxWidth: .infinity)", "        .frame(maxWidth: .infinity, maxHeight: .infinity)") for l in lines]
+assert any("maxHeight" in l for l in out), "no frame line"
+open(p, "w", encoding="utf-8").write("".join(out))
+print("     (glass stretched to full height again)")
+PY
+echo "▶ [⑫] 变异 Q：玻璃又改成铺满（★ 用户截图实证过的 bug）"
+run_mutation "变异 Q" "「玻璃要贴合内容高度」" "$TMP/mQ.py"
+
 echo "▶ [⑪] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then

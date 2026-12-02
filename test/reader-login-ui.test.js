@@ -245,8 +245,17 @@ ok(/\.presentationBackground\(\.clear\)/.test(host),
    '⭐⭐⭐⭐⭐ 登录页 sheet 背景透明（★ 玻璃才采得到下面的书源列表页）');
 ok(/\.liquidGlass\(cornerRadius: 38, variant: \.clear/.test(host),
    '⭐⭐⭐⭐⭐ 登录页整体套【系统玻璃】（★ iOS 26 的 `.glassEffect` ⇒ 柴阅那套）');
-ok(/\.frame\(maxWidth: \.infinity, maxHeight: \.infinity\)/.test(host),
-   '⭐⭐⭐ 玻璃铺满整块面板（★ 否则只有内容那一段是玻璃）');
+// ⚠️⭐⭐⭐ **2026-12-01 改判：玻璃要【贴合内容高度】，不铺满** ⭐⭐⭐
+//   ⇒ 铺满 ⇒ 内容少的源（没有「发现」「登录」行）⇒ **面板下半截是一块空玻璃**
+//     ⇒ 用户：「下面显示的有 bug」⭐⭐⭐ ⇒ 柴阅那边玻璃是贴内容的 ⇒ 两边要一致 ⭐⭐⭐
+ok(/\.frame\(maxWidth: \.infinity\)/.test(host),
+   '⭐⭐⭐ 玻璃宽度铺满（★ 横条排版需要）');
+ok(!/maxHeight: \.infinity/.test(host),
+   '⭐⭐⭐⭐⭐ 登录页玻璃**不铺满高度**（★ 铺满 ⇒ 内容少时底部一截空玻璃）');
+// ⚠️ **详情面板也要单独查**（★ 变异 Q 实锤：只查登录页 ⇒ 门禁有洞 ⇒ 变异抓不住）⭐⭐⭐
+const detailTxt0 = stripComments(read('QiReaderLite/Features/Sources/SourceDetailView.swift'));
+ok(!/maxHeight: \.infinity/.test(detailTxt0),
+   '⭐⭐⭐⭐⭐ 书源详情面板玻璃**不铺满高度**（★ 用户截图实证过的 bug）');
 ok(/preferredColorScheme\(\.light\)/.test(host) === false,
    '⭐⭐⭐⭐⭐ 登录页**不强制浅色**（★ 柴阅的玻璃是动态色 ⇒ 浅色玻璃压深色底就不通透）');
 const detailTxt = stripComments(read('QiReaderLite/Features/Sources/SourceDetailView.swift'));

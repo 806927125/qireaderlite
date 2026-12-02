@@ -224,8 +224,12 @@ struct SourceLoginSheet: View {
         //   ⇒ ⭐⭐⭐ **两步**：① sheet 背景透明（玻璃才采得到下面的书源列表页）
         //                  ② 面板整体套**宿主自己的系统玻璃**（`liquidGlass` = iOS 26 的 `.glassEffect`）⭐⭐⭐
         .presentationBackground(.clear)
-        // ⭐⭐⭐ **玻璃要【铺满】整块面板**（否则只有内容那一段是玻璃 ⇒ 外面还是空的）⭐⭐⭐
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // ⭐⭐⭐⭐⭐ **玻璃要【贴合内容高度】**，不要铺满（2026-12-01 用户截图实证）⭐⭐⭐⭐⭐
+        //   ⇒ 铺满 ⇒ 内容少时（没有「发现」「登录」行的源）⇒ **面板下半截是一块空玻璃**
+        //     ⇒ 用户：「下面显示的有 bug」⭐⭐⭐
+        //   ⇒ 柴阅那边玻璃是**贴内容**的（内容多 ⇒ 看着是满的）⇒ 两边观感一致 ⭐⭐⭐⭐⭐
+        //   ⇒ 宽度仍铺满（横条排版需要）⭐⭐⭐
+        .frame(maxWidth: .infinity)
         .liquidGlass(cornerRadius: 38, variant: .clear, minVeil: 0)
     }
 
