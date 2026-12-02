@@ -94,7 +94,7 @@ do {
     let paramKey = "find_source"     // ← paramKey 的来源（secondQuotedArg）
     let finalKeys = keys.isEmpty ? [paramKey] : keys
 
-    var obj: [String: Any] = ["find_source": "QQ阅读"]
+    let obj: [String: Any] = ["find_source": "QQ阅读"]
     let data = try! JSONSerialization.data(withJSONObject: obj)
     SourceVariables.setHostMap(String(data: data, encoding: .utf8)!, for: SRC2,
                                stationKeys: finalKeys, stationValue: "QQ阅读")

@@ -263,5 +263,27 @@ ok(/\.presentationBackground\(\.clear\)/.test(detailTxt)
    && /\.liquidGlass\(cornerRadius: 38, variant: \.clear/.test(detailTxt),
    '⭐⭐⭐⭐⭐ 书源详情面板同样是「一整块大玻璃」');
 
+// ── ②F ⭐⭐⭐⭐⭐ **玻璃底边要跟面板底对齐**（2026-12-02 用户截图实证）⭐⭐⭐⭐⭐
+//   ⇒ 用户原话：「你只要把玻璃往下挪挪，跟下面对齐不就行了。。。」⭐⭐⭐
+//   ⇒ 症状（截图实测）：玻璃底边那条高光**横切在「分享」行中间**，下面还漏出
+//     【底部安全区】一条 124px 深色带 ⇒ 玻璃底边停在屏幕 **95.68%**（安全区上沿）
+//   ⇒ 对照组（柴阅 App 同款面板）：玻璃**一路铺到屏幕底** ⇒ 实测无此横线
+//   ⇒ 差的就是这 34pt ⇒ 修法：**玻璃忽略底部安全区**（`.ignoresSafeArea`）⭐⭐⭐⭐⭐
+//   ⇒ ⚠️ **不许钉死 `.large` 档位**（用户原话：「不要默认大卡啊」）⭐⭐⭐⭐⭐
+//     ⇒ 柴阅上游是 `qSheet([.medium, .large])`（**没有 selection**）⇒ 照搬上游
+console.log('\n=== ②F 玻璃底边跟面板底对齐（★ 不钉死大卡）===');
+const glassBottomAligned = (src) =>
+   /\.ignoresSafeArea\(\.container, edges: \.bottom\)/.test(src)
+   && /\.liquidGlass\(cornerRadius: 38, variant: \.clear/.test(src);
+ok(glassBottomAligned(host),
+   '⭐⭐⭐⭐⭐ 登录页玻璃**忽略底部安全区**（★ 底边跟面板底对齐，不横切内容）');
+ok(glassBottomAligned(detailTxt),
+   '⭐⭐⭐⭐⭐ 书源详情面板玻璃**忽略底部安全区**（★ 底边跟面板底对齐，不横切内容）');
+ok(!/PresentationDetent = \.large/.test(host)
+   && !/PresentationDetent = \.large/.test(detailTxt)
+   && !/presentationDetents\(\[\.medium, \.large\], selection:/.test(host)
+   && !/presentationDetents\(\[\.medium, \.large\], selection:/.test(detailTxt),
+   '⭐⭐⭐⭐⭐ 两个面板都**不钉死大卡**（★ 用户原话「不要默认大卡啊」⇒ 照搬柴阅上游）');
+
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

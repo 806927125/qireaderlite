@@ -83,7 +83,12 @@ ok(!/palette\.bg\.ignoresSafeArea/.test(login),
    '⭐⭐⭐ 登录页不铺不透明底（⇒ iOS 26 系统玻璃透得出来）');
 ok(/palette\.fill/.test(login) && /palette\.separator/.test(login),
    '⭐⭐⭐ 卡片用柴阅的玻璃色（fill 半透明底 + separator 描边）');
-ok(/preferredColorScheme\(\.light\)/.test(login), '⭐ 登录页强制浅色（柴阅那套动态色）');
+// ⚠️⭐⭐⭐⭐⭐ **2026-12-02 陈旧断言修正**（这条门禁从 build347 起就一直红）⭐⭐⭐⭐⭐
+//   ⇒ 老断言钉的是「登录页**强制浅色**」⇒ 但 build347 已按用户要求改成**跟随 App 主题**
+//     （用户三次强调：浅色玻璃压深色底 ⇒ 不通透 ⇒ 「不像一块大玻璃」）⭐⭐⭐
+//   ⇒ 真正要钉的是「**不强制浅色**」（跟随系统 ⇒ 深色 App 下就是深色玻璃）⭐⭐⭐⭐⭐
+ok(!/preferredColorScheme\(\.light\)/.test(login),
+   '⭐⭐⭐⭐⭐ 登录页**不强制浅色**（★ 柴阅的玻璃是动态色 ⇒ 浅色玻璃压深色底就不通透）');
 const bordered = (login.match(/buttonStyle\(\.bordered\)/g) || []).length;
 ok(bordered === 0, '登录页不该还有 .buttonStyle(.bordered)（那是描边实心，不是玻璃；实际 ' + bordered + ' 处）');
 ok(!/PageBackdrop\(\)/.test(login),

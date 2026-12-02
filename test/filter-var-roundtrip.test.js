@@ -74,9 +74,13 @@ function runSwift() {
     const FORM = path.join(ROOT, 'QiReaderLite/Core/StationVarForm.swift');
     const NORM = path.join(ROOT, 'QiReaderLite/Core/ExploreKindsNormalizer.swift');   // filterAssignedKeys ⭐
     const LOG = path.join(ROOT, 'QiReaderLite/Core/EngineLog.swift');   // 纯 Foundation 的日志出口 ⭐
+    // ⚠️⭐⭐⭐⭐⭐ **2026-12-02 补依赖**（build349 引入 `SourceStateMerge` 时漏了 ⇒ 这条门禁一直假红）⭐⭐⭐⭐⭐
+    //   ⇒ `SourceVariables.swift` 现在引用 `SourceStateMerge.varsWriteAcceptable`
+    //     ⇒ 少带这个文件 ⇒ **编译不过** ⇒ 门禁报「Swift 真跑未通过」（但不是被测逻辑坏了）⭐⭐⭐
+    const MERGE = path.join(ROOT, 'QiReaderLite/Core/SourceStateMerge.swift');   // build349 新增 ⭐
     const bin = path.join(TMP, 'fvrt');
     // ⚠️⚠️⚠️ **必须【编译 + 真跑】**（2026-11-21 实证：只编译不跑 ⇒ 输出为空 ⇒ 门禁假红）⭐⭐⭐
-    execFileSync(SWIFTC, ['-O', main, SV, FORM, LOG, NORM, '-o', bin],
+    execFileSync(SWIFTC, ['-O', main, SV, FORM, LOG, NORM, MERGE, '-o', bin],
                  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     return execFileSync(bin, [], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } finally {

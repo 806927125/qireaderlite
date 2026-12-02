@@ -225,6 +225,34 @@ PY
 echo "▶ [⑫] 变异 Q：玻璃又改成铺满（★ 用户截图实证过的 bug）"
 run_mutation "变异 Q" "「玻璃要贴合内容高度」" "$TMP/mQ.py"
 
+cat > "$TMP/mR.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceDetailView.swift"
+s = open(p, encoding="utf-8").read()
+old = "        .ignoresSafeArea(.container, edges: .bottom)\n"
+assert old in s, "没找到详情面板的 ignoresSafeArea"
+open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+print("     (玻璃底边又停在安全区上沿 ⇒ 横切在内容行中间)")
+PY
+echo "▶ [⑬] 变异 R：玻璃底边又停在安全区上沿（★ 2026-12-02 用户截图实证过的 bug）"
+run_mutation "变异 R" "「玻璃底边要跟面板底对齐」" "$TMP/mR.py"
+
+cat > "$TMP/mS.py" <<'PY'
+p = "QiReaderLite/Features/Sources/SourceDetailView.swift"
+s = open(p, encoding="utf-8").read()
+old = "        .presentationDetents([.medium, .large])\n"
+assert old in s, "没找到详情面板的 detents"
+new = "        .presentationDetents([.medium, .large], selection: $detent)\n"
+s = s.replace(old, new, 1)
+old2 = "    @State private var checkNote: String? = nil\n"
+assert old2 in s, "没找到 checkNote 那行"
+new2 = old2 + "    @State private var detent: PresentationDetent = .large\n"
+s = s.replace(old2, new2, 1)
+open(p, "w", encoding="utf-8").write(s)
+print("     (又钉死了默认大卡 ⇒ 用户明确否掉的方向)")
+PY
+echo "▶ [⑭] 变异 S：又把档位钉死成默认大卡（★ 用户原话「不要默认大卡啊」）"
+run_mutation "变异 S" "「不钉死大卡」" "$TMP/mS.py"
+
 echo "▶ [⑪] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
