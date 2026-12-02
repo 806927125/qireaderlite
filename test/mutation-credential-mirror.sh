@@ -44,7 +44,7 @@ run_swift_gate() {
   local dir="$TMP/m$$"
   mkdir -p "$dir"
   cp test/station-var-form-test.swift "$dir/main.swift"
-  if ! "$SWIFTC" -O "$dir/main.swift" "$VARS" "$FORM" QiReaderLite/Core/EngineLog.swift -o "$dir/t" 2>"$dir/err.txt"; then
+  if ! "$SWIFTC" -O "$dir/main.swift" "$VARS" "$FORM" QiReaderLite/Core/SourceStateMerge.swift QiReaderLite/Core/EngineLog.swift -o "$dir/t" 2>"$dir/err.txt"; then
     echo "COMPILE_ERROR"; cat "$dir/err.txt" | head -6; return 2
   fi
   "$dir/t" > "$dir/out.txt" 2>&1
