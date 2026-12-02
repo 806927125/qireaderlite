@@ -229,6 +229,14 @@ declare -a GATES=(
   #   ⇒ 钉死「顶层符号隔离化」的 7 条断言（引用计数守恒 / 幂等 / 非 JS 字段未误改 …）⭐⭐⭐
   #   ⇒ 探针（真引擎真跑）在 **CI（macOS）** 上跑 ⇒ 这里只守**静态**性质 ⭐⭐⭐
   "shushan-adapt:test/shushan-adapt.test.js"
+  # ⭐⭐⭐⭐⭐ **Hutool 垫层（`Packages.cn.hutool.*`）必须真的能用**（2026-12-03 真机实证）⭐⭐⭐⭐⭐
+  #   真机症状：登录页报 `JS 错误：TypeError: undefined is not an object (evaluating 'Packages.cn.hutool')`
+  #   ⇒ 站方新版 jsLib 用了 `Packages.cn.hutool.*` ⇒ 引擎的 Packages 少了 `cn` 这一层
+  #   ⇒ **不是个别方法失效，是整个 jsLib 求值中断** ⇒ 站方登录逻辑全废
+  #   ⇒ 本门禁**把 JSPrelude.swift 里的前奏脚本原文抽出来在 Node 里真跑**
+  #   ⇒ 真值来自 Node crypto（不是被测代码自证）⇒ 摘要/HMAC/AES/base64 逐个对真值
+  #   ⇒ 外加：未知 Hutool API 必须降级（不许打死 jsLib）+ 原有五个前缀不许被改坏
+  "packages-hutool:test/packages-hutool.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
@@ -427,7 +435,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

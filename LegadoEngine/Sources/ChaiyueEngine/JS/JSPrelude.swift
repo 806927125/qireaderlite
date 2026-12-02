@@ -323,6 +323,301 @@ enum JSPrelude {
         }
       };
 
+
+      // ==========================================================================
+      // ⭐⭐⭐⭐⭐ **Hutool 垫层（`Packages.cn.hutool.*`）**（2026-12-03）⭐⭐⭐⭐⭐
+      //
+      // ⚠️⚠️⚠️ **为什么必须补**（真机 build352 实证：登录页报
+      //   `JS 错误：TypeError: undefined is not an object (evaluating 'Packages.cn.hutool')`）⭐⭐⭐⭐⭐
+      //   · 站方（NovelHub 系）新版 jsLib 用了 `Packages.cn.hutool.crypto.SecureUtil.md5(...)` 这类调用
+      //   · 引擎的 `Packages` 以前只有 okhttp3 / java / javax / android / org **五个前缀** ⇒ **没有 `cn`**
+      //   · ⇒ `Packages.cn.hutool` 是 undefined ⇒ **不是个别方法失效，是整个 jsLib 求值中断**
+      //   · ⇒ 站方的登录逻辑（`nhAuth` / 令牌 / 平台按钮）**全废** ⇒ 登录页只剩一张空壳
+      //
+      // ⭐ **不新造 Java 实现**：全部映射到引擎**已有**的原生能力（`__native` 的 digest/hmac/cipher/base64）
+      //   ⇒ 加密结果与安卓一致 ⇒ 站方签名/令牌算得对
+      //   （★ `Crypto.swift` 的 AES 密钥长度规则本就写明「与 Hutool 一致」⇒ 这层是同一套语义）
+      //
+      // ⭐⭐⭐ **未知 API 不许把整个 jsLib 打死**：站方可能调我们没实现的 Hutool 方法
+      //   ⇒ 未知类 / 已知类里没有的方法 ⇒ 返回**空串**并在日志里点名（`java.log`）
+      //   ⇒ 登录流程能继续跑完 ⇒ 日志里能看到「Hutool 未实现 xxx」⇒ 下次照着补即可
+      // ==========================================================================
+      var __hutoolWarned = {};
+      function __hutoolWarn(at) {
+        if (__hutoolWarned[at]) return;
+        __hutoolWarned[at] = true;
+        try {
+          if (typeof java !== 'undefined' && java && typeof java.log === 'function') {
+            java.log('轻阅提示：Hutool 未实现 ' + at);
+          }
+        } catch (e) {}
+      }
+      function __hHex(bytes) {
+        var out = '';
+        for (var i = 0; i < bytes.length; i++) {
+          var b = bytes[i] & 0xff;
+          out += (b < 16 ? '0' : '') + b.toString(16);
+        }
+        return out;
+      }
+      function __hBytes(v) {
+        if (v == null) return [];
+        if (typeof v === 'string') return N.strToBytes(v, 'UTF-8');
+        if (typeof v.length === 'number') return Array.prototype.slice.call(v);
+        return [];
+      }
+      function __hStr(v, cs) {
+        if (v == null) return '';
+        if (typeof v === 'string') return v;
+        return N.bytesToStr(Array.prototype.slice.call(v), cs ? String(cs) : 'UTF-8');
+      }
+      function __hDigest(alg, v) { return N.digest(alg, __hBytes(v)); }
+      function __hDigestHex(alg, v) { return __hHex(__hDigest(alg, v)); }
+      function __hHmac(alg, key, v) { return N.hmac(alg, __hBytes(key), __hBytes(v)); }
+      function __hHmacHex(alg, key, v) { return __hHex(__hHmac(alg, key, v)); }
+      function __hB64Decode(text) {
+        try { return N.base64Decode(String(text)); } catch (e) { return []; }
+      }
+      // Hutool 的 SymmetricCrypto：new SymmetricCrypto('AES', key) / .setIv / .encryptBase64 / .decryptStr
+      function __hSymmetric(algorithm, key, iv) {
+        var alg = algorithm ? String(algorithm) : 'AES';
+        var keyBytes = key == null ? [] : __hBytes(key);
+        var ivBytes = iv == null ? null : __hBytes(iv);
+        function transformation() {
+          var a = alg.toUpperCase();
+          if (a.indexOf('/') < 0) a = a + '/ECB/PKCS5Padding';
+          return a;
+        }
+        function crypt(data, encrypt) {
+          try {
+            return N.cipher(transformation(), encrypt ? 1 : 2, keyBytes, ivBytes, 128, [], __hBytes(data));
+          } catch (e) {
+            __hutoolWarn('cn.hutool.crypto.symmetric.SymmetricCrypto(' + alg + ')');
+            return [];
+          }
+        }
+        var api = {
+          getAlgorithm: function () { return alg; },
+          setKey: function (v) { keyBytes = __hBytes(v); return api; },
+          setIv: function (v) { ivBytes = __hBytes(v); return api; },
+          encrypt: function (data) { return crypt(data, true); },
+          encryptBase64: function (data) { return N.base64Encode(crypt(data, true), 0); },
+          encryptHex: function (data) { return __hHex(crypt(data, true)); },
+          decrypt: function (data) {
+            if (typeof data === 'string') return crypt(__hB64Decode(data), false);
+            return crypt(data, false);
+          },
+          decryptStr: function (data) {
+            if (typeof data === 'string') return __hStr(crypt(__hB64Decode(data), false), 'UTF-8');
+            return __hStr(crypt(data, false), 'UTF-8');
+          }
+        };
+        return api;
+      }
+      function HutoolSymmetricCrypto(algorithm, key, iv) { return __hSymmetric(algorithm, key, iv); }
+      var HutoolSecureUtil = {
+        md5: function (v) { return typeof v === 'string' ? __hDigestHex('MD5', v) : __hDigest('MD5', v); },
+        sha1: function (v) { return typeof v === 'string' ? __hDigestHex('SHA1', v) : __hDigest('SHA1', v); },
+        sha256: function (v) { return typeof v === 'string' ? __hDigestHex('SHA256', v) : __hDigest('SHA256', v); },
+        sha512: function (v) { return typeof v === 'string' ? __hDigestHex('SHA512', v) : __hDigest('SHA512', v); },
+        hmacMd5: function (key, v) { return typeof key === 'string' ? __hHmacHex('MD5', key, v) : __hHmac('MD5', key, v); },
+        hmacSha1: function (key, v) { return typeof key === 'string' ? __hHmacHex('SHA1', key, v) : __hHmac('SHA1', key, v); },
+        hmacSha256: function (key, v) { return typeof key === 'string' ? __hHmacHex('SHA256', key, v) : __hHmac('SHA256', key, v); },
+        aes: function (key) { return __hSymmetric('AES', key, null); },
+        des: function (key) { return __hSymmetric('DES', key, null); },
+        desede: function (key) { return __hSymmetric('DESede', key, null); },
+        urlEncode: function (s, cs) { return N.urlEncode(String(s), cs ? String(cs) : 'UTF-8'); },
+        urlDecode: function (s, cs) { return N.urlDecode(String(s), cs ? String(cs) : 'UTF-8'); }
+      };
+      var HutoolDigestUtil = {
+        md5: function (v) { return typeof v === 'string' ? __hDigestHex('MD5', v) : __hDigest('MD5', v); },
+        md5Hex: function (v) { return __hDigestHex('MD5', v); },
+        sha1: function (v) { return typeof v === 'string' ? __hDigestHex('SHA1', v) : __hDigest('SHA1', v); },
+        sha1Hex: function (v) { return __hDigestHex('SHA1', v); },
+        sha256: function (v) { return typeof v === 'string' ? __hDigestHex('SHA256', v) : __hDigest('SHA256', v); },
+        sha256Hex: function (v) { return __hDigestHex('SHA256', v); },
+        sha512: function (v) { return typeof v === 'string' ? __hDigestHex('SHA512', v) : __hDigest('SHA512', v); },
+        sha512Hex: function (v) { return __hDigestHex('SHA512', v); },
+        digest: function (alg, v) { return typeof v === 'string' ? __hDigestHex(alg, v) : __hDigest(alg, v); },
+        digestHex: function (alg, v) { return __hDigestHex(alg, v); }
+      };
+      var HutoolBase64 = {
+        encode: function (v) { return N.base64Encode(__hBytes(v), 0); },
+        encodeStr: function (v) { return N.base64Encode(__hBytes(v), 0); },
+        decode: function (v) { return __hB64Decode(__hStr(v)); },
+        decodeStr: function (v) { return __hStr(__hB64Decode(__hStr(v)), 'UTF-8'); }
+      };
+      var HutoolStrUtil = {
+        isBlank: function (s) { return s == null || String(s).replace(/^\s+|\s+$/g, '').length === 0; },
+        isNotBlank: function (s) { return !HutoolStrUtil.isBlank(s); },
+        isEmpty: function (s) { return s == null || String(s).length === 0; },
+        isNotEmpty: function (s) { return !HutoolStrUtil.isEmpty(s); },
+        trim: function (s) { return s == null ? null : String(s).replace(/^\s+|\s+$/g, ''); },
+        emptyToDefault: function (s, d) { return HutoolStrUtil.isEmpty(s) ? d : s; },
+        nullToDefault: function (s, d) { return s == null ? d : s; },
+        format: function (fmt) { return JString.format.apply(null, arguments); },
+        startsWith: function (s, p) { return String(s).indexOf(String(p)) === 0; },
+        endsWith: function (s, p) {
+          var t = String(s), q = String(p);
+          return t.length >= q.length && t.lastIndexOf(q) === t.length - q.length;
+        },
+        join: function (sep, arr) { return Array.prototype.slice.call(arr).join(sep); }
+      };
+      var HutoolURLUtil = {
+        encode: function (s) { return N.urlEncode(String(s), 'UTF-8'); },
+        decode: function (s) { return N.urlDecode(String(s), 'UTF-8'); },
+        queryToMap: function (query) {
+          var out = {};
+          String(query || '').replace(/^[?]/, '').split('&').forEach(function (kv) {
+            if (!kv) return;
+            var i = kv.indexOf('=');
+            var k = i < 0 ? kv : kv.slice(0, i);
+            var v = i < 0 ? '' : kv.slice(i + 1);
+            out[decodeURIComponent(k)] = decodeURIComponent(v);
+          });
+          return out;
+        }
+      };
+      var HutoolIdUtil = {
+        uuid: function () { return java.randomUUID(); },
+        fastSimpleUUID: function () { return java.randomUUID().replace(/-/g, '').toUpperCase(); },
+        simpleUUID: function () { return java.randomUUID().replace(/-/g, '').toUpperCase(); }
+      };
+      var HutoolRandomUtil = {
+        randomInt: function (max) { var n = Number(max) || 0; return n > 0 ? Math.floor(Math.random() * n) : 0; },
+        randomInt2: function (min, max) {
+          var a = Number(min) || 0, b = Number(max) || 0;
+          return b > a ? a + Math.floor(Math.random() * (b - a)) : a;
+        },
+        randomString: function (n) {
+          var len = Number(n) || 0, s = '', chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+          for (var i = 0; i < len; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
+          return s;
+        }
+      };
+      var HutoolDateUtil = {
+        now: function () { return Date.now(); },
+        date: function (ms) { return new Date(ms == null ? Date.now() : Number(ms)); },
+        today: function () { return new Date(); },
+        format: function (ms, pattern) {
+          var t = ms == null ? Date.now() : Number(ms);
+          if (!pattern) return java.timeFormat(t);
+          var off = -new Date(t).getTimezoneOffset() * 60000;
+          return java.timeFormatUTC(t, String(pattern), off);
+        }
+      };
+      var HutoolFileUtil = {
+        readUtf8String: function (path) { __hutoolWarn('cn.hutool.core.io.FileUtil.readUtf8String'); return ''; },
+        readString: function (path, cs) { __hutoolWarn('cn.hutool.core.io.FileUtil.readString'); return ''; },
+        exist: function (path) { __hutoolWarn('cn.hutool.core.io.FileUtil.exist'); return false; },
+        writeString: function (path, text) { __hutoolWarn('cn.hutool.core.io.FileUtil.writeString'); return false; }
+      };
+      function __hPost(url, body) {
+        try {
+          var res = java.post(String(url), body == null ? '' : String(body));
+          return res && typeof res.body === 'function' ? res.body() : String(res);
+        } catch (e) { return ''; }
+      }
+      function __hRequest(method, url) {
+        var text = '';
+        return {
+          header: function () { return this; },
+          timeout: function () { return this; },
+          body: function (v) { text = v; return this; },
+          execute: function () {
+            var out = method === 'GET' ? java.ajax(String(url)) : __hPost(url, text);
+            return {
+              body: function () { return out; },
+              isOk: function () { return true; },
+              status: function () { return 200; }
+            };
+          }
+        };
+      }
+      var HutoolHttpUtil = {
+        get: function (url) { return java.ajax(String(url)); },
+        post: function (url, body) { return __hPost(url, body); },
+        createGet: function (url) { return __hRequest('GET', url); },
+        createPost: function (url) { return __hRequest('POST', url); }
+      };
+      var HutoolJsoupUtil = {
+        clean: function (html) { return org.jsoup.Jsoup.clean(String(html)); },
+        parse: function (html) { return org.jsoup.Jsoup.parse(String(html)); }
+      };
+      // 未知 API 的降级垫片：返回空串 + 日志点名（不许把整个 jsLib 打死）
+      function __hStub(at) {
+        if (typeof Proxy !== 'function') {
+          var plain = function () { __hutoolWarn(at); return ''; };
+          return plain;
+        }
+        var target = function () { __hutoolWarn(at); return ''; };
+        return new Proxy(target, {
+          get: function (t, prop) {
+            if (typeof prop === 'symbol') return t[prop];
+            if (prop === 'then') return undefined;
+            if (prop === '__javaName') return t.__javaName;
+            if (prop in t) return t[prop];
+            return __hStub(at + '.' + String(prop));
+          },
+          apply: function (t, thisArg, args) { __hutoolWarn(at); return ''; }
+        });
+      }
+      function __hProxy(at, obj) {
+        if (typeof Proxy !== 'function') return obj;
+        return new Proxy(obj, {
+          get: function (t, prop) {
+            if (typeof prop === 'symbol') return t[prop];
+            if (prop === 'then') return undefined;
+            if (prop === '__javaName') return t.__javaName;
+            if (prop in t) return t[prop];
+            return __hStub(at + '.' + String(prop));
+          }
+        });
+      }
+      // ⚠️ **每一层命名空间都要是代理**（2026-12-03 门禁实证）：
+      //   只代理「类」不够 ⇒ `Packages.cn.hutool.crypto.NoSuchClass` 仍是 undefined
+      //   ⇒ 站方换个版本调一个新类 ⇒ 又会「undefined is not an object」⇒ 白修
+      var HutoolRaw = {
+        crypto: __hProxy('cn.hutool.crypto', {
+          SecureUtil: __hProxy('cn.hutool.crypto.SecureUtil', HutoolSecureUtil),
+          digest: __hProxy('cn.hutool.crypto.digest', {
+            DigestUtil: __hProxy('cn.hutool.crypto.digest.DigestUtil', HutoolDigestUtil)
+          }),
+          symmetric: __hProxy('cn.hutool.crypto.symmetric', {
+            SymmetricCrypto: __hProxy('cn.hutool.crypto.symmetric.SymmetricCrypto', HutoolSymmetricCrypto),
+            SymmetricAlgorithm: { AES: 'AES', DES: 'DES', DESede: 'DESede', TripleDES: 'DESede', SM4: 'SM4' }
+          })
+        }),
+        core: __hProxy('cn.hutool.core', {
+          util: __hProxy('cn.hutool.core.util', {
+            Base64Util: __hProxy('cn.hutool.core.util.Base64Util', HutoolBase64),
+            StrUtil: __hProxy('cn.hutool.core.util.StrUtil', HutoolStrUtil),
+            URLUtil: __hProxy('cn.hutool.core.util.URLUtil', HutoolURLUtil),
+            IdUtil: __hProxy('cn.hutool.core.util.IdUtil', HutoolIdUtil),
+            RandomUtil: __hProxy('cn.hutool.core.util.RandomUtil', HutoolRandomUtil),
+            DateUtil: __hProxy('cn.hutool.core.util.DateUtil', HutoolDateUtil),
+            FileUtil: __hProxy('cn.hutool.core.util.FileUtil', HutoolFileUtil)
+          }),
+          codec: __hProxy('cn.hutool.core.codec', {
+            Base64: __hProxy('cn.hutool.core.codec.Base64', HutoolBase64)
+          }),
+          io: __hProxy('cn.hutool.core.io', {
+            FileUtil: __hProxy('cn.hutool.core.io.FileUtil', HutoolFileUtil)
+          }),
+          date: __hProxy('cn.hutool.core.date', {
+            DateUtil: __hProxy('cn.hutool.core.date.DateUtil', HutoolDateUtil)
+          })
+        }),
+        http: __hProxy('cn.hutool.http', {
+          HttpUtil: __hProxy('cn.hutool.http.HttpUtil', HutoolHttpUtil)
+        }),
+        extra: __hProxy('cn.hutool.extra', {
+          servlet: __hProxy('cn.hutool.extra.servlet', {
+            JsoupUtil: __hProxy('cn.hutool.extra.servlet.JsoupUtil', HutoolJsoupUtil)
+          })
+        })
+      };
+
       var pkgs = {
         okhttp3: { HttpUrl: HttpUrl },
         java: {
@@ -337,6 +632,7 @@ enum JSPrelude {
         },
         javax: { crypto: { Cipher: Cipher, Mac: Mac, spec: { SecretKeySpec: SecretKeySpec, IvParameterSpec: IvParameterSpec, GCMParameterSpec: GCMParameterSpec } } },
         android: { util: { Base64: Base64 } },
+        cn: { hutool: __hProxy('cn.hutool', HutoolRaw) },
         org: { jsoup: { Jsoup: Jsoup } }
       };
       (function tag(node, path) {
@@ -354,6 +650,7 @@ enum JSPrelude {
       g.javax = pkgs.javax;
       g.org = pkgs.org;
       g.android = pkgs.android;
+      g.cn = pkgs.cn;
 
       function importInto(target, args) {
         for (var i = 0; i < args.length; i++) {
