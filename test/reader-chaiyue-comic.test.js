@@ -21,6 +21,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const PKG = path.join(ROOT, 'LegadoEngine/Sources/ChaiyueReader');
@@ -229,6 +230,98 @@ console.log('\n── ⑩ 漫画取图必须有【自检探针】（否则用户
 
   const mutated = screen.replace(/ChaiyueComicProbe\.probe\(/, 'UnusedProbe(');
   ok(!/ChaiyueComicProbe\.probe\(/.test(mutated), '⑩ 变异⑩：不跑探针后判据要能报（门禁有牙齿）');
+}
+
+
+/**
+ * ⭐⭐⭐⭐⭐ **Swift 工具链找法**（Linux 沙盒要真跑 ⇒ swiftc + 动态链接的 libswiftCore）
+ *   ⇒ 找法必须**统一一份**（写死某个路径 ⇒ 新沙盒**静默跳过** ⇒ 假绿）⭐⭐⭐
+ */
+function findSwiftc() {
+  const cands = [
+    '/tmp/swift/usr/bin/swiftc',
+    '/workspace/.toolchain/swift/usr/bin/swiftc',
+    '/workspace/.toolchain/swift-6.3-RELEASE-ubuntu22.04/usr/bin/swiftc',
+  ];
+  for (const c of cands) { if (fs.existsSync(c) && fs.statSync(c).isFile()) return c; }
+  try {
+    const p = execFileSync('sh', ['-c', 'command -v swiftc || true'], { encoding: 'utf8' }).trim();
+    return (p && fs.existsSync(p)) ? p : '';
+  } catch (e) { return ''; }
+}
+
+function prepareSwiftEnv(swiftc) {
+  // ⚠️ 沙盒下 swiftc 是**动态链**的：libswiftCore.so 在 /tmp/swift/usr/lib/swift/linux
+  if (!fs.existsSync('/tmp/swift/usr/bin/swiftc')) {
+    try {
+      fs.mkdirSync('/tmp', { recursive: true });
+      fs.symlinkSync(path.dirname(path.dirname(swiftc)), '/tmp/swift');
+    } catch (e) {}
+  }
+  const libDir = path.join(path.dirname(path.dirname(swiftc)), 'usr/lib/swift/linux');
+  if (fs.existsSync(libDir)) {
+    process.env.LD_LIBRARY_PATH = libDir + ':' + (process.env.LD_LIBRARY_PATH || '');
+  }
+}
+
+/** ⭐⭐⭐⭐⭐ **真跑「阅读形态手动选择」的真值表**（编译 + 跑，缺一不可）⭐⭐⭐ */
+function runReadModeSwift(swiftc) {
+  prepareSwiftEnv(swiftc);
+  const TMP = fs.mkdtempSync('/tmp/rmc-');
+  try {
+    // ⚠️⚠️ **入口文件必须叫 main.swift**（swiftc 顶层代码限制）⇒ 拷过去再编 ⭐⭐⭐
+    const main = path.join(TMP, 'main.swift');
+    fs.copyFileSync(path.join(ROOT, 'test/read-mode-choice-test.swift'), main);
+    const src = path.join(ROOT, 'QiReaderLite/Core/ReadModeChoice.swift');
+    const bin = path.join(TMP, 'rmc');
+    execFileSync(swiftc, ['-O', main, src, '-o', bin],
+                 { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync(bin, [], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } finally {
+    try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
+  }
+}
+
+console.log('\n── ⑥ 之二 详情页「类型」= 小说/漫画 手动选择（2026-12-03）──');
+{
+  // ⭐⭐⭐⭐⭐ **用户原话**：「把类型这里改成选择小说或者漫画，选成漫画的话进的是漫画阅读器，小说进小说阅读器」
+  //   ⇒ 默认档 =「自动」＝跟站方判定走（行为与改动前完全一致）⇒ 用户想手动时才动它 ⭐⭐⭐
+  const detail = codeOnly(read(path.join(ROOT, 'QiReaderLite/Features/BookDetail/BookDetailView.swift')));
+  const modeSrc = read(path.join(ROOT, 'QiReaderLite/Core/ReadModeChoice.swift'));
+  ok(detail.length > 0, '⑥ 之二 详情页在');
+  ok(modeSrc.length > 0, '⑥ 之二 ReadModeChoice.swift 在（纯逻辑 ⇒ 沙盒能编能跑）');
+  ok(/ReadModeChoice/.test(detail), '⑥ 之二 详情页用了 ReadModeChoice');
+  ok(/readMode\.effective\(detectedIsComic:/.test(detail),
+     '⑥ 之二 手动选择盖过站方判定（isComicBook 走 effective）');
+  ok(/case \.auto/.test(modeSrc) && /case \.text/.test(modeSrc) && /case \.comic/.test(modeSrc),
+     '⑥ 之二 三档都在（自动 / 小说 / 漫画）');
+  ok(/return "自动"/.test(modeSrc) && /return "小说"/.test(modeSrc) && /return "漫画"/.test(modeSrc),
+     '⑥ 之二 三档文案都在');
+  ok(/ReadModeChoice\.allCases/.test(detail), '⑥ 之二 三段控件在位（allCases 渲染三段）');
+  ok(/@State private var readMode: ReadModeChoice = \.auto/.test(detail),
+     '⑥ 之二 选择是 @State（默认「自动」⇒ 行为与改动前一致）');
+  // ⭐⭐⭐⭐⭐ **只本次**（用户选的）⇒ 不许落盘
+  ok(!/UserDefaults/.test(detail) && !/@AppStorage/.test(detail),
+     '⑥ 之二 只本次（不许落盘：UserDefaults / @AppStorage 一律不许出现）');
+  ok(/ChaiyueComicScreen\(/.test(detail) && /ChaiyueReaderScreen\(/.test(detail),
+     '⑥ 之二 两种阅读器都还在（选择只改分流，不改入口）');
+
+  // ⭐⭐⭐⭐⭐ **行为级：真跑真值表**（3 档 × 站方 2 种判定 = 6 格）⭐⭐⭐
+  const swiftc = findSwiftc();
+  if (!swiftc) {
+    console.log('  ⚠ 没找到 swiftc ⇒ 真值表跳过（沙盒无 Swift 工具链）');
+  } else {
+    try {
+      const out = runReadModeSwift(swiftc);
+      ok(/READMODE OK/.test(out), '⑥ 之二 ★ 真跑：手动选择盖过站方判定（6 格全对）');
+      if (!/READMODE OK/.test(out)) {
+        console.log(out.split('\n').filter(x => x.includes('✗')).join('\n'));
+      }
+    } catch (e) {
+      ok(false, '⑥ 之二 ★ 真跑：手动选择真值表',
+         String((e.stdout || '') + (e.message || e)).slice(0, 200));
+    }
+  }
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} 通过 ${pass} / 失败 ${fail}\n`);

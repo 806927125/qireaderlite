@@ -25,6 +25,11 @@ struct BookDetailView: View {
     @State private var readerChapter: Chapter?
     /// 简介默认截 6 行，栖阅那个「展开全部」就是干这个的
     @State private var showAllIntro = false
+    /// ⭐⭐⭐⭐⭐ **阅读形态的手动选择**（2026-12-03 · 用户「把类型这里改成选择小说或者漫画」）⭐⭐⭐⭐⭐
+    ///   · `自动` = 跟站方判定走（柴阅 `mediaKind`）⇒ 默认档，行为与改动前**完全一致** ⭐⭐⭐
+    ///   · `小说` / `漫画` = **手动盖过**站方判定 ⇒ 「开始阅读」进对应阅读器 ⭐⭐⭐
+    ///   ⚠ **只本次**：是 `@State` ⇒ 退出详情页自动回「自动」（**不落盘**）⭐⭐⭐
+    @State private var readMode: ReadModeChoice = .auto
 
     init(book: Book) { _book = State(initialValue: book) }
 
@@ -42,18 +47,25 @@ struct BookDetailView: View {
                                   contentType: contentType)
     }
 
-    /// ⭐⭐⭐⭐⭐ **这本书是不是漫画** ⭐⭐⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **站方自动判定出来的形态**（柴阅那一份真相）⭐⭐⭐
     ///   ⇒ **判定只用柴阅那一份真相**（`Book.mediaKind(sourceType:)`：iOS `type=2` / Legado `type&64`）
     ///   ⇒ 宿主**不再自己判一遍** ⇒ 不会与柴阅的规则漂移 ⭐⭐⭐
-    private var isComicBook: Bool {
+    private var detectedIsComic: Bool {
         chaiyueBook.mediaKind(sourceType: source?.bookSourceType) == .comic
+    }
+
+    /// ⭐⭐⭐⭐⭐ **生效形态**（手动选择盖过站方判定；只有「自动」才跟站方走）⭐⭐⭐
+    ///   ⇒ 2026-12-03：站方没标形态时，用户可以在详情页自己选「小说 / 漫画」⭐⭐⭐
+    private var isComicBook: Bool {
+        readMode.effective(detectedIsComic: detectedIsComic)
     }
 
     /// 按钮文案（漫画书写「开始看漫画 / 继续看漫画」⇒ 也取柴阅的 `actionTitle(for:)`）⭐⭐⭐
     private var comicActionTitle: String {
-        isComicBook
-            ? chaiyueBook.mediaKind(sourceType: source?.bookSourceType).actionTitle(for: chaiyueBook)
-            : "开始阅读"
+        guard isComicBook else { return "开始阅读" }
+        // ⭐ 手动选「漫画」但站方没标形态 ⇒ 站方那一份判不出「看漫画」⇒ 用固定文案
+        let detected = chaiyueBook.mediaKind(sourceType: source?.bookSourceType)
+        return detected == .comic ? detected.actionTitle(for: chaiyueBook) : "开始看漫画"
     }
     private var inShelf: Bool { library.contains(book) }
 
@@ -271,12 +283,62 @@ struct BookDetailView: View {
         HStack(spacing: 0) {
             metaCell("folder.fill", "分组", book.group.isEmpty ? "未分组" : book.group, Theme.tagBlue)
             Divider().frame(height: 34)
-            metaCell("doc.text.fill", "类型", book.kind.isEmpty ? "文本" : book.kind, Theme.tagPurple)
+            readModeCell
             Divider().frame(height: 34)
             metaCell("bell.fill", "更新", updateText, Theme.tagOrange)
         }
         .padding(.vertical, 14)
         .glassCard(cornerRadius: 16)
+    }
+
+    /// ⭐⭐⭐⭐⭐ **「类型」格 = 三段选择器**（2026-12-03 · 用户「把类型这里改成选择小说或者漫画」）⭐⭐⭐⭐⭐
+    ///   · `自动` = 跟站方判定走（柴阅 `mediaKind`）⇒ 默认档 ⇒ 行为与改动前完全一致 ⭐⭐⭐
+    ///   · `小说` / `漫画` = **手动盖过**站方判定 ⇒ 「开始阅读」进小说/漫画阅读器 ⭐⭐⭐
+    ///   ⚠ 这一格原来的站方标签（`book.kind`）没了 ⇒ 但**顶部胶囊里本来就有同一份** ⇒ 不丢信息 ⭐⭐⭐
+    ///   ⚠ **只本次**：选择是 `@State` ⇒ 退出详情页自动回「自动」（**不落盘**）⭐⭐⭐
+    private var readModeCell: some View {
+        VStack(spacing: 5) {
+            Image(systemName: "doc.text.fill")
+                .font(.system(size: 17))
+                .foregroundStyle(Theme.tagPurple)
+            Text("类型")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.sub)
+            HStack(spacing: 2) {
+                ForEach(ReadModeChoice.allCases, id: \.self) { mode in
+                    readModeSegment(mode)
+                }
+            }
+            .padding(2)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color.primary.opacity(0.07))
+            )
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// 三段里的一段
+    /// ⚠ **抽成独立 View**（不是 ViewBuilder）⇒ 免得编译器在 `ForEach` + `Button` + 多层修饰里推断超时
+    ///   （★ CI 45838661911 实证过「链式表达式推断超时」⇒ 这类地方一律拆开）
+    private func readModeSegment(_ mode: ReadModeChoice) -> some View {
+        let selected = readMode == mode
+        return Button {
+            readMode = mode
+        } label: {
+            Text(mode.label)
+                .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.white : Theme.sub)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(selected ? Theme.accent : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     /// ⭐⭐⭐ **「更新」那一格的值**
