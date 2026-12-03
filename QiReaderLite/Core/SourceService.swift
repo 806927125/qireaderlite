@@ -1310,22 +1310,27 @@ final class SourceService {
            Date().timeIntervalSince(cached.at) < 30 * 60 {
             return cached.host
         }
-        guard let hosts = try? await sourceHosts(source: source), !hosts.isEmpty else { return "" }
-        let results = await LegadoCompat.pingHosts(hosts, timeout: timeout)
-        guard let best = results.first(where: { ($0["ok"] as? Bool) == true }),
-              let host = best["host"] as? String, !host.isEmpty else { return "" }
-        // ⭐ 写进书源变量（**以站方默认表做底**）
-        let defaults = await sourceDefaultVars(source: source)
-        let payload = "{\"server\":\"\(host)\"}"
-        let merged = SourceVariables.mergeVars(userJSON: payload, defaults: defaults)
-        // ⭐⭐⭐⭐ 只有「map 形态」的源才把 map 写进**站方变量**（凭据形态的源：站方变量 = token）⭐
-        // ⭐⭐⭐⭐ 判据：**站方自己怎么用这一格**（证据）⇒ map / 凭据 / 不知道 ⭐
-        SourceVariables.setLineVars(merged, for: source.bookSourceUrl,
-                                    isMapStyle: SourceVariables.form(for: source.bookSourceUrl, jsLib: source.jsLib) == .map,
-                                    jsLib: source.jsLib)
-        Self.fastLineCache[source.bookSourceUrl] = (host, Date())
-        EngineLogPanel.shared.appendLog("[线路] 测速 8 条 ⇒ 选了最快的：\(host)")
-        return host
+        // ⭐⭐⭐⭐⭐ **挑线路也必须排队**（2026-12-03）⭐⭐⭐⭐⭐
+        //   ⇒ 它会写源变量（setLineVars）⇒ 和「登录 op」并发就会互相盖 ⇒ 旧快照盖新值 ⭐⭐⭐
+        //   ⇒ 排队 ⇒ 前一个 op 彻底结束才跑它 ⭐⭐⭐
+        return await LoginOpQueue.shared.run { [self] in
+            guard let hosts = try? await sourceHosts(source: source), !hosts.isEmpty else { return "" }
+            let results = await LegadoCompat.pingHosts(hosts, timeout: timeout)
+            guard let best = results.first(where: { ($0["ok"] as? Bool) == true }),
+                  let host = best["host"] as? String, !host.isEmpty else { return "" }
+            // ⭐ 写进书源变量（**以站方默认表做底**）
+            let defaults = await sourceDefaultVars(source: source)
+            let payload = "{\"server\":\"\(host)\"}"
+            let merged = SourceVariables.mergeVars(userJSON: payload, defaults: defaults)
+            // ⭐⭐⭐⭐ 只有「map 形态」的源才把 map 写进**站方变量**（凭据形态的源：站方变量 = token）⭐
+            // ⭐⭐⭐⭐ 判据：**站方自己怎么用这一格**（证据）⇒ map / 凭据 / 不知道 ⭐
+            SourceVariables.setLineVars(merged, for: source.bookSourceUrl,
+                                        isMapStyle: SourceVariables.form(for: source.bookSourceUrl, jsLib: source.jsLib) == .map,
+                                        jsLib: source.jsLib)
+            Self.fastLineCache[source.bookSourceUrl] = (host, Date())
+            EngineLogPanel.shared.appendLog("[线路] 测速 8 条 ⇒ 选了最快的：\(host)")
+            return host
+        }
     }
 
     /// **已选的线路缓存**（30 分钟）
