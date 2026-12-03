@@ -676,6 +676,13 @@ final class SourceService {
             // ⚠️ 旧文案说「多半是站方兜底的『未分组』」⇒ **站方根本没有这个名字** ⇒ 误导 ⭐⭐⭐
             let titles = kinds.prefix(6).map { ($0["title"] as? String ?? "?") }.joined(separator: "、")
             let extra = titles.isEmpty ? "" : "（实际拿到：\(titles)）"
+            // ⭐⭐⭐⭐⭐ **把站方自己的原话摆出来**（2026-12-04 真机实证）⭐⭐⭐⭐⭐
+            //   站方没做某个平台的发现页时，会回一条**空 URL 的提示行**
+            //   （如「当前来源暂发现页未开发，敬请期待」）⇒ 适配层原来丢掉 ⇒
+            //   用户只看到「只解析出 1 个分类」⇒ **分不清站方没开发 / 站方挂了 / 我们坏了** ⭐⭐⭐
+            //   ⇒ 现在由适配层收进 `__titles` ⇒ 这里拼进提示 ⇒ 用户自己就知道该换平台
+            let stationTitles = (dict["__titles"] as? [String] ?? []).prefix(4).joined(separator: "、")
+            let stationWords = stationTitles.isEmpty ? "" : "｜站方原话：\(stationTitles)"
             // ⭐⭐⭐⭐⭐ **点名【最可能的原因】—— 但必须【有依据】**（2026-11-19 真机双源对照实证）
             //
             // ⚠️⚠️⚠️ **第一版我写错了**：无条件地说「多半是整源密码门禁没解锁」⇒
@@ -710,7 +717,7 @@ final class SourceService {
                 }
             }
             return "只解析出 \(n) 个分类\(extra)"
-                + "（站方正常是几十上百个 ⇒ 说明站方的分类没出来）\(hint)"
+                + "（站方正常是几十上百个 ⇒ 说明站方的分类没出来）\(stationWords)\(hint)"
         case "explore":
             // ⭐⭐⭐⭐⭐ **把「0 本」的原因摆出来**（2026-11-21 真机「书单 0 本」定责实证）⭐⭐⭐
             //   ⇒ 以前只有一句「书单 0 本」⇒ **分不清是书源问题还是引擎问题** ⭐⭐⭐

@@ -161,7 +161,7 @@ final class LegadoEngineBackend {
             //   ⇒ ⚠️ UI 侧已有 `kindsLoaded` 短路 ⇒ 真正需要重算的时刻才调到这里 ⇒ 代价可接受 ⭐⭐⭐
             let kinds = try await web.exploreKinds(refresh: true)
             let norm = ChaiyueKindsAdapter.normalize(kinds)
-            var out: [String: Any] = ["kinds": norm.kinds, "filters": norm.filters]
+            var out: [String: Any] = ["kinds": norm.kinds, "filters": norm.filters, "__titles": norm.titles]
             // ⭐⭐⭐⭐⭐ **诊断：筛选栏到底是「站方没给」还是「适配层丢了」**（2026-11-21 真机「光遇源没有筛选」实证）⭐⭐⭐
             //   ⇒ 柴阅返回的原始 kinds 里【有没有 type != "url" 的项】⇒ 这是**决定性事实**⭐⭐⭐
             //     · **有** ⇒ 站方给了 ⇒ 若 filters 为空 ⇒ **适配层/解码**的问题（宿主或引擎侧）⭐⭐⭐

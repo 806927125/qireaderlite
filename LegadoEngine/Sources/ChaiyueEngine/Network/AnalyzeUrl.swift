@@ -24,6 +24,8 @@ final class AnalyzeUrl {
     private var encodedQuery: String?
     private var charset: String?
     private var method = "GET"
+    /// ⭐⭐⭐ **是不是 GET**（`RuleSession.ajax` 只对 GET 的失败重试 ⇒ POST 不重复副作用）⭐⭐⭐
+    var isGET: Bool { method.caseInsensitiveCompare("GET") == .orderedSame }
     private var retry = 0
     private(set) var useWebView = false
     private var webJs: String?

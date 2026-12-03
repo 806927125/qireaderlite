@@ -20,6 +20,12 @@ enum ChaiyueKindsAdapter {
     struct Normalized {
         var kinds: [[String: Any]] = []
         var filters: [[String: Any]] = []
+        /// ⭐⭐⭐ **站方给的「只有标题的装饰行」**（2026-12-04 真机实证）⭐⭐⭐
+        ///   站方没做某个平台的发现页时，会回一条**空 URL 的提示行**，
+        ///   例如「当前来源暂发现页未开发，敬请期待」
+        ///   ⇒ 适配层原来**直接丢掉** ⇒ 用户只看到「只解析出 1 个分类」
+        ///   ⇒ 现在留着给宿主摆出来 ⇒ 一眼分清「站方没开发」和「我们坏了」⭐⭐⭐
+        var titles: [String] = []
     }
 
     /// ⭐⭐⭐⭐⭐ **柴阅的 `[ExploreKind]` ⇒ 轻阅的 `kinds` / `filters`** ⭐⭐⭐
@@ -39,7 +45,11 @@ enum ChaiyueKindsAdapter {
 
             // ① **组标题**：没有 url、也不是筛选项 ⇒ 它是「装饰行」⇒ 只更新分组 ⭐⭐⭐
             if url.isEmpty && (type == "url" || type.isEmpty) {
-                if !title.isEmpty { currentGroup = title }
+                if !title.isEmpty {
+                    currentGroup = title
+                    // ⭐⭐⭐ **站方原话要留着**（上面 titles 的注释）：这条往往就是原因本身
+                    out.titles.append(title)
+                }
                 continue
             }
 

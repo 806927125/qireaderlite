@@ -281,14 +281,45 @@ final class RuleSession {
 
     // MARK: - 网络（供 java.* 使用）
 
+    /// ⭐⭐⭐⭐⭐ **\`java.ajax\`（站方 exploreUrl / 登录脚本里最常用的取数口）**（2026-12-04 真机实证）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **原来这里有两处「静默」**（真机「切到漫画/听书/视频只剩 1 个分类」的根因链）：
+    ///   ① **非 2xx 不记日志**：站方 503 / 401 时响应体被原样返回 ⇒ 站方 \`JSON.parse\` 炸
+    ///      ⇒ 站方自己的 \`catch\` 吞掉 ⇒ \`style_list\` 空 ⇒ 只剩「个人中心」
+    ///      ⇒ 用户只看到「只解析出 1 个分类」，**分不清站方没开发 / 站方挂了 / 我们坏了** ⭐⭐⭐
+    ///   ② **站方抽风不自愈**：503 / 网络抖动直接交白卷（App 自己的注释就记过 503 实证）
+    ///
+    /// ⇒ 现在：**非 2xx 记一条日志**（状态码 + 响应体开头；**不记请求头** ⇒ 不落凭据）
+    ///   + **只对 GET 的失败再试一次**（4xx 不重试；POST 不重试 ⇒ 不重复副作用）⭐⭐⭐
+    /// ⚠️ **返回值语义不变**：失败仍返回字符串（与柴阅一致 ⇒ 站方脚本行为不变）
     func ajax(_ url: String, host: JSAnalyzerHost?) -> String {
-        do {
-            let analyzeUrl = try AnalyzeUrl(url, session: self, ruleData: host?.hostRuleData)
-            return try analyzeUrl.getStrResponse().body()
-        } catch {
-            env.log(source.key, "ajax(\(url)) error: \(error)")
-            return "\(error)"
+        let maxAttempts = 2
+        var lastMessage = ""
+        for attempt in 1...maxAttempts {
+            var isGET = false
+            do {
+                let analyzeUrl = try AnalyzeUrl(url, session: self, ruleData: host?.hostRuleData)
+                isGET = analyzeUrl.isGET
+                let res = try analyzeUrl.getStrResponse()
+                if res.status >= 400 {
+                    let head = res.body().prefix(160).replacingOccurrences(of: "\n", with: " ")
+                    env.log(source.key, "ajax(\(url)) HTTP \(res.status)（第\(attempt)次）：\(head)")
+                    if res.status >= 500, isGET, attempt < maxAttempts, !isCancelled {
+                        Thread.sleep(forTimeInterval: 0.5)
+                        continue
+                    }
+                }
+                return res.body()
+            } catch {
+                lastMessage = "\(error)"
+                env.log(source.key, "ajax(\(url)) error（第\(attempt)次）：\(error)")
+                if isGET, attempt < maxAttempts, !isCancelled {
+                    Thread.sleep(forTimeInterval: 0.5)
+                    continue
+                }
+            }
         }
+        return lastMessage
     }
 
     func connect(_ url: String, header: String?, host: JSAnalyzerHost?) -> JSResponse {
