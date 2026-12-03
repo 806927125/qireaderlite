@@ -86,6 +86,9 @@ final class SourceState {
         }
     }
 
+    /// ⭐⭐⭐ 登录动作期间为 true（2026-12-03）：这时站方真发出去的鉴权头要【记住】⭐⭐⭐
+    var loginCapturing = false
+
     var loginHeader: String? {
         get { cache.get("loginHeader_\(key)") }
         set {
@@ -270,6 +273,9 @@ final class RuleSession {
 
     /// 登录界面按钮：执行 `loginJs + action`，表单数据绑定为 `result`
     func runLoginAction(_ action: String, formData: [String: String]) throws {
+        // ⭐⭐⭐⭐⭐ 登录动作期间：记住站方真发出去的鉴权头（2026-12-03 通则）⭐⭐⭐⭐⭐
+        loginCapturing = true
+        defer { loginCapturing = false }
         let loginJs = source.loginJs ?? ""
         _ = try withLoginExtensions { try evalSourceJS(loginJs + "\n" + action, result: JavaMap(formData)) }
     }
@@ -304,6 +310,25 @@ final class RuleSession {
                                   timeout: timeout.map { Double($0) / 1000 } ?? env.requestTimeout, followRedirects: false)
         if !headers.keys.contains(where: { $0.caseInsensitiveCompare("User-Agent") == .orderedSame }) {
             request.headers["User-Agent"] = env.userAgent
+        // ⭐⭐⭐⭐⭐⭐⭐ **凭据记忆通则**（2026-12-03 · 用户「所有源都要解决」）⭐⭐⭐⭐⭐⭐⭐
+        //   症状（真机日志实证）：站方把令牌**只放在 JS 变量**里（这版 UAA 的 jsLib 里连 token 这个词都没有）
+        //   ⇒ 站方变量 / 登录头 / aid 全空 ⇒ **重启必掉登录** ⭐⭐⭐
+        //   通则：① 登录动作期间，站方**真发出去**的鉴权头 ⇒ 记住（落 loginHeader 槽 ⇒ 重启后还在）
+        //         ② 平时站方给的是**空/缺**（"Bearer " 这种）⇒ 用记住的那个补上 ⭐⭐⭐
+        //   ⇒ 不针对任何单个源：写槽的源照旧（槽里有就用槽里），只放内存的源由宿主兜住 ⭐⭐⭐
+        let authKey = headers.keys.first { $0.caseInsensitiveCompare("authorization") == .orderedSame } ?? "authorization"
+        let given = headers[authKey] ?? ""
+        let trimmed = given.trimmingCharacters(in: .whitespaces)
+        let isEmptyAuth = trimmed.isEmpty || given.count <= 8   // "Bearer " = 7
+        if isEmptyAuth, let saved = state.loginHeader.flatMap({ LenientJSON.stringMap($0) })?.first(where: {
+            $0.key.caseInsensitiveCompare("authorization") == .orderedSame
+        })?.value, !saved.isEmpty {
+            request.headers[authKey] = saved
+        } else if loginCapturing, !trimmed.isEmpty {
+            var map = state.loginHeader.flatMap { LenientJSON.stringMap($0) } ?? [:]
+            map[authKey] = given
+            state.loginHeader = LenientJSON.serialize(map)
+        }
         }
         if method == "POST", !headers.keys.contains(where: { $0.caseInsensitiveCompare("Content-Type") == .orderedSame }) {
             request.headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
