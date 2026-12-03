@@ -237,6 +237,10 @@ declare -a GATES=(
   #   ⇒ 真值来自 Node crypto（不是被测代码自证）⇒ 摘要/HMAC/AES/base64 逐个对真值
   #   ⇒ 外加：未知 Hutool API 必须降级（不许打死 jsLib）+ 原有五个前缀不许被改坏
   "packages-hutool:test/packages-hutool.test.js"
+  # ⭐⭐⭐⭐⭐ **发现页「分类」胶囊上的人头图标＝【这个书源有登录选项】**（2026-12-03 用户截图）⭐⭐⭐⭐⭐
+  #   ⇒ 判据抽成 Core 的纯函数（SourceLoginOptions）⇒ 发现页图标与详情页「登录」行**共用一份** ⇒ 不会漂
+  #   ⇒ 门禁：静态（图标在胶囊里/在文字左边/有条件）+ ★ 真跑真值表（6 格）⭐⭐⭐
+  "explore-login-badge:test/explore-login-badge.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
@@ -435,7 +439,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "发现页图标:mutation-explore-login-badge.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

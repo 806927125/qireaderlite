@@ -42,6 +42,13 @@ struct ExploreView: View {
         return s.enabled ? s : sources.enabled.first
     }
 
+    /// ⭐⭐⭐⭐⭐ **当前书源有没有登录选项**（2026-12-03 · 用户「有登录选项得书源，在发现页分类上加个这个人头图标」）⭐⭐⭐⭐⭐
+    ///   ⇒ 判据与书源详情面板的「登录」行**同一份**（`SourceLoginOptions.hasLogin`）⇒ 两边不会漂 ⭐⭐⭐
+    private var currentHasLogin: Bool {
+        guard let s = current else { return false }
+        return SourceLoginOptions.hasLogin(loginUi: s.loginUi, loginUrl: s.loginUrl)
+    }
+
     var body: some View {
         ZStack {
             PageBackdrop()
@@ -63,6 +70,13 @@ struct ExploreView: View {
                     //   ⇒ 筛选胶囊行放在**内容区顶部**（跟栖阅一样）
                     Button { showCategoryPicker = true } label: {
                         HStack(spacing: 4) {
+                            // ⭐⭐⭐⭐⭐ **当前书源有登录选项 ⇒ 胶囊左侧加一个人头图标**
+                            //   （★ 用户 2026-12-03 截图：图标在文字左边 ⇒ 一眼看出「这个源要登录」）⭐⭐⭐⭐⭐
+                            if currentHasLogin {
+                                Image(systemName: "person.crop.circle.fill")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(Theme.sub)
+                            }
                             Text(selected?.title ?? "选分类")
                                 .font(.system(size: 14, weight: .medium))
                                 .lineLimit(1)

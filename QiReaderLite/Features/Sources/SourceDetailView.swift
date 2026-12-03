@@ -61,11 +61,11 @@ struct SourceDetailView: View {
     }
 
     /// ⭐⭐⭐ 有没有登录界面（没有 ⇒ 不显示「登录与设置」行）⭐⭐⭐
+    ///   ⇒ **判据抽成 Core 的纯函数**（`SourceLoginOptions.hasLogin`）⇒ 与发现页分类胶囊的人头图标
+    ///     **同一份真相** ⇒ 两边不会漂 ⭐⭐⭐
     private var hasLogin: Bool {
         guard let s = source else { return false }
-        if let ui = s.loginUi, !ui.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
-        if let u = s.loginUrl, !u.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
-        return false
+        return SourceLoginOptions.hasLogin(loginUi: s.loginUi, loginUrl: s.loginUrl)
     }
 
     /// ⭐⭐⭐ 分组文字（柴阅详情面板那一行右侧显示的东西）⭐⭐⭐
