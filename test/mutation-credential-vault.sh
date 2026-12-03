@@ -121,7 +121,7 @@ run_mutation "变异 E" "「每种形态都要落」" "$TMP/mE.py"
 cat > "$TMP/mF.py" <<'PY'
 p = "QiReaderLite/Core/SourceService.swift"
 s = open(p, encoding="utf-8").read()
-old = "                SourceVariables.mirrorLoginInfoCredentials(l, for: source.bookSourceUrl, jsLib: source.jsLib)\n"
+old = "SourceVariables.mirrorLoginInfoCredentials(l, for: source.bookSourceUrl, jsLib: source.jsLib)"
 assert old in s, "没找到登录信息落源变量那行"
 open(p, "w", encoding="utf-8").write(s.replace(old, ""))
 print("     （登录信息不落源变量 ⇒ 走 loginInfo 的源又掉登录）")
