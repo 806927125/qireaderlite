@@ -116,9 +116,13 @@ console.log('\n=== 7. 变异对照（改坏 ⇒ 必须红） ===');
     ['站方变量与书源变量混成一格（build302 的老 bug）',
       () => mapping.replace('if name.hasPrefix(stationVariablePrefix) {',
                              'if name.hasPrefix(stationVariablePrefix) || name.hasPrefix(sourceVarPrefix) {')],
-    ['loginInfo 不再转换（柴阅的密文直接进明文槽）',
-      () => runtime.replace('loginInfoToChaiyue: { plain in loginInfoToChaiyue(plain) }', 'loginInfoToChaiyue: { plain in plain }')],
   ];
+  // ⭐⭐⭐⭐⭐ **真凶：loginInfo 不许在适配器里加解密**（2026-12-03）⭐⭐⭐⭐⭐
+  //   ⇒ 柴阅的 SourceState.loginInfo 自己就加解密（存密文、返回明文）⇒ 适配器再转一次
+  //     ⇒ 引擎拿到**双重密文** ⇒ loginInfoMap() 解析失败 ⇒ **站方永远拿不到登录信息**⭐⭐⭐
+  //   ⇒ 所以：makeStore 里**不许再出现** loginInfoToChaiyue / loginInfoFromChaiyue 的注入 ⭐⭐⭐
+  ok(!/loginInfoToChaiyue\s*:/.test(runtime) && !/loginInfoFromChaiyue\s*:/.test(runtime),
+     '⭐⭐⭐⭐⭐ 适配器**不注入** loginInfo 加解密（★ 注入 = 双重密文 = 站方拿不到登录信息）');
   for (const [name, fn] of cases) {
     const mutated = fn();
     ok(mutated !== host && mutated !== runtime && mutated !== mapping,
