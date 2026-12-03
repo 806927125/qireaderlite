@@ -33,12 +33,7 @@ enum CredentialVault {
     ///
     /// ⚠️ **故意不含** `auth`/`ok`/`enabled` 这类 ⇒ `nhAuthed`（已登录标志）不是凭据 ⭐⭐⭐
     static func looksLikeCredentialKey(_ key: String) -> Bool {
-        let k = key.lowercased()
-        let tokens = ["token", "jwt", "session", "cookie", "passwd", "password",
-                      "secret", "credential", "authorization", "accesskey", "access_key",
-                      "apikey", "api_key"]
-        for t in tokens where k.contains(t) { return true }
-        return false
+        SourceStateMerge.looksLikeCredentialKey(key)
     }
 
     /// ⭐⭐⭐⭐⭐ **扫站方 jsLib ⇒ 它当凭据读的【书源变量】键**

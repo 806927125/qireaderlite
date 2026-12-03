@@ -24,11 +24,24 @@ import Foundation
 /// 按 `bookSourceUrl` 存 —— 一个源一份，互不串台。
 enum SourceVariables {
     private static let varsPrefix = "sourcevars."
+    /// ⭐⭐⭐⭐⭐ **书源变量【每项一个键】**（2026-12-03 · 存储形态统一到柴阅）⭐⭐⭐⭐⭐
+    ///   键 = `sourcevars.item.<源URL>.<项名>` ⇒ **项名里有点/下划线都不怕**（按前缀枚举 ⇒ 不解析分隔符）⭐⭐⭐
+    ///   ⇒ ⚠️ **为什么不再存「一整份 JSON map」**：
+    ///     一整份 ⇒ 任何一次「整份写穿」都会把别的项一起盖掉 ⇒ 并发 op / 旧快照 ⇒ **令牌时有时无**⭐⭐⭐
+    ///     每项一个键 ⇒ **互不影响** ⇒ 这类问题**结构上消失** ⭐⭐⭐⭐⭐
+    private static let itemVarsPrefix = "sourcevars.item."
+    /// ⭐⭐⭐ **已登记的源**（⇒ 枚举 item 键时反查源 URL 用 ⇒ 不用猜分隔符）⭐⭐⭐
+    private static let knownVarsPrefix = "sourcevars.known."
+    /// ⭐⭐⭐ **UserDefaults 的键名缓存**（全量枚举很慢 ⇒ 缓存一份 ⇒ 写时失效）⭐⭐⭐
+    private static var defaultsKeyCache: [String]?
     private static let loginPrefix = "sourcelogin."
 
     /// ⭐⭐⭐⭐⭐ **书源变量槽的写锁**（读-改-写原子化 ⇒ 并发写不互相覆盖）⭐⭐⭐⭐⭐
     ///   ⇒ 2026-12-01 真机：「令牌/口令有时候在、有时候没了」⇒ 就是并发写覆盖 ⭐⭐⭐
-    private static let varsLock = NSLock()
+    // ⚠️⚠️ **必须是【递归锁】**（2026-12-03）⭐⭐⭐：
+    //   `setSourceVarItem` 持锁 ⇒ 调 `setItemValue` ⇒ 它要 `invalidateKeyCache` ⇒ 又要拿锁
+    //   ⇒ 用 NSLock（**不可重入**）⇒ **自己等自己 ⇒ 死锁**（★ 症状：调用方永远卡住）⭐⭐⭐
+    private static let varsLock = NSRecursiveLock()
     /// ⭐⭐⭐ **站方变量**（Legado `source.variable`）的键前缀 —— 与「书籍变量」**分开存** ⭐
     private static let variablePrefix = "sourcevariable."
     /// ⭐⭐⭐ **「站方变量是什么形态」的证据**（**站方自己写的**才算）
@@ -60,7 +73,9 @@ enum SourceVariables {
     /// 读某个源的书籍变量（原始 JSON 串；没设置过 = 空串）
     static func vars(for sourceUrl: String) -> String {
         guard !sourceUrl.isEmpty else { return "" }
-        return UserDefaults.standard.string(forKey: varsPrefix + sourceUrl) ?? ""
+        migrateLegacyVarsIfNeeded(for: sourceUrl)
+        let map = varsMap(for: sourceUrl)
+        return map.isEmpty ? "" : varsJSON(map)
     }
 
     /// 写回某个源的书籍变量
@@ -71,15 +86,101 @@ enum SourceVariables {
     ///   ⇒ 现在：**超 8K 直接拒收**（并回一份空 ⇒ 调用方能察觉）⭐
     static func setVars(_ value: String, for sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
-        // ⚠️⚠️⚠️ **超长只拒收这一份新内容，【原值原样保留】**（2026-12-01 真机实证）⭐⭐⭐
-        //   ⇒ 以前是 `set("", …)` ⇒ **整份清空** ⇒ 站方「📦 一键诊断包」写出超长 JSON
-        //     ⇒ ⇒ **一次就把令牌/口令全清掉** ⇒ 用户报「app 一重启登录口令就没了」⭐⭐⭐
-        //   ⇒ 现在：**保留旧的**（★ 宁可内容旧，也别把凭据弄没）⭐⭐⭐
-        guard SourceStateMerge.varsWriteAcceptable(incoming: value, limit: maxVarsLength) else {
-            NSLog("[vars] 拒绝存超长变量（\(value.count) 字符 > \(maxVarsLength)）· 原值保留 · \(sourceUrl)")
+        // ⭐⭐⭐⭐⭐ **逐项写入（每项一个键）**（2026-12-03）⭐⭐⭐⭐⭐
+        //   ⇒ 不再有一整份字符串 ⇒ **不会再「整份被盖掉 / 被截断」** ⇒ 令牌不会时有时无 ⭐⭐⭐⭐⭐
+        //   ⇒ 语义仍等价于「整份替换」：**不在新 map 里的旧项要删掉** ⭐⭐⭐
+        let map = SourceStateMerge.decodeStringMap(value)
+        if map.isEmpty && value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            clearVars(for: sourceUrl)
             return
         }
-        UserDefaults.standard.set(value, forKey: varsPrefix + sourceUrl)
+        for (k, v) in map {
+            // ⚠️ **单项**超长才拒收（★ 现在不会再「整份超长」了）⇒ 原值保留 ⭐⭐⭐
+            guard SourceStateMerge.varsWriteAcceptable(incoming: v, limit: maxVarsLength) else {
+                NSLog("[vars] 拒绝存超长变量项（\(v.count) 字符 > \(maxVarsLength)）· 原值保留 · \(sourceUrl)")
+                continue
+            }
+            setItemValue(v, name: k, for: sourceUrl)
+        }
+        for name in itemNames(for: sourceUrl) where map[name] == nil {
+            removeItemValue(name, for: sourceUrl)
+        }
+    }
+
+    // MARK: - ⭐⭐⭐⭐⭐ 书源变量的【每项一键】存取（2026-12-03）⭐⭐⭐⭐⭐
+
+    /// ⭐⭐⭐ 某个源的书源变量**项名**（按前缀枚举 ⇒ URL 里有点也不怕）⭐⭐⭐
+    private static func itemNames(for sourceUrl: String) -> [String] {
+        let prefix = itemVarsPrefix + sourceUrl + "."
+        return allDefaultsKeys().filter { $0.hasPrefix(prefix) }
+            .map { String($0.dropFirst(prefix.count)) }
+            .sorted()
+    }
+
+    /// ⭐⭐⭐ 写一项（空值 = 删掉这一项）⭐⭐⭐
+    private static func setItemValue(_ value: String, name: String, for sourceUrl: String) {
+        let key = itemVarsPrefix + sourceUrl + "." + name
+        if value.isEmpty {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else {
+            UserDefaults.standard.set(value, forKey: key)
+        }
+        registerSource(sourceUrl)
+        invalidateKeyCache()
+    }
+
+    /// ⭐⭐⭐ 删一项⭐⭐⭐
+    private static func removeItemValue(_ name: String, for sourceUrl: String) {
+        UserDefaults.standard.removeObject(forKey: itemVarsPrefix + sourceUrl + "." + name)
+        invalidateKeyCache()
+    }
+
+    /// ⭐⭐⭐⭐⭐ **清掉某个源的全部书源变量**⭐⭐⭐
+    private static func clearVars(for sourceUrl: String) {
+        for name in itemNames(for: sourceUrl) { removeItemValue(name, for: sourceUrl) }
+    }
+
+    /// ⭐⭐⭐ 登记「这个源有状态」（⇒ 枚举时能反查源 URL）⭐⭐⭐
+    private static func registerSource(_ sourceUrl: String) {
+        guard !sourceUrl.isEmpty else { return }
+        UserDefaults.standard.set("1", forKey: knownVarsPrefix + sourceUrl)
+    }
+
+    /// ⭐⭐⭐ UserDefaults 的全部键（带缓存 ⇒ 不用每次都全量扫）⭐⭐⭐
+    private static func allDefaultsKeys() -> [String] {
+        varsLock.lock()
+        defer { varsLock.unlock() }
+        if let cached = defaultsKeyCache { return cached }
+        let keys = Array(UserDefaults.standard.dictionaryRepresentation().keys)
+        defaultsKeyCache = keys
+        return keys
+    }
+
+    private static func invalidateKeyCache() {
+        varsLock.lock()
+        defaultsKeyCache = nil
+        varsLock.unlock()
+    }
+
+    /// ⭐⭐⭐⭐⭐ **【一次性迁移】老的一整份 map ⇒ 每项一个键**（2026-12-03）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ **为什么必须迁**：老键 `sourcevars.<url>` 存的是**一整份 JSON map**
+    ///   ⇒ 不迁的话，站点方的令牌还躺在老键里 ⇒ 新逻辑读不到 ⇒ **等于把老用户的登录态弄丢** ⭐⭐⭐
+    ///   ⇒ 迁完：**老用户不用重新登录** ⇒ 令牌变成「每项一键」⇒ 与柴阅形态一致 ⭐⭐⭐⭐⭐
+    static func migrateLegacyVarsIfNeeded(for sourceUrl: String) {
+        guard !sourceUrl.isEmpty else { return }
+        let legacyKey = varsPrefix + sourceUrl
+        guard let raw = UserDefaults.standard.string(forKey: legacyKey), !raw.isEmpty else { return }
+        let map = SourceStateMerge.decodeStringMap(raw)
+        if !map.isEmpty {
+            for (k, v) in map where !v.isEmpty {
+                UserDefaults.standard.set(v, forKey: itemVarsPrefix + sourceUrl + "." + k)
+            }
+            NSLog("[变量] 已迁移到每项一键：\(sourceUrl)（\(map.count) 项）")
+        }
+        UserDefaults.standard.removeObject(forKey: legacyKey)
+        registerSource(sourceUrl)
+        invalidateKeyCache()
     }
 
     // MARK: - ⭐⭐⭐ 站方变量（Legado `source.getVariable()` / `setVariable(str)`）
@@ -333,8 +434,12 @@ enum SourceVariables {
             //   ⇒ 以前**只在「站方变量是标量」时**补写 ⇒ **只有那一种源能用**（✿UAA）⭐⭐⭐
             //   ⇒ 别的源（站方变量是 map / 读的是 `nhUaaToken` 这类自定义键）**走不到这条** ⇒ 令牌没进源变量
             //     ⇒ **重启后掉登录** ⭐⭐⭐⭐⭐
-            //   ⇒ 现在**每种形态都落**（标量 ⇒ 整串；map ⇒ 只挑凭据味道的项 ⇒ 不污染线路表）⭐⭐⭐
-            //   ⇒ 落点键由**站方 jsLib 实际读哪些键**决定 ⇒ 通吃各源 ⭐⭐⭐
+            //   ⇒ 2026-12-03：书源变量已改成「每项一键」⇒ 站方 put 的令牌**天然就在源变量里**⭐⭐⭐
+            //   ⇒ 但**仍要补写**这两种情况（站方把令牌放在别处）：
+            //     ① 站方变量是**标量**（✿UAA：那一格就是 token，而它读 source.get('token')）⭐⭐⭐
+            //     ② 令牌在**登录信息**里（走 loginInfo 的源）⭐⭐⭐
+            //   ⇒ **每个 op 都会走到这里** ⇒ 存量用户的令牌也会被自动搬进源变量 ⭐⭐⭐
+            //   ⇒ 补写只写那几项（每项一键）⇒ **不碰别的项** ⇒ 不污染 ⭐⭐⭐
             mirrorCredentialToVars(current, for: sourceUrl, jsLib: jsLib)
             return current
         }
@@ -400,49 +505,22 @@ enum SourceVariables {
 
     // MARK: - ⭐⭐⭐⭐⭐ 凭据双写（站方变量 ⇄ 书源变量的 `token` 项）
 
-    /// ⭐⭐⭐⭐⭐ **凭据形态的站方变量 ⇒ 同步镜像到书源变量的 `token` 项**
+    // MARK: - ⭐⭐⭐⭐⭐ **凭据补写（站方变量 / 登录信息 ⇒ 书源变量）**（2026-12-03）⭐⭐⭐⭐⭐
     ///
-    /// ⚠️⚠️ **为什么必须有（2026-10-29 真机 401「目录 0 章」实证）**：
-    ///   Legado 的**站方变量**和**书源变量**是**两套**：
-    ///   · `source.getVariable()` / `setVariable(str)` ⇒ **站方变量**（一整串）
-    ///   · `source.get(k)` / `put(k,v)`            ⇒ **书源变量**（map）
-    ///   ⇒ **两套互不相通** ⭐⭐⭐
-    ///
-    ///   而**不同版本的站方源把 token 存在不同的地方**：
-    ///   · 老版：`setVariable(token)`（站方变量）+ `Bearer ${source.getVariable()}`
-    ///   · **新版：`put('token', t)`（书源变量）+ `Bearer ${source.get('token')}`** ⭐⭐⭐
-    ///
-    ///   ⇒ 宿主只把 token 写进「站方变量」⇒ **新版站方源读 `source.get('token')` 拿到空**
-    ///   ⇒ 请求头 `authorization: "Bearer "` ⇒ **401** ⇒ 目录 0 章 ⭐⭐⭐
-    ///   ⇒ 而**探针读的是 `getVariable()`** ⇒ 探针显示「有 token」⇒ **看着一切正常** ⇒ 极难查 ⭐
-    ///
-    /// ⭐⭐⭐ **解法 = 两套都写**（不是挑一套）⇒ 新旧版站方源都能读到 ⭐
-    ///
-    /// ⚠️⚠️ **只对「凭据形态」做**（map 形态的源**绝不碰**）：
-    ///   map 形态的源（🍅大灰狼 / NovelHub）的站方变量是**线路表**（一份 map）
-    ///   ⇒ 往它的书源变量塞 token = **制造污染** ⭐⭐⭐
-    ///
-    /// - Parameters:
-    ///   - value: 站方变量的值（凭据形态 ⇒ 一串 token）
-    ///   - sourceUrl: 源
-    ///   - jsLib: 站方 jsLib（用于判形态）
+    /// ⚠️ **为什么还需要它**（★ 删不得）：
+    ///   · 站方把令牌放**站方变量**（整串）而读**书源变量**（source.get(token)）⇒ 必须补写（✿UAA 就是这种）⭐⭐⭐
+    ///   · 站方把令牌放**登录信息**（loginInfo）而读**书源变量** ⇒ 也必须补写 ⭐⭐⭐
+    ///   · 站方自己 put 到书源变量的（★ NovelHub 的 nhUaaToken）⇒ **不用**补写（本来就在）⭐⭐⭐
+    ///   ⇒ 落点键由**站方 jsLib 实际读哪些凭据键**决定 ⇒ 通吃各源 ⭐⭐⭐
+    ///   ⇒ ⚠️ **书源变量现在是「每项一键」** ⇒ 补写只写那几项 ⇒ **不碰别的项** ⇒ 不污染 ⭐⭐⭐
     static func mirrorCredentialToVars(_ value: String, for sourceUrl: String, jsLib: String? = nil) {
         guard !sourceUrl.isEmpty else { return }
-        // ⭐⭐⭐⭐⭐ **2026-12-03 通则**：凭据**一律落进书源变量**（源变量 map）⭐⭐⭐
-        //   ⇒ 落点不再是「写死 token 键」⇒ **站方读哪个键就落哪个键**⭐⭐⭐
-        //   ⇒ 落点键 = **扫站方 jsLib** 得到的凭据键（`nhUaaToken` / `nhMyToken` / `token`…）⭐⭐⭐
-        //   ⇒ 扫不到 ⇒ 兜底 `token`（老规矩）⭐⭐⭐
-        //   ⇒ 值来源：站方变量（**标量** ⇒ 整串 / **map** ⇒ 只挑凭据味道的项）⭐⭐⭐
         let values = CredentialVault.credentials(inStationVariable: value)
         guard !values.isEmpty else { return }
         writeVaultEntries(values, for: sourceUrl, jsLib: jsLib, origin: "站方变量")
     }
 
-    /// ⭐⭐⭐⭐⭐⭐⭐ **把【登录信息】里的凭据也落进书源变量**（2026-12-03 通则）⭐⭐⭐⭐⭐⭐⭐
-    ///
-    /// ⚠️ **为什么登录信息也要落**：有些源的登录令牌是走 `loginInfo` 进来的
-    ///   ⇒ 它存在「登录信息」那一格 ⇒ **站方重启后按 `source.get('X')` 读源变量就读不到** ⇒ 掉登录 ⭐⭐⭐
-    ///   ⇒ 落进源变量 ⇒ 源变量那一格**重启后还在**（UserDefaults）⇒ 不掉 ⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **把【登录信息】里的凭据也补写进书源变量**（2026-12-03）⭐⭐⭐⭐⭐
     static func mirrorLoginInfoCredentials(_ json: String, for sourceUrl: String, jsLib: String? = nil) {
         guard !sourceUrl.isEmpty else { return }
         let values = CredentialVault.credentials(inLoginInfoJSON: json)
@@ -450,7 +528,7 @@ enum SourceVariables {
         writeVaultEntries(values, for: sourceUrl, jsLib: jsLib, origin: "登录信息")
     }
 
-    /// ⭐⭐⭐⭐⭐ **写凭据进书源变量**（不覆盖站方自己写的值 ⇒ 站方后续 `put` 也会覆盖我们）⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **写凭据进书源变量**（每项一键 ⇒ 只写那几项 ⇒ 别的项一个都不碰）⭐⭐⭐
     private static func writeVaultEntries(_ values: [String: String],
                                           for sourceUrl: String,
                                           jsLib: String?,
@@ -459,10 +537,9 @@ enum SourceVariables {
         let existing = varsMap(for: sourceUrl)
         let entries = CredentialVault.vaultEntries(values: values, targetKeys: keys, existing: existing)
         guard !entries.isEmpty else { return }
-        var m = existing
-        for (k, v) in entries { m[k] = v }
-        setVars(varsJSON(m), for: sourceUrl)
-        // ⭐⭐⭐ **诊断**（真机一眼看出「令牌到底落进源变量了没」）⭐⭐⭐
+        varsLock.lock()
+        defer { varsLock.unlock() }
+        for (k, v) in entries { setItemValue(v, name: k, for: sourceUrl) }
         let detail = entries.keys.sorted().map { "\($0)=\(entries[$0]!.count)字" }.joined(separator: " ")
         engineLog("[变量] 凭据落源变量（\(origin) ⇒ \(keys.joined(separator: ","))）：\(detail)")
     }
@@ -471,12 +548,15 @@ enum SourceVariables {
     ///
     /// ⚠️ 解析失败 ⇒ 返回**空 map**（不是原串）⇒ 调用方只当 map 用
     static func varsMap(for sourceUrl: String) -> [String: String] {
-        let raw = vars(for: sourceUrl)
-        guard !raw.isEmpty,
-              let d = raw.data(using: .utf8),
-              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return [:] }
+        guard !sourceUrl.isEmpty else { return [:] }
+        migrateLegacyVarsIfNeeded(for: sourceUrl)
+        let prefix = itemVarsPrefix + sourceUrl + "."
         var out: [String: String] = [:]
-        for (k, v) in o { out[k] = v is String ? (v as! String) : String(describing: v) }
+        for key in allDefaultsKeys() where key.hasPrefix(prefix) {
+            let name = String(key.dropFirst(prefix.count))
+            guard let v = UserDefaults.standard.string(forKey: key), !v.isEmpty else { continue }
+            out[name] = v
+        }
         return out
     }
 
@@ -489,16 +569,13 @@ enum SourceVariables {
     ///   ⇒ 这些都是**存储层的原语** ⇒ 放这里 ⇒ 槽名单一真相 ⇒ 不会有两份前缀常量 ⭐⭐⭐
     /// ⭐⭐⭐ **写书源变量 map 的单项**（保留其它项 ⇒ 不许整体覆盖）⭐⭐⭐
     static func setSourceVarItem(_ name: String, _ value: String, for sourceUrl: String) {
-        guard !sourceUrl.isEmpty else { return }
-        // ⚠️⭐⭐⭐ **读-改-写必须【原子】**（2026-12-01 真机实证）⭐⭐⭐
-        //   ⇒ 以前是「读 map ⇒ 改一项 ⇒ 整份写回」⇒ **两个并发写互相覆盖** ⇒ 丢键 ⭐⭐⭐
-        //     ⇒ 症状：令牌/口令「有时候有、有时候没了」⇒ **概率性** ⭐⭐⭐
-        //   ⇒ 现在：**同一把锁**把「读-改-写」包起来 ⇒ 并发写不再互相覆盖 ⭐⭐⭐
+        guard !sourceUrl.isEmpty, !name.isEmpty else { return }
+        // ⭐⭐⭐⭐⭐ **直接写【这一项】**（2026-12-03）⭐⭐⭐⭐⭐
+        //   ⇒ **不再「读整份 map ⇒ 改一项 ⇒ 整份写回」** ⇒ 并发写互相覆盖的问题**从根上消失**⭐⭐⭐⭐⭐
+        //   ⇒ 以前：两个并发写会互相把对方的项盖掉 ⇒ 令牌「有时候有、有时候没了」⭐⭐⭐
         varsLock.lock()
         defer { varsLock.unlock() }
-        var m = SourceStateMerge.mergeVarItem(map: varsMap(for: sourceUrl), name: name, value: value)
-        let json = varsJSON(m)
-        setVars(json.isEmpty ? "{}" : json, for: sourceUrl)
+        setItemValue(value, name: name, for: sourceUrl)
     }
 
     /// ⭐⭐⭐ **读 loginInfo 的 JSON 串**（UI/宿主要原文 ⇒ 不能只给字典）⭐⭐⭐
@@ -514,9 +591,13 @@ enum SourceVariables {
     static func allSourceUrls() -> [String] {
         var seen = Set<String>()
         var out: [String] = []
-        for (prefix, suffix) in [(varsPrefix, ""), (variablePrefix, ""), (loginPrefix, "")] {
-            for key in UserDefaults.standard.dictionaryRepresentation().keys {
+        // ⭐⭐⭐ **登记键**（sourcevars.known.<url>）⇒ 只靠「每项一键」反查源 URL 会有歧义 ⭐⭐⭐
+        for (prefix, suffix) in [(varsPrefix, ""), (variablePrefix, ""), (loginPrefix, ""), (knownVarsPrefix, "")] {
+            for key in allDefaultsKeys() {
                 guard key.hasPrefix(prefix), key.hasSuffix(suffix) else { continue }
+                // ⚠️ 排除「不是源 URL 的键」：站方默认表 / 默认表已取标记 / 每项一键的项 ⭐⭐⭐
+                if key.hasPrefix(defaultVarsPrefix) || key.hasPrefix(defaultTableFetchedPrefix) { continue }
+                if key.hasPrefix(itemVarsPrefix) { continue }
                 let url = String(key.dropFirst(prefix.count).dropLast(suffix.count))
                 guard !url.isEmpty, !seen.contains(url) else { continue }
                 seen.insert(url)
@@ -528,8 +609,11 @@ enum SourceVariables {
 
     /// ⭐⭐⭐ **把 map 序列化回书源变量串**
     static func varsJSON(_ m: [String: String]) -> String {
-        guard !m.isEmpty,
-              let d = try? JSONSerialization.data(withJSONObject: m),
+        guard !m.isEmpty else { return "" }
+        // ⭐⭐⭐⭐⭐ **按键排序**（2026-12-03）⇒ **键序稳定** ⇒ 同样内容 ⇒ 逐字同样的串 ⭐⭐⭐
+        //   ⇒ 以前 JSON 对象的键序不稳 ⇒ 截断时切掉的键**随机不同** ⇒ 令牌时有时无 ⭐⭐⭐
+        let ordered = m.keys.sorted().reduce(into: [String: String]()) { acc, k in acc[k] = m[k]! }
+        guard let d = try? JSONSerialization.data(withJSONObject: ordered),
               let s = String(data: d, encoding: .utf8) else { return "" }
         return s
     }
@@ -647,7 +731,9 @@ enum SourceVariables {
     ///   ⇒ 删源再导入同名源 ⇒ 拿到**上一次的 token** ⇒ 「登录态乱了」查不到原因 ⭐⭐⭐
     static func clear(for sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
+        clearVars(for: sourceUrl)                            // ⭐⭐⭐ 每项一键（2026-12-03）⭐⭐⭐
         UserDefaults.standard.removeObject(forKey: varsPrefix + sourceUrl)
+        UserDefaults.standard.removeObject(forKey: knownVarsPrefix + sourceUrl)
         UserDefaults.standard.removeObject(forKey: loginPrefix + sourceUrl)
         UserDefaults.standard.removeObject(forKey: variablePrefix + sourceUrl)
         UserDefaults.standard.removeObject(forKey: stationFormPrefix + sourceUrl)

@@ -1,0 +1,56 @@
+// ⭐⭐⭐⭐⭐⭐⭐ **门禁用：书源变量【每项一键】+ 凭据键让位 + 自动迁移**（2026-12-03）⭐⭐⭐⭐⭐⭐⭐
+//
+// ★ 用户原话：「把轻阅自己的关于登录的设置比如源变量这些全部删掉，把柴阅的都搬过来」
+//   ⇒ 这一版做的：书源变量从「一整份 JSON map」改成**柴阅那样「每项一个键」**⭐⭐⭐
+//   ⇒ 外加：保守合并对**凭据键让位**（换了令牌能写进盘）⭐⭐⭐
+//   ⇒ 外加：老键**自动迁移**（老用户不用重新登录）⭐⭐⭐
+//
+// ⚠️ 入口文件必须叫 main.swift（swiftc 顶层代码限制）⇒ 门禁会拷成 main.swift
+import Foundation
+
+var failures = 0
+func check(_ cond: Bool, _ msg: String) {
+    if cond { print("  ✓ \(msg)") } else { failures += 1; print("  ✗ \(msg)") }
+}
+
+// ── ① 每项一键：改一项**不再整份写回** ⇒ 别的项不会被盖掉 ────────
+let url = "unify-test-\(UUID().uuidString)"
+SourceVariables.setSourceVarItem("token", "T1", for: url)
+SourceVariables.setSourceVarItem("other", "O1", for: url)
+check(SourceVariables.varsMap(for: url)["token"] == "T1", "① 写了 token")
+check(SourceVariables.varsMap(for: url)["other"] == "O1", "① 写了 other")
+SourceVariables.setSourceVarItem("token", "T2", for: url)
+check(SourceVariables.varsMap(for: url)["token"] == "T2", "① 改 token 生效")
+check(SourceVariables.varsMap(for: url)["other"] == "O1",
+      "★ 改 token ⇒ 另一项还在（★ 不再整份写回 ⇒ 并发写不会互相覆盖）")
+
+// ── ② 键序稳定（同样内容 ⇒ 逐字同样的串）────────────────────
+let j1 = SourceVariables.varsJSON(["b": "2", "a": "1"])
+let j2 = SourceVariables.varsJSON(["a": "1", "b": "2"])
+check(j1 == j2, "★ 键序稳定（★ 以前键序不稳 ⇒ 截断时切掉的键随机不同）")
+
+// ── ③ 保守合并：**凭据键让位** ──────────────────────────────
+let merged = SourceStateMerge.mergeMapPreservingLocal(local: ["token": "V1-新", "line": "L1"],
+                                                       incoming: ["token": "V0-旧", "line": "L2"])
+check(merged["token"] == "V1-新",
+      "★ 并发旧快照吃不掉新登录态（★ 2026-01 真机规则：这条不许被推翻）")
+check(merged["line"] == "L1", "非凭据键同样保留本地")
+check(SourceStateMerge.looksLikeCredentialKey("nhUaaToken"), "凭据键判定：token 算凭据")
+check(!SourceStateMerge.looksLikeCredentialKey("nhAuthed"), "凭据键判定：★ nhAuthed（标志位）不算")
+
+// ── ④ 自动迁移：老的一整份 map ⇒ 每项一键 ────────────────────
+let legacyUrl = "unify-legacy-\(UUID().uuidString)"
+UserDefaults.standard.set(#"{"token":"T","nhUaaToken":"U","other":"O"}"#, forKey: "sourcevars." + legacyUrl)
+let migrated = SourceVariables.varsMap(for: legacyUrl)
+check(migrated["token"] == "T", "★ 迁移：老键里的 token 还在")
+check(migrated["nhUaaToken"] == "U", "★ 迁移：老键里的 nhUaaToken 还在")
+check(migrated["other"] == "O", "迁移：其它项也在")
+check(UserDefaults.standard.string(forKey: "sourcevars." + legacyUrl) == nil, "★ 迁移：老键已清")
+
+// ── ⑤ clear：项全清 ───────────────────────────────────────
+SourceVariables.setSourceVarItem("x", "1", for: url)
+SourceVariables.clear(for: url)
+check(SourceVariables.varsMap(for: url).isEmpty, "clear ⇒ 项全清")
+
+print(failures == 0 ? "UNIFY OK" : "UNIFY FAIL")
+if failures > 0 { exit(1) }

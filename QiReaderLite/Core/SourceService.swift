@@ -207,9 +207,11 @@ final class SourceService {
             }
             if let l = obj["__loginInfo"] as? String {
                 SourceVariables.setLoginInfoJSON(l, for: source.bookSourceUrl)
+                // ⭐⭐⭐⭐⭐ 凭据补写（2026-12-03）：登录信息里的令牌也要进**书源变量**
+                //   ⇒ 否则站方按 source.get(X) 读源变量 ⇒ 重启后读不到 ⇒ 掉登录 ⭐⭐⭐
+                SourceVariables.mirrorLoginInfoCredentials(l, for: source.bookSourceUrl, jsLib: source.jsLib)
                 // ⭐⭐⭐⭐⭐ **凭据落源变量**（2026-12-03 通则）：登录信息里的令牌也要进源变量
                 //   ⇒ 否则站方按 `source.get('X')` 读源变量 ⇒ 重启后读不到 ⇒ 掉登录 ⭐⭐⭐
-                SourceVariables.mirrorLoginInfoCredentials(l, for: source.bookSourceUrl, jsLib: source.jsLib)
             }
             // 栖阅机制：loginHeader（自动注入到每次请求头）
             if let h = obj["__loginHeader"] as? String {
@@ -324,8 +326,8 @@ final class SourceService {
             }
             if let l = obj["__loginInfo"] as? String {
                 SourceVariables.setLoginInfoJSON(l, for: source.bookSourceUrl)
-                // ⭐⭐⭐⭐⭐ **凭据落源变量**（2026-12-03 通则）：登录信息里的令牌也要进源变量
-                //   ⇒ 否则站方按 `source.get('X')` 读源变量 ⇒ 重启后读不到 ⇒ 掉登录 ⭐⭐⭐
+                // ⭐⭐⭐⭐⭐ 凭据补写（2026-12-03）：登录信息里的令牌也要进**书源变量**
+                //   ⇒ 否则站方按 source.get(X) 读源变量 ⇒ 重启后读不到 ⇒ 掉登录 ⭐⭐⭐
                 SourceVariables.mirrorLoginInfoCredentials(l, for: source.bookSourceUrl, jsLib: source.jsLib)
             }
         }

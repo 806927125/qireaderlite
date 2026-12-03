@@ -38,6 +38,26 @@ enum SourceStateMerge {
         return out
     }
 
+    // MARK: - ⭐⭐⭐⭐⭐ **什么键算「凭据」**（2026-12-03）⭐⭐⭐⭐⭐
+
+    /// ⭐⭐⭐⭐⭐ **凭据味道的键名**（保守 ⇒ 别把标志位/配置项当凭据）
+    ///
+    /// ⚠️ **故意不含** `auth`/`ok`/`enabled` 这类 ⇒ `nhAuthed`（已登录标志）不是凭据 ⭐⭐⭐
+    ///   （写进去会把站方的「已登录」判断弄坏 ⇒ 站方以为登过 ⇒ 其实没登）
+    static func looksLikeCredentialKey(_ key: String) -> Bool {
+        let k = key.lowercased()
+        let tokens = ["token", "jwt", "session", "cookie", "passwd", "password",
+                      "secret", "credential", "authorization", "accesskey", "access_key",
+                      "apikey", "api_key"]
+        for t in tokens where k.contains(t) { return true }
+        return false
+    }
+
+    /// ⭐⭐⭐⭐⭐ **从一份 map 里挑出凭据键**
+    static func credentialKeys(in map: [String: String]) -> Set<String> {
+        Set(map.keys.filter { looksLikeCredentialKey($0) })
+    }
+
     /// ⭐⭐⭐⭐⭐ **把一段字符串解析成 map**（不是 JSON 对象 ⇒ 返回空）⭐⭐⭐⭐⭐
     static func decodeStringMap(_ raw: String) -> [String: String] {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -69,6 +89,8 @@ enum SourceStateMerge {
         let incoming = decodeStringMap(incomingJSON)
         // ⚠️ 引擎那份整个是空 ⇒ ⇒ **不动本地**（★ 别把用户的口令/令牌吃掉）⭐⭐⭐
         guard !incoming.isEmpty else { return nil }
+        // ⚠️⭐⭐⭐ **凭据键例外**：登录信息里的**令牌**被换掉时 ⇒ 新值要赢 ⭐⭐⭐
+        //   （★ 合并规则里 `mergeMapPreservingLocal` 已按「凭据键」处理 ⇒ 这里直接复用）⭐⭐⭐
         return mergeMapPreservingLocal(local: local, incoming: incoming)
     }
 

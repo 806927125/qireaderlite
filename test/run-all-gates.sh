@@ -247,6 +247,11 @@ declare -a GATES=(
   #   ⇒ 现在：落点键由**站方 jsLib 实际读的凭据键**决定 + **每种形态都落** + 登录信息也落 ⭐⭐⭐
   #   ⇒ 门禁：★ 真跑真值表 + ★ **拿真实书源**逐个验「凭据键全覆盖」⭐⭐⭐
   "credential-vault:test/credential-vault.test.js"
+  # ⭐⭐⭐⭐⭐⭐⭐ **书源变量【每项一键】+ 凭据键让位 + 自动迁移**（2026-12-03）⭐⭐⭐⭐⭐⭐⭐
+  #   ⇒ 用户原话：「把轻阅自己的关于登录的设置比如源变量这些全部删掉，把柴阅的都搬过来」
+  #   ⇒ 书源变量从「一整份 JSON map」改成**柴阅那样「每项一个键」** ⇒ 整份覆盖/截断/合并冲突**结构上消失**⭐⭐⭐
+  #   ⇒ 顺带：① 保守合并**对凭据键让位**（换了令牌能写进盘）② 老键**自动迁移**（老用户不用重新登录）⭐⭐⭐
+  "source-storage-unify:test/source-storage-unify.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
@@ -430,7 +435,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "发现页图标:mutation-explore-login-badge.sh" "凭据落源变量:mutation-credential-vault.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "发现页图标:mutation-explore-login-badge.sh" "凭据落源变量:mutation-credential-vault.sh" "存储统一:mutation-source-storage-unify.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

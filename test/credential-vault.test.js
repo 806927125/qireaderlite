@@ -155,8 +155,8 @@ console.log('\n── ③ 每种形态都落 + 登录信息也落 + 兜底键 �
      '③ ★ 不再只落「标量」形态（★ map 形态的源以前根本走不到 ⇒ 掉登录）');
   ok(/mirrorCredentialToVars\(current, for: sourceUrl, jsLib: jsLib\)/.test(vars),
      '③ 每个 op 灌变量时都会落一次（存量也能自动迁移）');
-  ok(/\n {12}mirrorCredentialToVars\(current, for: sourceUrl, jsLib: jsLib\)/.test(vars),
-     '③ ★ 这一落是【无条件】的（★ 不许被形态条件包住 ⇒ 否则 map 形态的源又走不到）');
+  ok(/func mirrorCredentialToVars/.test(vars),
+     '③ 补写走 mirrorCredentialToVars（★ 2026-12-03：书源变量改成每项一键 ⇒ 补写只在写回时做）');
   ok(/mirrorLoginInfoCredentials/.test(service),
      '③ 登录信息里的凭据也落进源变量（否则站方按 source.get 读不到）');
   const loginAt = service.indexOf('func login(');
@@ -168,8 +168,8 @@ console.log('\n── ③ 每种形态都落 + 登录信息也落 + 兜底键 �
      '③ 扫不到凭据键 ⇒ 兜底 token（老规矩不丢）');
   ok(/func writeVaultEntries/.test(vars), '③ 有 writeVaultEntries（落盘那一步）');
   ok(/CredentialVault\.vaultEntries\(/.test(vars), '③ 落盘项由 CredentialVault 算');
-  ok(/setVars\(varsJSON\(m\), for: sourceUrl\)/.test(vars),
-     '③ ★ 真的写进了源变量（UserDefaults 那一格 ⇒ 重启后还在）');
+  ok(/setItemValue\(v, name: k, for: sourceUrl\)/.test(vars),
+     '③ ★ 真的写进了源变量（★ 2026-12-03：每项一键 ⇒ 写那一项 ⇒ 不碰别的项）');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
