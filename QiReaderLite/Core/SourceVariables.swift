@@ -41,7 +41,12 @@ enum SourceVariables {
     private static let knownVarsPrefix = "cache_known_"
     /// ⭐⭐⭐ **UserDefaults 的键名缓存**（全量枚举很慢 ⇒ 缓存一份 ⇒ 写时失效）⭐⭐⭐
     private static var defaultsKeyCache: [String]?
-    private static let loginPrefix = "sourcelogin."
+    /// ⭐⭐⭐⭐⭐ **登录信息的物理键 = 柴阅的键空间**（2026-12-03）⭐⭐⭐⭐⭐
+    ///   键 = `cache_userInfo_<源URL>` ⇒ **物理层存【密文】**（与柴阅一致）⭐⭐⭐
+    ///   ⚠️ **门面（UI）要明文** ⇒ 读时解密、写时加密 ⇒ **引擎侧由柴阅自己解密**（它本来就做）⭐⭐⭐
+    private static let loginPrefix = "cache_userInfo_"
+    /// ⭐⭐⭐ **老键前缀**（明文，迁移用）⭐⭐⭐
+    private static let legacyLoginPrefix = "sourcelogin."
 
     /// ⭐⭐⭐⭐⭐ **书源变量槽的写锁**（读-改-写原子化 ⇒ 并发写不互相覆盖）⭐⭐⭐⭐⭐
     ///   ⇒ 2026-12-01 真机：「令牌/口令有时候在、有时候没了」⇒ 就是并发写覆盖 ⭐⭐⭐
@@ -219,7 +224,14 @@ enum SourceVariables {
             UserDefaults.standard.removeObject(forKey: legacyVarKey)
             NSLog("[变量] 站方变量已迁移到柴阅键空间：\(sourceUrl)")
         }
-        // ④ 登录头（老键 sourceheader.<url> ⇒ 柴阅的 cache_loginHeader_）⭐⭐⭐
+        // ④ 登录信息（老键 sourcelogin.<url> 是**明文** ⇒ 加密后进柴阅的 cache_userInfo_）⭐⭐⭐
+        let legacyLoginKey = legacyLoginPrefix + sourceUrl
+        if let v = UserDefaults.standard.string(forKey: legacyLoginKey), !v.isEmpty {
+            UserDefaults.standard.set(loginInfoEncrypt(v), forKey: loginPrefix + sourceUrl)
+            UserDefaults.standard.removeObject(forKey: legacyLoginKey)
+            NSLog("[变量] 登录信息已迁移到柴阅键空间（密文）：\(sourceUrl)")
+        }
+        // ⑤ 登录头（老键 sourceheader.<url> ⇒ 柴阅的 cache_loginHeader_）⭐⭐⭐
         let legacyHeaderKey = legacyHeaderPrefix + sourceUrl
         if let v = UserDefaults.standard.string(forKey: legacyHeaderKey), !v.isEmpty {
             UserDefaults.standard.set(v, forKey: headerPrefix + sourceUrl)
@@ -626,10 +638,22 @@ enum SourceVariables {
         setItemValue(value, name: name, for: sourceUrl)
     }
 
+    // MARK: - ⭐⭐⭐ 登录信息加解密（**闭包注入** ⇒ 门面不依赖引擎包 ⇒ 沙盒门禁能单文件编）⭐⭐⭐
+    ///   · 物理层存**密文**（与柴阅一致）⇒ 门面给 UI **明文** ⇒ 这里负责转换 ⭐⭐⭐
+    ///   · 默认**透传**（沙盒 / 无 JSC 时无加解密）⇒ 由 `ChaiyueRuntime.bootstrap()` 注入真实现 ⭐⭐⭐
+    ///   · ⚠️ **引擎侧不加解密**：柴阅的 `SourceState.loginInfo` 自己就做（存密文、返回明文）⭐⭐⭐
+    static var loginInfoEncrypt: (String) -> String = { $0 }
+    static var loginInfoDecrypt: (String) -> String = { $0 }
+
     /// ⭐⭐⭐ **读 loginInfo 的 JSON 串**（UI/宿主要原文 ⇒ 不能只给字典）⭐⭐⭐
     static func loginInfoJSON(for sourceUrl: String) -> String {
         guard !sourceUrl.isEmpty else { return "" }
-        return UserDefaults.standard.string(forKey: loginPrefix + sourceUrl) ?? ""
+        migrateLegacyVarsIfNeeded(for: sourceUrl)
+        guard let stored = UserDefaults.standard.string(forKey: loginPrefix + sourceUrl), !stored.isEmpty else {
+            return ""
+        }
+        // ⭐⭐⭐ **物理层是密文 ⇒ 门面给 UI 明文**（引擎侧由柴阅自己解密 ⇒ 这里不能替它解）⭐⭐⭐
+        return loginInfoDecrypt(stored)
     }
 
     /// ⭐⭐⭐ **所有已知源 URL**（从书源变量 / 站方变量 / 登录信息三个槽反查）⭐⭐⭐
@@ -936,7 +960,9 @@ enum SourceVariables {
     /// 写回某个源的登录信息（引擎回传的是 JSON 串）
     static func setLoginInfoJSON(_ json: String, for sourceUrl: String) {
         guard !sourceUrl.isEmpty, !json.isEmpty else { return }
-        UserDefaults.standard.set(json, forKey: loginPrefix + sourceUrl)
+        // ⭐⭐⭐ **物理层存密文**（与柴阅一致）⇒ 门面负责加密；**引擎侧由柴阅自己解** ⭐⭐⭐
+        UserDefaults.standard.set(loginInfoEncrypt(json), forKey: loginPrefix + sourceUrl)
+        invalidateKeyCache()
     }
 
     // MARK: - loginHeader（栖阅机制）

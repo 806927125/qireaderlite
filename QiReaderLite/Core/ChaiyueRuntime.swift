@@ -48,8 +48,17 @@ enum ChaiyueRuntime {
     /// ⚠️⚠️ **为什么是独立的方法（不是 environment 的 init 里）** ⭐⭐⭐
     ///   `platformUI` 需要 `environment`，而 `environment` 若在这里就装 delegate ⇒ **初始化循环** 💥⭐⭐
     ///   ⇒ 所以拆开：App 启动时调一次 `installUI()` ⇒ 站方第一次要浏览器之前一定装好了 ⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **启动时注入【登录信息加解密】**（2026-12-03）⭐⭐⭐⭐⭐
+    ///   ⇒ 物理层存密文（与柴阅一致）⇒ 门面给 UI 明文 ⭐⭐⭐
+    ///   ⚠️ **必须在任何读 loginInfo 之前调用**（否则门面的默认透传会把密文当明文 ⇒ UI 解不出）⭐⭐⭐
+    static func bootstrap() {
+        SourceVariables.loginInfoEncrypt = { loginInfoToChaiyue($0) }
+        SourceVariables.loginInfoDecrypt = { loginInfoFromChaiyue($0) }
+    }
+
     @MainActor
     static func installUI() {
+        bootstrap()
         #if canImport(WebKit) && !os(Linux)
         environment.setUIDelegate(platformUI)
         // ⭐⭐⭐⭐⭐ **注册【书源事件】回调**（2026-12-01 用户「登录界面有些按钮是进去子菜单的」）⭐⭐⭐⭐⭐
@@ -172,8 +181,12 @@ enum ChaiyueRuntime {
                     .filter { $0.hasPrefix(cachePrefix) && $0.hasPrefix(prefix) }
                     .map { String($0.dropFirst(cachePrefix.count)) }
             },
-            loginInfoToChaiyue: { plain in loginInfoToChaiyue(plain) },
-            loginInfoFromChaiyue: { stored in loginInfoFromChaiyue(stored) }
+            // ⭐⭐⭐⭐⭐ **loginInfo 绝不加解密**（2026-12-03 · 真凶）⭐⭐⭐⭐⭐
+            //   柴阅的 `SourceState.loginInfo` **自己就做加解密**（存密文、返回明文）⇒
+            //   适配器**再解一次/再加密一次** ⇒ 引擎拿到**双重密文** ⇒
+            //   `loginInfoMap()` 里 `LenientJSON.object(密文)` **解析失败 ⇒ 空 map** ⇒
+            //   ⇒ ⇒ **站方永远拿不到登录信息**（★ 「重启后掉登录」的真凶之一）⭐⭐⭐⭐⭐
+            //   ⇒ 正解：适配器**原样透传**（用默认的 `{ $0 }`）⇒ 加解密只留在「门面 ↔ 物理层」⭐⭐⭐
         )
     }
 

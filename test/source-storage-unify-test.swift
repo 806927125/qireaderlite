@@ -82,5 +82,19 @@ check(UserDefaults.standard.string(forKey: "cache_loginHeader_" + slotUrl) != ni
 check(UserDefaults.standard.string(forKey: "sourcevariable." + slotUrl) == nil, "★ 站方变量老键已清")
 check(UserDefaults.standard.string(forKey: "sourceheader." + slotUrl) == nil, "★ 登录头老键已清")
 
+// ── ⑨ ★ 登录信息：物理键进柴阅键空间 + 门面读写往返一致 ──────────────
+//   ⚠️ 沙盒没有 JSC ⇒ 注入的加解密是**透传**（明文）⇒ 这里验的是「键空间 + 迁移 + 往返」⭐⭐⭐
+//   ⇒ 真机上物理层是**密文**、门面仍是明文（由 ChaiyueRuntime.bootstrap() 注入）⭐⭐⭐
+let liUrl = "unify-li-\(UUID().uuidString)"
+UserDefaults.standard.set("{\"token\":\"T\"}", forKey: "sourcelogin." + liUrl)
+check(SourceVariables.loginInfoJSON(for: liUrl) == "{\"token\":\"T\"}",
+      "★ 登录信息从老键（明文）迁过来后读得到")
+check(UserDefaults.standard.string(forKey: "cache_userInfo_" + liUrl) != nil,
+      "★ 新键 = 柴阅的 cache_userInfo_")
+check(UserDefaults.standard.string(forKey: "sourcelogin." + liUrl) == nil, "★ 老键已清")
+SourceVariables.setLoginInfoJSON("{\"token\":\"T2\"}", for: liUrl)
+check(SourceVariables.loginInfoJSON(for: liUrl) == "{\"token\":\"T2\"}",
+      "★ 门面写→读 往返一致")
+
 print(failures == 0 ? "UNIFY OK" : "UNIFY FAIL")
 if failures > 0 { exit(1) }
