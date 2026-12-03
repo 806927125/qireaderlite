@@ -265,8 +265,27 @@ final class SourceService {
 
     private func json(_ payload: [String: Any]) -> [String: Any] { payload }
 
+    /// ⭐⭐⭐⭐⭐ **必须串行的登录相关 op**（2026-12-03）⭐⭐⭐⭐⭐
+    ///   ⇒ 登录页会同时跑「取行 / 取名字 / 用户点的按钮」⇒ 先开始的 op 后结束
+    ///     ⇒ 旧快照写穿盖掉新值 ⇒ **概率性掉登录**（2026-01 真机）⭐⭐⭐
+    ///   ⇒ 串行化之后，**保守合并那套补丁就能删**（用户：「我要的就是只剩门面」）⭐⭐⭐
+    private static let serializedOps: Set<String> = [
+        "loginRows", "loginViewNames", "loginSubmit", "loginLogout", "loginProbe"
+    ]
+
     private func call<T: Decodable>(_ op: String, _ payload: [String: Any],
                                     as type: T.Type, source: BookSource) async throws -> T {
+        // ⭐⭐⭐ 登录相关 op ⇒ 排队（保证前一个彻底结束）⭐⭐⭐
+        if Self.serializedOps.contains(op) {
+            return try await LoginOpQueue.shared.run { [self] in
+                try await self.callRaw(op, payload, as: type, source: source)
+            }
+        }
+        return try await callRaw(op, payload, as: type, source: source)
+    }
+
+    private func callRaw<T: Decodable>(_ op: String, _ payload: [String: Any],
+                                       as type: T.Type, source: BookSource) async throws -> T {
         var p = payload
         // 必须是**嵌套对象**。塞 JSON 字符串的话，引擎里 src.ruleSearch 全是 undefined，
         // 表现是「所有字段都空」这种很难查的问题。
