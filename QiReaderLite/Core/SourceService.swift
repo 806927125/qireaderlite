@@ -1313,7 +1313,7 @@ final class SourceService {
         // ⭐⭐⭐⭐⭐ **挑线路也必须排队**（2026-12-03）⭐⭐⭐⭐⭐
         //   ⇒ 它会写源变量（setLineVars）⇒ 和「登录 op」并发就会互相盖 ⇒ 旧快照盖新值 ⭐⭐⭐
         //   ⇒ 排队 ⇒ 前一个 op 彻底结束才跑它 ⭐⭐⭐
-        return await LoginOpQueue.shared.run { [self] in
+        return (try? await LoginOpQueue.shared.run { [self] in
             guard let hosts = try? await sourceHosts(source: source), !hosts.isEmpty else { return "" }
             let results = await LegadoCompat.pingHosts(hosts, timeout: timeout)
             guard let best = results.first(where: { ($0["ok"] as? Bool) == true }),
@@ -1330,7 +1330,7 @@ final class SourceService {
             Self.fastLineCache[source.bookSourceUrl] = (host, Date())
             EngineLogPanel.shared.appendLog("[线路] 测速 8 条 ⇒ 选了最快的：\(host)")
             return host
-        }
+        }) ?? ""
     }
 
     /// **已选的线路缓存**（30 分钟）
