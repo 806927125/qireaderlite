@@ -5,6 +5,12 @@ on:
     branches: [main]
 permissions:
   contents: write
+concurrency:
+  # ⭐⭐⭐ **同一个 ref 只留最新一条在跑**（2026-12-04 实证：push 与 workflow_dispatch 会各排一条
+  #   ⇒ 两个 commit 同时在飞 ⇒ macOS 队列里堆了 4 条 run；旧 commit 的产物本来就被新 commit 取代）
+  #   ⇒ 取消旧的，省 runner 时间，也省得「拿到旧版本产物」这种张冠李戴
+  group: ipa-${ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     # ⬆️ macos-26 = Xcode 26.x（26.0.1 / 26.1.1 / 26.2 默认 / 26.3 / 26.4），SDK 含 iOS 26.0~26.2

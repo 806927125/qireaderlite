@@ -326,7 +326,7 @@ final class AnalyzeUrl {
         //     上一版只加在 rawRequest ⇒ **真机日志里 authorization(len=135) 那次根本没被记住** ⭐⭐⭐
         //   ① 站方真发出去的鉴权头非空 ⇒ 记住（落 loginHeader 槽 ⇒ 重启后还在）
         //   ② 站方给的是空/缺（"Bearer " 那种 ≤ 8）⇒ 用记住的补上 ⭐⭐⭐
-        var req = request
+        var req = request0
         let authKey = req.headers.keys.first { $0.caseInsensitiveCompare("authorization") == .orderedSame } ?? "authorization"
         let given = req.headers[authKey] ?? ""
         let trimmed = given.trimmingCharacters(in: .whitespaces)

@@ -41,6 +41,10 @@ declare -a GATES=(
   #   ⇒ 现在：**番茄兜底不再写那个槽** + 每个 op **自愈**清掉宿主旧格式 ⭐⭐⭐
   #   ⇒ 且 cookie 快照**真被引擎吃掉**（站方 `cookie.getCookie(...)` 才有值）⭐⭐⭐
   "login-header-slot:test/login-header-slot.test.js"
+  # ⭐⭐⭐⭐⭐ **cookie 写回不许再看 enabledCookieJar**（2026-12-04 真机「重启掉登录」真凶）⭐⭐⭐⭐⭐
+  #   ⇒ 站方源 enabledCookieJar=false ⇒ 站方种的 cookie 全被丢掉 ⇒ 重启必掉登录
+  #   ⇒ 修复 = 两处写回一律写回；字段本身保留（柴阅语义）⇒ 门禁 + 变异一起钉住 ⭐⭐⭐
+  "cookie-jar-writeback:test/cookie-jar-writeback.test.js"
   # ⭐⭐⭐⭐⭐ **书山适配版的改名隔离必须【完整】且【可复现】**（2026-11-24 真机「切平台无效」实证）⭐⭐⭐⭐⭐
   #   ⇒ 站方的筛选 action 是**字符串** ⇒ 改名（按 AST 改）**漏掉了里面的调用** ⭐⭐⭐
   #   ⇒ 引擎里符号未定义 ⇒ ReferenceError ⇒ **筛选静默失效**（切到 QQ 阅读，分类还在番茄）⭐⭐⭐
@@ -434,7 +438,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "发现页图标:mutation-explore-login-badge.sh" "存储统一:mutation-source-storage-unify.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "发现页图标:mutation-explore-login-badge.sh" "存储统一:mutation-source-storage-unify.sh" "Cookie写回:mutation-cookie-jar-writeback.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"
