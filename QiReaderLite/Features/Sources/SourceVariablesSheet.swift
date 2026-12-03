@@ -140,7 +140,6 @@ struct SourceVariablesSheet: View {
                             //   ⇒ 只写站方变量 ⇒ 新版源读不到 ⇒ 请求头 `Bearer ` 空 ⇒ 401 ⭐⭐⭐
                             //   ⇒ 两套都写 ⇒ 新旧版站方源都能读到 ⭐
                             //   ⚠️ 必须在 setVariable **之后**（形态证据要先落盘 ⇒ 双写才知道该不该做）⭐
-                            SourceVariables.mirrorCredentialToVars(merged, for: source.bookSourceUrl, jsLib: source.jsLib)
                         }
                     }
                     variableText = SourceVariables.variable(for: source.bookSourceUrl)

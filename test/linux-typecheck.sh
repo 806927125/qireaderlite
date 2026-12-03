@@ -73,7 +73,6 @@ echo "▶ 类型检查 Foundation 层…"
   QiReaderLite/Core/AnalyzeUrl.swift \
   QiReaderLite/Core/SourceVariables.swift \
   QiReaderLite/Core/SourceStateMerge.swift \
-  QiReaderLite/Core/CredentialVault.swift \
   QiReaderLite/Core/StationVarForm.swift \
   QiReaderLite/Core/EngineLog.swift \
   QiReaderLite/Core/LegadoCompat.swift \

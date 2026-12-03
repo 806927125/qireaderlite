@@ -84,8 +84,6 @@ FILES=(
   "QiReaderLite/Core/SourceVariables.swift"
   # ⭐⭐⭐ 写穿合并的纯逻辑（沙盒能编 ⇒ 门禁能真跑）
   "QiReaderLite/Core/SourceStateMerge.swift"
-  # ⭐⭐⭐ 2026-12-03：SourceVariables 依赖 CredentialVault（凭据落源变量）⭐⭐⭐
-  "QiReaderLite/Core/CredentialVault.swift"
   "QiReaderLite/Core/StationVarForm.swift"
   "QiReaderLite/Core/SourceDictCache.swift"
   # ⭐⭐⭐⭐⭐ **TokenFingerprint.swift**（2026-11-24 真机「Token 格式错误」）

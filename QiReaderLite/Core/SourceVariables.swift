@@ -498,9 +498,8 @@ enum SourceVariables {
             //   ⇒ 但**仍要补写**这两种情况（站方把令牌放在别处）：
             //     ① 站方变量是**标量**（✿UAA：那一格就是 token，而它读 source.get('token')）⭐⭐⭐
             //     ② 令牌在**登录信息**里（走 loginInfo 的源）⭐⭐⭐
-            //   ⇒ **每个 op 都会走到这里** ⇒ 存量用户的令牌也会被自动搬进源变量 ⭐⭐⭐
-            //   ⇒ 补写只写那几项（每项一键）⇒ **不碰别的项** ⇒ 不污染 ⭐⭐⭐
-            mirrorCredentialToVars(current, for: sourceUrl, jsLib: jsLib)
+            //   ⇒ 2026-12-03 起**不再补写**：站方 put 的令牌**本来就在源变量里**（每项一键）⭐⭐⭐
+            //     （审计证据：✿UAA 是 put('token')/get('token') ⇒ 不需要补写；补写是给「两套存储」兜底的）⭐⭐⭐
             return current
         }
         engineLog("[变量] 迁移=清了（形态=\(f.rawValue) 站方写过=\(stationWroteIt) ⇒ 宿主灌的 map）")
@@ -564,45 +563,6 @@ enum SourceVariables {
     }
 
     // MARK: - ⭐⭐⭐⭐⭐ 凭据双写（站方变量 ⇄ 书源变量的 `token` 项）
-
-    // MARK: - ⭐⭐⭐⭐⭐ **凭据补写（站方变量 / 登录信息 ⇒ 书源变量）**（2026-12-03）⭐⭐⭐⭐⭐
-    ///
-    /// ⚠️ **为什么还需要它**（★ 删不得）：
-    ///   · 站方把令牌放**站方变量**（整串）而读**书源变量**（source.get(token)）⇒ 必须补写（✿UAA 就是这种）⭐⭐⭐
-    ///   · 站方把令牌放**登录信息**（loginInfo）而读**书源变量** ⇒ 也必须补写 ⭐⭐⭐
-    ///   · 站方自己 put 到书源变量的（★ NovelHub 的 nhUaaToken）⇒ **不用**补写（本来就在）⭐⭐⭐
-    ///   ⇒ 落点键由**站方 jsLib 实际读哪些凭据键**决定 ⇒ 通吃各源 ⭐⭐⭐
-    ///   ⇒ ⚠️ **书源变量现在是「每项一键」** ⇒ 补写只写那几项 ⇒ **不碰别的项** ⇒ 不污染 ⭐⭐⭐
-    static func mirrorCredentialToVars(_ value: String, for sourceUrl: String, jsLib: String? = nil) {
-        guard !sourceUrl.isEmpty else { return }
-        let values = CredentialVault.credentials(inStationVariable: value)
-        guard !values.isEmpty else { return }
-        writeVaultEntries(values, for: sourceUrl, jsLib: jsLib, origin: "站方变量")
-    }
-
-    /// ⭐⭐⭐⭐⭐ **把【登录信息】里的凭据也补写进书源变量**（2026-12-03）⭐⭐⭐⭐⭐
-    static func mirrorLoginInfoCredentials(_ json: String, for sourceUrl: String, jsLib: String? = nil) {
-        guard !sourceUrl.isEmpty else { return }
-        let values = CredentialVault.credentials(inLoginInfoJSON: json)
-        guard !values.isEmpty else { return }
-        writeVaultEntries(values, for: sourceUrl, jsLib: jsLib, origin: "登录信息")
-    }
-
-    /// ⭐⭐⭐⭐⭐ **写凭据进书源变量**（每项一键 ⇒ 只写那几项 ⇒ 别的项一个都不碰）⭐⭐⭐
-    private static func writeVaultEntries(_ values: [String: String],
-                                          for sourceUrl: String,
-                                          jsLib: String?,
-                                          origin: String) {
-        let keys = CredentialVault.targetKeys(inJsLib: jsLib)
-        let existing = varsMap(for: sourceUrl)
-        let entries = CredentialVault.vaultEntries(values: values, targetKeys: keys, existing: existing)
-        guard !entries.isEmpty else { return }
-        varsLock.lock()
-        defer { varsLock.unlock() }
-        for (k, v) in entries { setItemValue(v, name: k, for: sourceUrl) }
-        let detail = entries.keys.sorted().map { "\($0)=\(entries[$0]!.count)字" }.joined(separator: " ")
-        engineLog("[变量] 凭据落源变量（\(origin) ⇒ \(keys.joined(separator: ","))）：\(detail)")
-    }
 
     /// ⭐⭐⭐ **读某个源的书源变量（map 形态）**
     ///

@@ -203,13 +203,11 @@ final class SourceService {
                 // ⭐⭐⭐⭐⭐ **凭据双写**（2026-10-29 真机 401「目录 0 章」根因）
                 //   ⇒ 新版站方源把 token 放**书源变量**的 `token` 项（`put`/`get`）
                 //   ⇒ 只写站方变量 ⇒ `source.get('token')` = 空 ⇒ `Bearer ` 空 ⇒ 401 ⭐⭐⭐
-                SourceVariables.mirrorCredentialToVars(v, for: source.bookSourceUrl, jsLib: source.jsLib)
             }
             if let l = obj["__loginInfo"] as? String {
                 SourceVariables.setLoginInfoJSON(l, for: source.bookSourceUrl)
                 // ⭐⭐⭐⭐⭐ 凭据补写（2026-12-03）：登录信息里的令牌也要进**书源变量**
                 //   ⇒ 否则站方按 source.get(X) 读源变量 ⇒ 重启后读不到 ⇒ 掉登录 ⭐⭐⭐
-                SourceVariables.mirrorLoginInfoCredentials(l, for: source.bookSourceUrl, jsLib: source.jsLib)
                 // ⭐⭐⭐⭐⭐ **凭据落源变量**（2026-12-03 通则）：登录信息里的令牌也要进源变量
                 //   ⇒ 否则站方按 `source.get('X')` 读源变量 ⇒ 重启后读不到 ⇒ 掉登录 ⭐⭐⭐
             }
@@ -322,13 +320,11 @@ final class SourceService {
                 // ⭐⭐⭐⭐⭐ **凭据双写**（2026-10-29 真机 401「目录 0 章」根因）
                 //   ⇒ 新版站方源把 token 放**书源变量**的 `token` 项（`put`/`get`）
                 //   ⇒ 只写站方变量 ⇒ `source.get('token')` = 空 ⇒ `Bearer ` 空 ⇒ 401 ⭐⭐⭐
-                SourceVariables.mirrorCredentialToVars(v, for: source.bookSourceUrl, jsLib: source.jsLib)
             }
             if let l = obj["__loginInfo"] as? String {
                 SourceVariables.setLoginInfoJSON(l, for: source.bookSourceUrl)
                 // ⭐⭐⭐⭐⭐ 凭据补写（2026-12-03）：登录信息里的令牌也要进**书源变量**
                 //   ⇒ 否则站方按 source.get(X) 读源变量 ⇒ 重启后读不到 ⇒ 掉登录 ⭐⭐⭐
-                SourceVariables.mirrorLoginInfoCredentials(l, for: source.bookSourceUrl, jsLib: source.jsLib)
             }
         }
         // ⭐⭐⭐ **后台解码**（大灰狼的分类响应 100KB+ ⇒ 主线程解会卡）

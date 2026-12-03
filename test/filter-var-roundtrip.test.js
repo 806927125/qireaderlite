@@ -78,11 +78,9 @@ function runSwift() {
     //   ⇒ `SourceVariables.swift` 现在引用 `SourceStateMerge.varsWriteAcceptable`
     //     ⇒ 少带这个文件 ⇒ **编译不过** ⇒ 门禁报「Swift 真跑未通过」（但不是被测逻辑坏了）⭐⭐⭐
     const MERGE = path.join(ROOT, 'QiReaderLite/Core/SourceStateMerge.swift');   // build349 新增 ⭐
-    // ⚠️⚠️ **2026-12-03 补依赖**：`SourceVariables.swift` 现在引用 `CredentialVault`（凭据落源变量）⭐⭐⭐
-    const VAULT = path.join(ROOT, 'QiReaderLite/Core/CredentialVault.swift');   // build357 新增 ⭐
     const bin = path.join(TMP, 'fvrt');
     // ⚠️⚠️⚠️ **必须【编译 + 真跑】**（2026-11-21 实证：只编译不跑 ⇒ 输出为空 ⇒ 门禁假红）⭐⭐⭐
-    execFileSync(SWIFTC, ['-O', main, SV, FORM, LOG, NORM, MERGE, VAULT, '-o', bin],
+    execFileSync(SWIFTC, ['-O', main, SV, FORM, LOG, NORM, MERGE, '-o', bin],
                  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     return execFileSync(bin, [], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } finally {
