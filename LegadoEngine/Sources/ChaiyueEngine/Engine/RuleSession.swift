@@ -323,7 +323,7 @@ final class RuleSession {
             $0.key.caseInsensitiveCompare("authorization") == .orderedSame
         })?.value, !saved.isEmpty {
             request.headers[authKey] = saved
-        } else if loginCapturing, !trimmed.isEmpty {
+        } else if !trimmed.isEmpty {
             var map = state.loginHeader.flatMap { LenientJSON.stringMap($0) } ?? [:]
             map[authKey] = given
             state.loginHeader = LenientJSON.serialize(map)
