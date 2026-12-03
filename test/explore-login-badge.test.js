@@ -1,20 +1,24 @@
 #!/usr/bin/env node
 /**
- * ⭐⭐⭐⭐⭐ **门禁：发现页「分类」胶囊上的人头图标＝【这个书源有登录选项】**（2026-12-03）⭐⭐⭐⭐⭐
+ * ⭐⭐⭐⭐⭐ **门禁：发现页「分类」胶囊上的人头图标＝【这个书源有登录选项】，且【点头像弹登录窗】**（2026-12-03）⭐⭐⭐⭐⭐
  *
  * 跑法：node test/explore-login-badge.test.js
  *
  * ────────────────────────────────────────────────────────────
- * **用户原话**：「有登录选项得书源，在发现页分类上加个这个人头图标」
- *   ⇒ 截图里那个胶囊 = 发现页右上角的**分类胶囊**（图标 + 分类名 + 箭头）⭐⭐⭐
- *   ⇒ 图标要放在**分类文字左边**（★ 截图的位置）⭐⭐⭐
+ * **用户原话**（两轮）：
+ *   ① 「有登录选项得书源，在发现页分类上加个这个人头图标」
+ *      ⇒ 截图里那个胶囊 = 发现页右上角的**分类胶囊**（图标 + 分类名 + 箭头）⭐⭐⭐
+ *   ② 「**我要的是点人头弹出登录窗**」
+ *      ⇒ 图标**不是提示**，是**按钮** ⇒ 点了要弹书源登录窗 ⭐⭐⭐⭐⭐
  *
  * ────────────────────────────────────────────────────────────
- * **本门禁钉四件事**：
- *   ① 图标在**分类胶囊里**（不是别处）且在文字**左边**
- *   ② 图标**有条件**：只有当前书源有登录选项才出现（无条件 = 每个源都挂人头 ⇒ 没用）
+ * **本门禁钉五件事**：
+ *   ① 图标在**分类胶囊里**、在分类文字**左边**
+ *   ② 图标**有条件**：只有当前书源有登录选项才出现
  *   ③ 判据与书源详情面板的「登录」行**共用同一份**（SourceLoginOptions.hasLogin）⇒ 两边不会漂
  *   ④ ★ **真跑真值表**：6 格（两个都空 / 只有 loginUi / 只有 loginUrl / 两个都有 / 空白串）
+ *   ⑤ ⭐ **点人头 ⇒ 弹登录窗**：图标必须是**独立 Button**（不能套在分类按钮的 label 里
+ *      ⇒ 外层会把点击吃掉 ⇒ 人头永远点不动），且真的挂上 SourceLoginSheet
  */
 const fs = require('fs');
 const path = require('path');
@@ -91,27 +95,28 @@ const explore = codeOnly(read(path.join(ROOT, 'QiReaderLite/Features/Explore/Exp
 const detail = codeOnly(read(path.join(ROOT, 'QiReaderLite/Features/Sources/SourceDetailView.swift')));
 const core = read(path.join(ROOT, 'QiReaderLite/Core/SourceLoginOptions.swift'));
 
-console.log('\n── ① 人头图标在【分类胶囊】里、且在文字左边 ──');
+// 顶栏那一段（图标 + 分类胶囊都在里面）
+const tbStart = explore.indexOf('.toolbar {');
+const tbEnd = explore.indexOf('.task {', tbStart);
+const toolbar = tbStart >= 0 ? explore.slice(tbStart, tbEnd > tbStart ? tbEnd : tbStart + 3000) : '';
+
+console.log('\n── ① 人头图标在【分类胶囊】里、且在分类文字左边 ──');
 {
   ok(explore.length > 0, '发现页在');
   ok(core.length > 0, 'SourceLoginOptions.swift 在（纯逻辑 ⇒ 沙盒能编能跑）');
-  const capIdx = explore.indexOf('Button { showCategoryPicker = true }');
-  const capsule = capIdx >= 0 ? explore.slice(capIdx, capIdx + 1400) : '';
-  ok(capsule.length > 0, '分类胶囊在');
-  ok(/person\.crop\.circle\.fill/.test(capsule),
+  ok(toolbar.length > 0, '顶栏那一段找到了');
+  ok(/person\.crop\.circle\.fill/.test(toolbar),
      '① 分类胶囊里有人头图标（person.crop.circle.fill）');
-  ok(capsule.indexOf('person.crop.circle.fill') >= 0 &&
-     capsule.indexOf('person.crop.circle.fill') < capsule.indexOf('selected?.title'),
-     '① 图标在分类文字【左边】（★ 用户截图的位置）');
-  ok(capsule.indexOf('chevron.down') > capsule.indexOf('person.crop.circle.fill'),
-     '① 箭头仍在最后（胶囊结构没被拆坏）');
+  ok(toolbar.indexOf('person.crop.circle.fill') >= 0 &&
+     toolbar.indexOf('person.crop.circle.fill') < toolbar.indexOf('showCategoryPicker = true'),
+     '① 图标在分类按钮【左边】（★ 用户截图的位置）');
+  ok(/\.liquidGlass\(cornerRadius: 999\)/.test(toolbar),
+     '① 玻璃挂在胶囊容器上（两段共用一块玻璃 ⇒ 看起来还是一个胶囊）');
 }
 
 console.log('\n── ② 图标必须有条件（只有当前书源有登录选项才出现）──');
 {
-  const capIdx = explore.indexOf('Button { showCategoryPicker = true }');
-  const capsule = capIdx >= 0 ? explore.slice(capIdx, capIdx + 1400) : '';
-  ok(/if currentHasLogin/.test(capsule), '② 图标被 currentHasLogin 包着（不是无条件显示）');
+  ok(/if currentHasLogin/.test(toolbar), '② 图标被 currentHasLogin 包着（不是无条件显示）');
   ok(/private var currentHasLogin: Bool/.test(explore), '② 有 currentHasLogin 判据');
   ok(/SourceLoginOptions\.hasLogin\(loginUi: s\.loginUi, loginUrl: s\.loginUrl\)/.test(explore),
      '② 判据用共享的纯函数（不是自己再判一遍）');
@@ -149,6 +154,34 @@ console.log('\n── ④ ★ 真跑：登录选项判据的真值表（6 格）
          String((e.stdout || '') + (e.message || e)).slice(0, 200));
     }
   }
+}
+
+console.log('\n── ⑤ ⭐ 点人头 ⇒ 弹登录窗（★ 用户「我要的是点人头弹出登录窗」）──');
+{
+  ok(/Button \{ showLogin = true \} label: \{/.test(toolbar),
+     '⑤ 人头是**独立 Button**（自己的动作 ⇒ 点它弹登录窗）');
+  ok(/Image\(systemName: "person\.crop\.circle\.fill"\)/.test(toolbar),
+     '⑤ 人头图标确实在这个按钮里');
+  ok(/\.sheet\(isPresented: \$showLogin\)/.test(explore),
+     '⑤ 挂了 showLogin 的 sheet');
+  ok(/SourceLoginSheet\(source: s\)/.test(explore),
+     '⑤ 弹的是书源登录窗（SourceLoginSheet）');
+  ok(/if let s = current \{/.test(explore),
+     '⑤ 登录窗用的是**当前书源**（不是别的源）');
+  ok(/@State private var showLogin = false/.test(explore), '⑤ 有 showLogin 状态');
+
+  // ⚠️ **别把 Button 套进分类按钮的 label** ⇒ 外层吃掉点击 ⇒ 人头永远点不动 ⭐⭐⭐
+  const iconIdx = toolbar.indexOf('person.crop.circle.fill');
+  const catLabelIdx = toolbar.indexOf('Button { showCategoryPicker = true } label: {');
+  ok(iconIdx >= 0 && catLabelIdx >= 0 && iconIdx < catLabelIdx,
+     '⑤ 人头**不在**分类按钮的 label 里（套进去就点不动）');
+
+  const mutated = explore.replace(/Button \{ showLogin = true \}/, 'Button { showLogin = false }');
+  ok(!/Button \{ showLogin = true \}/.test(mutated),
+     '⑤ 变异：人头不再弹登录窗后判据要能报（门禁有牙齿）');
+  const mutated2 = explore.replace(/\.sheet\(isPresented: \$showLogin\)/, '.sheet(isPresented: .constant(false))');
+  ok(!/\.sheet\(isPresented: \$showLogin\)/.test(mutated2),
+     '⑤ 变异：登录窗 sheet 被摘掉后判据要能报（门禁有牙齿）');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

@@ -18,6 +18,8 @@ struct ExploreView: View {
     @State private var loadMoreID = 0
     /// 顶栏分类胶囊点开的「分类筛选」页
     @State private var showCategoryPicker = false
+    /// ⭐⭐⭐⭐⭐ **顶栏人头图标点开的【书源登录窗】**（2026-12-03 用户「我要的是点人头弹出登录窗」）⭐⭐⭐⭐⭐
+    @State private var showLogin = false
     /// 站方的发现页筛选栏（平台 / 模式 / 频道 / 字数 / 状态 / 排序…）
     @State private var filters: [SourceService.FilterDTO] = []
     /// 已经加载过分类（从详情页返回时**不要**重新加载）
@@ -63,20 +65,31 @@ struct ExploreView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 8) {
+                // ⭐⭐⭐⭐⭐ **一个玻璃胶囊里两个点击区**（2026-12-03 用户「我要的是点人头弹出登录窗」）⭐⭐⭐⭐⭐
+                //   ① 左边的人头 ⇒ **弹书源登录窗**（只有当前书源有登录选项才出现）⭐⭐⭐
+                //   ② 右边的分类名 + 箭头 ⇒ 开分类选择页（跟以前一样）⭐⭐⭐
+                //   ⚠️ 玻璃**挂在容器上**（不是挂在某个按钮上）⇒ 两段共用一块玻璃 ⇒ 看起来还是**一个胶囊**⭐⭐⭐
+                //   ⚠️ 两段是**两个独立 Button** ⇒ 点人头**不会**误开分类页 ⭐⭐⭐
+                //   ⚠️ **别把 Button 套进 Button 的 label** ⇒ 外层会吃掉点击 ⇒ 人头永远点不动 ⭐⭐⭐
+                HStack(spacing: 0) {
                     // 分类胶囊放导航栏，跟返回键平齐一行。
                     // 之前它跟内容区里的书源名挤在一起，看起来是错位的。
                     // ⚠️ **筛选不在顶栏**（2026-10-22 用户反馈「栖阅是弄一行胶囊的」）
                     //   ⇒ 筛选胶囊行放在**内容区顶部**（跟栖阅一样）
+                    if currentHasLogin {
+                        Button { showLogin = true } label: {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Theme.sub)
+                                .padding(.leading, 13)
+                                .padding(.trailing, 6)
+                                .frame(height: 34)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Button { showCategoryPicker = true } label: {
                         HStack(spacing: 4) {
-                            // ⭐⭐⭐⭐⭐ **当前书源有登录选项 ⇒ 胶囊左侧加一个人头图标**
-                            //   （★ 用户 2026-12-03 截图：图标在文字左边 ⇒ 一眼看出「这个源要登录」）⭐⭐⭐⭐⭐
-                            if currentHasLogin {
-                                Image(systemName: "person.crop.circle.fill")
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(Theme.sub)
-                            }
                             Text(selected?.title ?? "选分类")
                                 .font(.system(size: 14, weight: .medium))
                                 .lineLimit(1)
@@ -84,13 +97,15 @@ struct ExploreView: View {
                                 .font(.system(size: 10, weight: .semibold))
                         }
                         .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 14)
+                        .padding(.leading, currentHasLogin ? 3 : 13)
+                        .padding(.trailing, 13)
                         .frame(height: 34)
-                        .liquidGlass(cornerRadius: 999)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(kinds.isEmpty)
                 }
+                .liquidGlass(cornerRadius: 999)
             }
         }
         .task {
@@ -104,6 +119,14 @@ struct ExploreView: View {
         // sheet 自带顶部区域 + 我自己画的「× 关闭」胶囊打架，下半屏还全是空白。
         .navigationDestination(item: $pickedBook) { b in
             BookDetailView(book: b)
+        }
+        // ⭐⭐⭐⭐⭐ **点头像 ⇒ 弹书源登录窗**（2026-12-03 用户「我要的是点人头弹出登录窗」）⭐⭐⭐⭐⭐
+        //   ⇒ 走**同一个** `SourceLoginSheet`（书源详情页那个）⇒ 登录表单 / 平台按钮 / 退出登录全都一样 ⭐⭐⭐
+        //   ⇒ 没有登录选项的书源压根不显示人头 ⇒ 这里也不会被触发 ⭐⭐⭐
+        .sheet(isPresented: $showLogin) {
+            if let s = current {
+                SourceLoginSheet(source: s)
+            }
         }
         .navigationDestination(isPresented: $showCategoryPicker) {
             CategoryPickerView(

@@ -9,6 +9,7 @@
 #   ② 把图标整个删掉           ⇒ 功能消失
 #   ③ 判据漏掉 loginUi        ⇒ 有些源（只有表单没有地址）会被误判成「不用登录」
 #   ④ 详情页改回自己抄一份判据 ⇒ 两边判据漂移（图标与「登录」行对不上）
+#   ⑤ ⭐ 人头不再弹登录窗       ⇒ 图标变成摆设（★ 用户「我要的是点人头弹出登录窗」）
 # ============================================================
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -68,13 +69,20 @@ run_mutation "变异 A" "「图标必须有条件」" "$TMP/mA.py"
 cat > "$TMP/mB.py" <<'PY'
 p = "QiReaderLite/Features/Explore/ExploreView.swift"
 s = open(p, encoding="utf-8").read()
-old = """                            if currentHasLogin {
-                                Image(systemName: "person.crop.circle.fill")
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(Theme.sub)
-                            }
+old = """                    if currentHasLogin {
+                        Button { showLogin = true } label: {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Theme.sub)
+                                .padding(.leading, 13)
+                                .padding(.trailing, 6)
+                                .frame(height: 34)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
 """
-assert old in s, "没找到图标块"
+assert old in s, "没找到人头按钮块"
 open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
 print("     （人头图标被整个删掉了）")
 PY
@@ -106,7 +114,31 @@ PY
 echo "▶ [⑤] 变异 D：详情页改回自己抄一份判据"
 run_mutation "变异 D" "「两边必须共用同一份判据」" "$TMP/mD.py"
 
-echo "▶ [⑥] 复原后必须恢复绿"
+cat > "$TMP/mE.py" <<'PY'
+p = "QiReaderLite/Features/Explore/ExploreView.swift"
+s = open(p, encoding="utf-8").read()
+old = "Button { showLogin = true } label: {"
+assert old in s, "没找到人头按钮"
+new = "Button { showLogin = false } label: {"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     （人头点了不弹登录窗 ⇒ 图标变成摆设）")
+PY
+echo "▶ [⑥] 变异 E：⭐ 人头不再弹登录窗（★ 用户「我要的是点人头弹出登录窗」）"
+run_mutation "变异 E" "「点人头必须弹登录窗」" "$TMP/mE.py"
+
+cat > "$TMP/mF.py" <<'PY'
+p = "QiReaderLite/Features/Explore/ExploreView.swift"
+s = open(p, encoding="utf-8").read()
+old = ".sheet(isPresented: $showLogin) {"
+assert old in s, "没找到登录窗 sheet"
+new = ".sheet(isPresented: .constant(false)) {"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     （登录窗 sheet 被摘掉 ⇒ 点了也没反应）")
+PY
+echo "▶ [⑦] 变异 F：登录窗 sheet 被摘掉"
+run_mutation "变异 F" "「登录窗必须真的挂上」" "$TMP/mF.py"
+
+echo "▶ [⑧] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
   ok 0 "复原后门禁恢复绿"
