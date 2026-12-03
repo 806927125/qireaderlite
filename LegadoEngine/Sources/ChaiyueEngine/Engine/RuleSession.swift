@@ -86,9 +86,6 @@ final class SourceState {
         }
     }
 
-    /// ⭐⭐⭐ 登录动作期间为 true（2026-12-03）：这时站方真发出去的鉴权头要【记住】⭐⭐⭐
-    var loginCapturing = false
-
     var loginHeader: String? {
         get { cache.get("loginHeader_\(key)") }
         set {
@@ -133,6 +130,8 @@ final class CancellationFlag: @unchecked Sendable {
 
 /// 一次书源操作（搜索、详情、目录、正文、登录）的执行上下文。只在单个工作线程上使用。
 final class RuleSession {
+    /// ⭐⭐⭐ **登录动作期间为 true**（2026-12-03）：这时站方真发出去的鉴权头要【记住】⭐⭐⭐
+    var loginCapturing = false
     let source: SourceDescriptor
     let env: SourceEnvironment
     let state: SourceState
