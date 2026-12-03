@@ -335,7 +335,8 @@ final class RuleSession {
         try RateLimiter.shared.acquire(key: source.key, rate: source.concurrentRate, isCancelled: { self.isCancelled })
         defer { RateLimiter.shared.release(key: source.key, rate: source.concurrentRate) }
         let res = try env.http.send(request)
-        if source.enabledCookieJar, !res.setCookies.isEmpty {
+        // ⭐⭐⭐⭐⭐ 同上：去掉 enabledCookieJar 这道门（2026-12-04）⭐⭐⭐⭐⭐
+        if !res.setCookies.isEmpty {
             env.cookies.replaceCookie(url: url, cookie: res.setCookies.joined(separator: "; "))
         }
         if res.statusCode >= 400 {

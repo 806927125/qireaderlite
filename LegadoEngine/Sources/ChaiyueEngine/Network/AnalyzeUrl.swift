@@ -385,7 +385,10 @@ final class AnalyzeUrl {
     }
 
     private func saveCookies(_ response: HTTPResponse) {
-        guard session.source.enabledCookieJar, !response.setCookies.isEmpty else { return }
+        // ⭐⭐⭐⭐⭐ **去掉 enabledCookieJar 这道门**（2026-12-04 · 真机实证）⭐⭐⭐⭐⭐
+        //   真凶：站方源 enabledCookieJar=false ⇒ **站方种的 cookie 全被丢掉** ⇒ 重启必掉登录 ⭐⭐⭐
+        //   （柴阅官方没事 ⇒ 它那边这个字段是开着的）⇒ 这里不再看它，一律写回 ⭐⭐⭐
+        guard !response.setCookies.isEmpty else { return }
         session.env.cookies.replaceCookie(url: domain, cookie: response.setCookies.joined(separator: "; "))
     }
 }
