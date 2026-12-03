@@ -329,14 +329,13 @@ enum SourceVariables {
         let isHostPollution = !stationWroteIt
         guard isMap, (f == .credential || (f == .unknown && isHostPollution)) else {
             engineLog("[变量] 迁移=没清（形态=\(f.rawValue) 站方写过=\(stationWroteIt) 是map=\(isMap)）")
-            // ⭐⭐⭐⭐⭐ **读时自愈**（2026-10-29 真机 401 的另一半）
-            //   ⇒ 这一格是**凭据**（不是 map）⇒ 里面是 token
-            //   ⇒ 但**书源变量的 `token` 项可能是空的**（老版本只写站方变量那一格）
-            //   ⇒ 新版站方源读 `source.get('token')` ⇒ 拿不到 ⇒ `Bearer ` 空 ⇒ 401 ⭐⭐⭐
-            //   ⇒ **每个 op 都会走到这里** ⇒ 在这儿补写一次 ⇒ 存量 token 自动迁移 ⭐
-            if !isMap, !current.isEmpty {
-                mirrorCredentialToVars(current, for: sourceUrl, jsLib: jsLib)
-            }
+            // ⭐⭐⭐⭐⭐⭐⭐ **读时自愈 → 改成【凭据落源变量】通则**（2026-12-03）⭐⭐⭐⭐⭐⭐⭐
+            //   ⇒ 以前**只在「站方变量是标量」时**补写 ⇒ **只有那一种源能用**（✿UAA）⭐⭐⭐
+            //   ⇒ 别的源（站方变量是 map / 读的是 `nhUaaToken` 这类自定义键）**走不到这条** ⇒ 令牌没进源变量
+            //     ⇒ **重启后掉登录** ⭐⭐⭐⭐⭐
+            //   ⇒ 现在**每种形态都落**（标量 ⇒ 整串；map ⇒ 只挑凭据味道的项 ⇒ 不污染线路表）⭐⭐⭐
+            //   ⇒ 落点键由**站方 jsLib 实际读哪些键**决定 ⇒ 通吃各源 ⭐⭐⭐
+            mirrorCredentialToVars(current, for: sourceUrl, jsLib: jsLib)
             return current
         }
         engineLog("[变量] 迁移=清了（形态=\(f.rawValue) 站方写过=\(stationWroteIt) ⇒ 宿主灌的 map）")
@@ -429,21 +428,43 @@ enum SourceVariables {
     ///   - jsLib: 站方 jsLib（用于判形态）
     static func mirrorCredentialToVars(_ value: String, for sourceUrl: String, jsLib: String? = nil) {
         guard !sourceUrl.isEmpty else { return }
-        let t = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        // ⭐⭐⭐ **凭据形态判定**：**不是 JSON map 的标量**才是凭据
-        //   （map 形态的站方变量 = 线路表 ⇒ 塞 token 就是污染 ⇒ 绝不做）
-        guard !isMapStyleVariable(t) else { return }
-        // ⭐⭐⭐ **形态证据也要是凭据**（站方自己写过 map 的源 ⇒ 不许塞）
-        guard form(for: sourceUrl, jsLib: jsLib) != .map else { return }
-        // ⭐⭐⭐ **已有 token 且不一样 ⇒ 不覆盖**（站方自己写的值优先）
-        if let cur = varsMap(for: sourceUrl)["token"], !cur.isEmpty, cur != t { return }
-        var m = varsMap(for: sourceUrl)
-        m["token"] = t
+        // ⭐⭐⭐⭐⭐ **2026-12-03 通则**：凭据**一律落进书源变量**（源变量 map）⭐⭐⭐
+        //   ⇒ 落点不再是「写死 token 键」⇒ **站方读哪个键就落哪个键**⭐⭐⭐
+        //   ⇒ 落点键 = **扫站方 jsLib** 得到的凭据键（`nhUaaToken` / `nhMyToken` / `token`…）⭐⭐⭐
+        //   ⇒ 扫不到 ⇒ 兜底 `token`（老规矩）⭐⭐⭐
+        //   ⇒ 值来源：站方变量（**标量** ⇒ 整串 / **map** ⇒ 只挑凭据味道的项）⭐⭐⭐
+        let values = CredentialVault.credentials(inStationVariable: value)
+        guard !values.isEmpty else { return }
+        writeVaultEntries(values, for: sourceUrl, jsLib: jsLib, origin: "站方变量")
+    }
+
+    /// ⭐⭐⭐⭐⭐⭐⭐ **把【登录信息】里的凭据也落进书源变量**（2026-12-03 通则）⭐⭐⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ **为什么登录信息也要落**：有些源的登录令牌是走 `loginInfo` 进来的
+    ///   ⇒ 它存在「登录信息」那一格 ⇒ **站方重启后按 `source.get('X')` 读源变量就读不到** ⇒ 掉登录 ⭐⭐⭐
+    ///   ⇒ 落进源变量 ⇒ 源变量那一格**重启后还在**（UserDefaults）⇒ 不掉 ⭐⭐⭐
+    static func mirrorLoginInfoCredentials(_ json: String, for sourceUrl: String, jsLib: String? = nil) {
+        guard !sourceUrl.isEmpty else { return }
+        let values = CredentialVault.credentials(inLoginInfoJSON: json)
+        guard !values.isEmpty else { return }
+        writeVaultEntries(values, for: sourceUrl, jsLib: jsLib, origin: "登录信息")
+    }
+
+    /// ⭐⭐⭐⭐⭐ **写凭据进书源变量**（不覆盖站方自己写的值 ⇒ 站方后续 `put` 也会覆盖我们）⭐⭐⭐
+    private static func writeVaultEntries(_ values: [String: String],
+                                          for sourceUrl: String,
+                                          jsLib: String?,
+                                          origin: String) {
+        let keys = CredentialVault.targetKeys(inJsLib: jsLib)
+        let existing = varsMap(for: sourceUrl)
+        let entries = CredentialVault.vaultEntries(values: values, targetKeys: keys, existing: existing)
+        guard !entries.isEmpty else { return }
+        var m = existing
+        for (k, v) in entries { m[k] = v }
         setVars(varsJSON(m), for: sourceUrl)
-        // ⭐⭐⭐ **诊断**（2026-10-29 真机 401：探针看 `getVariable()` 是好的，但拼 header 是空的）
-        //   ⇒ 双写到底有没有生效 ⇒ 真机日志一眼可见（不用猜）⭐⭐⭐
-        engineLog("[变量] 凭据双写：站方变量那一串已镜像到书源变量的 token 项（长度 \(t.count)）")
+        // ⭐⭐⭐ **诊断**（真机一眼看出「令牌到底落进源变量了没」）⭐⭐⭐
+        let detail = entries.keys.sorted().map { "\($0)=\(entries[$0]!.count)字" }.joined(separator: " ")
+        engineLog("[变量] 凭据落源变量（\(origin) ⇒ \(keys.joined(separator: ","))）：\(detail)")
     }
 
     /// ⭐⭐⭐ **读某个源的书源变量（map 形态）**

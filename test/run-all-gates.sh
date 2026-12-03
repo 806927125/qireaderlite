@@ -241,6 +241,12 @@ declare -a GATES=(
   #   ⇒ 判据抽成 Core 的纯函数（SourceLoginOptions）⇒ 发现页图标与详情页「登录」行**共用一份** ⇒ 不会漂
   #   ⇒ 门禁：静态（图标在胶囊里/在文字左边/有条件）+ ★ 真跑真值表（6 格）⭐⭐⭐
   "explore-login-badge:test/explore-login-badge.test.js"
+  # ⭐⭐⭐⭐⭐⭐⭐ **凭据必须落进【源变量】**（2026-12-03 用户「token 都要保存进源变量里」）⭐⭐⭐⭐⭐⭐⭐
+  #   ⇒ 旧实现只在「站方变量是标量」时补写、且**写死 token 键** ⇒ **只有 UAA 能用**
+  #   ⇒ 别的源（NovelHub 读 nhUaaToken…）⇒ 令牌没进源变量 ⇒ **重启后掉登录** ⭐⭐⭐
+  #   ⇒ 现在：落点键由**站方 jsLib 实际读的凭据键**决定 + **每种形态都落** + 登录信息也落 ⭐⭐⭐
+  #   ⇒ 门禁：★ 真跑真值表 + ★ **拿真实书源**逐个验「凭据键全覆盖」⭐⭐⭐
+  "credential-vault:test/credential-vault.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
@@ -413,25 +419,10 @@ fi
 printf "%s\n" "────────────────────────────────────────────────────"
 
 # ── 变异测试（shell 层）：把实现改坏 ⇒ 门禁必须红 ──
-# ⭐⭐⭐⭐⭐ 2026-10-29 新增：**凭据双写**（站方变量 ⇄ 书源变量 `token` 项）
-#   ⇒ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
-if git diff --quiet -- QiReaderLite/ 2>/dev/null; then
-  if bash test/mutation-credential-mirror.sh > /tmp/mutation-cred.out 2>&1; then
-    printf "%-24s %-22s %s\n" "变异(凭据双写)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-cred.out | tail -1)"
-    MP="$(grep -oE '通过 [0-9]+' /tmp/mutation-cred.out | tail -1 | grep -oE '[0-9]+')"
-    TOTAL_PASS=$((TOTAL_PASS + ${MP:-0}))
-  else
-    printf "%-24s %-22s %s\n" "变异(凭据双写)" "❌ 有失败" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-cred.out | tail -1)"
-    grep -E "✗|COMPILE_ERROR" /tmp/mutation-cred.out | head -5
-    TOTAL_FAIL=$((TOTAL_FAIL+1))
-    FAILED+=("变异(凭据双写)")
-  fi
-else
-  printf "%-24s %-22s %s\n" "变异(凭据双写)" "⚠️ 跳过" "QiReaderLite/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
-  SKIPPED+=("变异(凭据双写)")
-fi
-
-printf "%s\n" "────────────────────────────────────────────────────"
+# ⭐⭐⭐⭐⭐ **「凭据双写」已升级为「凭据落源变量」通则**（2026-12-03）
+#   ⇒ 旧的 `mutation-credential-mirror.sh`（钉的是「只落标量 + 写死 token 键」那套）
+#     连同它钉的旧行为一起作废（★ 那条旧规则正是「只有那一个源能用」的根因）⭐⭐⭐
+#   ⇒ 现在由 `mutation-credential-vault.sh`（在下面那个变异循环里）盯新的通则 ⭐⭐⭐
 
 # ── 变异测试（shell 层）：⭐⭐⭐⭐⭐ **阅读器启动链 / 隔离铁律**（2026-11-29）──
 #   ⇒ 上一版门禁钉的是「闭包体写法」，**已被真机 .ips 证伪**（build335 照那条改 ⇒ 栈帧逐帧未变）⭐⭐⭐
@@ -439,7 +430,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "发现页图标:mutation-explore-login-badge.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "发现页图标:mutation-explore-login-badge.sh" "凭据落源变量:mutation-credential-vault.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

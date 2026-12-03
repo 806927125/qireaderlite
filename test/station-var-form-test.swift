@@ -191,17 +191,23 @@ ok(SourceVariables.varsMap(for: newUaa)["token"] == "eyJpZCI6IjRhZDJhYmUwN2M1ZWR
 ok(SourceVariables.variable(for: newUaa) == "eyJpZCI6IjRhZDJhYmUwN2M1ZWRlZDEi",
    "⭐⭐⭐ 站方变量那一格仍然原样保留（老版站方源照样读得到）")
 
-// ③ ⭐⭐⭐⭐⭐ **map 形态的源 ⇒ 绝不许塞 token**（那是污染）
-//   ⚠️⚠️ **两道守卫覆盖的场景不同**（变异测试逼出来的）⭐⭐⭐：
-//   · 第①道（值不是 JSON map）⇒ 挡「值本身是 map」的
-//   · 第②道（形态证据不是 map）⇒ 挡「值是标量、但这个源是 map 形态」的
-//   ⇒ **两个场景都要测**（只测一个 ⇒ 变异测试会打不中 ⇒ 门禁没牙齿）⭐⭐⭐
+// ③ ⭐⭐⭐⭐⭐ **map 形态的源 ⇒ 凭据【仍然要落】，但绝不落整份 map**（2026-12-03 通则）
+//   ⚠️⚠️⚠️ **旧断言已被推翻**（★ 用户原话「token 都要保存进源变量里」）⭐⭐⭐⭐⭐
+//   以前这里断言「map 形态的源**不写** token 进书源变量」⇒
+//   ⇒ **正是这条规则让「只有那一个源能用」**（别的源走不到这条 ⇒ 令牌进不了源变量 ⇒ 重启掉登录）⭐⭐⭐
+//   ⇒ 现在：**值是标量 ⇒ 就是凭据 ⇒ 要落**（落点键按站方 jsLib 决定）；
+//     **值是 map ⇒ 只挑凭据项落** ⇒ **绝不落整份 map**（不污染源变量）⭐⭐⭐
 SourceVariables.setVariable("{\"server\":\"https://v1\"}", for: mapUaa, origin: .station)
-// ⭐ 场景 B：裸标量（不是 JSON）⇒ 一定穿过第①道 ⇒ 真正检验第②道
+// ⭐ 场景 B：裸标量（不是 JSON）⇒ 就是凭据 ⇒ 必须落
 SourceVariables.mirrorCredentialToVars("裸标量token", for: mapUaa,
                                         jsLib: "let d=JSON.parse(source.getVariable())")
-ok(SourceVariables.varsMap(for: mapUaa)["token"] == nil,
-   "⭐⭐⭐⭐⭐ 场景 B（值是标量 + 形态证据 = map）⇒ **不写** token 进书源变量")
+ok(SourceVariables.varsMap(for: mapUaa)["token"] == "裸标量token",
+   "⭐⭐⭐⭐⭐ 场景 B（值是标量 + 形态证据 = map）⇒ **仍然落**进书源变量（★ 通则：token 都要保存进源变量）")
+// ⚠️ 整份 map **绝不**落进去（污染）
+SourceVariables.mirrorCredentialToVars("{\"server\":\"https://v1\",\"token\":\"T2\"}", for: mapUaa,
+                                        jsLib: "let d=JSON.parse(source.getVariable())")
+ok(SourceVariables.varsMap(for: mapUaa)["server"] == nil,
+   "⭐⭐⭐⭐⭐ map 形态 ⇒ 只挑凭据项落 ⇒ **整份 map 绝不落进去**（不污染源变量）")
 
 // ⭐ 场景 A：**值本身是 JSON map**（凭据形态的源里躺着污染 map）⇒ 第①道就该挡
 let polluteUaa = "form-gate-#polluteuaa"
