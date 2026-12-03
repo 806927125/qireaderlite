@@ -29,9 +29,16 @@ enum SourceVariables {
     ///   ⇒ ⚠️ **为什么不再存「一整份 JSON map」**：
     ///     一整份 ⇒ 任何一次「整份写穿」都会把别的项一起盖掉 ⇒ 并发 op / 旧快照 ⇒ **令牌时有时无**⭐⭐⭐
     ///     每项一个键 ⇒ **互不影响** ⇒ 这类问题**结构上消失** ⭐⭐⭐⭐⭐
-    private static let itemVarsPrefix = "sourcevars.item."
+    /// ⭐⭐⭐⭐⭐ **书源变量的物理键 = 柴阅的键空间**（2026-12-03 · 「把轻阅自己的删掉，把柴阅的搬过来」）⭐⭐⭐⭐⭐
+    ///   键 = `cache_v_<源URL>_<项名>` ⇒ **与柴阅的 `cache_v_` 完全同一套** ⇒ 轻阅不再是另一套存储 ⭐⭐⭐
+    ///   ⚠️ 枚举用「已知 url 前缀」⇒ **项名含下划线也不怕**（不靠猜分隔符）⭐⭐⭐
+    private static let itemVarsPrefix = "cache_v_"
+    /// ⭐⭐⭐ **老键前缀**（build358 及更早：`sourcevars.item.`）⇒ 迁移用 ⭐⭐⭐
+    private static let legacyItemVarsPrefix = "sourcevars.item."
+    /// ⭐⭐⭐ **老的一整份 map**（最早的 `sourcevars.`）⇒ 迁移用 ⭐⭐⭐
+    private static let legacyVarsPrefix = "sourcevars."
     /// ⭐⭐⭐ **已登记的源**（⇒ 枚举 item 键时反查源 URL 用 ⇒ 不用猜分隔符）⭐⭐⭐
-    private static let knownVarsPrefix = "sourcevars.known."
+    private static let knownVarsPrefix = "cache_known_"
     /// ⭐⭐⭐ **UserDefaults 的键名缓存**（全量枚举很慢 ⇒ 缓存一份 ⇒ 写时失效）⭐⭐⭐
     private static var defaultsKeyCache: [String]?
     private static let loginPrefix = "sourcelogin."
@@ -43,7 +50,11 @@ enum SourceVariables {
     //   ⇒ 用 NSLock（**不可重入**）⇒ **自己等自己 ⇒ 死锁**（★ 症状：调用方永远卡住）⭐⭐⭐
     private static let varsLock = NSRecursiveLock()
     /// ⭐⭐⭐ **站方变量**（Legado `source.variable`）的键前缀 —— 与「书籍变量」**分开存** ⭐
-    private static let variablePrefix = "sourcevariable."
+    /// ⭐⭐⭐⭐⭐ **站方变量的物理键 = 柴阅的键空间**（2026-12-03）⭐⭐⭐⭐⭐
+    ///   键 = `cache_sourceVariable_<源URL>` ⇒ 与柴阅 `cache_sourceVariable_` 同一套 ⭐⭐⭐
+    private static let variablePrefix = "cache_sourceVariable_"
+    /// ⭐⭐⭐ **老键前缀**（迁移用）⭐⭐⭐
+    private static let legacyVariablePrefix = "sourcevariable."
     /// ⭐⭐⭐ **「站方变量是什么形态」的证据**（**站方自己写的**才算）
     ///
     /// ⚠️ **为什么需要它**（2026-10-27 真机「获取 token 不了」）：
@@ -111,7 +122,7 @@ enum SourceVariables {
 
     /// ⭐⭐⭐ 某个源的书源变量**项名**（按前缀枚举 ⇒ URL 里有点也不怕）⭐⭐⭐
     private static func itemNames(for sourceUrl: String) -> [String] {
-        let prefix = itemVarsPrefix + sourceUrl + "."
+        let prefix = itemVarsPrefix + sourceUrl + "_"
         return allDefaultsKeys().filter { $0.hasPrefix(prefix) }
             .map { String($0.dropFirst(prefix.count)) }
             .sorted()
@@ -126,7 +137,7 @@ enum SourceVariables {
             NSLog("[vars] 拒绝存超长变量项（\(value.count) 字符 > \(maxVarsLength)）· 原值保留 · \(sourceUrl)")
             return
         }
-        let key = itemVarsPrefix + sourceUrl + "." + name
+        let key = itemVarsPrefix + sourceUrl + "_" + name
         if value.isEmpty {
             UserDefaults.standard.removeObject(forKey: key)
         } else {
@@ -138,7 +149,7 @@ enum SourceVariables {
 
     /// ⭐⭐⭐ 删一项⭐⭐⭐
     private static func removeItemValue(_ name: String, for sourceUrl: String) {
-        UserDefaults.standard.removeObject(forKey: itemVarsPrefix + sourceUrl + "." + name)
+        UserDefaults.standard.removeObject(forKey: itemVarsPrefix + sourceUrl + "_" + name)
         invalidateKeyCache()
     }
 
@@ -176,16 +187,45 @@ enum SourceVariables {
     ///   ⇒ 迁完：**老用户不用重新登录** ⇒ 令牌变成「每项一键」⇒ 与柴阅形态一致 ⭐⭐⭐⭐⭐
     static func migrateLegacyVarsIfNeeded(for sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
-        let legacyKey = varsPrefix + sourceUrl
-        guard let raw = UserDefaults.standard.string(forKey: legacyKey), !raw.isEmpty else { return }
-        let map = SourceStateMerge.decodeStringMap(raw)
-        if !map.isEmpty {
+        // ① 最老的一整份 map（`sourcevars.<url>`）⇒ 拆成每项
+        let legacyKey = legacyVarsPrefix + sourceUrl
+        if let raw = UserDefaults.standard.string(forKey: legacyKey), !raw.isEmpty {
+            let map = SourceStateMerge.decodeStringMap(raw)
             for (k, v) in map where !v.isEmpty {
-                UserDefaults.standard.set(v, forKey: itemVarsPrefix + sourceUrl + "." + k)
+                setItemValue(v, name: k, for: sourceUrl)
             }
+            UserDefaults.standard.removeObject(forKey: legacyKey)
             NSLog("[变量] 已迁移到每项一键：\(sourceUrl)（\(map.count) 项）")
         }
-        UserDefaults.standard.removeObject(forKey: legacyKey)
+        // ② build358 的每项一键（`sourcevars.item.<url>.<name>`）⇒ 搬进柴阅的键空间 ⭐⭐⭐
+        let legacyItemPrefix = legacyItemVarsPrefix + sourceUrl + "."
+        // ⚠️ **这里不能用键名缓存**（缓存是旧的 ⇒ 刚写的老键看不见 ⇒ 迁不了）⭐⭐⭐
+        let legacyKeys = UserDefaults.standard.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(legacyItemPrefix) }
+        for key in legacyKeys {
+            let name = String(key.dropFirst(legacyItemPrefix.count))
+            if let v = UserDefaults.standard.string(forKey: key), !v.isEmpty {
+                setItemValue(v, name: name, for: sourceUrl)
+            }
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        if !legacyKeys.isEmpty {
+            NSLog("[变量] 已迁移到柴阅键空间：\(sourceUrl)（\(legacyKeys.count) 项）")
+        }
+        // ③ 站方变量（老键 sourcevariable.<url> ⇒ 柴阅的 cache_sourceVariable_）⭐⭐⭐
+        let legacyVarKey = legacyVariablePrefix + sourceUrl
+        if let v = UserDefaults.standard.string(forKey: legacyVarKey), !v.isEmpty {
+            UserDefaults.standard.set(v, forKey: variablePrefix + sourceUrl)
+            UserDefaults.standard.removeObject(forKey: legacyVarKey)
+            NSLog("[变量] 站方变量已迁移到柴阅键空间：\(sourceUrl)")
+        }
+        // ④ 登录头（老键 sourceheader.<url> ⇒ 柴阅的 cache_loginHeader_）⭐⭐⭐
+        let legacyHeaderKey = legacyHeaderPrefix + sourceUrl
+        if let v = UserDefaults.standard.string(forKey: legacyHeaderKey), !v.isEmpty {
+            UserDefaults.standard.set(v, forKey: headerPrefix + sourceUrl)
+            UserDefaults.standard.removeObject(forKey: legacyHeaderKey)
+            NSLog("[变量] 登录头已迁移到柴阅键空间：\(sourceUrl)")
+        }
         registerSource(sourceUrl)
         invalidateKeyCache()
     }
@@ -208,6 +248,7 @@ enum SourceVariables {
     ///   ⇒ 旧的「书籍变量」里那份 init 快照由站方自己重新 setVariable 写回来 ⇒ **自愈** ⭐
     static func variable(for sourceUrl: String) -> String {
         guard !sourceUrl.isEmpty else { return "" }
+        migrateLegacyVarsIfNeeded(for: sourceUrl)
         return UserDefaults.standard.string(forKey: variablePrefix + sourceUrl) ?? ""
     }
 
@@ -557,7 +598,7 @@ enum SourceVariables {
     static func varsMap(for sourceUrl: String) -> [String: String] {
         guard !sourceUrl.isEmpty else { return [:] }
         migrateLegacyVarsIfNeeded(for: sourceUrl)
-        let prefix = itemVarsPrefix + sourceUrl + "."
+        let prefix = itemVarsPrefix + sourceUrl + "_"
         var out: [String: String] = [:]
         for key in allDefaultsKeys() where key.hasPrefix(prefix) {
             let name = String(key.dropFirst(prefix.count))
@@ -906,9 +947,14 @@ enum SourceVariables {
     /// 聚合源（🍅大灰狼）要 sessionid 才能同步番茄数据，
     /// 而它只能从 cookie 罐里翻 → 在 Safari 登录的读不到 → 一直提示「未登录番茄」。
     /// 有了这个：填一次 → 之后每个请求自动带上 ✅
-    private static let headerPrefix = "sourceheader."
+    /// ⭐⭐⭐⭐⭐ **登录头的物理键 = 柴阅的键空间**（2026-12-03）⭐⭐⭐⭐⭐
+    ///   键 = `cache_loginHeader_<源URL>` ⇒ 与柴阅 `cache_loginHeader_` 同一套 ⭐⭐⭐
+    private static let headerPrefix = "cache_loginHeader_"
+    /// ⭐⭐⭐ **老键前缀**（迁移用）⭐⭐⭐
+    private static let legacyHeaderPrefix = "sourceheader."
 
     static func loginHeader(for sourceUrl: String) -> String {
+        migrateLegacyVarsIfNeeded(for: sourceUrl)
         guard !sourceUrl.isEmpty else { return "" }
         return UserDefaults.standard.string(forKey: headerPrefix + sourceUrl) ?? ""
     }

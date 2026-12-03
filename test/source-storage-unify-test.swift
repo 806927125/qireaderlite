@@ -59,5 +59,28 @@ SourceVariables.setSourceVarItem("token", String(repeating: "x", count: 200000),
 check(SourceVariables.varsMap(for: longUrl)["token"] == "OK",
       "★ 单项超长 ⇒ 原值保留（★ 绝不清空 ⇒ 令牌/口令不会被清掉）")
 
+// ── ⑦ ★ 从【老键空间】迁进【柴阅键空间】（用户无感）────────────────
+let oldUrl = "unify-old-\(UUID().uuidString)"
+UserDefaults.standard.set("OLDTOKEN", forKey: "sourcevars.item." + oldUrl + ".nhUaaToken")
+UserDefaults.standard.set("OLD2", forKey: "sourcevars.item." + oldUrl + ".nhMyToken")
+let migratedOld = SourceVariables.varsMap(for: oldUrl)
+check(migratedOld["nhUaaToken"] == "OLDTOKEN", "★ 老键（build358 形态）⇒ 迁进柴阅键空间后还在")
+check(migratedOld["nhMyToken"] == "OLD2", "★ 老键的其它项也都在")
+check(UserDefaults.standard.string(forKey: "sourcevars.item." + oldUrl + ".nhUaaToken") == nil,
+      "★ 老键已清（幂等 ⇒ 不会重复搬）")
+check(UserDefaults.standard.string(forKey: "cache_v_" + oldUrl + "_nhUaaToken") == "OLDTOKEN",
+      "★ 新键就是柴阅的键（cache_v_<url>_<name>）")
+
+// ── ⑧ ★ 站方变量 / 登录头也搬进柴阅键空间 ────────────────────────
+let slotUrl = "unify-slot-\(UUID().uuidString)"
+UserDefaults.standard.set("{\"src\":\"书旗\"}", forKey: "sourcevariable." + slotUrl)
+UserDefaults.standard.set("Bearer OLD", forKey: "sourceheader." + slotUrl)
+check(SourceVariables.variable(for: slotUrl) == "{\"src\":\"书旗\"}", "★ 站方变量从老键迁进柴阅键空间")
+check(SourceVariables.loginHeader(for: slotUrl) == "Bearer OLD", "★ 登录头从老键迁进柴阅键空间")
+check(UserDefaults.standard.string(forKey: "cache_sourceVariable_" + slotUrl) != nil, "★ 新键 = 柴阅的 cache_sourceVariable_")
+check(UserDefaults.standard.string(forKey: "cache_loginHeader_" + slotUrl) != nil, "★ 新键 = 柴阅的 cache_loginHeader_")
+check(UserDefaults.standard.string(forKey: "sourcevariable." + slotUrl) == nil, "★ 站方变量老键已清")
+check(UserDefaults.standard.string(forKey: "sourceheader." + slotUrl) == nil, "★ 登录头老键已清")
+
 print(failures == 0 ? "UNIFY OK" : "UNIFY FAIL")
 if failures > 0 { exit(1) }

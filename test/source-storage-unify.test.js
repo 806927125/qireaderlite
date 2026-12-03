@@ -74,7 +74,8 @@ console.log('\n── ① ★ 真跑：每项一键 / 键序稳定 / 凭据键�
 
 console.log('\n── ② 静态：形态不许回退（每项一键 / 排序 / 让位 / 迁移）──');
 {
-  ok(/itemVarsPrefix = "sourcevars\.item\."/.test(vars), '② 书源变量是「每项一键」（itemVarsPrefix）');
+  ok(/itemVarsPrefix = "cache_v_"/.test(vars), '② ★ 书源变量的物理键 = 柴阅的键空间（cache_v_）');
+  ok(/legacyItemVarsPrefix = "sourcevars\.item\."/.test(vars), '② 老键前缀还在（迁移要用）');
   ok(/setItemValue\(v, name: k, for: sourceUrl\)/.test(vars), '② setVars 逐项写');
   const setItem = (vars.match(/static func setSourceVarItem[\s\S]*?\n    \}/) || [''])[0];
   ok(setItem.length > 0 && setItem.indexOf('mergeVarItem') < 0,
@@ -83,7 +84,7 @@ console.log('\n── ② 静态：形态不许回退（每项一键 / 排序 / 
   ok(/mergeMapPreservingLocal/.test(merge), '② ★ 保守合并仍在（★ 2026-01 真机规则：并发旧快照吃不掉新登录态）');
   ok(/static func looksLikeCredentialKey/.test(merge), '② 凭据键判定在纯逻辑层（可真跑）');
   ok(/migrateLegacyVarsIfNeeded/.test(vars), '② 有老键自动迁移');
-  ok(/varsPrefix = "sourcevars\."/.test(vars), '② 老键前缀（迁移读的就是它）');
+  ok(/legacyVarsPrefix = "sourcevars\."/.test(vars), '② 老键前缀（迁移读的就是它）');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
