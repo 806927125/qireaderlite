@@ -826,10 +826,9 @@ enum SourceVariables {
         //   ⇒ 用户报：「UAA 的口令获取，App 一重启登录口令就没了」⭐⭐⭐
         //   ⇒ 「整份空」分不清是【站方 logout】还是【引擎这次没读到】⇒ ⇒ 保守：保留本地 ⭐⭐⭐
         //   ⇒ 代价：整份 logout 不生效（单键置空仍生效）⇒ 彻底解决靠引擎侧增量 ⭐⭐⭐
-        guard let merged = SourceStateMerge.mergeLoginInfo(local: cur, incomingJSON: json) else {
-            return
-        }
-        setLoginInfoJSON(jsonString(merged.mapValues { $0 as Any }), for: sourceUrl)
+        // ⭐⭐⭐⭐⭐ **柴阅语义：整份写穿**（2026-12-03）⇒ 站方换令牌 / logout **立刻生效** ⭐⭐⭐
+        //   ⚠️ 整份空 ⇒ 也照写（= 站方 logout）⇒ 不再「保留本地」⭐⭐⭐
+        setLoginInfoJSON(json.isEmpty ? "{}" : json, for: sourceUrl)
     }
 
     /// ⭐⭐⭐⭐⭐ **写穿站方变量时用（map 形态才按键合；凭据形态整份覆盖）** ⭐⭐⭐⭐⭐

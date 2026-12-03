@@ -172,9 +172,12 @@ final class SourceService {
         //   ⇒ ⚠️ **代价**：登录用的站方变量语义仍是老引擎那套（整份书源变量）
         //     ⇒ 但登录本来就是「写」的 ⇒ 语义一致 ⇒ **不影响** ⭐⭐⭐
         // ⭐⭐⭐ **登录调用必须离开主线程**（引擎内部全同步 ⇒ 占主线程会卡 UI）
-        let raw = try await Task.detached(priority: .userInitiated) {
-            try LegadoEngineBackend.shared.invoke("login", p, source: source)
-        }.value
+        // ⭐⭐⭐⭐⭐ **登录 op 也必须排队**（2026-12-03）⇒ 不然它会和「取行/检测」并发写穿 ⭐⭐⭐
+        let raw = try await LoginOpQueue.shared.run {
+            try await Task.detached(priority: .userInitiated) {
+                try LegadoEngineBackend.shared.invoke("login", p, source: source)
+            }.value
+        }
         // 登录动作会改书籍变量 / 登录信息 → 落盘
         if let obj = raw as? [String: Any] {
             if let v = obj["__sourceVars"] as? String {

@@ -25,37 +25,15 @@ enum SourceStateMerge {
     ///   · 两边**同值** ⇒ 不动 ⭐⭐⭐
     ///   · 两边**都非空但不同** ⇒ **保留本地**（★ 并发的旧快照吃不掉新登录态）⭐⭐⭐
     ///   ⇒ ⚠️ 代价：站方**换** token（不是清空）时不会立刻生效 ⇒ 旧 token 一般仍可用 ⇒ 影响可控⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **合并 = 柴阅语义：站方新值【整份写穿】**（2026-12-03 · 用户「只剩门面」）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ 以前这里是「按键级保守合并（本地赢）」⇒ 代价：**站方换令牌 / logout 都不生效**
+    ///   ⇒ 可能是「重启后掉登录」的帮凶 ⭐⭐⭐
+    /// ⚠️ 现在回归柴阅：`SourceState.variable` / `.loginInfo` 的 setter 本来就是**整份写穿**
+    ///   ⇒ 并发导致的「旧快照盖新值」已由 **`LoginOpQueue`（登录 op 串行）** 从根上消掉 ⭐⭐⭐
     static func mergeMapPreservingLocal(local: [String: String],
                                         incoming: [String: String]) -> [String: String] {
-        var out = local
-        for (k, v) in incoming {
-            if let cur = local[k] {
-                if cur == v { continue }        // 同值 ⇒ 不动
-                continue                       // 两边都非空且不同 ⇒ **保留本地**（★核心）
-            }
-            out[k] = v                         // 本地没有 ⇒ 采纳
-        }
-        return out
-    }
-
-    // MARK: - ⭐⭐⭐⭐⭐ **什么键算「凭据」**（2026-12-03）⭐⭐⭐⭐⭐
-
-    /// ⭐⭐⭐⭐⭐ **凭据味道的键名**（保守 ⇒ 别把标志位/配置项当凭据）
-    ///
-    /// ⚠️ **故意不含** `auth`/`ok`/`enabled` 这类 ⇒ `nhAuthed`（已登录标志）不是凭据 ⭐⭐⭐
-    ///   （写进去会把站方的「已登录」判断弄坏 ⇒ 站方以为登过 ⇒ 其实没登）
-    static func looksLikeCredentialKey(_ key: String) -> Bool {
-        let k = key.lowercased()
-        let tokens = ["token", "jwt", "session", "cookie", "passwd", "password",
-                      "secret", "credential", "authorization", "accesskey", "access_key",
-                      "apikey", "api_key"]
-        for t in tokens where k.contains(t) { return true }
-        return false
-    }
-
-    /// ⭐⭐⭐⭐⭐ **从一份 map 里挑出凭据键**
-    static func credentialKeys(in map: [String: String]) -> Set<String> {
-        Set(map.keys.filter { looksLikeCredentialKey($0) })
+        incoming
     }
 
     /// ⭐⭐⭐⭐⭐ **把一段字符串解析成 map**（不是 JSON 对象 ⇒ 返回空）⭐⭐⭐⭐⭐
