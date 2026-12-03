@@ -119,6 +119,13 @@ enum SourceVariables {
 
     /// ⭐⭐⭐ 写一项（空值 = 删掉这一项）⭐⭐⭐
     private static func setItemValue(_ value: String, name: String, for sourceUrl: String) {
+        // ⚠️⚠️⚠️ **单项超长 ⇒ 拒收（★ 原值保留）**（2026-12-03 门禁实证：逐项写时漏了这层）⭐⭐⭐
+        //   ⇒ build349 真机实证过的坑：超长内容（站方「📦 一键诊断包」）写进去 ⇒ 登录面板排版炸 ⭐⭐⭐
+        //   ⇒ 以前是「整份清空」⇒ **把令牌/口令一起清掉**；现在**只拒收这一项** ⇒ 原值原样保留 ⭐⭐⭐
+        guard SourceStateMerge.varsWriteAcceptable(incoming: value, limit: maxVarsLength) else {
+            NSLog("[vars] 拒绝存超长变量项（\(value.count) 字符 > \(maxVarsLength)）· 原值保留 · \(sourceUrl)")
+            return
+        }
         let key = itemVarsPrefix + sourceUrl + "." + name
         if value.isEmpty {
             UserDefaults.standard.removeObject(forKey: key)

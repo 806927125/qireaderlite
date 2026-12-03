@@ -97,9 +97,9 @@ run_mutation "变异 C" "「站方自己写的值优先」" "$TMP/mC.py"
 cat > "$TMP/mD.py" <<'PY'
 p = "QiReaderLite/Core/CredentialVault.swift"
 s = open(p, encoding="utf-8").read()
-old = "    static func looksLikeCredentialKey(_ key: String) -> Bool {\n        let k = key.lowercased()"
+old = "    static func looksLikeCredentialKey(_ key: String) -> Bool {\n        SourceStateMerge.looksLikeCredentialKey(key)"
 assert old in s, "没找到凭据键判定"
-new = "    static func looksLikeCredentialKey(_ key: String) -> Bool {\n        if true { return true }   // （变异：什么键都算凭据）\n        let k = key.lowercased()"
+new = "    static func looksLikeCredentialKey(_ key: String) -> Bool {\n        if true { return true }   // （变异：什么键都算凭据）\n        SourceStateMerge.looksLikeCredentialKey(key)"
 open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
 print("     （什么键都算凭据 ⇒ 连「已登录标志」也写坏）")
 PY
@@ -132,9 +132,9 @@ run_mutation "变异 F" "「登录信息也要落」" "$TMP/mF.py"
 cat > "$TMP/mG.py" <<'PY'
 p = "QiReaderLite/Core/SourceVariables.swift"
 s = open(p, encoding="utf-8").read()
-old = "        setVars(varsJSON(m), for: sourceUrl)\n        // ⭐⭐⭐ **诊断**（真机一眼看出"
+old = "        for (k, v) in entries { setItemValue(v, name: k, for: sourceUrl) }"
 assert old in s, "没找到落盘那行"
-new = "        // （变异：算了但不落盘）\n        // ⭐⭐⭐ **诊断**（真机一眼看出"
+new = "        // （变异：算了但不落盘）"
 open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
 print("     （算了但不落盘 ⇒ 看着改了、其实没写进源变量）")
 PY

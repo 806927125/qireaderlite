@@ -109,11 +109,11 @@ run_mutation "变异 D" "「站方新增的键必须被采纳」" "$TMP/mD.py"
 cat > "$TMP/mN.py" <<'PY'
 p = "QiReaderLite/Core/SourceVariables.swift"
 s = open(p, encoding="utf-8").read()
-old = """        guard SourceStateMerge.varsWriteAcceptable(incoming: value, limit: maxVarsLength) else {
-            NSLog("[vars] 拒绝存超长变量"""
-new = """        guard SourceStateMerge.varsWriteAcceptable(incoming: value, limit: maxVarsLength) else {
-            UserDefaults.standard.set("", forKey: varsPrefix + sourceUrl)
-            NSLog("[vars] 拒绝存超长变量"""
+old = """            guard SourceStateMerge.varsWriteAcceptable(incoming: v, limit: maxVarsLength) else {
+                NSLog("[vars] 拒绝存超长变量项"""
+new = """            guard SourceStateMerge.varsWriteAcceptable(incoming: v, limit: maxVarsLength) else {
+                UserDefaults.standard.set("", forKey: itemVarsPrefix + sourceUrl + "." + name)
+                NSLog("[vars] 拒绝存超长变量项"""
 assert old in s, "没找到书源变量的超长分支"
 open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
 print("     （超长又改成清空 ⇒ 令牌/口令会被清掉）")

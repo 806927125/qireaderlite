@@ -52,5 +52,12 @@ SourceVariables.setSourceVarItem("x", "1", for: url)
 SourceVariables.clear(for: url)
 check(SourceVariables.varsMap(for: url).isEmpty, "clear ⇒ 项全清")
 
+// ── ⑥ 单项超长 ⇒ 【拒收、原值保留】（★ build349 真机实证过的坑：清空 ⇒ 令牌/口令被清掉）──
+let longUrl = "unify-long-\(UUID().uuidString)"
+SourceVariables.setSourceVarItem("token", "OK", for: longUrl)
+SourceVariables.setSourceVarItem("token", String(repeating: "x", count: 200000), for: longUrl)
+check(SourceVariables.varsMap(for: longUrl)["token"] == "OK",
+      "★ 单项超长 ⇒ 原值保留（★ 绝不清空 ⇒ 令牌/口令不会被清掉）")
+
 print(failures == 0 ? "UNIFY OK" : "UNIFY FAIL")
 if failures > 0 { exit(1) }
