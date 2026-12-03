@@ -320,7 +320,28 @@ final class AnalyzeUrl {
 
     private func perform() throws -> HTTPResponse {
         if session.isCancelled { throw RuleError.cancelled }
-        let request = buildRequest()
+        let request0 = buildRequest()
+        // ⭐⭐⭐⭐⭐⭐⭐ **凭据记忆通则（AnalyzeUrl 这条路）**（2026-12-04 · 真机日志实证）⭐⭐⭐⭐⭐⭐⭐
+        //   ⚠️ **为什么这里也要加**：站方的请求多数走这条（java.ajax / java.connect）⇒
+        //     上一版只加在 rawRequest ⇒ **真机日志里 authorization(len=135) 那次根本没被记住** ⭐⭐⭐
+        //   ① 站方真发出去的鉴权头非空 ⇒ 记住（落 loginHeader 槽 ⇒ 重启后还在）
+        //   ② 站方给的是空/缺（"Bearer " 那种 ≤ 8）⇒ 用记住的补上 ⭐⭐⭐
+        var req = request
+        let authKey = req.headers.keys.first { $0.caseInsensitiveCompare("authorization") == .orderedSame } ?? "authorization"
+        let given = req.headers[authKey] ?? ""
+        let trimmed = given.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty || given.count <= 8 {
+            if let saved = session.state.loginHeader.flatMap({ LenientJSON.stringMap($0) })?.first(where: {
+                $0.key.caseInsensitiveCompare("authorization") == .orderedSame
+            })?.value, !saved.isEmpty {
+                req.headers[authKey] = saved
+            }
+        } else {
+            var map = session.state.loginHeader.flatMap { LenientJSON.stringMap($0) } ?? [:]
+            map[authKey] = given
+            session.state.loginHeader = LenientJSON.serialize(map)
+        }
+        let request = req
         logOutgoingHeaders(request)
         var attempt = 0
         while true {
