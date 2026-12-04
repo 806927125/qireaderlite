@@ -26,12 +26,6 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import UIKit
 
-/// smoothstep：0→1 的缓入缓出。放在文件作用域 ⇒ 不受 MainActor 隔离影响（后台线程也能调）
-private func waveSmoothstep(_ t: Double) -> Double {
-    let x = min(max(t, 0), 1)
-    return x * x * (3 - 2 * x)
-}
-
 final class WaveTurnView: UIView {
     // ── 后台线程也要碰的：标 nonisolated(unsafe)，由 lock 保护 ──
     nonisolated(unsafe) private let oldImage: CIImage
@@ -194,6 +188,12 @@ final class WaveTurnView: UIView {
         let mh = max(2, Int((h / cell).rounded(.up)))
         // 位移图的 scale：最大位移约 5% 宽 ⇒ scale 取 12% 宽，8 位图才够细（否则一格 5px 会抖）
         let scale = max(1, w * 0.12)
+        // ⚠️ smoothstep 必须写成 makeFrame 里的**局部闭包**：这个 target 开了 `-default-isolation MainActor`，
+        //    放在文件作用域的函数会被默认隔离成 @MainActor ⇒ 后台线程（非 isolated）调用它编译不过
+        let waveSmoothstep: (Double) -> Double = { t in
+            let x = min(max(t, 0), 1)
+            return x * x * (3 - 2 * x)
+        }
 
         // ── 波前中心（按图宽归一）──
         // 前 82% 匀速走完大半程，最后 18% 加速扫完（参考视频实测）
