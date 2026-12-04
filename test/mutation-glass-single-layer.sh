@@ -22,35 +22,49 @@ if node $GATE > $TMP/base.txt 2>&1; then ok 0 '基线：门禁通过'; else ok 1
 cat > $TMP/a.py <<'PY'
 p='QiReaderLite/Features/Explore/ExploreView.swift'
 s=open(p,encoding='utf-8').read()
-old='        .menuStyle(.borderlessButton)\n'
+old='''            .glassCapsule()
+        }
+        .buttonStyle(.plain)
+'''
 assert old in s, 'anchor a'
-open(p,'w',encoding='utf-8').write(s.replace(old,'',1))
-print('     (去掉 .menuStyle ⇒ 系统玻璃又叠回来)')
+open(p,'w',encoding='utf-8').write(s.replace(old,'''            .glassCapsule()
+        }
+''',1))
+print('     (去掉 .buttonStyle(.plain) ⇒ 系统又画自己的底)')
 PY
-echo '▶ 变异 A：去掉 menuStyle'
-run_mutation '变异 A' 'menuStyle' $TMP/a.py
+echo '▶ 变异 A：去掉 buttonStyle(.plain)'
+run_mutation '变异 A' 'buttonStyle' $TMP/a.py
 
 cat > $TMP/b.py <<'PY'
 p='QiReaderLite/Features/Explore/ExploreView.swift'
 s=open(p,encoding='utf-8').read()
-old='        .buttonStyle(.plain)\n        .menuStyle(.borderlessButton)\n'
+old='''            .glassCapsule()
+        }
+        .buttonStyle(.plain)
+'''
 assert old in s, 'anchor b'
-open(p,'w',encoding='utf-8').write(s.replace(old,'        .menuStyle(.borderlessButton)\n',1))
-print('     (去掉 .buttonStyle(.plain))')
+open(p,'w',encoding='utf-8').write(s.replace(old,'''        }
+        .buttonStyle(.plain)
+''',1))
+print('     (为了「单层」把我们自己的玻璃也删了)')
 PY
-echo '▶ 变异 B：去掉 buttonStyle(.plain)'
-run_mutation '变异 B' 'buttonStyle' $TMP/b.py
+echo '▶ 变异 B：删掉我们自己的玻璃'
+run_mutation '变异 B' '保留玻璃' $TMP/b.py
 
 cat > $TMP/c.py <<'PY'
 p='QiReaderLite/Features/Explore/ExploreView.swift'
 s=open(p,encoding='utf-8').read()
-old='            .glassCapsule()\n'
+old='''        return Button {
+            openFilter = f
+        } label: {'''
 assert old in s, 'anchor c'
-open(p,'w',encoding='utf-8').write(s.replace(old,'',1))
-print('     (为了「单层」把我们自己的玻璃也删了 ⇒ 变成没玻璃)')
+open(p,'w',encoding='utf-8').write(s.replace(old,'''        return Menu {
+            openFilter = f
+        } label: {''',1))
+print('     (改回 Menu ⇒ 系统玻璃又叠回来)')
 PY
-echo '▶ 变异 C：把我们的玻璃也删掉'
-run_mutation '变异 C' '保留玻璃' $TMP/c.py
+echo '▶ 变异 C：改回 Menu'
+run_mutation '变异 C' 'Menu' $TMP/c.py
 
 echo '▶ 复原后必须恢复绿'
 restore
