@@ -123,6 +123,8 @@ const stripComments = (s) => {
   ok(flat.includes('sin(2*Double.pi*u/rippleLen-phase)'),
      '⑥ 纵向水波跟着波前走（文字和页脚进度条会真的荡起来）');
   ok(flat.includes('tabShade[i]=Int32(min(max(shade*256,0),256))'), '⑥ 波前压一道很淡的暗线（像水面的波峰）');
+  ok(flat.includes('letshadeEnv=0.010'),
+     '⑥ 暗线宽度钉在 0.010（build386 真机：0.06 时整条压暗带 16.7% 屏宽，太宽）');
   ok(wave.includes('CADisplayLink(target: self'), '⑥ 水波是逐帧动画（不是一次性的淡入淡出）');
   const flatLink = wave.replace(WS, '');
   ok(flatLink.includes('funcensureLink()') &&

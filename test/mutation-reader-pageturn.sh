@@ -100,6 +100,8 @@ mut '变异 C4' '补完时旧页不滑出屏幕 ⇒ 卡在半路' \
   "$SRC/WebReaderEngine.swift" 'commit ? (coverForward ? -width : width) : 0' 'commit ? 0 : 0'
 mut '变异 C3' '「无」的兜底去掉 ⇒ 横向一划没反应' \
   "$SRC/WebReaderRuntime.swift" "cfg.turn === 'wave' || cfg.turn === 'none'" "cfg.turn === 'wave'"
+mut '变异 S2' '暗线又放宽到 0.06 ⇒ 整条压暗带 16.7% 屏宽' \
+  "$SRC/WaveTurnView.swift" 'let shadeEnv = 0.010' 'let shadeEnv = 0.06'
 mut '变异 N' '波前方向反了 ⇒ 前进时新页从左边揭开，和参考视频正好相反' \
   "$SRC/WaveTurnView.swift" 'startFront = forward ? 1.0 : 0.0' 'startFront = forward ? 0.0 : 1.0'
 mut '变异 O' '新页位移方向和旧页一样了 ⇒ 波前两侧不再被吸向波前' \

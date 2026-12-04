@@ -338,8 +338,10 @@ final class WaveTurnView: UIView {
         let ripHeight = 0.010
         let rippleLen = 0.22
         let ripEnv = 0.20
-        let shadeAmp = 0.06
-        let shadeEnv = 0.06
+        // 波前那道暗线：build386 真机截图量出来 shadeEnv = 0.06 时整条压暗带 16.7% 屏宽（太宽），
+        // 收到 0.010 ⇒ 约 2.9% 屏宽的一条细线（去掉它就没有任何压暗，剩下全是位移和水波）
+        let shadeAmp = 0.05
+        let shadeEnv = 0.010
         for i in 0..<count {
             let u = Double(i - zone) / Double(w)
             let cover = smooth(sgn * u / band + 0.5)
