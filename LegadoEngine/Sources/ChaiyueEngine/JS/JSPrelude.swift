@@ -618,18 +618,170 @@ enum JSPrelude {
         })
       };
 
+      // ==========================================================================
+      // ⭐⭐⭐⭐⭐ **java.util 容器垫层**（2026-12-04 真机：爱丽丝书屋（路三修）的 exploreUrl
+      //   第 2 行 `new Packages.java.util.ArrayList()` ⇒
+      //   `TypeError: undefined is not a constructor` ⇒ **整个 jsLib 求值中断**）⭐⭐⭐⭐⭐
+      //
+      // ⚠️ 原来 `java.util` 只有 Arrays / Base64 / UUID / Date / HashMap / LinkedHashMap
+      //   ⇒ **没有 ArrayList / LinkedList / HashSet / Collections** ⇒ 站方一 `new` 就炸
+      //
+      // ⭐ **不新造 Java 语义**：直接返回**已经被第一段 prelude 补成 Java List 的 JS 数组**
+      //   （`size/get/isEmpty/add/addAll/contains/toArray` 那批都在 Array.prototype 上）
+      //   ⇒ 站方既能 `list.add(x)` / `list.get(i)` / `list.size()`，也能当普通数组用（`length`/`[i]`）⭐⭐⭐
+      //   ⇒ 只补 Array.prototype 上**没有**的那几个（set / remove / clear / 链表那几个 / iterator）
+      //
+      // ⭐⭐⭐ **未知类不许打死 jsLib**（与 Hutool 那层同一条原则）：
+      //   `Packages.java.util.NoSuchClass` ⇒ 返回**可 new 的桩**（实例上任何方法都降级 + 日志点名）
+      //   ⇒ 站方换个版本调个新类，**不至于整个 jsLib 挂掉** ⭐⭐⭐
+      // ==========================================================================
+      var __juWarned = {};
+      function __juWarn(at) {
+        if (__juWarned[at]) return;
+        __juWarned[at] = true;
+        try {
+          if (typeof java !== 'undefined' && java && typeof java.log === 'function') {
+            java.log('轻阅提示：java.util 未实现 ' + at);
+          }
+        } catch (e) {}
+      }
+      function __juArrayOf(c) {
+        if (c == null) return [];
+        if (Array.isArray(c)) return c;
+        if (typeof c.toArray === 'function') { try { var t = c.toArray(); if (Array.isArray(t)) return t; } catch (e) {} }
+        if (typeof c.size === 'function' && typeof c.get === 'function') {
+          var out = []; var n = 0;
+          try { n = c.size(); } catch (e) { n = 0; }
+          for (var i = 0; i < n; i++) { try { out.push(c.get(i)); } catch (e) {} }
+          return out;
+        }
+        try { return Array.prototype.slice.call(c); } catch (e) { return []; }
+      }
+      // ⚠️ **排序/反转必须先拷贝**（2026-12-04 门禁真跑抓到的真 bug）：
+      //   `__juArrayOf` 对**数组**返回的是**同一个引用** ⇒ `c.clear()` 之后
+      //   再从 `a` 回填 ⇒ `a` 已经是空的 ⇒ **结果被清空** ⭐⭐⭐
+      function __juCopy(c) { var a = __juArrayOf(c); return Array.isArray(a) ? a.slice() : a; }
+      function __juOwn(a, name, fn) {
+        if (Object.prototype.hasOwnProperty.call(a, name)) return;
+        Object.defineProperty(a, name, { value: fn, writable: true, configurable: true, enumerable: false });
+      }
+      function __juListApi(a) {
+        __juOwn(a, 'set', function (i, v) { var old = a[i]; a[i] = v; return old; });
+        __juOwn(a, 'remove', function (k) {
+          if (typeof k === 'number') { if (k < 0 || k >= a.length) return null; return a.splice(k, 1)[0]; }
+          var i = a.indexOf(k); if (i < 0) return false; a.splice(i, 1); return true;
+        });
+        __juOwn(a, 'clear', function () { a.length = 0; });
+        __juOwn(a, 'addFirst', function (v) { a.unshift(v); });
+        __juOwn(a, 'addLast', function (v) { a.push(v); });
+        __juOwn(a, 'getFirst', function () { return a[0]; });
+        __juOwn(a, 'getLast', function () { return a[a.length - 1]; });
+        __juOwn(a, 'removeFirst', function () { return a.length ? a.shift() : null; });
+        __juOwn(a, 'removeLast', function () { return a.length ? a.pop() : null; });
+        __juOwn(a, 'lastIndexOf', function (v) { return a.lastIndexOf(v); });
+        __juOwn(a, 'iterator', function () {
+          var i = 0;
+          return { hasNext: function () { return i < a.length; }, next: function () { return a[i++]; } };
+        });
+        __juOwn(a, 'subList', function (s, e) { return JArrayList(a.slice(s, e)); });
+        return a;
+      }
+      function JArrayList(init) { return __juListApi(init == null ? [] : __juArrayOf(init)); }
+      function JHashSet(init) {
+        var a = [];
+        function m(name, fn) { Object.defineProperty(a, name, { value: fn, writable: true, configurable: true, enumerable: false }); }
+        m('add', function (v) { if (a.indexOf(v) >= 0) return false; a.push(v); return true; });
+        m('addAll', function (c) {
+          var it = __juArrayOf(c), n = 0;
+          for (var i = 0; i < it.length; i++) if (a.indexOf(it[i]) < 0) { a.push(it[i]); n++; }
+          return n > 0;
+        });
+        m('remove', function (v) { var i = a.indexOf(v); if (i < 0) return false; a.splice(i, 1); return true; });
+        m('clear', function () { a.length = 0; });
+        m('iterator', function () {
+          var i = 0;
+          return { hasNext: function () { return i < a.length; }, next: function () { return a[i++]; } };
+        });
+        if (init != null) { var it = __juArrayOf(init); for (var i = 0; i < it.length; i++) if (a.indexOf(it[i]) < 0) a.push(it[i]); }
+        return a;
+      }
+      var JCollections = {
+        emptyList: function () { return JArrayList([]); },
+        emptySet: function () { return JHashSet([]); },
+        emptyMap: function () { return JHashMap({}); },
+        singletonList: function (v) { return JArrayList([v]); },
+        addAll: function (c, arr) { var it = __juArrayOf(arr); for (var i = 0; i < it.length; i++) c.add(it[i]); return true; },
+        sort: function (c, cmp) {
+          var a = __juCopy(c);
+          if (typeof cmp === 'function') a.sort(cmp); else a.sort();
+          if (typeof c.clear === 'function' && typeof c.add === 'function') { c.clear(); for (var i = 0; i < a.length; i++) c.add(a[i]); }
+          return c;
+        },
+        reverse: function (c) {
+          var a = __juCopy(c).reverse();
+          if (typeof c.clear === 'function' && typeof c.add === 'function') { c.clear(); for (var i = 0; i < a.length; i++) c.add(a[i]); }
+          return c;
+        }
+      };
+      // ⚠️ 未知类的桩必须**可 new**（`new Packages.java.util.Xxx()` 是最常见的写法）
+      function __juStub(at) {
+        if (typeof Proxy !== 'function') {
+          var plain = function () { __juWarn(at); return {}; };
+          return plain;
+        }
+        var inst = new Proxy({}, {
+          get: function (t, prop) {
+            if (typeof prop === 'symbol') return undefined;
+            if (prop === 'then') return undefined;
+            if (prop === 'toString') return function () { return at; };
+            return __juStub(at + '.' + String(prop));
+          }
+        });
+        var target = function () { __juWarn(at); };
+        return new Proxy(target, {
+          construct: function () { __juWarn(at); return inst; },
+          apply: function () { __juWarn(at); return inst; },
+          get: function (t, prop) {
+            if (typeof prop === 'symbol') return t[prop];
+            if (prop === 'then') return undefined;
+            if (prop in t) return t[prop];
+            return __juStub(at + '.' + String(prop));
+          }
+        });
+      }
+      function __juProxy(at, obj) {
+        if (typeof Proxy !== 'function') return obj;
+        return new Proxy(obj, {
+          get: function (t, prop) {
+            if (typeof prop === 'symbol') return t[prop];
+            if (prop === 'then') return undefined;
+            if (prop in t) return t[prop];
+            return __juStub(at + '.' + String(prop));
+          }
+        });
+      }
+
       var pkgs = {
         okhttp3: { HttpUrl: HttpUrl },
-        java: {
-          lang: {
+        // ⭐⭐⭐ **每一层都套 __juProxy**（2026-12-04 门禁实证）：只补已知类不够
+        //   ⇒ 站方换个版本调 `Packages.java.util.NoSuchClass` 又是 undefined ⇒ 白修
+        java: __juProxy('java', {
+          lang: __juProxy('java.lang', {
             String: JString, StringBuilder: JStringBuilder, StringBuffer: JStringBuilder, System: System, Thread: Thread,
             Integer: Integer, Long: JLong, Double: JDouble, Boolean: JBoolean, Math: Math
-          },
-          util: { Arrays: Arrays, Base64: JBase64, UUID: UUID, Date: Date, HashMap: JHashMap, LinkedHashMap: JHashMap },
+          }),
+          util: __juProxy('java.util', {
+            Arrays: Arrays, Base64: JBase64, UUID: UUID, Date: Date, HashMap: JHashMap, LinkedHashMap: JHashMap,
+            // ⭐⭐⭐⭐⭐ **2026-12-04 真机缺的就是这几个**（`new Packages.java.util.ArrayList()`）⭐⭐⭐⭐⭐
+            ArrayList: JArrayList, LinkedList: JArrayList, Vector: JArrayList,
+            HashSet: JHashSet, LinkedHashSet: JHashSet, TreeSet: JHashSet,
+            Hashtable: JHashMap, TreeMap: JHashMap,
+            Collections: JCollections
+          }),
           net: { URLEncoder: URLEncoder, URLDecoder: URLDecoder, URL: JURL },
           nio: { charset: { StandardCharsets: StandardCharsets, Charset: Charset } },
           security: { MessageDigest: MessageDigest }
-        },
+        }),
         javax: { crypto: { Cipher: Cipher, Mac: Mac, spec: { SecretKeySpec: SecretKeySpec, IvParameterSpec: IvParameterSpec, GCMParameterSpec: GCMParameterSpec } } },
         android: { util: { Base64: Base64 } },
         cn: { hutool: __hProxy('cn.hutool', HutoolRaw) },
