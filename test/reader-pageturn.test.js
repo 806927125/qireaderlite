@@ -30,6 +30,18 @@ const read = (rel) => {
   return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
 };
 
+// ⚠️ 断言前必须剥注释：注释里写一句「不要 xxx」会被当成「有 xxx」⇒ 假绿
+const stripComments = (s) => {
+  let out = '', i = 0;
+  const NL = String.fromCharCode(10);
+  while (i < s.length) {
+    if (s[i] === '/' && s[i + 1] === '/') { while (i < s.length && s[i] !== NL) i++; continue; }
+    if (s[i] === '/' && s[i + 1] === '*') { i += 2; while (i < s.length && !(s[i] === '*' && s[i + 1] === '/')) i++; i += 2; continue; }
+    out += s[i++];
+  }
+  return out;
+};
+
 // ── ① ⭐⭐⭐⭐⭐ **我们自研的翻页器必须整套删掉** ⭐⭐⭐⭐⭐
 {
   ok(!fs.existsSync(path.join(ROOT, 'Features/Reader/Paging')),
@@ -57,8 +69,8 @@ const read = (rel) => {
 
 // ── ② ⭐⭐⭐⭐⭐ **柴阅的五种翻页方式都还在**（规格没被改坏）⭐⭐⭐⭐⭐
 {
-  const style = fs.readFileSync(path.join(PKG, 'ChaiyueReaderKit/ReaderStyle.swift'), 'utf8');
-  for (const [raw, title] of [['curl', '仿真'], ['scroll', '平移'], ['slide', '滑动'],
+  const style = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReaderKit/ReaderStyle.swift'), 'utf8'));
+  for (const [raw, title] of [['curl', '仿真'], ['wave', '水波'], ['scroll', '平移'], ['slide', '滑动'],
                               ['none', '无动画'], ['vertical', '上下滚动']]) {
     ok(new RegExp(`case ${raw}\\b`).test(style), `② 柴阅有翻页方式 ${raw}（${title}）`);
     ok(style.includes(`"${title}"`), `② 翻页方式 ${raw} 的中文名「${title}」在`);
@@ -90,6 +102,24 @@ const read = (rel) => {
   ok(/ReaderContainer\(launch:/.test(screen), '⑤ 宿主打开的是柴阅的 `ReaderContainer`');
   ok(!/UIPageViewController|PageViewController/.test(screen),
      '⑤ 宿主侧不再自己造翻页容器');
+}
+
+// ── ⑥ ⭐⭐⭐ **水波不是只加一个 case**：实现、接线、选项顺序都得在 ⭐⭐⭐
+{
+  const wavePath = path.join(PKG, 'ChaiyueReader/WaveTurnView.swift');
+  ok(fs.existsSync(wavePath), '⑥ 水波翻页的实现文件在');
+  const wave = fs.existsSync(wavePath) ? stripComments(fs.readFileSync(wavePath, 'utf8')) : '';
+  ok(wave.includes('displacementDistortion()'), '⑥ 水波有「波前推挤」（位移滤镜）');
+  ok(wave.includes('blendWithMask()'), '⑥ 水波有「波前混合」（遮罩）');
+  ok(wave.includes('CADisplayLink(target: self'), '⑥ 水波是逐帧动画（不是一次性的淡入淡出）');
+  const pager = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/PagerController.swift'), 'utf8'));
+  ok(pager.split('style == .wave').length - 1 >= 2, '⑥ 点按与拖动两条路都走水波');
+  ok(pager.includes('runWave(target:'), '⑥ 翻页控制器真的调水波');
+  const settings = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/ReaderSettings.swift'), 'utf8'));
+  ok(settings.includes('static let ordered: [PageTurnStyle] = [.curl, .wave, .slide, .scroll, .none, .vertical]'),
+     '⑥ 选项顺序 = 仿真 / 水波 / 覆盖 / 平移 / 无 / 滚动');
+  const panel = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/StylePanel.swift'), 'utf8'));
+  ok(panel.includes('case .wave:'), '⑥ 缩略图预览也认水波（switch 不漏）');
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} 通过 ${pass} / 失败 ${fail}\n`);

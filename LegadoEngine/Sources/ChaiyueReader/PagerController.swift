@@ -6,6 +6,7 @@
 //   ⇒ 用 `#if canImport(UIKit)` 包裹：**Apple 平台功能完全不变**，Linux 上跳过这段界面代码 ⭐⭐⭐
 //   ⇒ 与上游的 diff 仅此两行（去掉即可回到柴阅原样）⭐⭐⭐
 import ChaiyueReaderKit
+import CoreImage
 import SwiftUI
 import UIKit
 
@@ -36,6 +37,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     /// 首页往前、末页往后拖：没有目标页，只做橡皮筋
     private var rubberBanding = false
     private lazy var selection = TextSelection(model: model)
+    private weak var waveView: WaveTurnView?
 
     init(model: ReaderModel, style: PageTurnStyle) {
         self.model = model
@@ -87,6 +89,12 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         bottomPage.removeFromSuperview()
         if let pan { view.removeGestureRecognizer(pan) }
         pan = nil
+        waveView?.cancel()
+        waveView?.removeFromSuperview()
+        waveView = nil
+        busy = false
+        dragTarget = nil
+        rubberBanding = false
 
         switch style {
         case .curl:
@@ -104,7 +112,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
             }
             pageVC = controller
             controller.setViewControllers([makePage(model.pointer)], direction: .forward, animated: false)
-        case .slide, .scroll, .none, .vertical:
+        case .slide, .scroll, .none, .vertical, .wave:
             for page in [bottomPage, topPage] {
                 page.frame = view.bounds
                 page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -251,6 +259,10 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
             }
             return
         }
+        if style == .wave {
+            runWave(target: target, forward: forward)
+            return
+        }
         if style == .none {
             topPage.configure(target, model: model)
             model.didShow(target)
@@ -297,6 +309,46 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         busy = false
         guard completed, let page = pageViewController.viewControllers?.first as? PageController else { return }
         model.didShow(page.pointer)
+    }
+
+    // MARK: - 水波
+
+    /// 水波：新旧两页各拍一张快照，交给 WaveTurnView 做「波前推挤 + 波前混合」
+    private func runWave(target: PagePointer, forward: Bool) {
+        busy = true
+        selection.end()
+        topPage.transform = .identity
+        bottomPage.transform = .identity
+        bottomPage.configure(target, model: model)
+        bottomPage.isHidden = false
+        view.layoutIfNeeded()
+        let old = ciImage(topPage)
+        let new = ciImage(bottomPage)
+        bottomPage.isHidden = true
+        let wave = WaveTurnView(frame: view.bounds, old: old, new: new, forward: forward)
+        wave.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        wave.onFinish = { [weak self, weak wave] in
+            guard let self else { return }
+            wave?.removeFromSuperview()
+            waveView = nil
+            topPage.configure(target, model: model)
+            model.didShow(target)
+            busy = false
+        }
+        view.addSubview(wave)
+        waveView = wave
+        wave.start()
+    }
+
+    private func ciImage(_ page: PageView) -> CIImage {
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.scale = min(format.scale, 2)
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(bounds: page.bounds, format: format)
+        let image = renderer.image { _ in page.drawHierarchy(in: page.bounds, afterScreenUpdates: true) }
+        if let ci = CIImage(image: image) { return ci }
+        let size = CGSize(width: max(1, image.size.width * image.scale), height: max(1, image.size.height * image.scale))
+        return CIImage(color: CIColor(color: .white)).cropped(to: CGRect(origin: .zero, size: size))
     }
 
     // MARK: - 覆盖、平移与无动画
@@ -358,6 +410,13 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         case .began:
             settleAnimation()
             guard !busy else { return }
+            if style == .wave {
+                // 水波不跟手：按方向直接放一次水波
+                let waveForward = dx != 0 ? dx < 0 : recognizer.velocity(in: view).x < 0
+                guard let waveTarget = waveForward ? model.next(after: model.pointer) : model.previous(before: model.pointer) else { return }
+                runWave(target: waveTarget, forward: waveForward)
+                return
+            }
             // 方向看手指实际挪动的方向，起手瞬间的速度抖一下不会翻错
             let forward = dx != 0 ? dx < 0 : recognizer.velocity(in: view).x < 0
             guard let target = forward ? model.next(after: model.pointer) : model.previous(before: model.pointer) else {
@@ -407,6 +466,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
 
     /// 正在收尾的翻页动画立即走完
     private func settleAnimation() {
+        waveView?.finishNow()
         guard let animator, animator.state == .active else { return }
         animator.stopAnimation(false)
         animator.finishAnimation(at: .end)

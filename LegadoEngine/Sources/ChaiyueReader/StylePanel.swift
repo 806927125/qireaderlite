@@ -542,6 +542,10 @@ struct ModePreview: View {
                     page(0)
                         .rotation3DEffect(.degrees(-100 * p), axis: (0, 1, 0), anchor: .leading, perspective: 0.6)
                         .opacity(p > 0.92 ? 0 : 1)
+                case .wave:
+                    page(0)
+                    page(1)
+                        .mask(WaveEdge(progress: p, phase: t * 6))
                 case .slide:
                     page(1)
                     page(0)
@@ -579,6 +583,29 @@ struct ModePreview: View {
             .padding(.top, 10)
             .padding(.leading, 8)
         }
+    }
+}
+/// 水波缩略图：新页从左往右被一道起伏的波前露出来
+private struct WaveEdge: Shape {
+    let progress: Double
+    let phase: Double
+
+    func path(in rect: CGRect) -> Path {
+        let width = Double(rect.width)
+        let height = Double(rect.height)
+        let edge = width * progress
+        var path = Path()
+        path.move(to: CGPoint(x: -1, y: 0))
+        path.addLine(to: CGPoint(x: CGFloat(edge), y: 0))
+        var y = 0.0
+        while y <= height {
+            let x = edge + sin(y / height * Double.pi * 3 + phase) * width * 0.08
+            path.addLine(to: CGPoint(x: CGFloat(x), y: CGFloat(y)))
+            y += 2
+        }
+        path.addLine(to: CGPoint(x: -1, y: rect.height))
+        path.closeSubpath()
+        return path
     }
 }
 #endif  // #if os(iOS)

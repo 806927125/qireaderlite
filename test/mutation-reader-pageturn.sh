@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# 变异测试：翻页方式（柴阅五种 + 水波）门禁（2026-12-04）
+set -uo pipefail
+cd "$(dirname "$0")/.."
+GATE=test/reader-pageturn.test.js
+TMP=$(mktemp -d); BAK=$TMP/b; mkdir -p $BAK
+FILES="LegadoEngine/Sources/ChaiyueReaderKit/ReaderStyle.swift LegadoEngine/Sources/ChaiyueReader/ReaderSettings.swift LegadoEngine/Sources/ChaiyueReader/StylePanel.swift LegadoEngine/Sources/ChaiyueReader/PagerController.swift LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift"
+for f in $FILES; do cp "$f" "$BAK/$(basename $f)"; done
+restore() { for f in $FILES; do cp "$BAK/$(basename $f)" "$f"; done; }
+trap 'restore; rm -rf $TMP' EXIT
+pass=0; fail=0
+ok() { if [ "$1" = 0 ]; then pass=$((pass+1)); echo '  ✓' $2; else fail=$((fail+1)); echo '  ✗' $2; fi; }
+run_mutation() {
+  python3 "$3" || { ok 1 "$1：变异脚本自己跑挂了"; return; }
+  if node $GATE > $TMP/out.txt 2>&1; then ok 1 "$1 后门禁还是绿的（假绿）";
+  else ok 0 "$1 后门禁红了"; grep -E '✗' $TMP/out.txt | head -3 | sed 's/^/     /'; fi
+  restore
+}
+echo '=== 变异测试：翻页方式（柴阅五种 + 水波）==='
+if node $GATE > $TMP/base.txt 2>&1; then ok 0 '基线：门禁通过'; else ok 1 '基线不绿'; tail -20 $TMP/base.txt; echo "通过 $pass / 失败 $fail"; exit 1; fi
+
+cat > $TMP/a.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/ReaderSettings.swift'
+s=open(p,encoding='utf-8').read()
+old='[.curl, .wave, .slide, .scroll, .none, .vertical]'
+assert old in s, 'anchor a'
+open(p,'w',encoding='utf-8').write(s.replace(old,'[.curl, .slide, .scroll, .none, .vertical]',1))
+print('     (选项顺序里把水波删了 ⇒ 面板上根本没有水波)')
+PY
+echo '▶ 变异 A：选项顺序里删掉水波'
+run_mutation '变异 A' 'ordered' $TMP/a.py
+
+cat > $TMP/b.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/PagerController.swift'
+s=open(p,encoding='utf-8').read()
+old='if style == .wave {'
+assert s.count(old) == 2, 'anchor b'
+open(p,'w',encoding='utf-8').write(s.replace(old,'if false {',1))
+print('     (点按翻页不再走水波 ⇒ 退回平移)')
+PY
+echo '▶ 变异 B：点按翻页不走水波'
+run_mutation '变异 B' '点按接线' $TMP/b.py
+
+cat > $TMP/c.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
+s=open(p,encoding='utf-8').read()
+old='CIFilter.displacementDistortion()'
+assert s.count(old) == 1, 'anchor c'
+open(p,'w',encoding='utf-8').write(s.replace(old,'CIFilter.blendWithMask()',1))
+print('     (去掉波前推挤 ⇒ 只剩一道硬边擦除，不是水波)')
+PY
+echo '▶ 变异 C：去掉波前推挤'
+run_mutation '变异 C' '位移滤镜' $TMP/c.py
+
+cat > $TMP/d.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReaderKit/ReaderStyle.swift'
+s=open(p,encoding='utf-8').read()
+old='    case wave\n'
+assert s.count(old) == 1, 'anchor d'
+open(p,'w',encoding='utf-8').write(s.replace(old,'',1))
+print('     (枚举里的水波没了 ⇒ 站方/设置页都拿不到)')
+PY
+echo '▶ 变异 D：枚举里删掉水波'
+run_mutation '变异 D' '枚举' $TMP/d.py
+
+cat > $TMP/e.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/StylePanel.swift'
+s=open(p,encoding='utf-8').read()
+old='case .wave:'
+assert s.count(old) == 1, 'anchor e'
+open(p,'w',encoding='utf-8').write(s.replace(old,'case .curl:',1))
+print('     (缩略图预览不再认水波 ⇒ 编译期 switch 漏 case)')
+PY
+echo '▶ 变异 E：缩略图预览不认水波'
+run_mutation '变异 E' '预览' $TMP/e.py
+
+cat > $TMP/f.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
+s=open(p,encoding='utf-8').read()
+old='CADisplayLink(target: self'
+assert s.count(old) == 1, 'anchor f'
+open(p,'w',encoding='utf-8').write(s.replace(old,'Timer.scheduledTimer(withTimeInterval: 0.016, repeats: true) { _ in }',1))
+print('     (不再逐帧驱动 ⇒ 变成一次性动画)')
+PY
+echo '▶ 变异 F：水波不再逐帧'
+run_mutation '变异 F' '逐帧' $TMP/f.py
+
+echo '▶ 复原后必须恢复绿'
+restore
+if node $GATE > $TMP/after.txt 2>&1; then ok 0 '复原后门禁恢复绿'; else ok 1 '复原后仍红'; tail -20 $TMP/after.txt; fi
+echo
+echo "通过 $pass / 失败 $fail"

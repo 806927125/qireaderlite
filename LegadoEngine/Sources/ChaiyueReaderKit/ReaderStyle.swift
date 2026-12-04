@@ -52,11 +52,12 @@ public struct ReaderTheme: Codable, Hashable, Sendable, Identifiable {
                                                 secondaryText: "#636366", isDark: true)
 }
 
-/// 翻页方式（与原 App 的五种模式对应）
+/// 翻页方式（原 App 的五种 + 水波；声明顺序 = 参考 App 的选项顺序）
 public enum PageTurnStyle: String, Codable, Sendable, CaseIterable, Identifiable {
     case curl
-    case scroll
+    case wave
     case slide
+    case scroll
     case none
     case vertical
 
@@ -65,8 +66,9 @@ public enum PageTurnStyle: String, Codable, Sendable, CaseIterable, Identifiable
     public var title: String {
         switch self {
         case .curl: "仿真"
-        case .scroll: "平移"
+        case .wave: "水波"
         case .slide: "滑动"
+        case .scroll: "平移"
         case .none: "无动画"
         case .vertical: "上下滚动"
         }
