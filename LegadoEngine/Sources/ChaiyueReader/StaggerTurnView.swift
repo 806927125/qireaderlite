@@ -333,9 +333,10 @@ final class StaggerTurnView: UIView {
                             r = r * (1 - aOld) + Double(o[0]) * aOld
                             g = g * (1 - aOld) + Double(o[1]) * aOld
                             b = b * (1 - aOld) + Double(o[2]) * aOld
-                        } else {
-                            r *= (1 - aOld); g *= (1 - aOld); b *= (1 - aOld)
                         }
+                        // ⚠️ 漂出画面 = 这一层**透明**（参考页里那层是透明底的文字层）
+                        //    ⇒ 什么都不画，露出纸色。**不能**乘 (1 - a)：那是把它当成半透明，
+                        //    会把纸色一起压暗 ⇒ 两侧出现灰带（build391 真机录屏抓到的 bug）
                     }
                     // 新层：屏幕 x 处取 new 的 x - shiftNew
                     let nx = x - shiftNew
@@ -345,9 +346,8 @@ final class StaggerTurnView: UIView {
                             r = r * (1 - aNew) + Double(n[0]) * aNew
                             g = g * (1 - aNew) + Double(n[1]) * aNew
                             b = b * (1 - aNew) + Double(n[2]) * aNew
-                        } else {
-                            r *= (1 - aNew); g *= (1 - aNew); b *= (1 - aNew)
                         }
+                        // ⚠️ 同上：漂出画面就是透明，不改底色
                     }
                     // 水光：soft-light 的近似 —— 往白里提一点
                     if sa > 0 {
