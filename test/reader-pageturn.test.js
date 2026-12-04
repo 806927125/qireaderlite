@@ -162,7 +162,8 @@ const stripComments = (s) => {
   ok(runtime.includes("if (cfg.turn === 'wave') return post('wave'"), '⑦ 网页运行时认「水波」这一档（点按翻页交给原生）');
   ok(runtime.includes("post('wave', { forward: !!forward, to: target })"), '⑦ 水波请求带上目标页号（原生据此让网页滚过去）');
   ok(runtime.includes('.wave.paged #viewport'), '⑦ 水波时正文不被手指拖走');
-  ok(runtime.includes("phase: 'drag'"), '⑦ 拖动时告诉原生「这是跟手」');
+  ok(runtime.includes("post('wave', { forward: forward, to: target, phase: 'drag' })"),
+     '⑦ 拖动时告诉原生「这是跟手」（水波那条）');
   ok(runtime.includes("post('waveDrag'"), '⑦ 拖动过程把波前位置报给原生（跟手）');
   ok(runtime.includes("post('waveEnd'"), '⑦ 松手才报补完还是退回');
   const engine = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/WebReaderEngine.swift'), 'utf8'));
@@ -179,6 +180,33 @@ const stripComments = (s) => {
      '⑦ 截图看门狗只管「网页没回话」：慢拖不会被它掐掉');
   ok(engine.includes('waveFrom') && engine.includes('engine.call("land", waveFrom)'),
      '⑦ 取消时网页落回原来那一页（不能停在截图用的邻页）');
+}
+
+// ── ⑧ ⭐⭐⭐ **网页主题上「覆盖」和「无」不能退化成平移** ⭐⭐⭐
+//   build325 起 `.slide`（覆盖）和 `.scroll`（平移）都映射成 "slide" ⇒ 网页主题上两者看着一样；
+//   「无」只让点按瞬时，横向一划照样滚（viewport 是 scroll-snap 容器）⇒ 也是平移。
+{
+  const runtime = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/WebReaderRuntime.swift'), 'utf8'));
+  const engine = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/WebReaderEngine.swift'), 'utf8'));
+  ok(engine.includes('settings.pageStyle == .slide ? "cover" : "slide"'),
+     '⑧ 覆盖单独一档（不再和平移共用 slide）');
+  ok(runtime.includes('.cover.paged #viewport { overflow: hidden') &&
+     runtime.includes('.still.paged #viewport { overflow: hidden'),
+     '⑧ 覆盖与「无」时正文不许被手指拖走');
+  ok(runtime.includes("page.classList.toggle('cover'") && runtime.includes("page.classList.toggle('still'"),
+     '⑧ 两个类名都挂上');
+  ok(runtime.includes("if (cfg.turn === 'cover') return post('cover'"), '⑧ 点按翻页走覆盖');
+  ok(runtime.includes("post('coverDrag'") && runtime.includes("post('coverEnd'"), '⑧ 覆盖也跟手');
+  ok(engine.includes('case "cover":') && engine.includes('case "coverDrag":') && engine.includes('case "coverEnd":'),
+     '⑧ 原生接住覆盖的三条消息');
+  ok(engine.includes('runCover(forward:'),
+     '⑧ 原生真的放覆盖（旧页垫在网页下面 → 网页瞬间滚到目标页 → 网页自己滑进来）');
+  ok(engine.includes('insertSubview(cover, belowSubview: self.engine.webView)'),
+     '⑧ 旧页必须垫在网页**下面**（垫在上面就变成旧页滑走 = 平移）');
+  ok(engine.includes('web.transform = CGAffineTransform(translationX: startX + dx * width, y: 0)'),
+     '⑧ 跟手：网页的横向偏移跟着手指走');
+  ok(runtime.includes("cfg.turn === 'wave' || cfg.turn === 'none'"),
+     '⑧ 「无」这一档横向一划直接跳页（viewport 已经不许滚了）');
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} 通过 ${pass} / 失败 ${fail}\n`);

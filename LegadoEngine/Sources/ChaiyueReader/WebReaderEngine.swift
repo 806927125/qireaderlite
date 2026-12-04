@@ -1282,7 +1282,8 @@ struct WebReaderView: UIViewControllerRepresentable {
             pageCurl.setEnabled(settings.pageStyle == .curl)
             let config: [String: Any] = [
                 "mode": settings.pageStyle == .vertical ? "scroll" : "page",
-                "turn": settings.pageStyle == .curl ? "curl" : (settings.pageStyle == .none ? "none" : (settings.pageStyle == .wave ? "wave" : "slide")),
+                // 覆盖（.slide）单独一档：build325 起它和「平移」都映射成 slide，网页主题上两者看着一样
+                "turn": settings.pageStyle == .curl ? "curl" : (settings.pageStyle == .none ? "none" : (settings.pageStyle == .wave ? "wave" : (settings.pageStyle == .slide ? "cover" : "slide"))),
                 "safeTop": insets.top, "safeBottom": insets.bottom,
                 "menu": menuVisible, "tapBoth": settings.tapToTurnBothSides, "interactive": true,
                 "vars": WebReaderDocument.variables(typography: typography, theme: theme),
@@ -1388,7 +1389,9 @@ struct WebReaderView: UIViewControllerRepresentable {
                 pageCurl.turn(to: to)
             case "held":
                 let shot = Self.int(body["token"]) ?? 0
-                if waveBusy { waveCaptured(token: shot) } else { pageCurl.held(shot) }
+                if waveBusy { waveCaptured(token: shot) }
+                else if coverBusy { coverCaptured(token: shot) }
+                else { pageCurl.held(shot) }
             case "pages":
                 guard let index = Self.int(body["index"]), let total = Self.int(body["total"]) else { return }
                 pageCurl.note(index: index, total: total)
@@ -1410,6 +1413,13 @@ struct WebReaderView: UIViewControllerRepresentable {
             case "wave":
                 runWave(forward: Self.flag(body["forward"]), to: Self.int(body["to"]) ?? -1,
                         interactive: (body["phase"] as? String) == "drag")
+            case "cover":
+                runCover(forward: Self.flag(body["forward"]), to: Self.int(body["to"]) ?? -1,
+                         interactive: (body["phase"] as? String) == "drag")
+            case "coverDrag":
+                coverDrag(dx: Self.number(body["dx"]) ?? 0)
+            case "coverEnd":
+                coverEnd(dx: Self.number(body["dx"]) ?? 0, commit: Self.flag(body["commit"]))
             case "waveDrag":
                 waveDrag(front: Double(Self.number(body["front"]) ?? 0))
             case "waveEnd":
@@ -1445,6 +1455,19 @@ struct WebReaderView: UIViewControllerRepresentable {
         private var waveTarget: Int?
         /// 跟手取消时网页要落回的那一页
         private var waveFrom = -1
+
+        // ── 覆盖：新页从屏边盖上来，旧页原地不动 ──
+        private var coverBusy = false
+        private var coverReady = false
+        private var coverToken = 0
+        private var coverShot = 0
+        private var coverTarget: Int?
+        private var coverFrom = -1
+        private var coverForward = true
+        private var coverView: UIImageView?
+        private var coverInteractive = false
+        private var coverPendingDX: CGFloat?
+        private var coverPendingCommit: Bool?
         private var waveForward = true
         /// 跟手：波前由网页报的手指位置驱动，松手才决定补完还是退回
         private var waveInteractive = false
@@ -1521,6 +1544,117 @@ struct WebReaderView: UIViewControllerRepresentable {
                     wave.start()
                 }
             }
+        }
+
+        // MARK: - 覆盖（新页盖上来，旧页不动）
+
+        /// 网页主题的覆盖翻页：旧页截一张**垫在网页下面**，网页瞬间滚到目标页，
+        /// 再把网页自己从屏边滑进来 ⇒ 新页盖在旧页上面、旧页纹丝不动。
+        /// 和「平移」的区别就在这里：平移是两页一起走，覆盖是只有新页走。
+        private func runCover(forward: Bool, to: Int, interactive: Bool = false) {
+            guard let model, model.settings.pageStyle == .slide, to >= 0 else { return }
+            if coverBusy { finishCover(committed: true) }
+            coverToken += 1
+            let token = coverToken
+            coverShot = 2_000_000 + token
+            coverBusy = true
+            coverReady = false
+            coverForward = forward
+            coverTarget = to
+            coverFrom = to - (forward ? 1 : -1)
+            coverInteractive = interactive
+            coverPendingDX = nil
+            coverPendingCommit = nil
+            snapshot(updates: false) { [weak self] old in
+                guard let self else { return }
+                guard token == self.coverToken, let old, let host = self.host else {
+                    if token == self.coverToken { self.finishCover(committed: true) }
+                    return
+                }
+                let cover = UIImageView(image: old)
+                cover.frame = self.engine.webView.frame
+                cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                cover.isUserInteractionEnabled = false
+                // ⚠️ 必须垫在网页**下面**：网页滑进来时露出来的那一条才是旧页
+                host.view.insertSubview(cover, belowSubview: self.engine.webView)
+                self.coverView = cover
+                self.engine.call("arm", true, self.coverShot)
+                self.engine.call("hold", to, self.coverShot)
+                // 网页没回话就收尾，别把盖层和 quiet 一直留着；已经放出来就归它自己管
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                    guard let self, token == self.coverToken, self.coverBusy, !self.coverReady else { return }
+                    self.finishCover(committed: true)
+                }
+            }
+        }
+
+        /// 网页报「已经滚到目标页并画好了」：把网页挪到屏边外，然后滑进来
+        private func coverCaptured(token shot: Int) {
+            guard coverBusy, shot == coverShot, !coverReady else { return }
+            guard coverView != nil else {
+                finishCover(committed: true)
+                return
+            }
+            coverReady = true
+            coverDrag(dx: coverPendingDX ?? 0)
+            if coverInteractive {
+                if let commit = coverPendingCommit { settleCover(commit: commit) }
+            } else {
+                settleCover(commit: true)
+            }
+        }
+
+        /// 跟手：网页的横向偏移跟着手指走（dx 按页宽归一）
+        private func coverDrag(dx: CGFloat) {
+            guard coverBusy, coverInteractive else { return }
+            coverPendingDX = dx
+            guard coverReady else { return }
+            let web = engine.webView
+            let width = web.bounds.width
+            let startX: CGFloat = coverForward ? width : -width
+            web.transform = CGAffineTransform(translationX: startX + dx * width, y: 0)
+        }
+
+        /// 松手：补完（盖满）或退回（滑回屏外）
+        private func coverEnd(dx: CGFloat, commit: Bool) {
+            guard coverBusy, coverInteractive else { return }
+            coverPendingDX = dx
+            coverPendingCommit = commit
+            guard coverReady else { return }
+            coverDrag(dx: dx)
+            settleCover(commit: commit)
+        }
+
+        private func settleCover(commit: Bool) {
+            let web = engine.webView
+            let width = web.bounds.width
+            let target: CGFloat = commit ? 0 : (coverForward ? width : -width)
+            UIView.animate(withDuration: commit ? 0.32 : 0.24, delay: 0,
+                           options: [.curveEaseOut, .allowUserInteraction]) {
+                web.transform = CGAffineTransform(translationX: target, y: 0)
+            } completion: { [weak self] _ in
+                self?.finishCover(committed: commit)
+            }
+        }
+
+        private func finishCover(committed: Bool = true) {
+            coverToken += 1
+            // 取消（滑回屏外）时网页必须落回原来那一页
+            if committed {
+                if let to = coverTarget { engine.call("land", to) }
+            } else if coverFrom >= 0 {
+                engine.call("land", coverFrom)
+            }
+            coverTarget = nil
+            coverFrom = -1
+            coverView?.removeFromSuperview()
+            coverView = nil
+            engine.webView.transform = .identity
+            coverBusy = false
+            coverReady = false
+            coverInteractive = false
+            coverPendingDX = nil
+            coverPendingCommit = nil
         }
 
         /// 跟手：把波前放到手指所在的横向位置（按页宽归一）
