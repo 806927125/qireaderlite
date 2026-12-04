@@ -267,16 +267,34 @@ struct SourceLoginSheet: View {
             if fields.isEmpty {
                 // ⭐⭐⭐ **说清「为什么空」+「怎么修」**（2026-10-24 真机）
                 chaiyueCard {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("这个书源没有登录界面（loginUi 是空的）")
-                            .font(.caption)
-                            .foregroundStyle(palette.field)
-                        Text("当前源：\(source.name)\n"
-                             + "① 多半是**导入时这个字段被丢掉了**（老版本存的源）⇒ **重新导入一次源文件**就能恢复\n"
-                             + "② 源文件里本来就没有 ⇒ 这个源确实没有站方登录界面")
-                            .font(.caption2)
-                            .foregroundStyle(palette.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if hasWebLogin {
+                            // ⭐⭐⭐⭐⭐ **没有表单但有 loginUrl ⇒ 这类源的登录就是「直接进网页」**
+                            //   （2026-12-04 用户：「这种应该要弹出登录浏览器的呀」）⭐⭐⭐⭐⭐
+                            Text("这个书源没有登录表单（loginUi 是空的），但它有登录地址")
+                                .font(.caption)
+                                .foregroundStyle(palette.field)
+                            Text("当前源：\(source.name)\n"
+                                 + "⇒ 这类源的登录就是**直接进网页** ⇒ 点下面的按钮去网页登录\n"
+                                 + "⇒ 登录完关掉网页，cookie 会自动同步回引擎（再点「检测登录状态」确认）")
+                                .font(.caption2)
+                                .foregroundStyle(palette.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            chaiyueAction(title: "打开登录网页", icon: "safari",
+                                          prominent: true, disabled: busy) {
+                                self.openWebLogin()
+                            }
+                        } else {
+                            Text("这个书源没有登录界面（loginUi 是空的）")
+                                .font(.caption)
+                                .foregroundStyle(palette.field)
+                            Text("当前源：\(source.name)\n"
+                                 + "① 多半是**导入时这个字段被丢掉了**（老版本存的源）⇒ **重新导入一次源文件**就能恢复\n"
+                                 + "② 源文件里本来就没有 ⇒ 这个源确实没有站方登录界面（也没有 loginUrl）")
+                                .font(.caption2)
+                                .foregroundStyle(palette.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }
@@ -824,7 +842,71 @@ struct SourceLoginSheet: View {
     /// ⚠️ **与「行按钮」的区别**：行按钮跑的是 `loginJs + action`；
     ///   而这个跑的是站方**完整的登录流程**（`loginUrl` + `login()`）⭐⭐⭐
     ///   ⇒ **不少书源的登录就是「直接打开登录网站」** ⇒ 必须走这条 ⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **这个源是不是「没有表单、只能网页登录」**（2026-12-04 用户：
+    /// 「有些源的登录就是没有 ui 的，他们直接进网页登录的，这种应该要弹出登录浏览器的呀」）⭐⭐⭐⭐⭐
+    ///   · `loginUi` 为空（没有行）**且** `loginUrl` 非空 ⇒ 是
+    ///   · 两种形态：① **纯 URL** ⇒ 宿主直接弹内置浏览器（cookie 推进去 / 拉回来）
+    ///               ② **JS**（`@js:` / `<js>`）⇒ 交给引擎跑（站方多半 `java.startBrowser(...)`）
+    private var loginUrlRaw: String {
+        (source.loginUrl ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    private var webLoginURL: String? {
+        guard fields.isEmpty else { return nil }
+        let raw = loginUrlRaw
+        let lower = raw.lowercased()
+        guard lower.hasPrefix("http://") || lower.hasPrefix("https://") else { return nil }
+        return raw
+    }
+    private var loginUrlIsJS: Bool {
+        guard fields.isEmpty else { return false }
+        let lower = loginUrlRaw.lowercased()
+        return lower.hasPrefix("@js:") || lower.hasPrefix("<js>")
+    }
+    private var hasWebLogin: Bool { webLoginURL != nil || loginUrlIsJS }
+
+    /// ⭐⭐⭐⭐⭐ **网页登录**（没有 loginUi 的源）⭐⭐⭐⭐⭐
+    private func openWebLogin() {
+        let s = source
+        // ① 纯 URL ⇒ 宿主直接弹内置浏览器（**cookie 推进去 / 拉回来** ⇒ 登录态回引擎）
+        if let url = webLoginURL {
+            Task { @MainActor in
+                await ChaiyueBrowserOverlayBridge.prepareCookies(url: url, environment: ChaiyueRuntime.environment)
+                BrowserPresenter.shared.present(url: url, title: "\(s.name) 登录") { _, finalURL, _ in
+                    Task { @MainActor in
+                        await ChaiyueBrowserOverlayBridge.collectCookies(
+                            url: finalURL.isEmpty ? url : finalURL,
+                            environment: ChaiyueRuntime.environment,
+                            sourceKey: s.bookSourceUrl)
+                        self.message = "已关闭登录网页 ⇒ cookie 已同步回引擎；可点「检测登录状态」确认"
+                        self.failed = false
+                    }
+                }
+            }
+            return
+        }
+        // ② JS 版 ⇒ 交给引擎跑站方登录脚本（它多半 `java.startBrowser(...)` 弹浏览器）
+        busy = true
+        message = ""
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                try await SourceService.shared.loginRun(source: s)
+                self.message = "✅ 已执行站方登录脚本（登录网页可能已在内置浏览器打开）"
+                self.failed = false
+            } catch {
+                self.message = "❌ 登录失败：\(error.localizedDescription)"
+                self.failed = true
+            }
+        }
+    }
+
     private func submitLogin() {
+        // ⭐⭐⭐ **没有表单 + 有 loginUrl ⇒ 走网页登录**（2026-12-04）
+        //   否则 `login(formData:)` 在空表单时**直接 return**（还清 loginInfo）⇒ 什么都不发生
+        if fields.isEmpty, hasWebLogin {
+            openWebLogin()
+            return
+        }
         let s = source
         busy = true
         message = ""

@@ -374,6 +374,18 @@ final class LegadoEngineBackend {
                 return ["ok": false, "error": String(describing: error), "msgs": []]
             }
 
+        case "loginRun":
+            // ⭐⭐⭐⭐⭐ **没有登录界面（loginUi 为空）的源：跑站方登录脚本**（2026-12-04 用户实证）⭐⭐⭐⭐⭐
+            //   ⇒ 柴阅的 `login(formData:)` 在 formData 为空时**直接 return**（还清 loginInfo）
+            //   ⇒ 「登录 = 打开网页」的源点主登录**什么都不发生** ⇒ 这里走 `runLoginScript()`
+            //   ⚠️ 只用于 **loginUrl 是 JS** 的源；纯 URL 由宿主直接开浏览器（当 JS 跑会语法错）
+            do {
+                try await web.runLoginScript()
+                return ["ok": true, "msgs": []]
+            } catch {
+                return ["ok": false, "error": String(describing: error), "msgs": []]
+            }
+
         case "loginLogout":
             // ⭐⭐⭐⭐⭐ **「退出登录」**（柴阅同款：找行里 action 含 `logout` 的那个）⭐⭐⭐
             //   ⇒ 判据照抄柴阅：`rows.first { $0.type == .button && ($0.action ?? "").contains("logout") }` ⭐⭐⭐

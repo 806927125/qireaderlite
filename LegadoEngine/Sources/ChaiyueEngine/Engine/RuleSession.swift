@@ -243,6 +243,20 @@ final class RuleSession {
         _ = try withLoginExtensions { try evalSourceJS(js) }
     }
 
+    /// ⭐⭐⭐⭐⭐ **宽松版登录脚本**（给「没有登录界面（loginUi 为空）」的源用 · 2026-12-04 用户实证）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ 与 `runLogin()` 的唯一差别：**没有 `login` 函数时也不抛**
+    ///   · `runLogin()` 会 `throw('Function login not implements!!!')`
+    ///   · 而「登录 = 打开网页」的源，`loginUrl` 里往往只有一行 `java.startBrowser(...)`
+    ///     ⇒ 会被那个 throw 误伤 ⇒ **什么都弹不出来** ⭐⭐⭐
+    ///   · 这里：脚本照跑（`java.startBrowser` 就会弹内置浏览器），`login()` 有就调、没有就算
+    /// ⚠️ **纯 URL 的 loginUrl 不要走这里**（当 JS 跑会语法错）⇒ 宿主直接开浏览器
+    func runLoginScript() throws {
+        guard let loginJs = source.loginJs, !loginJs.isBlank else { return }
+        let js = loginJs + "\nif(typeof login=='function'){login.apply(this);}"
+        _ = try withLoginExtensions { try evalSourceJS(js) }
+    }
+
     /// `source.getLoginInfoMap()`：未保存时取登录界面非按钮控件的默认值并保存（Legado `BaseSource.getLoginInfoMap`），
     /// 生成默认值的脚本里再次读取时返回空表
     func loginInfoMap() -> [String: Any] {

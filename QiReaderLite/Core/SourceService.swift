@@ -101,6 +101,15 @@ final class SourceService {
         return dto.ok
     }
 
+    /// ⭐⭐⭐⭐⭐ **没有登录界面（loginUi 为空）的源：跑站方登录脚本**（2026-12-04 用户实证）⭐⭐⭐⭐⭐
+    ///   ⇒ 站方 `loginUrl` 是 JS 时走这条（它多半会 `java.startBrowser(...)` 弹内置浏览器）
+    ///   ⚠️ 纯 URL 的 loginUrl **不走这条**（当 JS 跑会语法错）⇒ 宿主直接开浏览器
+    func loginRun(source: BookSource) async throws -> Bool {
+        let dto: LoginResultDTO = try await call("loginRun", json([:]), as: LoginResultDTO.self, source: source)
+        if !dto.error.isEmpty { throw ServiceError.engineFailed(dto.error) }
+        return dto.ok
+    }
+
     /// ⭐⭐⭐⭐⭐ **「退出登录」**（柴阅同款判据：行里 action 含 `logout` 的那个）⭐⭐⭐
     func loginLogout(source: BookSource) async throws -> Bool {
         let dto: LoginResultDTO = try await call("loginLogout", json([:]), as: LoginResultDTO.self, source: source)

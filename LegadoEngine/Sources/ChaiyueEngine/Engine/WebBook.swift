@@ -323,6 +323,21 @@ public final class WebBook: Sendable {
         }
     }
 
+    /// ⭐⭐⭐⭐⭐ **没有登录界面（loginUi 为空）的源：直接跑站方登录脚本**（2026-12-04 用户：
+    /// 「有些源的登录就是没有 ui 的，他们直接进网页登录的，这种应该要弹出登录浏览器的呀」）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️ **为什么必须单独有它**：
+    ///   柴阅的 `login(formData:)` 在 **formData 为空时直接 return**（连 `runLogin()` 都不跑，
+    ///   还把 `loginInfo` 清了）⇒ 「登录 = 打开网页」的源点主「登录」**什么都不发生** ⭐⭐⭐
+    ///   ⇒ 这个入口跑 `loginJs`（站方 `loginUrl` 的脚本）⇒ 站方 `java.startBrowser(...)` 会弹内置浏览器
+    /// ⚠️ **纯 URL 的 loginUrl 由宿主直接开浏览器**（当 JS 跑会语法错）
+    public func runLoginScript() async throws {
+        _ = try await run(watchCookies: true) { session -> Bool in
+            try session.runLoginScript()
+            return true
+        }
+    }
+
     public var loginHeader: String? {
         SourceState(key: source.bookSourceUrl, env: environment).loginHeader
     }
