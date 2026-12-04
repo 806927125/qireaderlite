@@ -51,6 +51,59 @@ struct ExploreView: View {
         return SourceLoginOptions.hasLogin(loginUi: s.loginUi, loginUrl: s.loginUrl)
     }
 
+    /// ⭐⭐⭐⭐⭐ **顶栏的「人头 + 分类名」胶囊**（拆成独立属性）⭐⭐⭐⭐⭐
+    ///   ⚠️ 2026-12-04 CI 实锤：加了一个修饰符后 body 那个大表达式**类型检查超时**
+    ///     （error: the compiler is unable to type-check this expression in reasonable time）
+    ///     ⇒ 按编译器建议**拆成独立子表达式** ⇒ body 轻下来 ⭐⭐⭐
+    private var navCapsule: some View {
+            // ⭐⭐⭐⭐⭐ **一个玻璃胶囊里两个点击区**（2026-12-03 用户「我要的是点人头弹出登录窗」）⭐⭐⭐⭐⭐
+            //   ① 左边的人头 ⇒ **弹书源登录窗**（只有当前书源有登录选项才出现）⭐⭐⭐
+            //   ② 右边的分类名 + 箭头 ⇒ 开分类选择页（跟以前一样）⭐⭐⭐
+            //   ⚠️ 玻璃**挂在容器上**（不是挂在某个按钮上）⇒ 两段共用一块玻璃 ⇒ 看起来还是**一个胶囊**⭐⭐⭐
+            //   ⚠️ 两段是**两个独立 Button** ⇒ 点人头**不会**误开分类页 ⭐⭐⭐
+            //   ⚠️ **别把 Button 套进 Button 的 label** ⇒ 外层会吃掉点击 ⇒ 人头永远点不动 ⭐⭐⭐
+            HStack(spacing: 0) {
+                // 分类胶囊放导航栏，跟返回键平齐一行。
+                // 之前它跟内容区里的书源名挤在一起，看起来是错位的。
+                // ⚠️ **筛选不在顶栏**（2026-10-22 用户反馈「栖阅是弄一行胶囊的」）
+                //   ⇒ 筛选胶囊行放在**内容区顶部**（跟栖阅一样）
+                if currentHasLogin {
+                    Button { showLogin = true } label: {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.sub)
+                            .padding(.leading, 13)
+                            .padding(.trailing, 6)
+                            .frame(height: 34)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button { showCategoryPicker = true } label: {
+                    HStack(spacing: 4) {
+                        Text(selected?.title ?? "选分类")
+                            .font(.system(size: 14, weight: .medium))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .padding(.leading, currentHasLogin ? 3 : 13)
+                    .padding(.trailing, 13)
+                    .frame(height: 34)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(kinds.isEmpty)
+            }
+            .liquidGlass(cornerRadius: 999)
+            // ⭐⭐⭐⭐⭐ **关掉系统给 toolbar 项的那层玻璃**（2026-12-04 用户第三次截图实证）⭐⭐⭐⭐⭐
+            //   ⚠️ iOS 26 会**自动**给 toolbar 项套 Liquid Glass ⇒ 我们再叠自己的 liquidGlass = **双层**
+            //     ⇒ 前两版我改的是「下面那排筛选胶囊」（Menu → Button），**改错了地方** ⭐⭐⭐
+            //   ⇒ 正解：保留我们这层（形状/浓度都由我们说了算），把系统那层**显式藏掉** ⇒ 只剩一层
+        .sharedBackgroundVisibility(.hidden)
+    }
+
     var body: some View {
         ZStack {
             PageBackdrop()
@@ -65,52 +118,7 @@ struct ExploreView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                // ⭐⭐⭐⭐⭐ **一个玻璃胶囊里两个点击区**（2026-12-03 用户「我要的是点人头弹出登录窗」）⭐⭐⭐⭐⭐
-                //   ① 左边的人头 ⇒ **弹书源登录窗**（只有当前书源有登录选项才出现）⭐⭐⭐
-                //   ② 右边的分类名 + 箭头 ⇒ 开分类选择页（跟以前一样）⭐⭐⭐
-                //   ⚠️ 玻璃**挂在容器上**（不是挂在某个按钮上）⇒ 两段共用一块玻璃 ⇒ 看起来还是**一个胶囊**⭐⭐⭐
-                //   ⚠️ 两段是**两个独立 Button** ⇒ 点人头**不会**误开分类页 ⭐⭐⭐
-                //   ⚠️ **别把 Button 套进 Button 的 label** ⇒ 外层会吃掉点击 ⇒ 人头永远点不动 ⭐⭐⭐
-                HStack(spacing: 0) {
-                    // 分类胶囊放导航栏，跟返回键平齐一行。
-                    // 之前它跟内容区里的书源名挤在一起，看起来是错位的。
-                    // ⚠️ **筛选不在顶栏**（2026-10-22 用户反馈「栖阅是弄一行胶囊的」）
-                    //   ⇒ 筛选胶囊行放在**内容区顶部**（跟栖阅一样）
-                    if currentHasLogin {
-                        Button { showLogin = true } label: {
-                            Image(systemName: "person.crop.circle.fill")
-                                .font(.system(size: 14))
-                                .foregroundStyle(Theme.sub)
-                                .padding(.leading, 13)
-                                .padding(.trailing, 6)
-                                .frame(height: 34)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Button { showCategoryPicker = true } label: {
-                        HStack(spacing: 4) {
-                            Text(selected?.title ?? "选分类")
-                                .font(.system(size: 14, weight: .medium))
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 10, weight: .semibold))
-                        }
-                        .foregroundStyle(Theme.ink)
-                        .padding(.leading, currentHasLogin ? 3 : 13)
-                        .padding(.trailing, 13)
-                        .frame(height: 34)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(kinds.isEmpty)
-                }
-                .liquidGlass(cornerRadius: 999)
-                // ⭐⭐⭐⭐⭐ **关掉系统给 toolbar 项的那层玻璃**（2026-12-04 用户第三次截图实证）⭐⭐⭐⭐⭐
-                //   ⚠️ iOS 26 会**自动**给 toolbar 项套 Liquid Glass ⇒ 我们再叠自己的 liquidGlass = **双层**
-                //     ⇒ 前两版我改的是「下面那排筛选胶囊」（Menu → Button），**改错了地方** ⭐⭐⭐
-                //   ⇒ 正解：保留我们这层（形状/浓度都由我们说了算），把系统那层**显式藏掉** ⇒ 只剩一层
-                .sharedBackgroundVisibility(.hidden)
+                navCapsule
             }
         }
         .task {

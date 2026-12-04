@@ -22,7 +22,7 @@ if node $GATE > $TMP/base.txt 2>&1; then ok 0 '基线：门禁通过'; else ok 1
 cat > $TMP/a.py <<'PY'
 p='QiReaderLite/Features/Explore/ExploreView.swift'
 s=open(p,encoding='utf-8').read()
-old='                .sharedBackgroundVisibility(.hidden)\n'
+old='        .sharedBackgroundVisibility(.hidden)\n'
 assert old in s, 'anchor a'
 open(p,'w',encoding='utf-8').write(s.replace(old,'',1))
 print('     (顶栏不再藏系统玻璃 ⇒ 又变双层)')

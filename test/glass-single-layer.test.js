@@ -46,12 +46,15 @@ const raw = fs.readFileSync(FILE, 'utf8');
 const code = stripComments(raw);
 
 console.log('\n── ① 顶栏「分类按钮」（ToolbarItem）：系统那层玻璃必须显式藏掉 ──');
-const tb = /ToolbarItem\(placement: \.topBarTrailing\)[\s\S]{0,2600}?\n            \}/.exec(code);
-const tbSrc = tb ? tb[0] : '';
-ok(tbSrc.length > 0, '① 能定位到顶栏分类按钮（ToolbarItem）');
-ok(/\.liquidGlass\(cornerRadius: 999\)/.test(tbSrc), '① 我们自己那层玻璃还在（形状/浓度由我们说了算）');
-ok(/\.sharedBackgroundVisibility\(\.hidden\)/.test(tbSrc),
+// ⚠️ 2026-12-04 CI 实锤：加了这个修饰符后 body 类型检查超时 ⇒ 已把整块拆成独立属性 navCapsule ⭐⭐⭐
+const nav = /private var navCapsule[\s\S]{0,3200}?\n    \}/.exec(code);
+const navSrc = nav ? nav[0] : '';
+ok(navSrc.length > 0, '① 能定位到 navCapsule（顶栏分类按钮）');
+ok(/\.liquidGlass\(cornerRadius: 999\)/.test(navSrc), '① 我们自己那层玻璃还在（形状/浓度由我们说了算）');
+ok(/\.sharedBackgroundVisibility\(\.hidden\)/.test(navSrc),
    '① ⭐ 系统给 toolbar 项的玻璃被显式藏掉（只剩一层）');
+ok(/ToolbarItem\(placement: \.topBarTrailing\)\s*\{\s*navCapsule\s*\}/.test(code),
+   '① toolbar 里挂的就是它（拆成独立属性 ⇒ body 不会类型检查超时）');
 
 console.log('\n── ② 筛选胶囊：保持原样（用户明确要求），不许再改成 Button/popover ──');
 const chip = /private func filterChip[\s\S]{0,2600}?\n    \}/.exec(code);
