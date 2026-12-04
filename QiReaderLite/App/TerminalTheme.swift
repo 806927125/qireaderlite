@@ -34,8 +34,13 @@ private func dyn(_ darkHex: UInt32, _ lightHex: UInt32,
 
 /// 终端配色（深色 = 原型 CSS 变量逐字搬过来；浅色 = 同一套品牌色的日间版）
 enum Terminal {
-    /// 底色：深空 #070912 / 浅色 #F2F5FC
-    static let bg = dyn(0x070912, 0xF2F5FC)
+    /// 底色（平涂用）：深空 #070912 / 浅色 #F2F6FB
+    static let bg = dyn(0x070912, 0xF2F6FB)
+    /// ⭐⭐⭐ **页面底的纵向渐变**（2026-12-05 用户：「换成初版的青蓝底不错」）⭐⭐⭐
+    ///   ⇒ 初版（`cbaf295` 栖阅那套）的浅蓝白渐变：顶 #DAE5F6 → 底 #F2F6FB
+    ///   ⇒ 深色档两色相同 = 原来的平涂深空 ⭐⭐⭐
+    static let pageTop = dyn(0x070912, 0xDAE5F6)
+    static let pageBottom = dyn(0x070912, 0xF2F6FB)
     /// 主文字：#eef2ff / #1A1F36
     static let ink = dyn(0xEEF2FF, 0x1A1F36)
     /// 次级文字：rgba(238,242,255,.55) / rgba(26,31,54,.58)
@@ -119,8 +124,11 @@ struct TerminalBackdrop: View {
 
     var body: some View {
         ZStack {
-            // ① 底：深空 + 两团大范围辉光（径向渐变，**不 blur**）⭐⭐⭐
-            Terminal.bg.ignoresSafeArea()
+            // ① 底：纵向渐变（深色 = 平涂深空；浅色 = 初版那套浅蓝白渐变）
+            //   + 两团大范围辉光（径向渐变，**不 blur**）⭐⭐⭐
+            LinearGradient(colors: [Terminal.pageTop, Terminal.pageBottom],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
             GeometryReader { geo in
                 let w = geo.size.width, h = geo.size.height
                 ZStack {

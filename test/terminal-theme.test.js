@@ -124,6 +124,10 @@ ok(/private func dyn\(/.test(theme) && /UIColor \{ traits in/.test(theme),
 for (const key of ['bg', 'ink', 'dim', 'cyan', 'violet', 'pink', 'glass', 'glass2', 'edge', 'track', 'spine', 'tagPink']) {
   ok(theme.includes('static let ' + key + ' = dyn('), `⭐⭐⭐ ${key} 是动态色（深浅两套）`);
 }
+ok(/static let pageTop = dyn\(0x070912, 0xDAE5F6\)/.test(theme) &&
+   /static let pageBottom = dyn\(0x070912, 0xF2F6FB\)/.test(theme) &&
+   /LinearGradient\(colors: \[Terminal\.pageTop, Terminal\.pageBottom\]/.test(theme),
+   '⭐⭐⭐ 日间底色 = 初版那套浅蓝白渐变（顶 #DAE5F6 → 底 #F2F6FB）');
 ok(/glow1 = dyn\(/.test(theme) && /orb1 = dyn\(/.test(theme),
    '⭐⭐⭐ 背景的辉光 / 光球也是动态色（浅色底上是淡彩）');
 ok(/let dot: Color = scheme == \.dark/.test(theme) && /Color\(red: 0\.42, green: 0\.50, blue: 0\.86\)/.test(theme),

@@ -13,9 +13,9 @@ import SwiftUI
 //    这里用 GlassBackdrop 的半透明符号点缀替代观感，素材另换开源图。
 
 extension Theme {
-    /// 页面底色：**深空渐变**（星澜终端，2026-11-24）
-    static let pageTop = Terminal.bg
-    static let pageBottom = Terminal.bg
+    /// 页面底色：纵向渐变（深色 = 深空平涂；浅色 = 初版那套浅蓝白 #DAE5F6 → #F2F6FB）
+    static let pageTop = Terminal.pageTop
+    static let pageBottom = Terminal.pageBottom
     /// 标签配色（终端的胶囊是多色的：青/紫/粉）
     static let tagPurple = Terminal.violet
     static let tagGreen = Terminal.cyan
