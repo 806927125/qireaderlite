@@ -92,8 +92,12 @@ mut '变异 L2' '拖动路径不建逐帧驱动 ⇒ 松手后没人推进，盖�
         settling = false'
 mut '变异 C1' '覆盖又映射回 slide ⇒ 覆盖变平移' \
   "$SRC/WebReaderEngine.swift" 'settings.pageStyle == .slide ? "cover" : "slide"' 'settings.pageStyle == .slide ? "slide" : "slide"'
-mut '变异 C2' '旧页垫到网页上面 ⇒ 变成旧页滑走 = 平移' \
-  "$SRC/WebReaderEngine.swift" 'host.view.insertSubview(cover, belowSubview: self.engine.webView)' 'host.view.addSubview(cover)'
+mut '变异 C2' '旧页又垫回网页下面 ⇒ 变成新页滑进来盖住旧页（方向反了）' \
+  "$SRC/WebReaderEngine.swift" 'host.view.addSubview(cover)
+                self.coverView = cover' 'host.view.insertSubview(cover, belowSubview: self.engine.webView)
+                self.coverView = cover'
+mut '变异 C4' '补完时旧页不滑出屏幕 ⇒ 卡在半路' \
+  "$SRC/WebReaderEngine.swift" 'commit ? (coverForward ? -width : width) : 0' 'commit ? 0 : 0'
 mut '变异 C3' '「无」的兜底去掉 ⇒ 横向一划没反应' \
   "$SRC/WebReaderRuntime.swift" "cfg.turn === 'wave' || cfg.turn === 'none'" "cfg.turn === 'wave'"
 mut '变异 N' '波前方向反了 ⇒ 前进时新页从左边揭开，和参考视频正好相反' \

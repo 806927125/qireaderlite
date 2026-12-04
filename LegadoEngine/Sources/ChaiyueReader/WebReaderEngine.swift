@@ -1548,9 +1548,10 @@ struct WebReaderView: UIViewControllerRepresentable {
 
         // MARK: - 覆盖（新页盖上来，旧页不动）
 
-        /// 网页主题的覆盖翻页：旧页截一张**垫在网页下面**，网页瞬间滚到目标页，
-        /// 再把网页自己从屏边滑进来 ⇒ 新页盖在旧页上面、旧页纹丝不动。
-        /// 和「平移」的区别就在这里：平移是两页一起走，覆盖是只有新页走。
+        /// 网页主题的覆盖翻页（照原生那套的定义：**当前页滑走露出下一页**）：
+        /// 旧页截一张**盖在网页上面**，网页瞬间滚到目标页（静止不动），再把旧页自己滑走。
+        /// 和「平移」的区别就在这里：平移是两页一起走，覆盖是只有上层（旧页）走。
+        /// ⚠️ build385 做反了（新页滑进来盖住旧页），已按原定义改回。
         private func runCover(forward: Bool, to: Int, interactive: Bool = false) {
             guard let model, model.settings.pageStyle == .slide, to >= 0 else { return }
             if coverBusy { finishCover(committed: true) }
@@ -1575,8 +1576,8 @@ struct WebReaderView: UIViewControllerRepresentable {
                 cover.frame = self.engine.webView.frame
                 cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 cover.isUserInteractionEnabled = false
-                // ⚠️ 必须垫在网页**下面**：网页滑进来时露出来的那一条才是旧页
-                host.view.insertSubview(cover, belowSubview: self.engine.webView)
+                // ⚠️ 旧页必须盖在网页**上面**：网页已经是目标页了（静止），滑走的是旧页这一层
+                host.view.addSubview(cover)
                 self.coverView = cover
                 self.engine.call("arm", true, self.coverShot)
                 self.engine.call("hold", to, self.coverShot)
@@ -1588,7 +1589,7 @@ struct WebReaderView: UIViewControllerRepresentable {
             }
         }
 
-        /// 网页报「已经滚到目标页并画好了」：把网页挪到屏边外，然后滑进来
+        /// 网页报「已经滚到目标页并画好了」：目标页已经在底下摆好了，开始滑走旧页
         private func coverCaptured(token shot: Int) {
             guard coverBusy, shot == coverShot, !coverReady else { return }
             guard coverView != nil else {
@@ -1604,15 +1605,12 @@ struct WebReaderView: UIViewControllerRepresentable {
             }
         }
 
-        /// 跟手：网页的横向偏移跟着手指走（dx 按页宽归一）
+        /// 跟手：旧页这一层的横向偏移跟着手指走（dx 按页宽归一，前进时为负）
         private func coverDrag(dx: CGFloat) {
             guard coverBusy, coverInteractive else { return }
             coverPendingDX = dx
-            guard coverReady else { return }
-            let web = engine.webView
-            let width = web.bounds.width
-            let startX: CGFloat = coverForward ? width : -width
-            web.transform = CGAffineTransform(translationX: startX + dx * width, y: 0)
+            guard coverReady, let cover = coverView else { return }
+            cover.transform = CGAffineTransform(translationX: dx * cover.bounds.width, y: 0)
         }
 
         /// 松手：补完（盖满）或退回（滑回屏外）
@@ -1626,12 +1624,16 @@ struct WebReaderView: UIViewControllerRepresentable {
         }
 
         private func settleCover(commit: Bool) {
-            let web = engine.webView
-            let width = web.bounds.width
-            let target: CGFloat = commit ? 0 : (coverForward ? width : -width)
+            guard let cover = coverView else {
+                finishCover(committed: commit)
+                return
+            }
+            let width = cover.bounds.width
+            // 补完 = 旧页整个滑出屏幕；取消 = 滑回原位（底下那页再落回原来那一页）
+            let target: CGFloat = commit ? (coverForward ? -width : width) : 0
             UIView.animate(withDuration: commit ? 0.32 : 0.24, delay: 0,
                            options: [.curveEaseOut, .allowUserInteraction]) {
-                web.transform = CGAffineTransform(translationX: target, y: 0)
+                cover.transform = CGAffineTransform(translationX: target, y: 0)
             } completion: { [weak self] _ in
                 self?.finishCover(committed: commit)
             }
@@ -1649,7 +1651,6 @@ struct WebReaderView: UIViewControllerRepresentable {
             coverFrom = -1
             coverView?.removeFromSuperview()
             coverView = nil
-            engine.webView.transform = .identity
             coverBusy = false
             coverReady = false
             coverInteractive = false

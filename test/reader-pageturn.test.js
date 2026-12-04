@@ -200,11 +200,15 @@ const stripComments = (s) => {
   ok(engine.includes('case "cover":') && engine.includes('case "coverDrag":') && engine.includes('case "coverEnd":'),
      '⑧ 原生接住覆盖的三条消息');
   ok(engine.includes('runCover(forward:'),
-     '⑧ 原生真的放覆盖（旧页垫在网页下面 → 网页瞬间滚到目标页 → 网页自己滑进来）');
-  ok(engine.includes('insertSubview(cover, belowSubview: self.engine.webView)'),
-     '⑧ 旧页必须垫在网页**下面**（垫在上面就变成旧页滑走 = 平移）');
-  ok(engine.includes('web.transform = CGAffineTransform(translationX: startX + dx * width, y: 0)'),
-     '⑧ 跟手：网页的横向偏移跟着手指走');
+     '⑧ 原生真的放覆盖（旧页盖在网页上面 → 网页瞬间滚到目标页 → 旧页自己滑走）');
+  const WS8 = new RegExp('[' + String.fromCharCode(32, 9, 13, 10) + ']+', 'g');
+  const engineFlat = engine.replace(WS8, '');
+  ok(engineFlat.includes('host.view.addSubview(cover)self.coverView=cover'),
+     '⑧ 旧页这一层盖在网页**上面**（底下那页已经是目标页、静止不动）');
+  ok(engine.includes('cover.transform = CGAffineTransform(translationX: dx * cover.bounds.width, y: 0)'),
+     '⑧ 跟手：旧页这一层的横向偏移跟着手指走');
+  ok(engine.includes('commit ? (coverForward ? -width : width) : 0'),
+     '⑧ 补完 = 旧页整个滑出屏幕；取消 = 滑回原位');
   ok(runtime.includes("cfg.turn === 'wave' || cfg.turn === 'none'"),
      '⑧ 「无」这一档横向一划直接跳页（viewport 已经不许滚了）');
 }
