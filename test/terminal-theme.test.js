@@ -103,16 +103,39 @@ const app = read('App/QiReaderLiteApp.swift');
 ok(/GlassTintStore\.percent == 45/.test(app) && /GlassTintStore\.percent = 8/.test(app),
    '⭐⭐⭐ 旧默认 45 会被一次性对齐到 8（用户自己调过的不动）');
 
-// ── ③b ⭐⭐⭐⭐⭐ **必须强制深色外观**（2026-11-24 真机：「这些按钮太白了」）⭐⭐⭐⭐⭐
-//   ⇒ 下拉菜单 / 筛选胶囊 / 标签栏 / 分类筛选页的按钮 / 阅读页底部面板
-//     **全是系统玻璃**（iOS 26 的 `.glassEffect`）⇒ **系统按「当前外观」渲染** ⭐⭐⭐
-//   ⇒ App 以前**从来没强制过外观** ⇒ 跟系统走（浅色）⇒ 深空底上变成**一排乳白板** ⭐⭐⭐
-//   ⇒ 正解：**根部 `.preferredColorScheme(.dark)`** ⇒ 一处 ⇒ 系统玻璃全切深色 ⭐⭐⭐
-const appRoot = app;
-ok(/preferredColorScheme\(\.dark\)/.test(appRoot),
-   '⭐⭐⭐⭐⭐ App 根部强制了深色外观（系统玻璃不再渲染成乳白）');
-ok(!/preferredColorScheme\(\.light\)/.test(appRoot),
-   '⭐⭐⭐⭐⭐ 没有任何地方把外观改回浅色');
+// ── ③b ⭐⭐⭐⭐⭐ **外壳外观 = 设置里的「外观」**（2026-12-04 用户：「太黑了，日间模式重新设计」）⭐⭐⭐⭐⭐
+//   ⇒ 2026-11-24 曾**写死 `.dark`**：那时配色只有深空一套，而系统玻璃跟系统走浅色
+//     ⇒ 深空底上变成一排乳白板 ⇒ 只能强制深色 ⭐⭐⭐
+//   ⇒ 现在配色是**深浅两套动态色** ⇒ 浅色外观下系统玻璃本来就该是浅色 ⇒ 不用再写死 ⭐⭐⭐
+const rootView = read('App/RootView.swift');
+const components = read('App/Components.swift');
+const settingsView = read('Features/Settings/SettingsView.swift');
+ok(/preferredColorScheme\(ShellAppearance\.scheme\(shellAppearance\)\)/.test(rootView),
+   '⭐⭐⭐⭐⭐ 外壳外观由「外观」设置决定（浅色 / 深色 / 跟随系统）');
+ok(!/preferredColorScheme\(\.dark\)/.test(app),
+   '⭐⭐⭐⭐⭐ 根部不再写死深色（有日间模式了）');
+ok(/enum ShellAppearance/.test(app) && /static let key = "shell\.appearance"/.test(app),
+   '⭐⭐⭐⭐⭐ 外壳外观的枚举与存储键在');
+ok(/static func scheme\(_ raw: String\) -> ColorScheme\?/.test(app),
+   '⭐⭐⭐⭐⭐ scheme() 返回可选：nil = 跟随系统');
+// ⭐⭐⭐ 配色必须是**动态色**（`UIColor { traits in }`）⇒ 页面里照旧只写 Terminal.xxx
+ok(/private func dyn\(/.test(theme) && /UIColor \{ traits in/.test(theme),
+   '⭐⭐⭐⭐⭐ 配色走动态色（深浅两套），页面里照旧只写 Terminal.xxx');
+for (const key of ['bg', 'ink', 'dim', 'cyan', 'violet', 'pink', 'glass', 'glass2', 'edge', 'track', 'spine', 'tagPink']) {
+  ok(theme.includes('static let ' + key + ' = dyn('), `⭐⭐⭐ ${key} 是动态色（深浅两套）`);
+}
+ok(/glow1 = dyn\(/.test(theme) && /orb1 = dyn\(/.test(theme),
+   '⭐⭐⭐ 背景的辉光 / 光球也是动态色（浅色底上是淡彩）');
+ok(/let dot: Color = scheme == \.dark/.test(theme) && /Color\(red: 0\.42, green: 0\.50, blue: 0\.86\)/.test(theme),
+   '⭐⭐⭐ 星点跟着外观走（浅色底上白点看不见 ⇒ 换成淡蓝紫）');
+ok(/toolbarColorScheme\(scheme, for: \.navigationBar\)/.test(rootView) &&
+   /toolbarColorScheme\(scheme, for: \.tabBar\)/.test(rootView),
+   '⭐⭐⭐⭐⭐ 导航栏 / 标签栏的配色跟着外观走（不再写死 .dark）');
+ok(/minVeil: light \? 0\.42 : 0/.test(components),
+   '⭐⭐⭐⭐⭐ 浅色底上卡片要有白纱下限（`.clear` 玻璃没有磨砂底，不给下限就是看不见的卡片）');
+ok(/Picker\("外观", selection: \$shellAppearance\)/.test(settingsView) &&
+   /ShellAppearance\.title\(shellAppearance\)/.test(settingsView),
+   '⭐⭐⭐⭐⭐ 设置页有「外观」这一项（跟随系统 / 浅色 / 深色）');
 
 // ── ④ ⭐⭐⭐⭐⭐ **发现页的筛选键必须还在**（用户明确要求）⭐⭐⭐⭐⭐ ──
 const explore = read('Features/Explore/ExploreView.swift');

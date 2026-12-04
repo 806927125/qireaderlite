@@ -62,15 +62,12 @@ struct QiReaderLiteApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                // ⭐⭐⭐⭐⭐ **强制深色外观**（2026-11-24 星澜终端真机反馈：「这些按钮太白了」）⭐⭐⭐⭐⭐
-                //   ⇒ **症状**：下拉菜单 / 筛选胶囊 / 标签栏 / 分类筛选页的按钮 / 阅读页底部面板
-                //     **全是乳白色**（深空底上像一排白板）⭐⭐⭐
-                //   ⇒ **根因**：那些是**系统玻璃**（iOS 26 的 `.glassEffect`）⇒ **系统按「当前外观」渲染** ⭐⭐⭐
-                //     ⇒ App 以前**从来没强制过外观** ⇒ 跟系统走（浅色）⇒ 系统玻璃出乳白 ⭐⭐⭐
-                //   ⇒ **正解**：**根部强制 `.dark`** ⇒ 一处 ⇒ 所有系统玻璃/菜单/弹窗/搜索框
-                //     全都切到**深色玻璃** ⇒ 跟深空底融在一起 ⭐⭐⭐⭐⭐
-                //   ⇒ ⚠️ **阅读正文不受影响**：纸色主题是**写死的颜色** ⇒ 照旧；只有「跟随系统」那一档会变深 ⭐⭐⭐
-                .preferredColorScheme(.dark)
+                // ⭐⭐⭐⭐⭐ **外壳外观由「外观」设置决定**（2026-12-04 用户：「太黑了，日间模式重新设计」）⭐⭐⭐⭐⭐
+                //   ⇒ 2026-11-24 曾在这里**写死 `.dark`**：那时系统玻璃（`.glassEffect`）跟系统走浅色，
+                //     在深空底上变成一排乳白板 ⇒ 只能强制深色 ⭐⭐⭐
+                //   ⇒ 现在配色是**深浅两套动态色**（`Terminal.xxx` 走 `UIColor { traits in }`）
+                //     ⇒ 浅色外观下系统玻璃本来就该是浅色 ⇒ **不用再写死** ⇒ 交给 `RootView` 按设置施加 ⭐⭐⭐
+                //   ⇒ ⚠️ **阅读正文不受影响**：阅读器那层自己 `.preferredColorScheme`，纸色主题是写死的颜色 ⭐⭐⭐
                 .environmentObject(sources)
                 .environmentObject(library)
                 // ⭐⭐⭐ **文件 / 分享进来的书源**（2026-10-26）
@@ -103,6 +100,33 @@ struct QiReaderLiteApp: App {
                 )) { item in
                     BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish)
                 }
+        }
+    }
+}
+
+// MARK: - 外壳外观
+
+/// ⭐⭐⭐ **外壳（书架/发现/搜索/设置/详情/弹窗）的深浅色** —— 阅读器有自己那一套，不受它影响 ⭐⭐⭐
+enum ShellAppearance {
+    static let key = "shell.appearance"
+    static let auto = "system"
+    static let light = "light"
+    static let dark = "dark"
+
+    /// `nil` = 跟随系统（`.preferredColorScheme(nil)`）
+    static func scheme(_ raw: String) -> ColorScheme? {
+        switch raw {
+        case light: return .light
+        case dark: return .dark
+        default: return nil
+        }
+    }
+
+    static func title(_ raw: String) -> String {
+        switch raw {
+        case light: return "浅色"
+        case dark: return "深色"
+        default: return "跟随系统"
         }
     }
 }

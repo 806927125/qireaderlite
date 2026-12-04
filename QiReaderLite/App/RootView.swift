@@ -2,6 +2,13 @@ import SwiftUI
 
 struct RootView: View {
     @State private var tab = 0
+    /// 外壳外观：浅色 / 深色 / 跟随系统（默认跟随系统）
+    @AppStorage(ShellAppearance.key) private var shellAppearance: String = ShellAppearance.auto
+    /// ⚠️ 这里读到的是**系统**外观（`.preferredColorScheme` 施加在下面的 TabView 上，不影响本层）
+    @Environment(\.colorScheme) private var systemScheme
+
+    /// 真正生效的那一套：设置写了就用设置，没写就跟随系统
+    private var scheme: ColorScheme { ShellAppearance.scheme(shellAppearance) ?? systemScheme }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -28,17 +35,18 @@ struct RootView: View {
                 .tag(3)
         }
         .tint(Theme.accent)
-        // ⭐⭐⭐⭐⭐ **导航栏：深色玻璃**（星澜终端）⭐⭐⭐⭐⭐
-        //   ⇒ `.toolbarColorScheme(.dark)` ⇒ 标题/按钮自动变浅色（深底上才看得见）⭐⭐⭐
-        //   ⇒ `.ultraThinMaterial` ⇒ 毛玻璃底 ⇒ 底下的深空背景隐约透出来 ⭐⭐⭐
+        .preferredColorScheme(ShellAppearance.scheme(shellAppearance))
+        // ⭐⭐⭐⭐⭐ **导航栏：玻璃**（星澜终端）⭐⭐⭐⭐⭐
+        //   ⇒ `.toolbarColorScheme(scheme)` ⇒ 标题/按钮跟着外观走（深底浅字、浅底深字）⭐⭐⭐
+        //   ⇒ `.ultraThinMaterial` ⇒ 毛玻璃底 ⇒ 底下的背景隐约透出来 ⭐⭐⭐
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbarColorScheme(scheme, for: .navigationBar)
         // ⭐⭐⭐ **标签栏【不要】再叠一层 material** ⭐⭐⭐
         //   ⇒ iOS 26 的 `TabView` 标签栏**本身就是系统液态玻璃**（自带高光和描边）⭐⭐⭐
         //   ⇒ 再叠 `.ultraThinMaterial` ⇒ **两个玻璃打架** ⇒ 出来是一坨灰糊（本仓库踩过）⭐⭐⭐
         //   ⇒ 只把配色切到深色，让系统玻璃自己在深空底上工作 ⭐⭐⭐
-        .toolbarColorScheme(.dark, for: .tabBar)
+        .toolbarColorScheme(scheme, for: .tabBar)
     }
 }
 

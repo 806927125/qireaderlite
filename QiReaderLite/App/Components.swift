@@ -44,6 +44,8 @@ struct PageBackdrop: View {
 // MARK: - 玻璃卡片
 
 struct GlassCard: ViewModifier {
+    /// ⭐⭐⭐ 浅色底上「通透玻璃」等于没有卡片 ⇒ 白纱要一个下限 ⭐⭐⭐
+    @Environment(\.colorScheme) private var scheme
     var cornerRadius: CGFloat = 18
     var strong = false
     /// 档位：大卡片默认走 **`.clear`（通透）**。
@@ -62,17 +64,18 @@ struct GlassCard: ViewModifier {
         //        部署目标已 iOS 26，这档只是老 SDK 兜底
         //    而且系统 glass 自带高光和描边，**再叠 background / overlay / shadow 会打架**，
         //    叠出来的效果是"半透明白卡片"，不是液态玻璃 —— 这坑我踩过一次。
+        // ⭐⭐⭐ 玻璃里透出的环境色收进主题层（深色很薄 / 浅色更实）⭐⭐⭐
+        let light = scheme == .light
         content.liquidGlass(
             cornerRadius: cornerRadius,
-            // ⭐⭐⭐ **深色底的玻璃：白纱要很薄**（原型 rgba(255,255,255,.06)）⭐⭐⭐
-            //   ⇒ 以前是 .30/.22 ⇒ 那是**浅色底**上的参数 ⇒ 深空底上会糊成一片乳白 ⭐⭐⭐
             tint: strong
-                ? [Color.white.opacity(0.12), Terminal.bg.opacity(0.06)]
-                : [Color.white.opacity(0.08), Terminal.bg.opacity(0.04)],
+                ? [Terminal.cardTintStrong, Terminal.cardTintStrong2]
+                : [Terminal.cardTint, Terminal.cardTint2],
             strength: strong ? 1.15 : 1.0,
             variant: variant,
-            // 大卡片不设白纱下限 —— 它就是要能一路透到底（透出底下的彩色光斑）
-            minVeil: 0
+            // 深色底：大卡片不设白纱下限 —— 它就是要能一路透到底（透出底下的彩色光斑）
+            // 浅色底：`.clear` 玻璃没有磨砂底，不给白纱下限的话浅底上就是「看不见的卡片」
+            minVeil: light ? 0.42 : 0
         )
     }
 }

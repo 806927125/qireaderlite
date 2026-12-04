@@ -16,26 +16,47 @@ import UIKit
 //      ⇒ 不要去每个页面里手改颜色（会漂）⭐⭐⭐
 // =============================================================================
 
-/// 终端配色（原型 CSS 变量逐字搬过来）
+/// ⭐⭐⭐⭐⭐ **动态色**：同一个常量在深色 / 浅色下各取一套 ⭐⭐⭐⭐⭐
+///   ⇒ 页面里照旧只写 `Terminal.ink` ⇒ **加日间模式 / 换肤都只改这一处**，不会漂 ⭐⭐⭐
+///   ⚠️ 用 `UIColor { traits in }`（不是 `@Environment`）⇒ 静态常量也能跟着外观走 ⭐⭐⭐
+private func dyn(_ darkHex: UInt32, _ lightHex: UInt32,
+                 darkAlpha: Double = 1, lightAlpha: Double = 1) -> Color {
+    Color(uiColor: UIColor { traits in
+        let isDark = traits.userInterfaceStyle == .dark
+        let hex = isDark ? darkHex : lightHex
+        let alpha = isDark ? darkAlpha : lightAlpha
+        return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255,
+                       green: CGFloat((hex >> 8) & 0xFF) / 255,
+                       blue: CGFloat(hex & 0xFF) / 255,
+                       alpha: CGFloat(alpha))
+    })
+}
+
+/// 终端配色（深色 = 原型 CSS 变量逐字搬过来；浅色 = 同一套品牌色的日间版）
 enum Terminal {
-    /// 底色 #070912
-    static let bg = Color(red: 0.027, green: 0.035, blue: 0.071)
-    /// 主文字 #eef2ff
-    static let ink = Color(red: 0.933, green: 0.949, blue: 1.0)
-    /// 次级文字 rgba(238,242,255,.55)
-    static let dim = Color(red: 0.933, green: 0.949, blue: 1.0).opacity(0.55)
-    /// 青 #7dd3fc
-    static let cyan = Color(red: 0.490, green: 0.827, blue: 0.988)
-    /// 紫 #c084fc
-    static let violet = Color(red: 0.753, green: 0.518, blue: 0.988)
-    /// 粉 #f0abfc
-    static let pink = Color(red: 0.941, green: 0.671, blue: 0.988)
-    /// 玻璃底 rgba(255,255,255,.06)
-    static let glass = Color.white.opacity(0.06)
-    /// 玻璃底（第二层）rgba(255,255,255,.11)
-    static let glass2 = Color.white.opacity(0.11)
-    /// 描边 rgba(255,255,255,.14)
-    static let edge = Color.white.opacity(0.14)
+    /// 底色：深空 #070912 / 浅色 #F2F5FC
+    static let bg = dyn(0x070912, 0xF2F5FC)
+    /// 主文字：#eef2ff / #1A1F36
+    static let ink = dyn(0xEEF2FF, 0x1A1F36)
+    /// 次级文字：rgba(238,242,255,.55) / rgba(26,31,54,.58)
+    static let dim = dyn(0xEEF2FF, 0x1A1F36, darkAlpha: 0.55, lightAlpha: 0.58)
+    /// 青：#7dd3fc / #0EA5E9（浅底上要更深才看得见）
+    static let cyan = dyn(0x7DD3FC, 0x0EA5E9)
+    /// 紫：#c084fc / #8B5CF6
+    static let violet = dyn(0xC084FC, 0x8B5CF6)
+    /// 粉：#f0abfc / #D946EF
+    static let pink = dyn(0xF0ABFC, 0xD946EF)
+    /// 玻璃底 rgba(255,255,255,.06) / rgba(255,255,255,.62)
+    static let glass = dyn(0xFFFFFF, 0xFFFFFF, darkAlpha: 0.06, lightAlpha: 0.62)
+    /// 玻璃底（第二层）rgba(255,255,255,.11) / rgba(255,255,255,.80)
+    static let glass2 = dyn(0xFFFFFF, 0xFFFFFF, darkAlpha: 0.11, lightAlpha: 0.80)
+    /// 描边 rgba(255,255,255,.14) / rgba(26,31,54,.10)
+    static let edge = dyn(0xFFFFFF, 0x1A1F36, darkAlpha: 0.14, lightAlpha: 0.10)
+    /// 大卡片玻璃里透出的环境色（深色底上很薄；浅色底上要更实，否则玻璃等于没有）
+    static let cardTint = dyn(0xFFFFFF, 0xFFFFFF, darkAlpha: 0.08, lightAlpha: 0.55)
+    static let cardTint2 = dyn(0x070912, 0xFFFFFF, darkAlpha: 0.04, lightAlpha: 0.30)
+    static let cardTintStrong = dyn(0xFFFFFF, 0xFFFFFF, darkAlpha: 0.12, lightAlpha: 0.70)
+    static let cardTintStrong2 = dyn(0x070912, 0xFFFFFF, darkAlpha: 0.06, lightAlpha: 0.42)
     /// 圆角 24px（原型 --r）
     static let radius: CGFloat = 24
 
@@ -50,25 +71,37 @@ enum Terminal {
         startPoint: .top, endPoint: .bottom
     )
 
-    /// ⭐⭐⭐ **进度轨道的底色**（深色底上的「未填充」那段）⭐⭐⭐
-    static let track = Color.white.opacity(0.10)
+    /// ⭐⭐⭐ **进度轨道的底色**（未填充那段）⭐⭐⭐
+    static let track = dyn(0xFFFFFF, 0x1A1F36, darkAlpha: 0.10, lightAlpha: 0.10)
     /// ⭐⭐⭐ **书脊竖线**（最近阅读卡片左边那道）⭐⭐⭐
-    static let spine = Color.white.opacity(0.25)
-    /// ⭐⭐⭐ **Toast 的底色**（深色浮层）⭐⭐⭐
-    static let toastBg = UIColor.black.withAlphaComponent(0.78)
+    static let spine = dyn(0xFFFFFF, 0x1A1F36, darkAlpha: 0.25, lightAlpha: 0.22)
+    /// ⭐⭐⭐ **Toast 的底色**（两套都是深色浮层：浅色底上它更跳得出来）⭐⭐⭐
+    static let toastBg = UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor.black.withAlphaComponent(0.78)
+            : UIColor(red: 0.10, green: 0.12, blue: 0.21, alpha: 0.92)
+    }
 
     // ⭐⭐⭐ **标签配色**（胶囊标签）⇒ 也收进主题层 ⇒ 换肤只改这一处 ⭐⭐⭐
-    static let tagPink = Color(red: 0.941, green: 0.420, blue: 0.720)
+    static let tagPink = dyn(0xF06BB8, 0xDB2777)
 
     /// ⭐⭐⭐ **书源彩色头像的调色板**（按书源名稳定散列）⇒ 收进主题层 ⭐⭐⭐
     static let sourcePalette: [Color] = [
-        Color(red: 0.490, green: 0.827, blue: 0.988),   // 青
-        Color(red: 0.753, green: 0.518, blue: 0.988),   // 紫
-        Color(red: 0.941, green: 0.671, blue: 0.988),   // 粉
-        Color(red: 0.353, green: 0.878, blue: 0.706),   // 薄荷
-        Color(red: 0.647, green: 0.780, blue: 0.988),   // 天蓝
-        Color(red: 0.549, green: 0.647, blue: 0.988),   // 靛
+        dyn(0x7DD3FC, 0x0EA5E9),   // 青
+        dyn(0xC084FC, 0x8B5CF6),   // 紫
+        dyn(0xF0ABFC, 0xD946EF),   // 粉
+        dyn(0x5AE0B4, 0x10B981),   // 薄荷
+        dyn(0xA5C7FC, 0x3B82F6),   // 天蓝
+        dyn(0x8CA5FC, 0x6366F1),   // 靛
     ]
+
+    // ── 背景的三团辉光 + 三个光球（深空版是暗色，日间版是淡彩）──
+    static let glow1 = dyn(0x1C2442, 0xDDE8FF)
+    static let glow2 = dyn(0x291740, 0xEADFFF)
+    static let glow3 = dyn(0x38142E, 0xFFE4F2)
+    static let orb1 = dyn(0x3B5CDB, 0x9CC2FF)
+    static let orb2 = dyn(0x7D3BED, 0xC9A8FF)
+    static let orb3 = dyn(0xDB2678, 0xFFB3D6)
 }
 
 // =============================================================================
@@ -79,6 +112,8 @@ enum Terminal {
 struct TerminalBackdrop: View {
     /// 光球缓慢漂移（原型的 `drift` 16s）
     @State private var drift = false
+    /// 浅色底上辉光/光球要淡得多，否则整屏被染成一片粉蓝
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
@@ -88,11 +123,11 @@ struct TerminalBackdrop: View {
                 let w = geo.size.width, h = geo.size.height
                 ZStack {
                     glow(w * 0.15, -h * 0.10, max(w, h) * 1.05,
-                         Color(red: 0.11, green: 0.14, blue: 0.26))
+                         Terminal.glow1, opacity: scheme == .dark ? 0.85 : 0.60)
                     glow(w * 1.05, h * 0.25, max(w, h) * 0.95,
-                         Color(red: 0.16, green: 0.09, blue: 0.25))
+                         Terminal.glow2, opacity: scheme == .dark ? 0.85 : 0.60)
                     glow(w * 0.62, h * 0.45, max(w, h) * 0.62,
-                         Color(red: 0.22, green: 0.08, blue: 0.18), opacity: 0.5)
+                         Terminal.glow3, opacity: scheme == .dark ? 0.5 : 0.40)
                 }
             }
             .ignoresSafeArea()
@@ -102,11 +137,11 @@ struct TerminalBackdrop: View {
                 let w = geo.size.width, h = geo.size.height
                 ZStack {
                     orb(w * 0.16, h * 0.08, min(w, h) * 0.62,
-                        Color(red: 0.23, green: 0.36, blue: 0.86), phase: drift ? 1.0 : 0.0)
+                        Terminal.orb1, phase: drift ? 1.0 : 0.0)
                     orb(w * 0.84, h * 0.72, min(w, h) * 0.56,
-                        Color(red: 0.49, green: 0.23, blue: 0.93), phase: drift ? 1.0 : 0.0)
+                        Terminal.orb2, phase: drift ? 1.0 : 0.0)
                     orb(w * 0.72, h * 0.45, min(w, h) * 0.42,
-                        Color(red: 0.86, green: 0.15, blue: 0.47), phase: drift ? 1.0 : 0.0)
+                        Terminal.orb3, phase: drift ? 1.0 : 0.0)
                 }
             }
             .ignoresSafeArea()
@@ -138,7 +173,7 @@ struct TerminalBackdrop: View {
     /// ⭐⭐⭐ **漂移光球**（径向渐变 + 缓慢位移）⭐⭐⭐
     private func orb(_ x: CGFloat, _ y: CGFloat, _ size: CGFloat,
                      _ c: Color, phase: Double) -> some View {
-        RadialGradient(colors: [c.opacity(0.42), c.opacity(0)],
+        RadialGradient(colors: [c.opacity(scheme == .dark ? 0.42 : 0.30), c.opacity(0)],
                        center: .center, startRadius: 0, endRadius: size / 2)
             .frame(width: size, height: size)
             .position(x: x, y: y)
@@ -149,6 +184,9 @@ struct TerminalBackdrop: View {
 
 /// ⭐⭐⭐ **星点层**（Canvas 一次画完 ⇒ 几十个 View 变成一次绘制）⭐⭐⭐
 struct StarField: View {
+    /// 浅色底上白点看不见 ⇒ 换成淡蓝紫的「星屑」
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
         Canvas { ctx, size in
             // 固定种子 ⇒ 每次布局星点位置一样（不会每次滚动都换位置）⭐⭐⭐
@@ -166,8 +204,11 @@ struct StarField: View {
                     let x = size.width * (CGFloat(c) + CGFloat(rnd() * 0.9)) / CGFloat(cols)
                     let y = size.height * (CGFloat(r) + CGFloat(rnd() * 0.9)) / CGFloat(rows)
                     let r0 = CGFloat(0.6 + rnd() * 0.9)
+                    let dot: Color = scheme == .dark
+                        ? .white.opacity(0.35 + rnd() * 0.45)
+                        : Color(red: 0.42, green: 0.50, blue: 0.86).opacity(0.10 + rnd() * 0.16)
                     ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r0, height: r0)),
-                             with: .color(.white.opacity(0.35 + rnd() * 0.45)))
+                             with: .color(dot))
                 }
             }
         }

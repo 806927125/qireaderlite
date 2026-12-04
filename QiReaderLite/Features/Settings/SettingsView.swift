@@ -33,6 +33,8 @@ struct SettingsView: View {
     ///    但滑块原来只藏在阅读器面板里 —— 站在发现页想调玻璃，
     ///    得先进一本书再翻到「更多设置」，绕得没法用。
     @AppStorage(GlassTintStore.key) private var glassTintPercent: Double = 45
+    /// 外壳外观：浅色 / 深色 / 跟随系统
+    @AppStorage(ShellAppearance.key) private var shellAppearance: String = ShellAppearance.auto
 
     var body: some View {
         ZStack {
@@ -109,6 +111,19 @@ struct SettingsView: View {
                             rowLabel("info.circle", "关于", "build \(AppBuildInfo.number)", Theme.tagPurple)
                         }
                         .buttonStyle(.plain)
+                    }
+
+                    // 外观：外壳的深浅色（阅读器有自己那一套，不受这一项影响）
+                    settingsGroup {
+                        Menu {
+                            Picker("外观", selection: $shellAppearance) {
+                                Text("跟随系统").tag(ShellAppearance.auto)
+                                Text("浅色").tag(ShellAppearance.light)
+                                Text("深色").tag(ShellAppearance.dark)
+                            }
+                        } label: {
+                            rowLabel("sun.max", "外观", ShellAppearance.title(shellAppearance), Theme.tagPurple)
+                        }
                     }
 
                     // 外观：液态玻璃浓度（全局，跟阅读器里的滑块同一个 key）
