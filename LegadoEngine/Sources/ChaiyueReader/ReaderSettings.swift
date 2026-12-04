@@ -108,6 +108,7 @@ extension PageTurnStyle {
         switch self {
         case .curl: "仿真"
         case .wave: "水波"
+        case .stagger: "错位"
         case .slide: "覆盖"
         case .scroll: "平移"
         case .none: "无"
@@ -115,7 +116,7 @@ extension PageTurnStyle {
         }
     }
 
-    static let ordered: [PageTurnStyle] = [.curl, .wave, .slide, .scroll, .none, .vertical]
+    static let ordered: [PageTurnStyle] = [.curl, .wave, .stagger, .slide, .scroll, .none, .vertical]
 }
 
 @Observable

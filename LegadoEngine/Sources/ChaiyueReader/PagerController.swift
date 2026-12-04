@@ -38,6 +38,9 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     private var rubberBanding = false
     private lazy var selection = TextSelection(model: model)
     private weak var waveView: WaveTurnView?
+    private weak var staggerView: StaggerTurnView?
+    /// 错位拖动：当前进度（0…1，1 = 拖满屏宽的 52%）
+    private var staggerProgress = 0.0
     /// 水波拖动：方向与当前波前（按图宽归一）
     private var waveForward = true
     private var waveFront = 1.0
@@ -95,6 +98,9 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         waveView?.cancel()
         waveView?.removeFromSuperview()
         waveView = nil
+        staggerView?.cancel()
+        staggerView?.removeFromSuperview()
+        staggerView = nil
         busy = false
         dragTarget = nil
         rubberBanding = false
@@ -115,7 +121,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
             }
             pageVC = controller
             controller.setViewControllers([makePage(model.pointer)], direction: .forward, animated: false)
-        case .slide, .scroll, .none, .vertical, .wave:
+        case .slide, .scroll, .none, .vertical, .wave, .stagger:
             for page in [bottomPage, topPage] {
                 page.frame = view.bounds
                 page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -266,6 +272,10 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
             runWave(target: target, forward: forward)
             return
         }
+        if style == .stagger {
+            runStagger(target: target, forward: forward)
+            return
+        }
         if style == .none {
             topPage.configure(target, model: model)
             model.didShow(target)
@@ -354,6 +364,50 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         makeWave(target: target, forward: forward)?.start()
     }
 
+    // MARK: - 错位（横条水波）
+
+    /// 错位：新旧两页各拍一张快照，交给 StaggerTurnView（18 条横带各自错开起跑）
+    @discardableResult
+    private func makeStagger(target: PagePointer, forward: Bool) -> StaggerTurnView? {
+        busy = true
+        selection.end()
+        topPage.transform = .identity
+        bottomPage.transform = .identity
+        bottomPage.configure(target, model: model)
+        bottomPage.isHidden = false
+        view.layoutIfNeeded()
+        let old = snapshot(topPage)
+        let new = snapshot(bottomPage)
+        bottomPage.isHidden = true
+        let turn = StaggerTurnView(frame: view.bounds, old: old, new: new, forward: forward)
+        turn.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        turn.onFinish = { [weak self, weak turn] committed in
+            guard let self else { return }
+            turn?.removeFromSuperview()
+            staggerView = nil
+            if committed {
+                topPage.configure(target, model: model)
+                model.didShow(target)
+            }
+            busy = false
+        }
+        view.addSubview(turn)
+        staggerView = turn
+        staggerProgress = 0
+        return turn
+    }
+
+    private func runStagger(target: PagePointer, forward: Bool) {
+        makeStagger(target: target, forward: forward)?.start()
+    }
+
+    /// 错位拖动：手指拖过屏宽的 52% 算满（参考页 FULL_PX）
+    private func staggerDragProgress(_ dx: CGFloat) -> Double {
+        let width = max(1, view.bounds.width)
+        let dist = max(0, abs(dx) - 5)
+        return min(1, Double(dist / (width * 0.52)))
+    }
+
     /// 拖动时波前跟着手指走：起点在屏边，按手指的位移推
     private func waveDragFront(_ dx: CGFloat) -> Double {
         let width = max(1, view.bounds.width)
@@ -435,6 +489,12 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
                 makeWave(target: target, forward: forward)
                 return
             }
+            if style == .stagger {
+                let forward = dx != 0 ? dx < 0 : recognizer.velocity(in: view).x < 0
+                guard let target = forward ? model.next(after: model.pointer) : model.previous(before: model.pointer) else { return }
+                makeStagger(target: target, forward: forward)
+                return
+            }
             // 方向看手指实际挪动的方向，起手瞬间的速度抖一下不会翻错
             let forward = dx != 0 ? dx < 0 : recognizer.velocity(in: view).x < 0
             guard let target = forward ? model.next(after: model.pointer) : model.previous(before: model.pointer) else {
@@ -447,6 +507,11 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
             if style == .wave {
                 waveFront = waveDragFront(dx)
                 waveView?.drag(to: waveFront)
+                return
+            }
+            if style == .stagger {
+                staggerProgress = staggerDragProgress(dx)
+                staggerView?.drag(to: staggerProgress)
                 return
             }
             if rubberBanding {
@@ -462,6 +527,14 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
                 updateShadow(progress: max(0, dx) / width)
             }
         case .ended, .cancelled, .failed:
+            if style == .stagger {
+                guard let staggerView else { return }
+                let v = recognizer.velocity(in: view).x
+                let toward = abs(v)
+                // 参考页 COMMIT_P = 0.32：拖过三成二或甩一下就翻过去
+                staggerView.release(commit: staggerProgress > 0.32 || toward > 240)
+                return
+            }
             if style == .wave {
                 guard let waveView else { return }
                 let width = max(1, view.bounds.width)
@@ -498,6 +571,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     /// 正在收尾的翻页动画立即走完
     private func settleAnimation() {
         waveView?.finishNow()
+        staggerView?.finishNow()
         guard let animator, animator.state == .active else { return }
         animator.stopAnimation(false)
         animator.finishAnimation(at: .end)

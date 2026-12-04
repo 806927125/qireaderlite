@@ -5,7 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 GATE=test/reader-pageturn.test.js
 TMP=$(mktemp -d); BAK=$TMP/b; mkdir -p $BAK
-FILES="LegadoEngine/Sources/ChaiyueReaderKit/ReaderStyle.swift LegadoEngine/Sources/ChaiyueReader/ReaderSettings.swift LegadoEngine/Sources/ChaiyueReader/StylePanel.swift LegadoEngine/Sources/ChaiyueReader/PagerController.swift LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift"
+FILES="LegadoEngine/Sources/ChaiyueReaderKit/ReaderStyle.swift LegadoEngine/Sources/ChaiyueReader/ReaderSettings.swift LegadoEngine/Sources/ChaiyueReader/StylePanel.swift LegadoEngine/Sources/ChaiyueReader/PagerController.swift LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift LegadoEngine/Sources/ChaiyueReader/StaggerTurnView.swift LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift"
 for f in $FILES; do cp "$f" "$BAK/$(basename $f)"; done
 restore() { for f in $FILES; do cp "$BAK/$(basename $f)" "$f"; done; }
 trap 'restore; rm -rf $TMP' EXIT
@@ -45,7 +45,7 @@ if node $GATE > $TMP/base.txt 2>&1; then ok 0 '基线：门禁通过'; else ok 1
 
 SRC=LegadoEngine/Sources/ChaiyueReader
 mut '变异 A' '选项顺序里把水波删了 ⇒ 面板上根本没有水波' \
-  "$SRC/ReaderSettings.swift" '[.curl, .wave, .slide, .scroll, .none, .vertical]' '[.curl, .slide, .scroll, .none, .vertical]'
+  "$SRC/ReaderSettings.swift" '[.curl, .wave, .stagger, .slide, .scroll, .none, .vertical]' '[.curl, .stagger, .slide, .scroll, .none, .vertical]'
 mut '变异 B' '点按翻页不再走水波 ⇒ 退回平移' \
   "$SRC/PagerController.swift" 'if style == .wave {
             runWave(target: target, forward: forward)' 'if false {
@@ -74,10 +74,14 @@ mut '变异 L' '拖动时波前不再跟手指 ⇒ 退回「不跟手」' \
 mut '变异 M' '松手不再决定补完还是退回 ⇒ 拖到一半就卡住' \
   "$SRC/PagerController.swift" 'waveView.release(commit:' 'waveView.finishNow(); _ = ('
 mut '变异 X' '取消时也翻页 ⇒ 拖回起点页码却变了' \
-  "$SRC/PagerController.swift" 'if committed {
+  "$SRC/PagerController.swift" 'waveView = nil
+            // 拖回起点就是取消：页码不能动
+            if committed {
                 topPage.configure(target, model: model)
                 model.didShow(target)
-            }' 'if true {
+            }' 'waveView = nil
+            // 拖回起点就是取消：页码不能动
+            if true {
                 topPage.configure(target, model: model)
                 model.didShow(target)
             }'
@@ -102,6 +106,17 @@ mut '变异 C3' '「无」的兜底去掉 ⇒ 横向一划没反应' \
   "$SRC/WebReaderRuntime.swift" "cfg.turn === 'wave' || cfg.turn === 'none'" "cfg.turn === 'wave'"
 mut '变异 S2' '暗线又放宽到 0.06 ⇒ 整条压暗带 16.7% 屏宽' \
   "$SRC/WaveTurnView.swift" 'let shadeEnv = 0.010' 'let shadeEnv = 0.06'
+mut '变异 G1' '错位从选项顺序里删了 ⇒ 面板上根本没有错位' \
+  "$SRC/ReaderSettings.swift" '[.curl, .wave, .stagger, .slide, .scroll, .none, .vertical]' '[.curl, .wave, .slide, .scroll, .none, .vertical]'
+
+mut '变异 G2' '错位的延迟公式改掉 ⇒ 各带不再错开起跑' \
+  "$SRC/StaggerTurnView.swift" '0.03 + y * 0.34 + sin(Double(i) * 1.33) * 0.12 + sin(y * 6.2) * 0.05' '0.03'
+
+mut '变异 G3' '错位拖动路径不建逐帧驱动 ⇒ 松手后没人推进，盖层永远留着' \
+  "$SRC/StaggerTurnView.swift" '    private func ensureLink() {' '    private func ensureLinkDisabled() {'
+mut '变异 G4' '网页运行时不再认错位这一档 ⇒ 退回平移' \
+  "$SRC/WebReaderRuntime.swift" "if (cfg.turn === 'stagger') return post('stagger'" "if (false) return post('stagger'"
+
 mut '变异 N' '波前方向反了 ⇒ 前进时新页从左边揭开，和参考视频正好相反' \
   "$SRC/WaveTurnView.swift" 'startFront = forward ? 1.0 : 0.0' 'startFront = forward ? 0.0 : 1.0'
 mut '变异 O' '新页位移方向和旧页一样了 ⇒ 波前两侧不再被吸向波前' \

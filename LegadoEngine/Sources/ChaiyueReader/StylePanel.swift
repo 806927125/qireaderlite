@@ -546,6 +546,22 @@ struct ModePreview: View {
                     page(0)
                     page(1)
                         .mask(WaveEdge(progress: p, phase: t * 6))
+                case .stagger:
+                    // 错位：三条横带各自错开起跑（旧带漂走淡出、新带漂进来淡入）
+                    ForEach(0..<3, id: \.self) { i in
+                        let lp = min(1, max(0, (p - Double(i) * 0.18) / 0.64))
+                        ZStack {
+                            page(0)
+                                .offset(x: -w * 0.33 * lp)
+                                .opacity(max(0, 1 - lp * 1.55))
+                            page(1)
+                                .offset(x: w * 0.33 * (1 - lp))
+                                .opacity(min(1, max(0, (lp - 0.15) * 1.45)))
+                        }
+                        .frame(width: w, height: h / 3)
+                        .clipped()
+                        .offset(y: (Double(i) - 1) * h / 3)
+                    }
                 case .slide:
                     page(1)
                     page(0)

@@ -56,6 +56,8 @@ public struct ReaderTheme: Codable, Hashable, Sendable, Identifiable {
 public enum PageTurnStyle: String, Codable, Sendable, CaseIterable, Identifiable {
     case curl
     case wave
+    /// 错位（2026-12-05 · 照用户给的参考页「横条水波版」加的第七种）
+    case stagger
     case slide
     case scroll
     case none
@@ -67,6 +69,7 @@ public enum PageTurnStyle: String, Codable, Sendable, CaseIterable, Identifiable
         switch self {
         case .curl: "仿真"
         case .wave: "水波"
+        case .stagger: "错位"
         case .slide: "滑动"
         case .scroll: "平移"
         case .none: "无动画"

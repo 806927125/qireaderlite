@@ -149,11 +149,12 @@ const stripComments = (s) => {
   ok(pager.includes('makeWave(target:'), '⑥ 拖动先摆好两张快照');
   ok(pager.includes('waveView?.drag(to: waveFront)'), '⑥ 拖动时波前跟着手指走');
   ok(pager.includes('waveView.release(commit:'), '⑥ 松手才决定补完还是退回');
-  ok(pagerFlat.includes('ifcommitted{topPage.configure(target,model:model)'),
+  ok(pagerFlat.includes('waveView=nilifcommitted{topPage.configure(target,model:model)') &&
+     pagerFlat.includes('staggerView=nilifcommitted{topPage.configure(target,model:model)'),
      '⑥ 拖回起点就是取消：页码不能动（只有补完才 didShow）');
   const settings = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/ReaderSettings.swift'), 'utf8'));
-  ok(settings.includes('static let ordered: [PageTurnStyle] = [.curl, .wave, .slide, .scroll, .none, .vertical]'),
-     '⑥ 选项顺序 = 仿真 / 水波 / 覆盖 / 平移 / 无 / 滚动');
+  ok(settings.includes('static let ordered: [PageTurnStyle] = [.curl, .wave, .stagger, .slide, .scroll, .none, .vertical]'),
+     '⑥ 选项顺序 = 仿真 / 水波 / 错位 / 覆盖 / 平移 / 无 / 滚动');
   const panel = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/StylePanel.swift'), 'utf8'));
   ok(panel.includes('case .wave:'), '⑥ 缩略图预览也认水波（switch 不漏）');
 }
@@ -213,6 +214,50 @@ const stripComments = (s) => {
      '⑧ 补完 = 旧页整个滑出屏幕；取消 = 滑回原位');
   ok(runtime.includes("cfg.turn === 'wave' || cfg.turn === 'none'"),
      '⑧ 「无」这一档横向一划直接跳页（viewport 已经不许滚了）');
+}
+
+// ── ⑨ ⭐⭐⭐ **「错位」翻页**（2026-12-05 · 照用户给的参考页「横条水波版」加的第七种）⭐⭐⭐
+{
+  const style = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReaderKit/ReaderStyle.swift'), 'utf8'));
+  const settings = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/ReaderSettings.swift'), 'utf8'));
+  const turn = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/StaggerTurnView.swift'), 'utf8'));
+  const pager = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/PagerController.swift'), 'utf8'));
+  const engine = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/WebReaderEngine.swift'), 'utf8'));
+  const runtime = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/WebReaderRuntime.swift'), 'utf8'));
+  const panel = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/StylePanel.swift'), 'utf8'));
+  ok(fs.existsSync(path.join(PKG, 'ChaiyueReader/StaggerTurnView.swift')), '⑨ 错位的实现文件在');
+  ok(style.includes('case stagger') && settings.includes('case .stagger: "错位"'),
+     '⑨ 枚举里有 stagger、界面名称叫「错位」');
+  // ⭐⭐⭐ 分带 + 每带自己的延迟 = 「错位」的核心
+  ok(turn.includes('private let bandCount = 18') && turn.includes('private let delays: [Double]'),
+     '⑨ 整页切 18 条横带、每条带自己的延迟（参考页 N_BANDS = 18）');
+  ok(turn.includes('0.03 + y * 0.34 + sin(Double(i) * 1.33) * 0.12 + sin(y * 6.2) * 0.05'),
+     '⑨ 延迟公式照参考页（前进自上而下、后退自下而上 + 两条正弦抖动）');
+  ok(turn.includes('let lp = min(max((p - s) / max(1 - s, 0.0001), 0), 1)') &&
+     turn.includes('let e = lp * lp * (3 - 2 * lp)'),
+     '⑨ 每条带按自己的延迟算进度 + smoothstep');
+  ok(turn.includes('let aOld = max(0, 1 - lp * 1.55)') && turn.includes('let aNew = min(max((lp - 0.15) * 1.45, 0), 1)'),
+     '⑨ 旧带漂走并淡出、新带漂进来并淡入（参考页的 opacity 曲线）');
+  ok(turn.includes('let maxX = 0.33 * Double(w)'), '⑨ 最大横漂 ≈ 屏宽 33%（参考页 142px ÷ 432px）');
+  ok(turn.includes('sin(Double.pi * p) * 0.85') && turn.includes('private static func sheenAlpha'),
+     '⑨ 那道自上而下扫过的水光在');
+  ok(turn.includes('func drag(to progress: Double)') && turn.includes('func release(commit: Bool)') &&
+     turn.includes('func start()') && turn.split('ensureLink()').length - 1 >= 4,
+     '⑨ 三个入口都在 + 三条路都建逐帧驱动（水波那版踩过「拖动路径不建」的坑）');
+  ok(pager.includes('makeStagger(target:') && pager.includes('staggerView?.drag(to: staggerProgress)') &&
+     pager.includes('staggerView.release(commit:'),
+     '⑨ 原生路径：点按 / 拖动 / 松手三条都接上');
+  ok(pager.includes('let dist = max(0, abs(dx) - 5)') && pager.includes('Double(dist / (width * 0.52))'),
+     '⑨ 拖满屏宽的 52% 算满（参考页 FULL_PX）');
+  ok(engine.includes('settings.pageStyle == .stagger ? "stagger"') && engine.includes('case "stagger":'),
+     '⑨ 网页路径：配置里认「错位」这一档、原生接住请求');
+  ok(engine.includes('runStagger(forward:') && engine.includes('StaggerTurnView('),
+     '⑨ 网页路径复用同一套截图协议 + 同一个错位覆盖层');
+  ok(runtime.includes("if (cfg.turn === 'stagger') return post('stagger'") &&
+     runtime.includes("post('staggerDrag'") && runtime.includes("post('staggerEnd'") &&
+     runtime.includes('.stagger.paged #viewport'),
+     '⑨ 网页运行时：点按 / 拖动 / 松手三条消息 + 正文不许被手指拖走');
+  ok(panel.includes('case .stagger:'), '⑨ 缩略图预览也认错位（switch 不漏）');
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} 通过 ${pass} / 失败 ${fail}\n`);

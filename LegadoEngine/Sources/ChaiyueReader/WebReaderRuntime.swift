@@ -80,6 +80,8 @@ enum WebReaderRuntime {
     /* 覆盖与「无」：正文不许被手指拖走。覆盖由原生把整个网页滑进来；无是直接跳 */
     .cover.paged #viewport { overflow: hidden; scroll-snap-type: none; }
     .still.paged #viewport { overflow: hidden; scroll-snap-type: none; }
+    /* 错位（横条水波）：正文不许被手指拖走，18 条横带由原生覆盖层画 */
+    .stagger.paged #viewport { overflow: hidden; scroll-snap-type: none; }
     .scroll-mode #viewport { overflow-x: hidden; overflow-y: auto; }
     .static #viewport { overflow: hidden; }
     #track { position: relative; min-height: 100%; }
@@ -213,6 +215,7 @@ enum WebReaderRuntime {
         page.classList.toggle('wave', paged() && cfg.turn === 'wave');
         page.classList.toggle('cover', paged() && cfg.turn === 'cover');
         page.classList.toggle('still', paged() && cfg.turn === 'none');
+        page.classList.toggle('stagger', paged() && cfg.turn === 'stagger');
         viewport.style.top = paged() ? '0' : textTop + 'px';
         viewport.style.bottom = paged() ? '0' : textBottom + 'px';
       }
@@ -835,6 +838,8 @@ enum WebReaderRuntime {
         if (cfg.turn === 'wave') return post('wave', { forward: !!forward, to: target });
         // 覆盖：新页盖上来、旧页不动。截图和滑动都由原生做（网页自己只负责瞬间滚到目标页）
         if (cfg.turn === 'cover') return post('cover', { forward: !!forward, to: target });
+        // 错位（横条水波）：截图和 18 条横带都交给原生
+        if (cfg.turn === 'stagger') return post('stagger', { forward: !!forward, to: target });
         const instant = cfg.turn === 'none' || themeStill();
         scrollToPage(target, !instant);
         if (instant) report();
@@ -968,7 +973,7 @@ enum WebReaderRuntime {
         const scrubbing = !!(el && el.closest && el.closest('#scrub-hit, [data-scrub]'));
         touch = { x: t.clientX, y: t.clientY, dx: 0, dy: 0, t: Date.now(), left: viewport.scrollLeft, top: viewport.scrollTop,
                   moved: false, selecting: hasSelection(), scrubbing: scrubbing, wave: false, waveForward: true,
-                  cover: false, coverForward: true };
+                  cover: false, coverForward: true, stagger: false, staggerForward: true };
       }
       /// 水波波前（按页宽归一）：起点在屏边，按手指的位移推
       function waveFront(dx, forward) {
@@ -1008,6 +1013,21 @@ enum WebReaderRuntime {
             post('cover', { forward: forward, to: target, phase: 'drag' });
           }
           post('coverDrag', { dx: dx / Math.max(1, W) });
+          return;
+        }
+        // 错位跟手：横向拖动时进度跟着手指走（拖满屏宽的 52% = 1）
+        if (cfg.turn === 'stagger' && !cfg.menu && !touch.scrubbing && !touch.selecting && paged()
+            && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(touch.dy)) {
+          if (!touch.stagger) {
+            const forward = dx < 0;
+            const target = pageNow() + (forward ? 1 : -1);
+            if (target < 0 || target >= total) return;
+            touch.stagger = true;
+            touch.staggerForward = forward;
+            post('stagger', { forward: forward, to: target, phase: 'drag' });
+          }
+          const span = Math.max(1, W);
+          post('staggerDrag', { progress: Math.min(1, Math.max(0, Math.abs(dx) - 5) / (span * 0.52)) });
           return;
         }
         // 仿真由盖在上面的系统卷页跟手。覆盖和平移靠滚动容器自己滑，这里不再卷
@@ -1052,6 +1072,13 @@ enum WebReaderRuntime {
           const toward = tt.coverForward ? -velocity : velocity;
           const commit = toward > 240 || done + Math.max(0, toward) * 0.2 / span > 0.4;
           return post('coverEnd', { dx: tt.dx / span, commit: commit });
+        }
+        // 错位跟手：松手才决定补完还是退回（参考页 COMMIT_P = 0.32）
+        if (tt.stagger) {
+          const span = Math.max(1, W);
+          const progress = Math.min(1, Math.max(0, Math.abs(tt.dx) - 5) / (span * 0.52));
+          const velocity = Math.abs(tt.dx) / Math.max(1, Date.now() - tt.t) * 1000;
+          return post('staggerEnd', { progress: progress, commit: progress > 0.32 || velocity > 240 });
         }
         // 水波与「无」兜底：拖得太快、onMove 没来得及认出来时，横向一划还是翻；页码条、选字、菜单打开时都不算
         // 「无」这一档必须走这里：viewport 已经不许滚了，横向一划要直接跳页（点按那条路本来就不播动画）

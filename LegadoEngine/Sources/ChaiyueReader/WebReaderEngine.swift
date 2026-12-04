@@ -1283,7 +1283,7 @@ struct WebReaderView: UIViewControllerRepresentable {
             let config: [String: Any] = [
                 "mode": settings.pageStyle == .vertical ? "scroll" : "page",
                 // 覆盖（.slide）单独一档：build325 起它和「平移」都映射成 slide，网页主题上两者看着一样
-                "turn": settings.pageStyle == .curl ? "curl" : (settings.pageStyle == .none ? "none" : (settings.pageStyle == .wave ? "wave" : (settings.pageStyle == .slide ? "cover" : "slide"))),
+                "turn": settings.pageStyle == .curl ? "curl" : (settings.pageStyle == .none ? "none" : (settings.pageStyle == .wave ? "wave" : (settings.pageStyle == .stagger ? "stagger" : (settings.pageStyle == .slide ? "cover" : "slide")))),
                 "safeTop": insets.top, "safeBottom": insets.bottom,
                 "menu": menuVisible, "tapBoth": settings.tapToTurnBothSides, "interactive": true,
                 "vars": WebReaderDocument.variables(typography: typography, theme: theme),
@@ -1413,6 +1413,13 @@ struct WebReaderView: UIViewControllerRepresentable {
             case "wave":
                 runWave(forward: Self.flag(body["forward"]), to: Self.int(body["to"]) ?? -1,
                         interactive: (body["phase"] as? String) == "drag")
+            case "stagger":
+                runStagger(forward: Self.flag(body["forward"]), to: Self.int(body["to"]) ?? -1,
+                           interactive: (body["phase"] as? String) == "drag")
+            case "staggerDrag":
+                staggerDrag(progress: Double(Self.number(body["progress"]) ?? 0))
+            case "staggerEnd":
+                staggerEnd(progress: Double(Self.number(body["progress"]) ?? 0), commit: Self.flag(body["commit"]))
             case "cover":
                 runCover(forward: Self.flag(body["forward"]), to: Self.int(body["to"]) ?? -1,
                          interactive: (body["phase"] as? String) == "drag")
@@ -1449,6 +1456,12 @@ struct WebReaderView: UIViewControllerRepresentable {
         private var waveCover: UIView?
         private var waveOld: UIImage?
         private var waveView: WaveTurnView?
+        /// 错位（横条水波）：和网页水波共用同一套截图协议，只是换一张覆盖层
+        private var staggerView: StaggerTurnView?
+        private var staggerPendingProgress: Double?
+        private var staggerPendingCommit: Bool?
+        /// 这一趟是错位（true）还是水波（false）—— 截图回来时按它选覆盖层
+        private var staggerActive = false
         private var waveBusy = false
         private var waveToken = 0
         private var waveShot = 0
@@ -1492,6 +1505,7 @@ struct WebReaderView: UIViewControllerRepresentable {
             waveFrom = to - (forward ? 1 : -1)
             wavePendingFront = nil
             wavePendingCommit = nil
+            staggerActive = false
             snapshot(updates: false) { [weak self] old in
                 guard let self else { return }
                 guard token == self.waveToken, let old, let host = self.host else {
@@ -1524,7 +1538,25 @@ struct WebReaderView: UIViewControllerRepresentable {
             snapshot(updates: true) { [weak self] new in
                 guard let self, token == self.waveToken else { return }
                 guard let cover = self.waveCover, let old = self.waveOld, let new else {
-                    self.finishWave()
+                    self.finishWave(committed: self.wavePendingCommit ?? true)
+                    return
+                }
+                if self.staggerActive {
+                    let turn = StaggerTurnView(frame: cover.bounds, old: old, new: new, forward: self.waveForward)
+                    turn.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                    turn.isUserInteractionEnabled = false
+                    turn.onFinish = { [weak self, weak turn] committed in
+                        turn?.removeFromSuperview()
+                        self?.finishWave(committed: committed)
+                    }
+                    cover.addSubview(turn)
+                    self.staggerView = turn
+                    if self.waveInteractive {
+                        if let p = self.staggerPendingProgress { turn.drag(to: p) }
+                        if let commit = self.staggerPendingCommit { turn.release(commit: commit) }
+                    } else {
+                        turn.start()
+                    }
                     return
                 }
                 let wave = WaveTurnView(frame: cover.bounds, old: old, new: new, forward: self.waveForward)
@@ -1658,6 +1690,72 @@ struct WebReaderView: UIViewControllerRepresentable {
             coverPendingCommit = nil
         }
 
+        // MARK: - 错位（横条水波）
+
+        /// 网页主题的错位翻页：截图协议和网页水波**完全一样**（arm → hold → 网页连画两帧回 held → 截新页），
+        /// 只是盖在上面的覆盖层换成 `StaggerTurnView`（18 条横带各自错开起跑）
+        private func runStagger(forward: Bool, to: Int, interactive: Bool = false) {
+            guard let model, model.settings.pageStyle == .stagger, to >= 0 else { return }
+            if waveBusy {
+                waveView?.finishNow()
+                staggerView?.finishNow()
+                finishWave(committed: true)
+            }
+            waveToken += 1
+            let token = waveToken
+            waveShot = 3_000_000 + token
+            waveBusy = true
+            waveForward = forward
+            waveTarget = to
+            waveFrom = to - (forward ? 1 : -1)
+            waveInteractive = interactive
+            wavePendingFront = nil
+            wavePendingCommit = nil
+            staggerPendingProgress = nil
+            staggerPendingCommit = nil
+            staggerActive = true
+            snapshot(updates: false) { [weak self] old in
+                guard let self else { return }
+                guard token == self.waveToken, let old, let host = self.host else {
+                    if token == self.waveToken { self.finishWave(committed: self.wavePendingCommit ?? true) }
+                    return
+                }
+                let cover = UIImageView(image: old)
+                cover.frame = self.engine.webView.frame
+                cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                cover.isUserInteractionEnabled = false
+                host.view.addSubview(cover)
+                self.waveCover = cover
+                self.waveOld = old
+                self.engine.call("arm", true, self.waveShot)
+                self.engine.call("hold", to, self.waveShot)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                    guard let self, token == self.waveToken, self.waveBusy,
+                          self.waveView == nil, self.staggerView == nil else { return }
+                    self.finishWave(committed: self.wavePendingCommit ?? true)
+                }
+            }
+        }
+
+        /// 跟手：把进度放到手指拖过的那一段（0…1）
+        private func staggerDrag(progress: Double) {
+            guard waveBusy, waveInteractive else { return }
+            let clamped = min(max(progress, 0), 1)
+            staggerPendingProgress = clamped
+            staggerView?.drag(to: clamped)
+        }
+
+        /// 松手：补完或退回
+        private func staggerEnd(progress: Double, commit: Bool) {
+            guard waveBusy, waveInteractive else { return }
+            let clamped = min(max(progress, 0), 1)
+            staggerPendingProgress = clamped
+            staggerPendingCommit = commit
+            guard let view = staggerView else { return }
+            view.drag(to: clamped)
+            view.release(commit: commit)
+        }
+
         /// 跟手：把波前放到手指所在的横向位置（按页宽归一）
         private func waveDrag(front: Double) {
             guard waveBusy, waveInteractive else { return }
@@ -1692,6 +1790,9 @@ struct WebReaderView: UIViewControllerRepresentable {
             waveCover = nil
             waveOld = nil
             waveView = nil
+            staggerView = nil
+            staggerPendingProgress = nil
+            staggerPendingCommit = nil
             waveBusy = false
             waveInteractive = false
             wavePendingFront = nil
