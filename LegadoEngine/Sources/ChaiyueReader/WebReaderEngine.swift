@@ -1431,6 +1431,7 @@ struct WebReaderView: UIViewControllerRepresentable {
         // MARK: - 水波（网页主题）
 
         private var waveCover: UIView?
+        private var waveOld: UIImage?
         private var waveView: WaveTurnView?
         private var waveBusy = false
         private var waveToken = 0
@@ -1456,30 +1457,30 @@ struct WebReaderView: UIViewControllerRepresentable {
         }
 
         private func startWave(forward: Bool, token: Int) {
-            guard let host else { return }
             waveBusy = true
-            let web = engine.webView
             snapshot(updates: false) { [weak self] old in
                 guard let self else { return }
-                guard token == self.waveToken, let old else {
+                guard token == self.waveToken, let old, let host = self.host else {
                     if token == self.waveToken { self.waveBusy = false }
                     return
                 }
                 // 先用旧页盖严：网页在底下瞬间翻过去也不会闪出来
                 let cover = UIImageView(image: old)
-                cover.frame = web.frame
+                cover.frame = self.engine.webView.frame
                 cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 cover.isUserInteractionEnabled = false
                 host.view.addSubview(cover)
                 self.waveCover = cover
+                self.waveOld = old
                 self.engine.call("waveGo", forward, then: { [weak self] in
                     guard let self, token == self.waveToken else { return }
                     // 等网页把新页画出来再截
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
                         guard let self, token == self.waveToken else { return }
                         self.snapshot(updates: true) { [weak self] new in
                             guard let self, token == self.waveToken else { return }
-                            guard let new, let oldImage = CIImage(image: old), let newImage = CIImage(image: new) else {
+                            guard let cover = self.waveCover, let old = self.waveOld, let new,
+                                  let oldImage = CIImage(image: old), let newImage = CIImage(image: new) else {
                                 self.finishWave()
                                 return
                             }
@@ -1503,6 +1504,7 @@ struct WebReaderView: UIViewControllerRepresentable {
             waveToken += 1
             waveCover?.removeFromSuperview()
             waveCover = nil
+            waveOld = nil
             waveView = nil
             waveBusy = false
         }
