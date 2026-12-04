@@ -22,8 +22,6 @@ struct ExploreView: View {
     @State private var showLogin = false
     /// 站方的发现页筛选栏（平台 / 模式 / 频道 / 字数 / 状态 / 排序…）
     @State private var filters: [SourceService.FilterDTO] = []
-    /// ⭐⭐⭐ **当前展开的筛选项**（popover 用；2026-12-04 筛选胶囊不再用 Menu）⭐⭐⭐
-    @State private var openFilter: SourceService.FilterDTO?
     /// 已经加载过分类（从详情页返回时**不要**重新加载）
     @State private var kindsLoaded = false
     /// 点书籍卡片进详情。走 navigationDestination(item:) 而不是 NavigationLink，
@@ -193,23 +191,30 @@ struct ExploreView: View {
 
     /// 一个筛选项的胶囊（点开就是该筛选项的全部选项）
     ///
-    /// ⭐⭐⭐⭐⭐ **不许用 `Menu`**（2026-12-04 两轮真机实证）⭐⭐⭐⭐⭐
-    ///   `Menu` 的 label 自带**系统按钮样式**，而 **iOS 26 上它本身就是一层玻璃**；
-    ///   `.buttonStyle(.plain)` / `.menuStyle(.borderlessButton)` **都关不掉**
-    ///   ⇒ 叠在我们自己的 `.glassCapsule()` 上 = **双层玻璃**（用户两次截图实证）
-    ///   ⇒ 正解：**普通 Button（`.plain`）+ 我们唯一的一层玻璃**，选项用 popover 自己弹 ⭐⭐⭐
+    /// ⚠️⚠️⚠️ **这里保持原样（Menu）**（2026-12-04 用户明确要求：「你改的是我筛选的啊，这个我要原来的那样啊」）⭐⭐⭐
+    ///   ⇒ build372 / build374 我把它改成了 Button + popover ⇒ **改错了对象** ⇒ 已整段回退
+    ///   ⇒ 「双层玻璃」真正的地方是**顶栏那个分类按钮**（ToolbarItem 自动玻璃）⇒ 见上面 sharedBackgroundVisibility
     private func filterChip(_ f: SourceService.FilterDTO) -> some View {
-        // ⚠️ 别写成 `if let cur = ...currentValue(...)` ——
-        //    `currentValue` 返回的是**非可选 String** ⇒ 那样编不过
+        // ⚠️ 别写成 if let cur = ...currentValue(...) —— currentValue 返回的是非可选 String ⇒ 那样编不过
         let cur = SourceService.FilterDTO.currentValue(f, sourceUrl: currentSourceUrl)
-        return Button {
-            openFilter = f
+        return Menu {
+            if f.chars.isEmpty {
+                Text("（这个筛选项没有可选项）")
+            } else {
+                ForEach(f.chars, id: \.self) { c in
+                    Button {
+                        applyFilter(f, c)
+                    } label: {
+                        Text(c)
+                    }
+                }
+            }
         } label: {
             HStack(spacing: 3) {
                 Text(f.title)
                     .font(.system(size: 12))
-                // ⭐⭐⭐ 终端皮肤：当前值用**青色**（一眼看出「现在选的是哪个」）⭐⭐⭐
-                //   ⚠️ **只改颜色，不改任何逻辑** ⇒ 筛选键的行为一字未动 ⭐⭐⭐
+                // ⭐⭐⭐ 终端皮肤：当前值用青色（一眼看出「现在选的是哪个」）⭐⭐⭐
+                //   ⚠️ 只改颜色，不改任何逻辑 ⇒ 筛选键的行为一字未动 ⭐⭐⭐
                 Text(cur.isEmpty ? "请选择" : cur)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Terminal.cyan)
@@ -220,59 +225,9 @@ struct ExploreView: View {
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 12)
             .frame(height: 32)
-            // ⭐ **唯一的一层玻璃**（2026-10-22 用户要求「筛选键接入液态玻璃」）
+            // ⭐ 液态玻璃（2026-10-22 用户要求「筛选键接入液态玻璃」）
             .glassCapsule()
         }
-        .buttonStyle(.plain)
-        // ⭐ 每个胶囊只在自己被选中时弹（共用一个 state ⇒ 必须按 id 过滤，否则会一起弹）⭐⭐⭐
-        .popover(item: Binding(
-            get: { openFilter?.id == f.id ? openFilter : nil },
-            set: { openFilter = $0 }
-        )) { item in
-            filterOptions(item, current: cur)
-                .presentationCompactAdaptation(.popover)
-        }
-    }
-
-    /// 筛选项的选项列表（popover 内容）
-    ///   ⚠️ **这里不叠任何玻璃** —— popover 自己是独立一层浮层，胶囊那层已经够了 ⭐⭐⭐
-    private func filterOptions(_ f: SourceService.FilterDTO, current: String) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if f.chars.isEmpty {
-                    Text("（这个筛选项没有可选项）")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.sub)
-                        .padding(.horizontal, 14)
-                        .frame(height: 40)
-                } else {
-                    ForEach(f.chars, id: \.self) { c in
-                        Button {
-                            openFilter = nil
-                            applyFilter(f, c)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Text(c)
-                                    .font(.system(size: 14))
-                                Spacer(minLength: 12)
-                                if c == current {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundStyle(Terminal.cyan)
-                                }
-                            }
-                            .foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 14)
-                            .frame(height: 40)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .padding(.vertical, 6)
-        }
-        .frame(minWidth: 190, maxHeight: 360)
     }
 
     /// 选中一个筛选项 ⇒ **写源级变量** ⇒ 重新跑站方 exploreUrl

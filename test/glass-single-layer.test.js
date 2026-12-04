@@ -1,27 +1,18 @@
 #!/usr/bin/env node
 /**
- * ⭐⭐⭐⭐⭐ **门禁：筛选胶囊必须是「Button + 唯一一层玻璃」**（2026-12-04 两轮真机实证）⭐⭐⭐⭐⭐
+ * ⭐⭐⭐⭐⭐ **门禁：顶栏「分类按钮」单层玻璃 + 筛选胶囊保持原样**（2026-12-04 用户三次截图 + 明确要求）⭐⭐⭐⭐⭐
  *
- * **真机症状**：发现页筛选胶囊（平台/类型/频道/状态…）看起来是**双层玻璃**
- *   （用户原话：「分类胶囊的怎么双层玻璃，应该要单层玻璃的」；build372 装了还是双层）
- *
- * **根因**：胶囊原来是 `Menu`，而 **Menu 的 label 自带系统按钮样式**——
- *   **iOS 26 上系统按钮样式本身就是一层玻璃**，而且 `.buttonStyle(.plain)` /
- *   `.menuStyle(.borderlessButton)` **都关不掉**（build372 实证）⭐⭐⭐
- *   ⇒ 叠在我们自己的 `.glassCapsule()` 上 = 双层
- *
- * **正解**：**不许用 Menu** ⇒ 普通 Button（`.plain`）+ 我们唯一的一层玻璃；选项用 popover 自己弹。
- *
- * 本门禁钉两件事（都能被 test/mutation-glass-single-layer.sh 打红）：
- *   ① 全 App：任何 `Menu` 的 label 上**不许**叠玻璃（叠了必然双层）
- *   ② 发现页筛选胶囊：没有 Menu / 是 Button / 有 `.buttonStyle(.plain)` /
- *      `glassCapsule()` 恰好 1 处 / 选项走 `.popover` 且 iPhone 上保持 popover
+ * ① **顶栏分类按钮**（ToolbarItem）：iOS 26 会**自动**给 toolbar 项套 Liquid Glass
+ *    ⇒ 我们再叠自己的 liquidGlass = **双层** ⇒ 必须用 sharedBackgroundVisibility(.hidden) 把系统那层藏掉 ⭐⭐⭐
+ * ② **筛选胶囊**（平台/类型/频道/状态…）：用户明确要求 **「这个我要原来的那样啊」**
+ *    ⇒ build372 / build374 我把它改成 Button + popover 是**改错了对象** ⇒ 已整段回退
+ *    ⇒ 门禁钉住「不许再改」：必须还是 Menu + glassCapsule，且不许有 popover / openFilter / filterOptions ⭐⭐⭐
  */
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const APP = path.join(ROOT, 'QiReaderLite');
+const FILE = path.join(ROOT, 'QiReaderLite/Features/Explore/ExploreView.swift');
 
 let pass = 0, fail = 0;
 const ok = (c, m, extra) => {
@@ -29,7 +20,7 @@ const ok = (c, m, extra) => {
   else { fail++; console.log('  ✗', m, extra === undefined ? '' : '→ ' + extra); }
 };
 
-/** 剥掉 Swift 注释（行 + 块；字符串里的 // 保留）—— 不剥会被「修复说明里的旧写法」骗过去 ⇒ 假绿 ⭐⭐⭐ */
+/** 剥注释（不剥会被「修复说明里的旧写法」骗过去 ⇒ 假绿）⭐⭐⭐ */
 function stripComments(src) {
   let out = '';
   let i = 0;
@@ -51,55 +42,26 @@ function stripComments(src) {
   return out;
 }
 
-function swiftFiles(dir) {
-  const out = [];
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) out.push(...swiftFiles(p));
-    else if (e.name.endsWith('.swift')) out.push(p);
-  }
-  return out;
-}
+const raw = fs.readFileSync(FILE, 'utf8');
+const code = stripComments(raw);
 
-const GLASS = ['glassCapsule(', 'glassCircle(', 'liquidGlass(', 'glassEffectShape('];
-
-console.log('\n── ① 全 App：Menu 的 label 上不许叠玻璃（iOS 26 关不掉 ⇒ 必然双层）──');
-let bad = 0;
-for (const f of swiftFiles(APP)) {
-  const lines = fs.readFileSync(f, 'utf8').split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    // ⚠️ 不能要求行首（实际写法是 `return Menu {`）⭐⭐⭐
-    if (!/\bMenu\s*\{/.test(lines[i])) continue;
-    const block = stripComments(lines.slice(i, i + 45).join('\n'));
-    if (!GLASS.some((g) => block.includes(g))) continue;
-    bad++;
-    console.log('  ✗', path.relative(ROOT, f) + ':' + (i + 1), 'Menu 的 label 上叠了玻璃（必然双层）');
-    fail++;
-  }
-}
-if (bad === 0) ok(true, '① 全 App 没有任何「Menu + 玻璃」的组合');
-
-console.log('\n── ② 发现页筛选胶囊：Button + 唯一一层玻璃 + popover ──');
-const explore = fs.readFileSync(path.join(APP, 'Features/Explore/ExploreView.swift'), 'utf8');
-const chip = /private func filterChip[\s\S]{0,2600}?\n    \}/.exec(explore);
-const chipSrc = chip ? stripComments(chip[0]) : '';
-ok(chipSrc.length > 0, '② 能定位到 filterChip');
-ok(!/\bMenu\s*\{/.test(chipSrc), '② ⭐ 筛选胶囊里没有 Menu（Menu 的系统玻璃关不掉）');
-ok(/Button\s*\{/.test(chipSrc), '② 是普通 Button');
-ok(/\.buttonStyle\(\.plain\)/.test(chipSrc), '② ⭐ 有 .buttonStyle(.plain)（系统不画自己的底）');
-const glassCount = (chipSrc.match(/glassCapsule\(\)/g) || []).length;
-ok(glassCount === 1, '② ⭐ 胶囊上只有一层玻璃（glassCapsule 恰好 1 处）', '实际 ' + glassCount + ' 处');
-ok(/\.popover\(item:/.test(chipSrc), '② 选项用 popover 弹（不用 Menu）');
-ok(/\.presentationCompactAdaptation\(\.popover\)/.test(chipSrc), '② iPhone 上也保持 popover（不退化成整屏 sheet）');
-
-console.log('\n── ③ 顶栏「分类按钮」（ToolbarItem）：系统那层玻璃必须显式藏掉 ──');
-// ⚠️ iOS 26 会**自动**给 toolbar 项套 Liquid Glass ⇒ 我们再叠自己的 = 双层（用户第三次截图实证）⭐⭐⭐
-const tb = /ToolbarItem\(placement: \.topBarTrailing\)[\s\S]{0,2600}?\n            \}/.exec(explore);
-const tbSrc = tb ? stripComments(tb[0]) : '';
-ok(tbSrc.length > 0, '③ 能定位到顶栏分类按钮（ToolbarItem）');
-ok(/\.liquidGlass\(cornerRadius: 999\)/.test(tbSrc), '③ 我们自己那层玻璃还在（形状/浓度由我们说了算）');
+console.log('\n── ① 顶栏「分类按钮」（ToolbarItem）：系统那层玻璃必须显式藏掉 ──');
+const tb = /ToolbarItem\(placement: \.topBarTrailing\)[\s\S]{0,2600}?\n            \}/.exec(code);
+const tbSrc = tb ? tb[0] : '';
+ok(tbSrc.length > 0, '① 能定位到顶栏分类按钮（ToolbarItem）');
+ok(/\.liquidGlass\(cornerRadius: 999\)/.test(tbSrc), '① 我们自己那层玻璃还在（形状/浓度由我们说了算）');
 ok(/\.sharedBackgroundVisibility\(\.hidden\)/.test(tbSrc),
-   '③ ⭐ 系统给 toolbar 项的玻璃被显式藏掉（只剩一层）');
+   '① ⭐ 系统给 toolbar 项的玻璃被显式藏掉（只剩一层）');
+
+console.log('\n── ② 筛选胶囊：保持原样（用户明确要求），不许再改成 Button/popover ──');
+const chip = /private func filterChip[\s\S]{0,2600}?\n    \}/.exec(code);
+const chipSrc = chip ? chip[0] : '';
+ok(chipSrc.length > 0, '② 能定位到 filterChip');
+ok(/return Menu\s*\{/.test(chipSrc), '② ⭐ 筛选胶囊还是 Menu（原来的样子）');
+ok(/glassCapsule\(\)/.test(chipSrc), '② 胶囊自己那层玻璃还在');
+ok(!/\.popover\(/.test(chipSrc), '② 没有 popover（不许再改交互）');
+ok(!/openFilter/.test(code), '② 没有 openFilter 状态（回退干净）');
+ok(!/func filterOptions/.test(code), '② 没有 filterOptions（回退干净）');
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);
