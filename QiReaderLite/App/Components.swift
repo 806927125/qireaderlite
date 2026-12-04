@@ -72,10 +72,15 @@ struct GlassCard: ViewModifier {
                 ? [Terminal.cardTintStrong, Terminal.cardTintStrong2]
                 : [Terminal.cardTint, Terminal.cardTint2],
             strength: strong ? 1.15 : 1.0,
-            variant: variant,
+            // ⭐⭐⭐⭐⭐ **浅色底上换档：`.clear` → `.regular`**（build388 用户：「浅色不凸显液态玻璃」）⭐⭐⭐⭐⭐
+            //   · 深色底用 `.clear`：`.regular` 自带不透明磨砂底 ⇒ 深空底上糊成一块乳白板（本仓库踩过）
+            //   · 浅色底反过来：`.clear` 没有磨砂底，只能靠我们自己那层白纱硬撑 ⇒ 浅底上白纱叠白底
+            //     = 一块平的白板，**没有折射、没有高光、没有自适应阴影** ⇒ 完全不像玻璃
+            //   · `.regular` 会**采样背后内容**做磨砂 + 自适应 tint + 系统阴影 ⇒ 浅底上才是真玻璃 ⭐⭐⭐
+            variant: light ? .regular : variant,
             // 深色底：大卡片不设白纱下限 —— 它就是要能一路透到底（透出底下的彩色光斑）
-            // 浅色底：`.clear` 玻璃没有磨砂底，不给白纱下限的话浅底上就是「看不见的卡片」
-            minVeil: light ? 0.42 : 0
+            // 浅色底：`.regular` 自己有磨砂底，白纱只补一点点通透感就够
+            minVeil: light ? 0.16 : 0
         )
     }
 }

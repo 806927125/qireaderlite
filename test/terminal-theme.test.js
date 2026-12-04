@@ -131,8 +131,9 @@ ok(/let dot: Color = scheme == \.dark/.test(theme) && /Color\(red: 0\.42, green:
 ok(/toolbarColorScheme\(scheme, for: \.navigationBar\)/.test(rootView) &&
    /toolbarColorScheme\(scheme, for: \.tabBar\)/.test(rootView),
    '⭐⭐⭐⭐⭐ 导航栏 / 标签栏的配色跟着外观走（不再写死 .dark）');
-ok(/minVeil: light \? 0\.42 : 0/.test(components),
-   '⭐⭐⭐⭐⭐ 浅色底上卡片要有白纱下限（`.clear` 玻璃没有磨砂底，不给下限就是看不见的卡片）');
+ok(/variant: light \? \.regular : variant/.test(components) &&
+   /minVeil: light \? 0\.16 : 0/.test(components),
+   '⭐⭐⭐⭐⭐ 浅色底上卡片换档 `.clear` → `.regular`（真磨砂玻璃）+ 一点白纱（`.clear` 在浅底上只能靠白纱硬撑 = 平白板）');
 ok(/Picker\("外观", selection: \$shellAppearance\)/.test(settingsView) &&
    /ShellAppearance\.title\(shellAppearance\)/.test(settingsView),
    '⭐⭐⭐⭐⭐ 设置页有「外观」这一项（跟随系统 / 浅色 / 深色）');

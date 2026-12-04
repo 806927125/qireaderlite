@@ -96,12 +96,14 @@ enum Terminal {
     ]
 
     // ── 背景的三团辉光 + 三个光球（深空版是暗色，日间版是淡彩）──
-    static let glow1 = dyn(0x1C2442, 0xDDE8FF)
-    static let glow2 = dyn(0x291740, 0xEADFFF)
-    static let glow3 = dyn(0x38142E, 0xFFE4F2)
-    static let orb1 = dyn(0x3B5CDB, 0x9CC2FF)
-    static let orb2 = dyn(0x7D3BED, 0xC9A8FF)
-    static let orb3 = dyn(0xDB2678, 0xFFB3D6)
+    //   ⚠️ 浅色版不能太淡：玻璃是**采样背后的内容**做折射和高光的，
+    //      底下越接近纯色就越像一块灰白板（build388 用户反馈「浅色不凸显液态玻璃」）⭐⭐⭐
+    static let glow1 = dyn(0x1C2442, 0xC9DAFF)
+    static let glow2 = dyn(0x291740, 0xDDCBFF)
+    static let glow3 = dyn(0x38142E, 0xFFD0E8)
+    static let orb1 = dyn(0x3B5CDB, 0x6FA2FF)
+    static let orb2 = dyn(0x7D3BED, 0xB085FF)
+    static let orb3 = dyn(0xDB2678, 0xFF8FC4)
 }
 
 // =============================================================================
@@ -123,11 +125,11 @@ struct TerminalBackdrop: View {
                 let w = geo.size.width, h = geo.size.height
                 ZStack {
                     glow(w * 0.15, -h * 0.10, max(w, h) * 1.05,
-                         Terminal.glow1, opacity: scheme == .dark ? 0.85 : 0.60)
+                         Terminal.glow1, opacity: scheme == .dark ? 0.85 : 0.70)
                     glow(w * 1.05, h * 0.25, max(w, h) * 0.95,
-                         Terminal.glow2, opacity: scheme == .dark ? 0.85 : 0.60)
+                         Terminal.glow2, opacity: scheme == .dark ? 0.85 : 0.70)
                     glow(w * 0.62, h * 0.45, max(w, h) * 0.62,
-                         Terminal.glow3, opacity: scheme == .dark ? 0.5 : 0.40)
+                         Terminal.glow3, opacity: scheme == .dark ? 0.5 : 0.55)
                 }
             }
             .ignoresSafeArea()
@@ -173,7 +175,7 @@ struct TerminalBackdrop: View {
     /// ⭐⭐⭐ **漂移光球**（径向渐变 + 缓慢位移）⭐⭐⭐
     private func orb(_ x: CGFloat, _ y: CGFloat, _ size: CGFloat,
                      _ c: Color, phase: Double) -> some View {
-        RadialGradient(colors: [c.opacity(scheme == .dark ? 0.42 : 0.30), c.opacity(0)],
+        RadialGradient(colors: [c.opacity(0.42), c.opacity(0)],
                        center: .center, startRadius: 0, endRadius: size / 2)
             .frame(width: size, height: size)
             .position(x: x, y: y)
