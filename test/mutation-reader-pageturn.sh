@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 变异测试：翻页方式（柴阅五种 + 水波）门禁（2026-12-04）
+# 变异测试：翻页方式（柴阅五种 + 水波：原生路径 + 网页主题路径）门禁（2026-12-04）
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GATE=test/reader-pageturn.test.js
 TMP=$(mktemp -d); BAK=$TMP/b; mkdir -p $BAK
-FILES="LegadoEngine/Sources/ChaiyueReaderKit/ReaderStyle.swift LegadoEngine/Sources/ChaiyueReader/ReaderSettings.swift LegadoEngine/Sources/ChaiyueReader/StylePanel.swift LegadoEngine/Sources/ChaiyueReader/PagerController.swift LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift"
+FILES="LegadoEngine/Sources/ChaiyueReaderKit/ReaderStyle.swift LegadoEngine/Sources/ChaiyueReader/ReaderSettings.swift LegadoEngine/Sources/ChaiyueReader/StylePanel.swift LegadoEngine/Sources/ChaiyueReader/PagerController.swift LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift"
 for f in $FILES; do cp "$f" "$BAK/$(basename $f)"; done
 restore() { for f in $FILES; do cp "$BAK/$(basename $f)" "$f"; done; }
 trap 'restore; rm -rf $TMP' EXIT
@@ -84,6 +84,50 @@ print('     (不再逐帧驱动 ⇒ 变成一次性动画)')
 PY
 echo '▶ 变异 F：水波不再逐帧'
 run_mutation '变异 F' '逐帧' $TMP/f.py
+
+cat > $TMP/g.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift'
+s=open(p,encoding='utf-8').read()
+old="if (cfg.turn === 'wave') return post('wave', { forward: !!forward });"
+assert s.count(old) == 1, 'anchor g'
+open(p,'w',encoding='utf-8').write(s.replace(old,"if (false) return post('wave', { forward: !!forward });",1))
+print('     (网页主题里点按不再通知原生 ⇒ 又退回平移)')
+PY
+echo '▶ 变异 G：网页主题点按不走水波'
+run_mutation '变异 G' '网页点按' $TMP/g.py
+
+cat > $TMP/h.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift'
+s=open(p,encoding='utf-8').read()
+old='settings.pageStyle == .wave ? "wave" : '
+assert s.count(old) == 1, 'anchor h'
+open(p,'w',encoding='utf-8').write(s.replace(old,'',1))
+print('     (网页阅读器不再把水波这一档告诉网页 ⇒ 走平移)')
+PY
+echo '▶ 变异 H：网页阅读器不认水波'
+run_mutation '变异 H' '网页配置' $TMP/h.py
+
+cat > $TMP/i.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift'
+s=open(p,encoding='utf-8').read()
+old='R.waveGo = function'
+assert s.count(old) == 1, 'anchor i'
+open(p,'w',encoding='utf-8').write(s.replace(old,'R.waveGone = function',1))
+print('     (网页不再提供 waveGo ⇒ 原生截完旧页后网页翻不动)')
+PY
+echo '▶ 变异 I：网页没有 waveGo'
+run_mutation '变异 I' 'waveGo' $TMP/i.py
+
+cat > $TMP/j.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift'
+s=open(p,encoding='utf-8').read()
+old='case "wave":'
+assert s.count(old) == 1, 'anchor j'
+open(p,'w',encoding='utf-8').write(s.replace(old,'case "waveX":',1))
+print('     (原生不再接网页的水波请求 ⇒ 静默无动画)')
+PY
+echo '▶ 变异 J：原生不接水波请求'
+run_mutation '变异 J' '原生接应' $TMP/j.py
 
 echo '▶ 复原后必须恢复绿'
 restore

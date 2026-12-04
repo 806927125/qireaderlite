@@ -122,5 +122,19 @@ const stripComments = (s) => {
   ok(panel.includes('case .wave:'), '⑥ 缩略图预览也认水波（switch 不漏）');
 }
 
+// ── ⑦ ⭐⭐⭐ **网页主题（柴阅预设主题）也要有水波**，不能退化成平移 ⭐⭐⭐
+{
+  const runtime = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/WebReaderRuntime.swift'), 'utf8'));
+  ok(runtime.includes("if (cfg.turn === 'wave') return post('wave'"), '⑦ 网页运行时认「水波」这一档（点按翻页交给原生）');
+  ok(runtime.includes('R.waveGo = function'), '⑦ 网页运行时提供 waveGo（原生指挥它瞬间翻页）');
+  ok(runtime.includes('.wave.paged #viewport'), '⑦ 水波时正文不被手指拖走');
+  ok(runtime.includes('tt.dx'), '⑦ 横向一划也走水波');
+  const engine = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/WebReaderEngine.swift'), 'utf8'));
+  ok(engine.includes('settings.pageStyle == .wave ? "wave"'), '⑦ 网页阅读器把水波这一档告诉网页');
+  ok(engine.includes('case "wave":'), '⑦ 原生接住网页的水波请求');
+  ok(engine.includes('runWave(forward:'), '⑦ 原生真的放水波（旧页盖住 → 网页瞬间翻页 → 截新页 → 动画）');
+  ok(engine.includes('WaveTurnView('), '⑦ 网页路径复用同一个水波动画');
+}
+
 console.log(`\n${fail === 0 ? '✅' : '❌'} 通过 ${pass} / 失败 ${fail}\n`);
 process.exit(fail === 0 ? 0 : 1);

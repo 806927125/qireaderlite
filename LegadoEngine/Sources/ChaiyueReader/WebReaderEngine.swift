@@ -5,6 +5,7 @@
 //   ⇒ **iOS-only** ⇒ Linux 沙盒编不到 SwiftUI/UIKit ⇒ 若不隔离，**整个包的 Linux 编译门禁全废** ⭐⭐⭐
 //   ⇒ 用 `#if canImport(UIKit)` 包裹：**Apple 平台功能完全不变**，Linux 上跳过这段界面代码 ⭐⭐⭐
 //   ⇒ 与上游的 diff 仅此两行（去掉即可回到柴阅原样）⭐⭐⭐
+import CoreImage
 import CoreText
 import ChaiyueReaderKit
 import ChaiyueModels
@@ -1238,6 +1239,7 @@ struct WebReaderView: UIViewControllerRepresentable {
 
         func detach() {
             pageCurl.teardown()
+            finishWave()
             guard let model else { return }
             model.onWebFollow = nil
             model.commitVisible = nil
@@ -1280,7 +1282,7 @@ struct WebReaderView: UIViewControllerRepresentable {
             pageCurl.setEnabled(settings.pageStyle == .curl)
             let config: [String: Any] = [
                 "mode": settings.pageStyle == .vertical ? "scroll" : "page",
-                "turn": settings.pageStyle == .curl ? "curl" : (settings.pageStyle == .none ? "none" : "slide"),
+                "turn": settings.pageStyle == .curl ? "curl" : (settings.pageStyle == .none ? "none" : (settings.pageStyle == .wave ? "wave" : "slide")),
                 "safeTop": insets.top, "safeBottom": insets.bottom,
                 "menu": menuVisible, "tapBoth": settings.tapToTurnBothSides, "interactive": true,
                 "vars": WebReaderDocument.variables(typography: typography, theme: theme),
@@ -1403,16 +1405,9 @@ struct WebReaderView: UIViewControllerRepresentable {
             case "selection":
                 pageCurl.setSelection(Self.flag(body["active"]))
             case "edge":
-                let forward = body["dir"] as? String == "next"
-                let target = model.pointer.chapter + (forward ? 1 : -1)
-                guard model.session.chapters.indices.contains(target) else {
-                    engine.call("settle")
-                    return
-                }
-                UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
-                model.webMove(to: target, offset: forward ? 0 : Int.max)
-                forceFocus = true
-                pushWindow()
+                handleEdge(forward: body["dir"] as? String == "next")
+            case "wave":
+                runWave(forward: Self.flag(body["forward"]))
             case "menu":
                 onCenterTap()
             case "tick":
@@ -1431,6 +1426,112 @@ struct WebReaderView: UIViewControllerRepresentable {
                 if let message = body["message"] { print("网页主题 \(type)：\(message)") }
                 #endif
             }
+        }
+
+        // MARK: - 水波（网页主题）
+
+        private var waveCover: UIView?
+        private var waveView: WaveTurnView?
+        private var waveBusy = false
+        private var waveToken = 0
+
+        /// 网页主题的水波翻页：旧页、新页各截一张，中间让网页瞬间滚过去，水波盖在上面放
+        private func runWave(forward: Bool) {
+            guard let model, model.settings.pageStyle == .wave else { return }
+            if waveBusy {
+                waveView?.finishNow()
+                finishWave()
+            }
+            waveToken += 1
+            let token = waveToken
+            let flag = forward ? "true" : "false"
+            engine.eval("window.reader && window.reader.atEdge(" + flag + ")") { [weak self] value in
+                guard let self, token == self.waveToken else { return }
+                if Self.flag(value) {
+                    self.handleEdge(forward: forward)
+                    return
+                }
+                self.startWave(forward: forward, token: token)
+            }
+        }
+
+        private func startWave(forward: Bool, token: Int) {
+            guard let host else { return }
+            waveBusy = true
+            let web = engine.webView
+            snapshot(updates: false) { [weak self] old in
+                guard let self else { return }
+                guard token == self.waveToken, let old else {
+                    if token == self.waveToken { self.waveBusy = false }
+                    return
+                }
+                // 先用旧页盖严：网页在底下瞬间翻过去也不会闪出来
+                let cover = UIImageView(image: old)
+                cover.frame = web.frame
+                cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                cover.isUserInteractionEnabled = false
+                host.view.addSubview(cover)
+                self.waveCover = cover
+                self.engine.call("waveGo", forward, then: { [weak self] in
+                    guard let self, token == self.waveToken else { return }
+                    // 等网页把新页画出来再截
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        guard let self, token == self.waveToken else { return }
+                        self.snapshot(updates: true) { [weak self] new in
+                            guard let self, token == self.waveToken else { return }
+                            guard let new, let oldImage = CIImage(image: old), let newImage = CIImage(image: new) else {
+                                self.finishWave()
+                                return
+                            }
+                            let wave = WaveTurnView(frame: cover.bounds, old: oldImage, new: newImage, forward: forward)
+                            wave.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                            wave.isUserInteractionEnabled = false
+                            wave.onFinish = { [weak self, weak wave] in
+                                wave?.removeFromSuperview()
+                                self?.finishWave()
+                            }
+                            cover.addSubview(wave)
+                            self.waveView = wave
+                            wave.start()
+                        }
+                    }
+                })
+            }
+        }
+
+        private func finishWave() {
+            waveToken += 1
+            waveCover?.removeFromSuperview()
+            waveCover = nil
+            waveView = nil
+            waveBusy = false
+        }
+
+        private func snapshot(updates: Bool, _ done: @escaping (UIImage?) -> Void) {
+            let web = engine.webView
+            guard web.bounds.width > 1, web.bounds.height > 1 else {
+                done(nil)
+                return
+            }
+            let config = WKSnapshotConfiguration()
+            config.rect = web.bounds
+            config.afterScreenUpdates = updates
+            web.takeSnapshot(with: config) { image, _ in
+                done(image)
+            }
+        }
+
+        private func handleEdge(forward: Bool) {
+            guard let model else { return }
+            let target = model.pointer.chapter + (forward ? 1 : -1)
+            guard model.session.chapters.indices.contains(target) else {
+                engine.call("settle")
+                return
+            }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
+            model.webMove(to: target, offset: forward ? 0 : Int.max)
+            forceFocus = true
+            pushWindow()
         }
 
         private static func flag(_ value: Any?) -> Bool {

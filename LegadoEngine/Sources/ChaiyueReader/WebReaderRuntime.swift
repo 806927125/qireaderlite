@@ -75,6 +75,8 @@ enum WebReaderRuntime {
     .paged #viewport { overflow-x: scroll; overflow-y: hidden; scroll-snap-type: x mandatory; }
     /* 仿真由盖在上面的系统卷页负责。挡住手指把正文拖走，选字和页码条仍可点；程序里改 scrollLeft 不受影响 */
     .curl.paged #viewport { overflow: hidden; scroll-snap-type: none; }
+    /* 水波同理：翻页动画由原生盖在上面放，正文不被手指拖走 */
+    .wave.paged #viewport { overflow: hidden; scroll-snap-type: none; }
     .scroll-mode #viewport { overflow-x: hidden; overflow-y: auto; }
     .static #viewport { overflow: hidden; }
     #track { position: relative; min-height: 100%; }
@@ -205,6 +207,7 @@ enum WebReaderRuntime {
         page.classList.toggle('scroll-mode', !paged());
         page.classList.toggle('static', !cfg.interactive);
         page.classList.toggle('curl', paged() && cfg.turn === 'curl');
+        page.classList.toggle('wave', paged() && cfg.turn === 'wave');
         viewport.style.top = paged() ? '0' : textTop + 'px';
         viewport.style.bottom = paged() ? '0' : textBottom + 'px';
       }
@@ -823,6 +826,8 @@ enum WebReaderRuntime {
         const target = pageNow() + (forward ? 1 : -1);
         if (target < 0 || target >= total) return post('edge', { dir: forward ? 'next' : 'prev' });
         if (cfg.turn === 'curl') return post('curl', { phase: 'tap', forward: !!forward, from: pageNow(), to: target });
+        // 水波：原生先截旧页并盖住，再调 waveGo 让正文瞬间滚到下一页，截完新页才放水波
+        if (cfg.turn === 'wave') return post('wave', { forward: !!forward });
         const instant = cfg.turn === 'none' || themeStill();
         scrollToPage(target, !instant);
         if (instant) report();
@@ -893,6 +898,14 @@ enum WebReaderRuntime {
         remember();
         endQuiet();
       };
+      /// 水波翻页用：把正文瞬间滚到下一页（不播动画）并上报位置；到头了只报 edge
+      R.waveGo = function (forward) {
+        if (!cur || !paged()) return;
+        const target = pageNow() + (forward ? 1 : -1);
+        if (target < 0 || target >= total) return post('edge', { dir: forward ? 'next' : 'prev' });
+        scrollToPage(target, false);
+        report();
+      };
       R.edgeGo = function (forward) { post('edge', { dir: forward ? 'next' : 'prev' }); };
       /// 点在系统卷页上时，先问网页这下是翻页、菜单，还是贴纸
       R.hit = function (x, y) {
@@ -954,13 +967,14 @@ enum WebReaderRuntime {
         const t = e.touches[0];
         const el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
         const scrubbing = !!(el && el.closest && el.closest('#scrub-hit, [data-scrub]'));
-        touch = { x: t.clientX, y: t.clientY, dy: 0, t: Date.now(), left: viewport.scrollLeft, top: viewport.scrollTop,
+        touch = { x: t.clientX, y: t.clientY, dx: 0, dy: 0, t: Date.now(), left: viewport.scrollLeft, top: viewport.scrollTop,
                   moved: false, selecting: hasSelection(), scrubbing: scrubbing };
       }
       function onMove(e) {
         if (!touch) return;
         const t = e.touches[0];
         const dx = t.clientX - touch.x;
+        touch.dx = dx;
         touch.dy = t.clientY - touch.y;
         if (Math.abs(dx) > 10 || Math.abs(touch.dy) > 10) touch.moved = true;
         // 仿真由盖在上面的系统卷页跟手。覆盖和平移靠滚动容器自己滑，这里不再卷
@@ -988,6 +1002,9 @@ enum WebReaderRuntime {
           if (tt.dy > 70 && tt.top <= 0 && cur.meta.hasPrev) return post('edge', { dir: 'prev' });
         }
         const scrolled = Math.abs(viewport.scrollLeft - tt.left) > 2 || Math.abs(viewport.scrollTop - tt.top) > 2;
+        // 水波不跟手：横向一划就翻，方向看手指；页码条、选字、菜单打开时都不算
+        if (cfg.turn === 'wave' && !cfg.menu && tt.moved && !tt.scrubbing && !tt.selecting
+            && Math.abs(tt.dx) > 36 && Math.abs(tt.dx) > Math.abs(tt.dy)) return turn(tt.dx < 0);
         if (tt.moved || scrolled || Date.now() - tt.t > 380) return;
         if (tt.selecting || hasSelection()) { window.getSelection().removeAllRanges(); return; }
         const target = e.target;
