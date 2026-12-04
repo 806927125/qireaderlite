@@ -37,8 +37,8 @@ final class WaveTurnView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    deinit { link?.invalidate() }
-
+    // ⚠️ 不写 deinit：Swift 6 下 deinit 是 nonisolated，碰不了 CADisplayLink 这种非 Sendable 的隔离属性；
+    //    而且 CADisplayLink 强引用 target ⇒ 视图在 link 存活期间根本不会析构 ⇒ 失效只靠 finish() / cancel()
     func start() {
         render(progress: 0)
         let display = CADisplayLink(target: self, selector: #selector(step(_:)))
