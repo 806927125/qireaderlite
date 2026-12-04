@@ -18,7 +18,7 @@ final class WaveTurnView: UIView {
     private let context = CIContext()
     private let imageView = UIImageView()
     private var link: CADisplayLink?
-    private var start: CFTimeInterval = 0
+    private var startTime: CFTimeInterval = 0
     private var done = false
     var onFinish: (() -> Void)?
 
@@ -56,8 +56,8 @@ final class WaveTurnView: UIView {
     }
 
     @objc private func step(_ display: CADisplayLink) {
-        if start == 0 { start = display.timestamp }
-        let progress = min(1, max(0, (display.timestamp - start) / duration))
+        if startTime == 0 { startTime = display.timestamp }
+        let progress = min(1, max(0, (display.timestamp - startTime) / duration))
         render(progress: progress)
         if progress >= 1 { finish() }
     }
@@ -117,15 +117,15 @@ final class WaveTurnView: UIView {
         let maskMap = CIImage(bitmapData: Data(mask), bytesPerRow: mw * 4,
                               size: mapSize, format: .RGBA8, colorSpace: nil).transformed(by: upscale)
         let blend = CIFilter.blendWithMask()
-        blend.inputImage = warped(newImage, by: displacementMap, scale: CGFloat(scale))
-        blend.backgroundImage = warped(oldImage, by: displacementMap, scale: CGFloat(scale))
+        blend.inputImage = warped(newImage, by: displacementMap, scale: Float(scale))
+        blend.backgroundImage = warped(oldImage, by: displacementMap, scale: Float(scale))
         blend.maskImage = maskMap
         guard let output = blend.outputImage?.cropped(to: extent),
               let cg = context.createCGImage(output, from: extent) else { return }
         imageView.image = UIImage(cgImage: cg)
     }
 
-    private func warped(_ image: CIImage, by map: CIImage, scale: CGFloat) -> CIImage {
+    private func warped(_ image: CIImage, by map: CIImage, scale: Float) -> CIImage {
         let filter = CIFilter.displacementDistortion()
         filter.inputImage = image
         filter.displacementImage = map
