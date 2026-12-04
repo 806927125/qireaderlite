@@ -847,13 +847,18 @@ enum SourceVariables {
             if incomingIsBlank {
                 // 站方真的清空了这一格 ⇒ 照旧清空
                 setVariable("", for: sourceUrl, origin: .station)
+                // ⭐⭐⭐ **诊断**（2026-12-04 真机：「同会话能查到、重启后查不到」）
+                //   ⇒ 每次引擎写这一格都记一条 ⇒ 一眼看出「谁把它清空了」⭐⭐⭐
+                engineLog("[变量] 站方变量写回：清空（引擎传来的值是空的）· \(sourceUrl)")
             } else {
                 // 标量（token 串）/ 非 map ⇒ 原样整份写
                 setVariable(value, for: sourceUrl, origin: .station)
+                engineLog("[变量] 站方变量写回：标量整份写 值长=\(value.count) · \(sourceUrl)")
             }
             return
         }
         setVariable(jsonString(merged.mapValues { $0 as Any }), for: sourceUrl, origin: .station)
+        engineLog("[变量] 站方变量写回：map 整份写穿 键数=\(merged.count) · \(sourceUrl)")
     }
 
     /// ⭐⭐⭐⭐⭐ **把表单值【合并】进登录信息槽**（不覆盖站方的其它键）⭐⭐⭐

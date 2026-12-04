@@ -335,7 +335,7 @@ struct SourceLoginSheet: View {
                 Text("槽位：登录信息 \(SourceVariables.loginInfo(for: source.bookSourceUrl).count) 项"
                      + " · 表单值 \(SourceVariables.loginFormValues(for: source.bookSourceUrl).count) 项"
                      + " · 书源变量 \(SourceVariables.varsMap(for: source.bookSourceUrl).count) 项"
-                     + " · 站方变量 \(SourceVariables.variable(for: source.bookSourceUrl).isEmpty ? "空" : "有")")
+                     + " · 站方变量 \(SourceVariables.variable(for: source.bookSourceUrl).isEmpty ? "空" : "有（\(SourceVariables.variable(for: source.bookSourceUrl).count) 字）")")
                     .font(.system(size: 11))
                     .foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
