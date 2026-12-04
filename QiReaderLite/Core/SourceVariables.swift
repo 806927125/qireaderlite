@@ -837,10 +837,18 @@ enum SourceVariables {
         let localRaw = variable(for: sourceUrl)
         // ⚠️ 本地/引擎有一边不是 map（凭据形态）⇒ ⇒ 没法按键合 ⇒ 整份处理⭐⭐⭐
         guard let merged = SourceStateMerge.mergeStationVariable(localJSON: localRaw, incomingJSON: value) else {
-            if SourceStateMerge.decodeStringMap(value).isEmpty {
-                // ⚠️ 引擎那份是空 ⇒ ⇒ 站方清空了这一格 ⇒ 照旧（清空）⭐⭐⭐
+            // ⭐⭐⭐⭐⭐ **判「空」必须看【原串】，绝不能看「能不能解成 map」**（2026-12-04 真机实证）⭐⭐⭐⭐⭐
+            //   ⚠️ 以前用 `SourceStateMerge.decodeStringMap(value).isEmpty` 判空
+            //     ⇒ 而 `decodeStringMap` 要求以 `{` 开头 ⇒ **标量 token 也解不出 map**
+            //     ⇒ 于是被当成「站方清空了这一格」⇒ **token 每次写进去就被我们清掉** ⭐⭐⭐
+            //     ⇒ 真机症状：「获取Token」成功后再点「查询Token」永远报「请输入有效token」（UAA 四合一）
+            //   ⇒ 正解：**原串空白**才是「站方清空」；标量（token 串）⇒ **原样整份写**（站方独占这一格）
+            let incomingIsBlank = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if incomingIsBlank {
+                // 站方真的清空了这一格 ⇒ 照旧清空
                 setVariable("", for: sourceUrl, origin: .station)
             } else {
+                // 标量（token 串）/ 非 map ⇒ 原样整份写
                 setVariable(value, for: sourceUrl, origin: .station)
             }
             return
