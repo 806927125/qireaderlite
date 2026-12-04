@@ -124,6 +124,11 @@ const stripComments = (s) => {
      '⑥ 纵向水波跟着波前走（文字和页脚进度条会真的荡起来）');
   ok(flat.includes('tabShade[i]=Int32(min(max(shade*256,0),256))'), '⑥ 波前压一道很淡的暗线（像水面的波峰）');
   ok(wave.includes('CADisplayLink(target: self'), '⑥ 水波是逐帧动画（不是一次性的淡入淡出）');
+  const flatLink = wave.replace(WS, '');
+  ok(flatLink.includes('funcensureLink()') &&
+     flatLink.includes('guard!done,link==nilelse{return}') &&
+     flatLink.split('ensureLink()').length - 1 >= 4,
+     '⑥ 点按 / 拖动 / 松手三条路都要建逐帧驱动（build383 真机：拖动路径没建 ⇒ 盖层永远留在屏幕上）');
   ok(wave.includes('renderQueue.async'), '⑥ 渲染在后台线程（逐像素取样每帧十几毫秒，放主线程就只剩 6~7 帧）');
   ok(wave.includes('1_400_000'), '⑥ 渲染像素有预算（不把整屏 3x 全量取样）');
   ok(wave.includes('fullDuration: Double = 1.2'), '⑥ 整段时长 1.2 秒（参考视频实测一次 1.1~1.35 秒，不是 0.4 秒）');

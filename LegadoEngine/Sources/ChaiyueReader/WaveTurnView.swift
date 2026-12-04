@@ -143,24 +143,33 @@ final class WaveTurnView: UIView {
 
     // MARK: - 对外
 
+    /// 逐帧驱动：点按、拖动、松手三条路都要有它
+    /// ⚠️ build383 真机录屏抓到的大坑：拖动路径原来**从来不建 CADisplayLink**，
+    ///    于是松手后的「补完/退回」没人推进 ⇒ 水波盖层永远留在屏幕上，底下的页面却一直在换
+    private func ensureLink() {
+        guard !done, link == nil else { return }
+        let display = CADisplayLink(target: self, selector: #selector(step(_:)))
+        display.add(to: .main, forMode: .common)
+        link = display
+    }
+
     /// 点按翻页：整段播放（先同步把第一帧摆上，免得底下那页闪一下）
     func start() {
-        guard !done, link == nil else { return }
+        guard !done else { return }
         commitIntent = true
         front = startFront
         if let first = makeFrame(front) { imageView.layer.contents = first }
         lock.lock()
         rendered = front
         lock.unlock()
-        let display = CADisplayLink(target: self, selector: #selector(step(_:)))
-        display.add(to: .main, forMode: .common)
-        link = display
+        ensureLink()
         beginSettle(to: endFront, duration: fullDuration)
     }
 
     /// 跟手：把波前放到手指所在的横向位置（按图宽归一，0...1）
     func drag(to front: Double) {
         guard !done else { return }
+        ensureLink()
         settling = false
         pendingFinish = false
         commitIntent = false
@@ -172,6 +181,7 @@ final class WaveTurnView: UIView {
     /// 松手：commit 就补完，否则退回起点
     func release(commit: Bool) {
         guard !done, !settling else { return }
+        ensureLink()
         commitIntent = commit
         let target = commit ? endFront : startFront
         beginSettle(to: target, duration: settleTime(to: target))

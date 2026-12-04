@@ -85,6 +85,11 @@ mut '变异 Y' '取消时网页落回目标页 ⇒ 停在截图用的邻页' \
   "$SRC/WebReaderEngine.swift" 'engine.call("land", waveFrom)' 'engine.call("land", waveTarget ?? 0)'
 mut '变异 Z' '截图看门狗把慢拖掐掉 ⇒ 拖到一半水波没了' \
   "$SRC/WebReaderEngine.swift" 'self.waveBusy, self.waveView == nil else { return }' 'self.waveBusy else { return }'
+mut '变异 L2' '拖动路径不建逐帧驱动 ⇒ 松手后没人推进，盖层永远留着' \
+  "$SRC/WaveTurnView.swift" '        guard !done else { return }
+        ensureLink()
+        settling = false' '        guard !done else { return }
+        settling = false'
 mut '变异 N' '波前方向反了 ⇒ 前进时新页从左边揭开，和参考视频正好相反' \
   "$SRC/WaveTurnView.swift" 'startFront = forward ? 1.0 : 0.0' 'startFront = forward ? 0.0 : 1.0'
 mut '变异 O' '新页位移方向和旧页一样了 ⇒ 波前两侧不再被吸向波前' \
