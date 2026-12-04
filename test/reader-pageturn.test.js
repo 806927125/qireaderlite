@@ -109,30 +109,39 @@ const stripComments = (s) => {
   const wavePath = path.join(PKG, 'ChaiyueReader/WaveTurnView.swift');
   ok(fs.existsSync(wavePath), '⑥ 水波翻页的实现文件在');
   const wave = fs.existsSync(wavePath) ? stripComments(fs.readFileSync(wavePath, 'utf8')) : '';
-  ok(wave.includes('displacementDistortion()'), '⑥ 水波有「波前推挤」（位移滤镜）');
-  ok(wave.includes('blendWithMask()'), '⑥ 水波有「波前混合」（遮罩）');
+  const WS = new RegExp('[' + String.fromCharCode(32, 9, 13, 10) + ']+', 'g');
+  const flat = wave.replace(WS, '');
+  // ⭐⭐⭐ 位移必须走 CPU 逐像素：build382 用 CIDisplacementDistortion，真机录屏逐帧量出来位移全是 0
+  //         （旧页在波前左侧 70/130/200/300px 的块匹配位移都是 0）⇒ 画面只剩一道软边擦除，没有波纹
+  ok(!wave.includes('displacementDistortion'), '⑥ 不再依赖 CIDisplacementDistortion（真机上它根本没产生位移）');
+  ok(wave.includes('tabDxOld') && wave.includes('tabDxNew') && wave.includes('tabDy'),
+     '⑥ 横向推挤 + 纵向水波都在（按「离波前多远」查表，逐像素取样）');
+  ok(flat.includes('tabDxOld[i]=Int32((-sgn*pullOld*Double(w)*nearOld*amp).rounded())'),
+     '⑥ 旧页内容被吸向波前');
+  ok(flat.includes('tabDxNew[i]=Int32((sgn*pullNew*Double(w)*nearNew*amp).rounded())'),
+     '⑥ 新页内容被吸向波前（与旧页方向相反）');
+  ok(flat.includes('sin(2*Double.pi*u/rippleLen-phase)'),
+     '⑥ 纵向水波跟着波前走（文字和页脚进度条会真的荡起来）');
+  ok(flat.includes('tabShade[i]=Int32(min(max(shade*256,0),256))'), '⑥ 波前压一道很淡的暗线（像水面的波峰）');
   ok(wave.includes('CADisplayLink(target: self'), '⑥ 水波是逐帧动画（不是一次性的淡入淡出）');
-  ok(wave.includes('renderQueue.async'), '⑥ 渲染在后台线程（整屏 3x 每帧回读要几十毫秒，放主线程就只剩 6~7 帧）');
-  // ⭐ 下面的断言盯的是「照参考视频量出来的观感」，用压掉空白的源码比对 ⇒ 换行/缩进改了也不会假绿
-  const flat = wave.replace(/\s+/g, '');
-  ok(flat.includes('letnext=max(shown+1,min(want,producedIndex()))'),
-     '⑥ 下一帧 = max(已显示+1, min(时间目标, 已渲染)) ⇒ 渲染快按时间播满，渲染慢播最新一帧，尾巴不丢');
-  ok(wave.includes('shown = next'), '⑥ 显示完必须推进已显示帧号（否则永远停在第 1 帧）');
-  ok(wave.includes('private let frameCount = 40'), '⑥ 一共 40 帧');
-  ok(wave.includes('private let duration: Double = 1.2'), '⑥ 目标时长 1.2 秒（参考视频实测一次 1.1~1.35 秒，不是 0.4 秒）');
-  ok(wave.includes('pixelBudget'), '⑥ 渲染像素有预算（不把整屏 3x 全量回读）');
-  // ⭐⭐⭐ 方向：参考视频里前进时新页是从**右边**被揭开的（我前三版都做反了）
-  ok(flat.includes('forward?0.92-0.54*progress-0.55*rush*rush:0.08+0.54*progress+0.55*rush*rush'),
-     '⑥ 前进波前从右侧 0.92 起步往左扫、后退从左侧 0.08 起步往右扫');
-  ok(flat.includes('letsgn=forward?1.0:-1.0'), '⑥ 新页露在波前哪一侧由方向决定');
-  // ⭐⭐⭐ 位移：波前两侧内容都被吸向波前（旧页、新页各一张位移图，方向相反）
-  ok(wave.includes('mapOld') && wave.includes('mapNew'), '⑥ 旧页、新页各一张位移图');
-  ok(flat.includes('letshiftOld=-sgn*pullOld*w*nearOld'), '⑥ 旧页内容被吸向波前');
-  ok(flat.includes('letshiftNew=sgn*pullNew*w*nearNew'), '⑥ 新页内容被吸向波前（与旧页方向相反）');
-  ok(flat.includes('letsettle=1-waveSmoothstep'), '⑥ 末段位移幅度收到 0 ⇒ 末帧就是新页原图');
+  ok(wave.includes('renderQueue.async'), '⑥ 渲染在后台线程（逐像素取样每帧十几毫秒，放主线程就只剩 6~7 帧）');
+  ok(wave.includes('1_400_000'), '⑥ 渲染像素有预算（不把整屏 3x 全量取样）');
+  ok(wave.includes('fullDuration: Double = 1.2'), '⑥ 整段时长 1.2 秒（参考视频实测一次 1.1~1.35 秒，不是 0.4 秒）');
+  // ⭐⭐⭐ 方向：参考视频里前进时新页是从**右边**被揭开的（前三版做反了）
+  ok(flat.includes('startFront=forward?1.0:0.0') && flat.includes('endFront=forward?-0.22:1.22'),
+     '⑥ 前进波前从右边缘起步往左扫、后退从左边缘起步往右扫');
+  ok(flat.includes('letamp=smooth(dir*(front-endFront)/0.35)'),
+     '⑥ 末段位移幅度收到 0 ⇒ 末帧就是新页原图');
+  // ⭐⭐⭐ 跟手：点按整段播，拖动时波前跟手指，松手才补完或退回
+  ok(wave.includes('func drag(to front: Double)') && wave.includes('func release(commit: Bool)') && wave.includes('func start()'),
+     '⑥ 三个入口都在：start() 整段播 / drag(to:) 跟手 / release(commit:) 松手');
   const pager = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/PagerController.swift'), 'utf8'));
-  ok(pager.split('style == .wave').length - 1 >= 2, '⑥ 点按与拖动两条路都走水波');
-  ok(pager.includes('runWave(target:'), '⑥ 翻页控制器真的调水波');
+  const pagerFlat = pager.replace(WS, '');
+  ok(pagerFlat.includes('ifstyle==.wave{runWave(target:target,forward:forward)'),
+     '⑥ 点按翻页真的调水波（turn() 里那一档）');
+  ok(pager.includes('makeWave(target:'), '⑥ 拖动先摆好两张快照');
+  ok(pager.includes('waveView?.drag(to: waveFront)'), '⑥ 拖动时波前跟着手指走');
+  ok(pager.includes('waveView.release(commit:'), '⑥ 松手才决定补完还是退回');
   const settings = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/ReaderSettings.swift'), 'utf8'));
   ok(settings.includes('static let ordered: [PageTurnStyle] = [.curl, .wave, .slide, .scroll, .none, .vertical]'),
      '⑥ 选项顺序 = 仿真 / 水波 / 覆盖 / 平移 / 无 / 滚动');
@@ -146,15 +155,19 @@ const stripComments = (s) => {
   ok(runtime.includes("if (cfg.turn === 'wave') return post('wave'"), '⑦ 网页运行时认「水波」这一档（点按翻页交给原生）');
   ok(runtime.includes("post('wave', { forward: !!forward, to: target })"), '⑦ 水波请求带上目标页号（原生据此让网页滚过去）');
   ok(runtime.includes('.wave.paged #viewport'), '⑦ 水波时正文不被手指拖走');
-  ok(runtime.includes('tt.dx'), '⑦ 横向一划也走水波');
+  ok(runtime.includes("phase: 'drag'"), '⑦ 拖动时告诉原生「这是跟手」');
+  ok(runtime.includes("post('waveDrag'"), '⑦ 拖动过程把波前位置报给原生（跟手）');
+  ok(runtime.includes("post('waveEnd'"), '⑦ 松手才报补完还是退回');
   const engine = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/WebReaderEngine.swift'), 'utf8'));
   ok(engine.includes('settings.pageStyle == .wave ? "wave"'), '⑦ 网页阅读器把水波这一档告诉网页');
   ok(engine.includes('case "wave":'), '⑦ 原生接住网页的水波请求');
+  ok(engine.includes('case "waveDrag":') && engine.includes('case "waveEnd":'), '⑦ 原生接住跟手的两条消息');
   ok(engine.includes('runWave(forward:'), '⑦ 原生真的放水波（旧页盖住 → 网页滚到目标页 → 截新页 → 动画）');
   ok(engine.includes('call("hold", to,'), '⑦ 走仿真那条截图协议：等网页连画两帧回话再截');
   ok(engine.includes('waveCaptured(token:'), '⑦ 收到网页「画好了」才截新页放水波');
   ok(engine.includes('call("land", to)'), '⑦ 水波放完才让网页落地（截图期间是 quiet）');
   ok(engine.includes('WaveTurnView('), '⑦ 网页路径复用同一个水波动画');
+  ok(engine.includes('waveInteractive'), '⑦ 截图期间手指走过的位置先记下，等新页截好再补上');
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} 通过 ${pass} / 失败 ${fail}\n`);

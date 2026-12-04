@@ -1408,7 +1408,12 @@ struct WebReaderView: UIViewControllerRepresentable {
             case "edge":
                 handleEdge(forward: body["dir"] as? String == "next")
             case "wave":
-                runWave(forward: Self.flag(body["forward"]), to: Self.int(body["to"]) ?? -1)
+                runWave(forward: Self.flag(body["forward"]), to: Self.int(body["to"]) ?? -1,
+                        interactive: (body["phase"] as? String) == "drag")
+            case "waveDrag":
+                waveDrag(front: Double(Self.number(body["front"]) ?? 0))
+            case "waveEnd":
+                waveEnd(front: Double(Self.number(body["front"]) ?? 0), commit: Self.flag(body["commit"]))
             case "menu":
                 onCenterTap()
             case "tick":
@@ -1439,10 +1444,14 @@ struct WebReaderView: UIViewControllerRepresentable {
         private var waveShot = 0
         private var waveTarget: Int?
         private var waveForward = true
+        /// 跟手：波前由网页报的手指位置驱动，松手才决定补完还是退回
+        private var waveInteractive = false
+        private var wavePendingFront: Double?
+        private var wavePendingCommit: Bool?
 
         /// 网页主题的水波翻页。截图走仿真那条已经验证过的协议（arm → hold → 网页连画两帧回 held → 截新页），
         /// 只是把卷页换成水波：旧页、新页各一张快照，水波盖在上面放，放完才让网页落地
-        private func runWave(forward: Bool, to: Int) {
+        private func runWave(forward: Bool, to: Int, interactive: Bool = false) {
             guard let model, model.settings.pageStyle == .wave, to >= 0 else { return }
             if waveBusy {
                 waveView?.finishNow()
@@ -1454,6 +1463,9 @@ struct WebReaderView: UIViewControllerRepresentable {
             waveBusy = true
             waveForward = forward
             waveTarget = to
+            waveInteractive = interactive
+            wavePendingFront = nil
+            wavePendingCommit = nil
             snapshot(updates: false) { [weak self] old in
                 guard let self else { return }
                 guard token == self.waveToken, let old, let host = self.host else {
@@ -1484,12 +1496,11 @@ struct WebReaderView: UIViewControllerRepresentable {
             let token = waveToken
             snapshot(updates: true) { [weak self] new in
                 guard let self, token == self.waveToken else { return }
-                guard let cover = self.waveCover, let old = self.waveOld, let new,
-                      let oldImage = CIImage(image: old), let newImage = CIImage(image: new) else {
+                guard let cover = self.waveCover, let old = self.waveOld, let new else {
                     self.finishWave()
                     return
                 }
-                let wave = WaveTurnView(frame: cover.bounds, old: oldImage, new: newImage, forward: self.waveForward)
+                let wave = WaveTurnView(frame: cover.bounds, old: old, new: new, forward: self.waveForward)
                 wave.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 wave.isUserInteractionEnabled = false
                 wave.onFinish = { [weak self, weak wave] in
@@ -1498,8 +1509,33 @@ struct WebReaderView: UIViewControllerRepresentable {
                 }
                 cover.addSubview(wave)
                 self.waveView = wave
-                wave.start()
+                if self.waveInteractive {
+                    // 跟手：截图期间手指可能已经走过一段了，先补上；松手消息到了就收尾
+                    if let front = self.wavePendingFront { wave.drag(to: front) }
+                    if let commit = self.wavePendingCommit { wave.release(commit: commit) }
+                } else {
+                    wave.start()
+                }
             }
+        }
+
+        /// 跟手：把波前放到手指所在的横向位置（按页宽归一）
+        private func waveDrag(front: Double) {
+            guard waveBusy, waveInteractive else { return }
+            let clamped = min(max(front, 0), 1)
+            wavePendingFront = clamped
+            waveView?.drag(to: clamped)
+        }
+
+        /// 松手：补完或退回
+        private func waveEnd(front: Double, commit: Bool) {
+            guard waveBusy, waveInteractive else { return }
+            let clamped = min(max(front, 0), 1)
+            wavePendingFront = clamped
+            wavePendingCommit = commit
+            guard let wave = waveView else { return }
+            wave.drag(to: clamped)
+            wave.release(commit: commit)
         }
 
         /// 收尾：撤盖层，并让网页落地到目标页（截图期间是 quiet，位置还没上报）
@@ -1512,6 +1548,9 @@ struct WebReaderView: UIViewControllerRepresentable {
             waveOld = nil
             waveView = nil
             waveBusy = false
+            waveInteractive = false
+            wavePendingFront = nil
+            wavePendingCommit = nil
         }
 
         private func snapshot(updates: Bool, _ done: @escaping (UIImage?) -> Void) {

@@ -960,7 +960,12 @@ enum WebReaderRuntime {
         const el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
         const scrubbing = !!(el && el.closest && el.closest('#scrub-hit, [data-scrub]'));
         touch = { x: t.clientX, y: t.clientY, dx: 0, dy: 0, t: Date.now(), left: viewport.scrollLeft, top: viewport.scrollTop,
-                  moved: false, selecting: hasSelection(), scrubbing: scrubbing };
+                  moved: false, selecting: hasSelection(), scrubbing: scrubbing, wave: false, waveForward: true };
+      }
+      /// 水波波前（按页宽归一）：起点在屏边，按手指的位移推
+      function waveFront(dx, forward) {
+        const base = forward ? 1 : 0;
+        return Math.min(1, Math.max(0, base + dx / Math.max(1, W)));
       }
       function onMove(e) {
         if (!touch) return;
@@ -969,6 +974,20 @@ enum WebReaderRuntime {
         touch.dx = dx;
         touch.dy = t.clientY - touch.y;
         if (Math.abs(dx) > 10 || Math.abs(touch.dy) > 10) touch.moved = true;
+        // 水波跟手：横向拖动时波前跟着手指走；截图和放水波都交给原生
+        if (cfg.turn === 'wave' && !cfg.menu && !touch.scrubbing && !touch.selecting && paged()
+            && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(touch.dy)) {
+          if (!touch.wave) {
+            const forward = dx < 0;
+            const target = pageNow() + (forward ? 1 : -1);
+            if (target < 0 || target >= total) return;
+            touch.wave = true;
+            touch.waveForward = forward;
+            post('wave', { forward: forward, to: target, phase: 'drag' });
+          }
+          post('waveDrag', { front: waveFront(dx, touch.waveForward) });
+          return;
+        }
         // 仿真由盖在上面的系统卷页跟手。覆盖和平移靠滚动容器自己滑，这里不再卷
       }
       function endCurl() {
@@ -994,7 +1013,16 @@ enum WebReaderRuntime {
           if (tt.dy > 70 && tt.top <= 0 && cur.meta.hasPrev) return post('edge', { dir: 'prev' });
         }
         const scrolled = Math.abs(viewport.scrollLeft - tt.left) > 2 || Math.abs(viewport.scrollTop - tt.top) > 2;
-        // 水波不跟手：横向一划就翻，方向看手指；页码条、选字、菜单打开时都不算
+        // 水波跟手：松手才决定补完还是退回（波前已经跟着手指走过一段了）
+        if (tt.wave) {
+          const front = waveFront(tt.dx, tt.waveForward);
+          const done = tt.waveForward ? 1 - front : front;
+          const velocity = tt.dx / Math.max(1, Date.now() - tt.t) * 1000;
+          const toward = tt.waveForward ? -velocity : velocity;
+          const commit = toward > 240 || done + Math.max(0, toward) * 0.2 / Math.max(1, W) > 0.4;
+          return post('waveEnd', { front: front, commit: commit });
+        }
+        // 水波兜底：拖得太快、onMove 没来得及认出来时，横向一划还是翻；页码条、选字、菜单打开时都不算
         if (cfg.turn === 'wave' && !cfg.menu && tt.moved && !tt.scrubbing && !tt.selecting
             && Math.abs(tt.dx) > 36 && Math.abs(tt.dx) > Math.abs(tt.dy)) return turn(tt.dx < 0);
         if (tt.moved || scrolled || Date.now() - tt.t > 380) return;

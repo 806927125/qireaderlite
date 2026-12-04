@@ -38,6 +38,9 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     private var rubberBanding = false
     private lazy var selection = TextSelection(model: model)
     private weak var waveView: WaveTurnView?
+    /// 水波拖动：方向与当前波前（按图宽归一）
+    private var waveForward = true
+    private var waveFront = 1.0
 
     init(model: ReaderModel, style: PageTurnStyle) {
         self.model = model
@@ -313,8 +316,9 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
 
     // MARK: - 水波
 
-    /// 水波：新旧两页各拍一张快照，交给 WaveTurnView 做「波前推挤 + 波前混合」
-    private func runWave(target: PagePointer, forward: Bool) {
+    /// 水波：新旧两页各拍一张快照，交给 WaveTurnView 做「波前推挤 + 纵向水波」
+    @discardableResult
+    private func makeWave(target: PagePointer, forward: Bool) -> WaveTurnView? {
         busy = true
         selection.end()
         topPage.transform = .identity
@@ -322,8 +326,8 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         bottomPage.configure(target, model: model)
         bottomPage.isHidden = false
         view.layoutIfNeeded()
-        let old = ciImage(topPage)
-        let new = ciImage(bottomPage)
+        let old = snapshot(topPage)
+        let new = snapshot(bottomPage)
         bottomPage.isHidden = true
         let wave = WaveTurnView(frame: view.bounds, old: old, new: new, forward: forward)
         wave.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -337,18 +341,29 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         }
         view.addSubview(wave)
         waveView = wave
-        wave.start()
+        waveForward = forward
+        waveFront = forward ? 1 : 0
+        return wave
     }
 
-    private func ciImage(_ page: PageView) -> CIImage {
+    /// 点按翻页：整段播放
+    private func runWave(target: PagePointer, forward: Bool) {
+        makeWave(target: target, forward: forward)?.start()
+    }
+
+    /// 拖动时波前跟着手指走：起点在屏边，按手指的位移推
+    private func waveDragFront(_ dx: CGFloat) -> Double {
+        let width = max(1, view.bounds.width)
+        let base = waveForward ? 1.0 : 0.0
+        return min(max(base + Double(dx / width), 0), 1)
+    }
+
+    private func snapshot(_ page: PageView) -> UIImage {
         let format = UIGraphicsImageRendererFormat.preferred()
         format.scale = min(format.scale, 2)
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(bounds: page.bounds, format: format)
-        let image = renderer.image { _ in page.drawHierarchy(in: page.bounds, afterScreenUpdates: true) }
-        if let ci = CIImage(image: image) { return ci }
-        let size = CGSize(width: max(1, image.size.width * image.scale), height: max(1, image.size.height * image.scale))
-        return CIImage(color: CIColor(color: .white)).cropped(to: CGRect(origin: .zero, size: size))
+        return renderer.image { _ in page.drawHierarchy(in: page.bounds, afterScreenUpdates: true) }
     }
 
     // MARK: - 覆盖、平移与无动画
@@ -411,10 +426,10 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
             settleAnimation()
             guard !busy else { return }
             if style == .wave {
-                // 水波不跟手：按方向直接放一次水波
-                let waveForward = dx != 0 ? dx < 0 : recognizer.velocity(in: view).x < 0
-                guard let waveTarget = waveForward ? model.next(after: model.pointer) : model.previous(before: model.pointer) else { return }
-                runWave(target: waveTarget, forward: waveForward)
+                // 水波跟手：先摆好两张快照，波前跟着手指走，松手才决定补完还是退回
+                let forward = dx != 0 ? dx < 0 : recognizer.velocity(in: view).x < 0
+                guard let target = forward ? model.next(after: model.pointer) : model.previous(before: model.pointer) else { return }
+                makeWave(target: target, forward: forward)
                 return
             }
             // 方向看手指实际挪动的方向，起手瞬间的速度抖一下不会翻错
@@ -426,6 +441,11 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
             }
             prepareSlide(target, forward: forward)
         case .changed:
+            if style == .wave {
+                waveFront = waveDragFront(dx)
+                waveView?.drag(to: waveFront)
+                return
+            }
             if rubberBanding {
                 topPage.transform = CGAffineTransform(translationX: rubberBand(dx), y: 0)
                 return
@@ -439,6 +459,14 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
                 updateShadow(progress: max(0, dx) / width)
             }
         case .ended, .cancelled, .failed:
+            if style == .wave {
+                guard let waveView else { return }
+                let width = max(1, view.bounds.width)
+                let toward = waveForward ? -recognizer.velocity(in: view).x : recognizer.velocity(in: view).x
+                let done = waveForward ? 1 - waveFront : waveFront
+                waveView.release(commit: toward > 240 || done + max(0, toward) * 0.2 / width > 0.4)
+                return
+            }
             if rubberBanding {
                 rubberBanding = false
                 let spring = UIViewPropertyAnimator(duration: 0.5, dampingRatio: 0.78) { self.topPage.transform = .identity }

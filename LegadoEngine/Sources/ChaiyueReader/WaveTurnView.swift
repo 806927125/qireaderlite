@@ -1,91 +1,174 @@
 #if os(iOS)
-// ⭐ 水波翻页（2026-12-04 · 照用户给的参考视频逐帧量出来重做）
+// ⭐ 水波翻页（2026-12-04 重做：CPU 逐像素渲染 + 跟手）
 //
-// 参考视频实测（60fps 逐帧拆 + 像素级比对 + 字符块匹配）：
-//   ① **方向**：前进时新页从**右边**被揭开，波前**从右往左**扫（旧页在左、新页在右）
-//   ② **时长**：一次约 1.1~1.35 秒（不是我之前以为的 0.4 秒）
-//   ③ **波前轨迹**：前 82% 匀速走完大半程，最后 18% 加速扫完
-//   ④ **位移**：波前两侧的内容都被**吸向波前**——旧页内容右移（最多约 5% 屏宽）、
-//      新页内容左移（最多约 3.3% 屏宽），离波前越远越弱（约 30% 屏宽内衰减到 0）
-//   ⑤ **波前形状**：整体是「中间往左鼓」的一道弧，再叠一点小起伏
-//   ⑥ **落定**：最后 14% 位移幅度收到 0 ⇒ 末帧就是新页原图
-//   ⑦ 旧页在波前左侧**纹丝不动**（块匹配位移 = 0），新页在波前右侧远端也原位
+// build382 真机录屏（60fps 逐帧）量出来的结论：
+//   ① 波前方向、弧形波前、软边都对：前进时新页从右揭开、波前从右往左扫
+//   ② **位移完全没生效** —— 旧页在波前左侧任何距离（70/130/200/300px）的块匹配位移都是 0，
+//      也就是 `CIDisplacementDistortion` 在真机上根本没产生位移 ⇒ 画面只剩一道「软边擦除」，没有波纹
+//   ③ 动画实际只跑了约 0.65 秒（设计是 1.2 秒）
 //
-// 做法：旧页、新页各一张快照；每帧现算三张小尺寸图（1/8）——
-//   · 遮罩       —— 波前一侧露出新页，软边过渡
-//   · 旧页位移图 —— 内容被吸向波前（R 横向、G 纵向）
-//   · 新页位移图 —— 同上，方向相反
-// 再用 Core Image 自带的 CIDisplacementDistortion（位移）+ CIBlendWithMask（混合）合成。
-// ⚠️ 只用系统自带滤镜、不写自定义 kernel ⇒ 不依赖任何需要赌名字的 kernel API
+// 这次：
+//   · **位移改成 CPU 逐像素做**，不再依赖任何 Core Image 滤镜 ⇒ 行为完全可控、可复现
+//   · 波前两侧内容被吸向波前 + 一道跟着波前走的纵向正弦 ⇒ 文字和页脚进度条都会真的「荡」起来
+//   · 波前处压一道很淡的暗线，像水面的波峰
+//   · **跟手**：拖动时波前跟着手指走，松手才补完或退回；点按才是整段播放
 //
-// ⭐⭐⭐ **两条血泪**（build380 真机录屏实测）：
-//   ① 整屏 3x 有 380 万像素，每帧 GPU 回读 + 上传要 50~250ms ⇒ 像素压到预算内 + 渲染挪到后台线程
-//   ② 按墙上时间算进度会把尾巴切掉 ⇒ 帧号 = max(已显示 + 1, min(时间目标, 已渲染))：
-//      渲染快就按时间播满 1.2 秒；渲染慢就播已经渲染出来的最新一帧（尾巴不丢，只是变疏）
-import CoreImage
-import CoreImage.CIFilterBuiltins
+// ⚠️ 渲染全部走 CPU：两张快照先光栅化成 RGBA8，每帧按「波前距离表」逐像素取样。
+//    1/8 分辨率的位移图 + 8 位量化会让位移糊成 0（build382 就是这么丢的），这里按像素算，没有这个问题。
 import UIKit
 
 final class WaveTurnView: UIView {
-    // ── 后台线程也要碰的：标 nonisolated(unsafe)，由 lock 保护 ──
-    nonisolated(unsafe) private let oldImage: CIImage
-    nonisolated(unsafe) private let newImage: CIImage
+    // ── 输入：旧页 / 新页光栅化成的 RGBA8 ──
+    nonisolated(unsafe) private let width: Int
+    nonisolated(unsafe) private let height: Int
+    nonisolated(unsafe) private let bytesPerRow: Int
+    nonisolated(unsafe) private let oldPixels: UnsafeMutablePointer<UInt8>
+    nonisolated(unsafe) private let newPixels: UnsafeMutablePointer<UInt8>
+    nonisolated(unsafe) private let outPixels: UnsafeMutablePointer<UInt8>
+    nonisolated(unsafe) private let frontRow: UnsafeMutablePointer<Int32>
+    nonisolated(unsafe) private let tabCover: UnsafeMutablePointer<Int32>
+    nonisolated(unsafe) private let tabDxOld: UnsafeMutablePointer<Int32>
+    nonisolated(unsafe) private let tabDxNew: UnsafeMutablePointer<Int32>
+    nonisolated(unsafe) private let tabDy: UnsafeMutablePointer<Int32>
+    nonisolated(unsafe) private let tabShade: UnsafeMutablePointer<Int32>
+    nonisolated(unsafe) private let tabCount: Int
+    nonisolated(unsafe) private let tabZone: Int
+    nonisolated(unsafe) private let colorSpace = CGColorSpaceCreateDeviceRGB()
+    nonisolated(unsafe) private let bitmapRaw = CGImageAlphaInfo.premultipliedLast.rawValue
     nonisolated(unsafe) private let forward: Bool
-    nonisolated(unsafe) private let context = CIContext()
+
+    /// 波前起点 / 终点（按图宽归一）。前进：新页从右揭开，波前从右往左扫；后退反过来
+    nonisolated(unsafe) private let startFront: Double
+    nonisolated(unsafe) private let endFront: Double
+    /// 整段播放时长（参考视频实测 1.1~1.35 秒）
+    nonisolated(unsafe) private let fullDuration: Double = 1.2
+
+    // ── 渲染线程（后台队列 + 最新优先）──
+    nonisolated(unsafe) private let renderQueue = DispatchQueue(label: "wave.turn.render", qos: .userInteractive)
     nonisolated(unsafe) private let lock = NSLock()
-    nonisolated(unsafe) private var frames: [Int: CGImage] = [:]
-    nonisolated(unsafe) private var produced = 0
-    nonisolated(unsafe) private var consumed = 0
+    nonisolated(unsafe) private var wanted: Double = .nan
+    nonisolated(unsafe) private var rendered: Double = .nan
+    nonisolated(unsafe) private var rendering = false
     nonisolated(unsafe) private var cancelled = false
-    nonisolated(unsafe) private var producedAll = false
+    nonisolated(unsafe) private var latest: CGImage?
 
     // ── 只在主线程碰的 ──
-    /// 一共几帧：目标时长 1.2 秒（参考视频实测 1.1~1.35 秒）⇒ 40 帧
-    nonisolated(unsafe) private let frameCount = 40
-    nonisolated(unsafe) private let duration: Double = 1.2
-    /// 渲染像素预算：超过就等比缩小（整屏 3x 约 380 万像素，每帧回读要几十毫秒）
-    nonisolated(unsafe) private let pixelBudget: Double = 1_400_000
     private let imageView = UIImageView()
-    private let renderQueue = DispatchQueue(label: "wave.turn.render", qos: .userInteractive)
     private var link: CADisplayLink?
-    private var shown = 0
+    private var front: Double
+    private var settling = false
+    private var settleFrom = 0.0
+    private var settleTo = 0.0
+    private var settleStart: CFTimeInterval = 0
+    private var settleDuration = 0.0
+    private var pendingFinish = false
     private var done = false
-    private var startTime: CFTimeInterval = 0
     var onFinish: (() -> Void)?
 
-    init(frame: CGRect, old: CIImage, new: CIImage, forward: Bool) {
-        // 两个图同尺寸，按同一比例缩到预算内（观感与分辨率无关：带宽、起伏、推挤都按图宽高算）
-        let pixels = Double(old.extent.width) * Double(old.extent.height)
-        let scale = pixels > pixelBudget ? (pixelBudget / pixels).squareRoot() : 1
-        let transform = CGAffineTransform(scaleX: CGFloat(scale), y: CGFloat(scale))
-        oldImage = old.transformed(by: transform)
-        newImage = new.transformed(by: transform)
+    init(frame: CGRect, old: UIImage, new: UIImage, forward: Bool) {
+        // 按位图像素算预算（UIImage.size 是点，不是像素）
+        let pw = Double(old.cgImage?.width ?? Int(old.size.width))
+        let ph = Double(old.cgImage?.height ?? Int(old.size.height))
+        let pixels = pw * ph
+        let budget = 1_400_000.0
+        let scale = pixels > budget ? (budget / pixels).squareRoot() : 1
+        let w = max(2, Int((pw * scale).rounded()))
+        let h = max(2, Int((ph * scale).rounded()))
+        let row = w * 4
+        width = w
+        height = h
+        bytesPerRow = row
+        oldPixels = UnsafeMutablePointer<UInt8>.allocate(capacity: row * h)
+        newPixels = UnsafeMutablePointer<UInt8>.allocate(capacity: row * h)
+        outPixels = UnsafeMutablePointer<UInt8>.allocate(capacity: row * h)
+        oldPixels.initialize(repeating: 255, count: row * h)
+        newPixels.initialize(repeating: 255, count: row * h)
+        outPixels.initialize(repeating: 255, count: row * h)
+        frontRow = UnsafeMutablePointer<Int32>.allocate(capacity: h)
+        frontRow.initialize(repeating: 0, count: h)
+        let zone = max(2, Int(Double(w) * 0.26))
+        tabZone = zone
+        tabCount = zone * 2 + 1
+        tabCover = UnsafeMutablePointer<Int32>.allocate(capacity: tabCount)
+        tabDxOld = UnsafeMutablePointer<Int32>.allocate(capacity: tabCount)
+        tabDxNew = UnsafeMutablePointer<Int32>.allocate(capacity: tabCount)
+        tabDy = UnsafeMutablePointer<Int32>.allocate(capacity: tabCount)
+        tabShade = UnsafeMutablePointer<Int32>.allocate(capacity: tabCount)
+        tabCover.initialize(repeating: 0, count: tabCount)
+        tabDxOld.initialize(repeating: 0, count: tabCount)
+        tabDxNew.initialize(repeating: 0, count: tabCount)
+        tabDy.initialize(repeating: 0, count: tabCount)
+        tabShade.initialize(repeating: 256, count: tabCount)
         self.forward = forward
+        startFront = forward ? 1.0 : 0.0
+        endFront = forward ? -0.22 : 1.22
+        front = forward ? 1.0 : 0.0
         super.init(frame: frame)
         isOpaque = true
         imageView.frame = bounds
         imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         imageView.contentMode = .scaleToFill
+        imageView.isUserInteractionEnabled = false
         addSubview(imageView)
+        rasterize(old.cgImage, into: oldPixels)
+        rasterize(new.cgImage, into: newPixels)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    // ⚠️ 不写 deinit：Swift 6 下 deinit 是 nonisolated，碰不了 CADisplayLink / 渲染队列这些非 Sendable 的隔离属性；
-    //    而且 CADisplayLink 强引用 target ⇒ 视图在 link 存活期间根本不会析构 ⇒ 失效只靠 finish() / cancel()
+    deinit {
+        // 渲染线程只有在跑的时候才强引用 self（闭包里是 weak），所以走到这里一定没有帧在画
+        oldPixels.deallocate()
+        newPixels.deallocate()
+        outPixels.deallocate()
+        frontRow.deallocate()
+        tabCover.deallocate()
+        tabDxOld.deallocate()
+        tabDxNew.deallocate()
+        tabDy.deallocate()
+        tabShade.deallocate()
+    }
 
+    private func rasterize(_ image: CGImage?, into buffer: UnsafeMutablePointer<UInt8>) {
+        guard let image else { return }
+        guard let ctx = CGContext(data: buffer, width: width, height: height, bitsPerComponent: 8,
+                                  bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: bitmapRaw) else { return }
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+
+    // MARK: - 对外
+
+    /// 点按翻页：整段播放（先同步把第一帧摆上，免得底下那页闪一下）
     func start() {
-        if let first = makeFrame(0) {
-            lock.lock()
-            frames[0] = first
-            lock.unlock()
-            show(first)
-        }
+        guard !done, link == nil else { return }
+        front = startFront
+        if let first = makeFrame(front) { imageView.layer.contents = first }
+        lock.lock()
+        rendered = front
+        lock.unlock()
         let display = CADisplayLink(target: self, selector: #selector(step(_:)))
         display.add(to: .main, forMode: .common)
         link = display
-        renderQueue.async { [weak self] in self?.produce() }
+        beginSettle(to: endFront, duration: fullDuration)
+    }
+
+    /// 跟手：把波前放到手指所在的横向位置（按图宽归一，0...1）
+    func drag(to front: Double) {
+        guard !done else { return }
+        settling = false
+        pendingFinish = false
+        self.front = min(max(front, 0), 1)
+        request(self.front)
+        showLatest()
+    }
+
+    /// 松手：commit 就补完，否则退回起点
+    func release(commit: Bool) {
+        guard !done, !settling else { return }
+        let target = commit ? endFront : startFront
+        beginSettle(to: target, duration: settleTime(to: target))
     }
 
     /// 立刻收尾（连点翻页或换翻页方式时用）
@@ -100,177 +183,219 @@ final class WaveTurnView: UIView {
         lock.unlock()
     }
 
-    /// 后台按顺序把每一帧都渲染出来，排队等主线程显示
-    nonisolated private func produce() {
-        for index in 1..<frameCount {
-            if isCancelled() { return }
-            guard let frame = makeFrame(Double(index) / Double(frameCount - 1)) else { continue }
-            lock.lock()
-            frames[index] = frame
-            produced = index
-            // 已经显示过的帧立刻扔掉，别把内存堆起来
-            if consumed > 0 { frames = frames.filter { $0.key > consumed } }
-            lock.unlock()
-            // 别跑太前面：最多领先 6 帧
-            while !isCancelled() && ahead() > 6 {
-                Thread.sleep(forTimeInterval: 0.003)
-            }
-        }
-        lock.lock()
-        producedAll = true
-        lock.unlock()
+    // MARK: - 进度
+
+    private func settleTime(to target: Double) -> Double {
+        let span = abs(endFront - startFront)
+        let remaining = span > 0 ? abs(target - front) / span : 1
+        return max(0.2, min(fullDuration, remaining * fullDuration))
+    }
+
+    private func beginSettle(to target: Double, duration: Double) {
+        settling = true
+        settleFrom = front
+        settleTo = target
+        settleDuration = max(0.05, duration)
+        settleStart = CACurrentMediaTime()
     }
 
     @objc private func step(_ display: CADisplayLink) {
         guard !done else { return }
-        if startTime == 0 { startTime = display.timestamp }
-        let elapsed = display.timestamp - startTime
-        // 按时间算应该播到第几帧；渲染跟不上时最多跳到「已经渲染出来」的那一帧
-        // ⇒ 渲染快：按时间播满 duration；渲染慢：播最新一帧，尾巴不丢，只是变疏
-        let want = min(frameCount - 1, Int(elapsed / (duration / Double(frameCount))))
-        let next = max(shown + 1, min(want, producedIndex()))
-        lock.lock()
-        let frame = frames[next]
-        frames[next] = nil
-        if frame != nil {
-            consumed = next
-            frames = frames.filter { $0.key > next }
+        if settling {
+            let t = min(1, max(0, (CACurrentMediaTime() - settleStart) / settleDuration))
+            // 缓出：松手后要接得住手指的余速
+            let eased = 1 - pow(1 - t, 2.2)
+            front = settleFrom + (settleTo - settleFrom) * eased
+            if t >= 1 {
+                front = settleTo
+                settling = false
+                pendingFinish = true
+            }
         }
-        let allDone = producedAll
-        lock.unlock()
-        guard let frame else {
-            // 渲染全做完了却缺这一帧（Core Image 失败），或拖太久 ⇒ 收尾，别把盖层一直留着
-            if allDone || elapsed > 3 { finish() }
-            return
-        }
-        shown = next
-        show(frame)
-        if next >= frameCount - 1 { finish() }
+        request(front)
+        showLatest()
+        if pendingFinish, hasRendered(front) { finish() }
     }
 
-    /// 已经渲染出来的最高帧号（后台线程在写 ⇒ 加锁读）
-    private func producedIndex() -> Int {
+    private func hasRendered(_ front: Double) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return produced
+        return rendered == front
     }
 
-    private func show(_ frame: CGImage) {
-        imageView.layer.contents = frame
+    private func request(_ front: Double) {
+        lock.lock()
+        wanted = front
+        let start = !rendering
+        if start { rendering = true }
+        lock.unlock()
+        guard start else { return }
+        renderQueue.async { [weak self] in self?.renderLoop() }
+    }
+
+    private func showLatest() {
+        lock.lock()
+        let image = latest
+        latest = nil
+        lock.unlock()
+        if let image { imageView.layer.contents = image }
     }
 
     private func finish() {
         guard !done else { return }
         done = true
-        cancel()
+        link?.invalidate()
+        link = nil
+        lock.lock()
+        cancelled = true
+        lock.unlock()
         onFinish?()
     }
 
-    nonisolated private func ahead() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return produced - consumed
+    // MARK: - 渲染（后台线程）
+
+    /// 最新优先：只画「现在最想要的那一帧」，中间落后的直接跳过
+    nonisolated private func renderLoop() {
+        while true {
+            lock.lock()
+            if cancelled {
+                rendering = false
+                lock.unlock()
+                return
+            }
+            let target = wanted
+            if target == rendered {
+                rendering = false
+                lock.unlock()
+                return
+            }
+            lock.unlock()
+            guard let image = makeFrame(target) else {
+                lock.lock()
+                rendered = target
+                lock.unlock()
+                continue
+            }
+            lock.lock()
+            latest = image
+            rendered = target
+            lock.unlock()
+        }
     }
 
-    nonisolated private func isCancelled() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return cancelled
-    }
-
-    nonisolated private func makeFrame(_ progress: Double) -> CGImage? {
-        let extent = oldImage.extent
-        let w = Double(extent.width)
-        let h = Double(extent.height)
-        guard w > 1, h > 1 else { return nil }
-        let cell = 8.0
-        let mw = max(2, Int((w / cell).rounded(.up)))
-        let mh = max(2, Int((h / cell).rounded(.up)))
-        // 位移图的 scale：最大位移约 5% 宽 ⇒ scale 取 12% 宽，8 位图才够细（否则一格 5px 会抖）
-        let scale = max(1, w * 0.12)
-        // ⚠️ smoothstep 必须写成 makeFrame 里的**局部闭包**：这个 target 开了 `-default-isolation MainActor`，
-        //    放在文件作用域的函数会被默认隔离成 @MainActor ⇒ 后台线程（非 isolated）调用它编译不过
-        let waveSmoothstep: (Double) -> Double = { t in
+    nonisolated private func makeFrame(_ front: Double) -> CGImage? {
+        let w = width
+        let h = height
+        let dir = forward ? 1.0 : -1.0
+        let sgn = dir
+        let span = endFront - startFront
+        let travel = span == 0 ? 0 : min(max((front - startFront) / span, 0), 1)
+        // ⚠️ smoothstep 必须写成 makeFrame 里的局部闭包：这个 target 开了 `-default-isolation MainActor`，
+        //    文件作用域的函数会被默认隔离成 @MainActor ⇒ 后台线程（非 isolated）调用它编译不过
+        let smooth: (Double) -> Double = { t in
             let x = min(max(t, 0), 1)
             return x * x * (3 - 2 * x)
         }
+        // 位移幅度：快到终点时收到 0 ⇒ 末帧就是新页原图
+        let amp = smooth(dir * (front - endFront) / 0.35)
+        let bulge = 1.0 - 0.8 * travel
+        let phase = 2 * Double.pi * 1.5 * travel
 
-        // ── 波前中心（按图宽归一）──
-        // 前 82% 匀速走完大半程，最后 18% 加速扫完（参考视频实测）
-        let rush = max(0, (progress - 0.82) / 0.18)
-        let center = forward
-            ? 0.92 - 0.54 * progress - 0.55 * rush * rush
-            : 0.08 + 0.54 * progress + 0.55 * rush * rush
-        // 落定：最后 14% 位移幅度收到 0 ⇒ 末帧就是新页原图
-        let settle = 1 - waveSmoothstep((progress - 0.86) / 0.14)
-        // 波前形状：中间往左鼓的一道弧（鼓点随时间往上走）+ 一点小起伏
-        let bulge = 1.0 - 0.8 * progress
-        let band = 0.06
-        let ramp = 0.30
+        // ── 波前形状：中间往左鼓的一道弧（鼓点随时间往上走）+ 一点小起伏 ──
+        for y in 0..<h {
+            let v = (Double(y) + 0.5) / Double(h)
+            let wave = -0.07 * cos(2 * Double.pi * (v - bulge))
+                + 0.022 * sin(2 * Double.pi * 2.5 * v + phase)
+            frontRow[y] = Int32(((front + wave) * Double(w)).rounded())
+        }
+
+        // ── 距离表：只跟「离波前多远」有关，一帧算一次 ──
+        let zone = tabZone
+        let count = tabCount
+        let band = 0.08
         let plat = 0.03
-        let pullOld = 0.050 * settle
-        let pullNew = 0.033 * settle
-        let pushDown = 0.006 * settle
-        // 前进时新页在波前右侧；后退时在左侧
-        let sgn = forward ? 1.0 : -1.0
+        let ramp = 0.24
+        let pullOld = 0.075
+        let pullNew = 0.050
+        let ripHeight = 0.010
+        let rippleLen = 0.22
+        let ripEnv = 0.20
+        let shadeAmp = 0.06
+        let shadeEnv = 0.06
+        for i in 0..<count {
+            let u = Double(i - zone) / Double(w)
+            let cover = smooth(sgn * u / band + 0.5)
+            let nearOld = smooth(1 - (max(-sgn * u, 0) - plat) / ramp)
+            let nearNew = smooth(1 - (max(sgn * u, 0) - plat) / ramp)
+            tabCover[i] = Int32(min(max(cover * 255, 0), 255))
+            tabDxOld[i] = Int32((-sgn * pullOld * Double(w) * nearOld * amp).rounded())
+            tabDxNew[i] = Int32((sgn * pullNew * Double(w) * nearNew * amp).rounded())
+            // 纵向水波：只在波前附近，随波前一起走
+            let env = exp(-(u / ripEnv) * (u / ripEnv))
+            let dy = amp * ripHeight * Double(h) * env * sin(2 * Double.pi * u / rippleLen - phase)
+            tabDy[i] = Int32(dy.rounded())
+            let shade = 1 - shadeAmp * amp * exp(-(u / shadeEnv) * (u / shadeEnv))
+            tabShade[i] = Int32(min(max(shade * 256, 0), 256))
+        }
 
-        var mapOld = [UInt8](repeating: 128, count: mw * mh * 4)
-        var mapNew = [UInt8](repeating: 128, count: mw * mh * 4)
-        var mask = [UInt8](repeating: 255, count: mw * mh * 4)
-        for j in 0..<mh {
-            let y = (Double(j) + 0.5) * cell
-            let wave = -0.06 * cos(2 * Double.pi * (y / h - bulge))
-                + 0.012 * sin(2 * Double.pi * 2.5 * y / h + 2 * Double.pi * 1.5 * progress)
-            let front = (center + wave) * w
-            for i in 0..<mw {
-                let x = (Double(i) + 0.5) * cell
-                let u = (x - front) / w
-                let index = (j * mw + i) * 4
-                // 遮罩：波前一侧露出新页（RGB 与 A 同值 ⇒ 滤镜无论读亮度还是读 alpha 都对）
-                let cover = waveSmoothstep(sgn * u / band + 0.5)
-                let value = UInt8(clamping: Int(cover * 255))
-                mask[index] = value
-                mask[index + 1] = value
-                mask[index + 2] = value
-                mask[index + 3] = value
-                // 位移：两侧内容都被吸向波前，离波前越远越弱
-                let nearOld = waveSmoothstep(1 - (max(-sgn * u, 0) - plat) / ramp)
-                let nearNew = waveSmoothstep(1 - (max(sgn * u, 0) - plat) / ramp)
-                // 位移图：R 横向、G 纵向；(通道 - 0.5) * scale = 位移量（源位置 - 屏幕位置）
-                let shiftOld = -sgn * pullOld * w * nearOld
-                let shiftNew = sgn * pullNew * w * nearNew
-                let dropOld = -pushDown * h * nearOld
-                let dropNew = -pushDown * h * nearNew
-                mapOld[index] = UInt8(clamping: Int((0.5 + shiftOld / scale) * 255))
-                mapOld[index + 1] = UInt8(clamping: Int((0.5 + dropOld / scale) * 255))
-                mapOld[index + 3] = 255
-                mapNew[index] = UInt8(clamping: Int((0.5 + shiftNew / scale) * 255))
-                mapNew[index + 1] = UInt8(clamping: Int((0.5 + dropNew / scale) * 255))
-                mapNew[index + 3] = 255
+        // ── 逐像素 ──
+        let out = outPixels
+        let old = oldPixels
+        let nw = newPixels
+        let rowBytes = bytesPerRow
+        let last = count - 1
+        let maxX = w - 1
+        let maxY = h - 1
+        for y in 0..<h {
+            let fy = Int(frontRow[y])
+            var p = out + y * rowBytes
+            for x in 0..<w {
+                var idx = x - fy + zone
+                if idx < 0 { idx = 0 } else if idx > last { idx = last }
+                let c = Int(tabCover[idx])
+                let s = Int(tabShade[idx])
+                var sy = y + Int(tabDy[idx])
+                if sy < 0 { sy = 0 } else if sy > maxY { sy = maxY }
+                var ox = x + Int(tabDxOld[idx])
+                if ox < 0 { ox = 0 } else if ox > maxX { ox = maxX }
+                let po = old + (sy * w + ox) * 4
+                if c <= 0 {
+                    if s == 256 {
+                        p[0] = po[0]; p[1] = po[1]; p[2] = po[2]
+                    } else {
+                        p[0] = UInt8((Int(po[0]) * s) >> 8)
+                        p[1] = UInt8((Int(po[1]) * s) >> 8)
+                        p[2] = UInt8((Int(po[2]) * s) >> 8)
+                    }
+                } else {
+                    var nx = x + Int(tabDxNew[idx])
+                    if nx < 0 { nx = 0 } else if nx > maxX { nx = maxX }
+                    let pn = nw + (sy * w + nx) * 4
+                    if c >= 255 {
+                        if s == 256 {
+                            p[0] = pn[0]; p[1] = pn[1]; p[2] = pn[2]
+                        } else {
+                            p[0] = UInt8((Int(pn[0]) * s) >> 8)
+                            p[1] = UInt8((Int(pn[1]) * s) >> 8)
+                            p[2] = UInt8((Int(pn[2]) * s) >> 8)
+                        }
+                    } else {
+                        let k = 255 - c
+                        p[0] = UInt8((Int(po[0]) * k + Int(pn[0]) * c) / 255)
+                        p[1] = UInt8((Int(po[1]) * k + Int(pn[1]) * c) / 255)
+                        p[2] = UInt8((Int(po[2]) * k + Int(pn[2]) * c) / 255)
+                    }
+                }
+                p[3] = 255
+                p += 4
             }
         }
-        let mapSize = CGSize(width: mw, height: mh)
-        let upscale = CGAffineTransform(scaleX: CGFloat(cell), y: CGFloat(cell))
-        let oldMap = CIImage(bitmapData: Data(mapOld), bytesPerRow: mw * 4,
-                             size: mapSize, format: .RGBA8, colorSpace: nil).transformed(by: upscale)
-        let newMap = CIImage(bitmapData: Data(mapNew), bytesPerRow: mw * 4,
-                             size: mapSize, format: .RGBA8, colorSpace: nil).transformed(by: upscale)
-        let maskMap = CIImage(bitmapData: Data(mask), bytesPerRow: mw * 4,
-                              size: mapSize, format: .RGBA8, colorSpace: nil).transformed(by: upscale)
-        let blend = CIFilter.blendWithMask()
-        blend.inputImage = warped(newImage, by: newMap, scale: Float(scale))
-        blend.backgroundImage = warped(oldImage, by: oldMap, scale: Float(scale))
-        blend.maskImage = maskMap
-        guard let output = blend.outputImage?.cropped(to: extent) else { return nil }
-        return context.createCGImage(output, from: extent)
-    }
 
-    nonisolated private func warped(_ image: CIImage, by map: CIImage, scale: Float) -> CIImage {
-        let filter = CIFilter.displacementDistortion()
-        filter.inputImage = image
-        filter.displacementImage = map
-        filter.scale = scale
-        return filter.outputImage ?? image
+        let data = Data(bytes: out, count: rowBytes * h)
+        guard let provider = CGDataProvider(data: data as CFData) else { return nil }
+        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes,
+                       space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: bitmapRaw),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 }
 #endif  // #if os(iOS)
