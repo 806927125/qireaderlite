@@ -127,6 +127,7 @@ final class WaveTurnView: UIView {
             if allDone || display.timestamp - startTime > 2 { finish() }
             return
         }
+        shown = next
         show(frame)
         if next >= frameCount - 1 { finish() }
     }
