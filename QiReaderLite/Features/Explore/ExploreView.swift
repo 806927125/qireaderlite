@@ -108,6 +108,11 @@ struct ExploreView: View {
                     .disabled(kinds.isEmpty)
                 }
                 .liquidGlass(cornerRadius: 999)
+                // ⭐⭐⭐⭐⭐ **关掉系统给 toolbar 项的那层玻璃**（2026-12-04 用户第三次截图实证）⭐⭐⭐⭐⭐
+                //   ⚠️ iOS 26 会**自动**给 toolbar 项套 Liquid Glass ⇒ 我们再叠自己的 liquidGlass = **双层**
+                //     ⇒ 前两版我改的是「下面那排筛选胶囊」（Menu → Button），**改错了地方** ⭐⭐⭐
+                //   ⇒ 正解：保留我们这层（形状/浓度都由我们说了算），把系统那层**显式藏掉** ⇒ 只剩一层
+                .sharedBackgroundVisibility(.hidden)
             }
         }
         .task {

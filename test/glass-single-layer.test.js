@@ -92,5 +92,14 @@ ok(glassCount === 1, '② ⭐ 胶囊上只有一层玻璃（glassCapsule 恰好 
 ok(/\.popover\(item:/.test(chipSrc), '② 选项用 popover 弹（不用 Menu）');
 ok(/\.presentationCompactAdaptation\(\.popover\)/.test(chipSrc), '② iPhone 上也保持 popover（不退化成整屏 sheet）');
 
+console.log('\n── ③ 顶栏「分类按钮」（ToolbarItem）：系统那层玻璃必须显式藏掉 ──');
+// ⚠️ iOS 26 会**自动**给 toolbar 项套 Liquid Glass ⇒ 我们再叠自己的 = 双层（用户第三次截图实证）⭐⭐⭐
+const tb = /ToolbarItem\(placement: \.topBarTrailing\)[\s\S]{0,2600}?\n            \}/.exec(explore);
+const tbSrc = tb ? stripComments(tb[0]) : '';
+ok(tbSrc.length > 0, '③ 能定位到顶栏分类按钮（ToolbarItem）');
+ok(/\.liquidGlass\(cornerRadius: 999\)/.test(tbSrc), '③ 我们自己那层玻璃还在（形状/浓度由我们说了算）');
+ok(/\.sharedBackgroundVisibility\(\.hidden\)/.test(tbSrc),
+   '③ ⭐ 系统给 toolbar 项的玻璃被显式藏掉（只剩一层）');
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

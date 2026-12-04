@@ -66,6 +66,17 @@ PY
 echo '▶ 变异 C：改回 Menu'
 run_mutation '变异 C' 'Menu' $TMP/c.py
 
+cat > $TMP/d.py <<'PY'
+p='QiReaderLite/Features/Explore/ExploreView.swift'
+s=open(p,encoding='utf-8').read()
+old='                .sharedBackgroundVisibility(.hidden)\n'
+assert old in s, 'anchor d'
+open(p,'w',encoding='utf-8').write(s.replace(old,'',1))
+print('     (顶栏分类按钮不再藏系统玻璃 ⇒ 又变双层)')
+PY
+echo '▶ 变异 D：顶栏去掉 sharedBackgroundVisibility'
+run_mutation '变异 D' 'toolbar系统玻璃' $TMP/d.py
+
 echo '▶ 复原后必须恢复绿'
 restore
 if node $GATE > $TMP/after.txt 2>&1; then ok 0 '复原后门禁恢复绿'; else ok 1 '复原后仍红'; tail -20 $TMP/after.txt; fi
