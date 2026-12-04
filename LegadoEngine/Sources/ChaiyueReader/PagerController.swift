@@ -331,12 +331,15 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         bottomPage.isHidden = true
         let wave = WaveTurnView(frame: view.bounds, old: old, new: new, forward: forward)
         wave.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        wave.onFinish = { [weak self, weak wave] in
+        wave.onFinish = { [weak self, weak wave] committed in
             guard let self else { return }
             wave?.removeFromSuperview()
             waveView = nil
-            topPage.configure(target, model: model)
-            model.didShow(target)
+            // 拖回起点就是取消：页码不能动
+            if committed {
+                topPage.configure(target, model: model)
+                model.didShow(target)
+            }
             busy = false
         }
         view.addSubview(wave)

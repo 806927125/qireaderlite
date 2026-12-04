@@ -142,6 +142,8 @@ const stripComments = (s) => {
   ok(pager.includes('makeWave(target:'), '⑥ 拖动先摆好两张快照');
   ok(pager.includes('waveView?.drag(to: waveFront)'), '⑥ 拖动时波前跟着手指走');
   ok(pager.includes('waveView.release(commit:'), '⑥ 松手才决定补完还是退回');
+  ok(pagerFlat.includes('ifcommitted{topPage.configure(target,model:model)'),
+     '⑥ 拖回起点就是取消：页码不能动（只有补完才 didShow）');
   const settings = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/ReaderSettings.swift'), 'utf8'));
   ok(settings.includes('static let ordered: [PageTurnStyle] = [.curl, .wave, .slide, .scroll, .none, .vertical]'),
      '⑥ 选项顺序 = 仿真 / 水波 / 覆盖 / 平移 / 无 / 滚动');
@@ -168,6 +170,8 @@ const stripComments = (s) => {
   ok(engine.includes('call("land", to)'), '⑦ 水波放完才让网页落地（截图期间是 quiet）');
   ok(engine.includes('WaveTurnView('), '⑦ 网页路径复用同一个水波动画');
   ok(engine.includes('waveInteractive'), '⑦ 截图期间手指走过的位置先记下，等新页截好再补上');
+  ok(engine.includes('waveFrom') && engine.includes('engine.call("land", waveFrom)'),
+     '⑦ 取消时网页落回原来那一页（不能停在截图用的邻页）');
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} 通过 ${pass} / 失败 ${fail}\n`);

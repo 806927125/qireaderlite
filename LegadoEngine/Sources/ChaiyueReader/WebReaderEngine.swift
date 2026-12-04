@@ -1443,6 +1443,8 @@ struct WebReaderView: UIViewControllerRepresentable {
         private var waveToken = 0
         private var waveShot = 0
         private var waveTarget: Int?
+        /// 跟手取消时网页要落回的那一页
+        private var waveFrom = -1
         private var waveForward = true
         /// 跟手：波前由网页报的手指位置驱动，松手才决定补完还是退回
         private var waveInteractive = false
@@ -1464,12 +1466,13 @@ struct WebReaderView: UIViewControllerRepresentable {
             waveForward = forward
             waveTarget = to
             waveInteractive = interactive
+            waveFrom = to - (forward ? 1 : -1)
             wavePendingFront = nil
             wavePendingCommit = nil
             snapshot(updates: false) { [weak self] old in
                 guard let self else { return }
                 guard token == self.waveToken, let old, let host = self.host else {
-                    if token == self.waveToken { self.finishWave() }
+                    if token == self.waveToken { self.finishWave(committed: self.wavePendingCommit ?? true) }
                     return
                 }
                 // 先用旧页盖严：网页在底下滚到下一页也不会闪出来
@@ -1485,7 +1488,7 @@ struct WebReaderView: UIViewControllerRepresentable {
                 // 网页没回话就收尾，别把盖层和 quiet 一直留着
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
                     guard let self, token == self.waveToken, self.waveBusy else { return }
-                    self.finishWave()
+                    self.finishWave(committed: self.wavePendingCommit ?? true)
                 }
             }
         }
@@ -1503,9 +1506,9 @@ struct WebReaderView: UIViewControllerRepresentable {
                 let wave = WaveTurnView(frame: cover.bounds, old: old, new: new, forward: self.waveForward)
                 wave.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 wave.isUserInteractionEnabled = false
-                wave.onFinish = { [weak self, weak wave] in
+                wave.onFinish = { [weak self, weak wave] committed in
                     wave?.removeFromSuperview()
-                    self?.finishWave()
+                    self?.finishWave(committed: committed)
                 }
                 cover.addSubview(wave)
                 self.waveView = wave
@@ -1539,10 +1542,16 @@ struct WebReaderView: UIViewControllerRepresentable {
         }
 
         /// 收尾：撤盖层，并让网页落地到目标页（截图期间是 quiet，位置还没上报）
-        private func finishWave() {
+        private func finishWave(committed: Bool = true) {
             waveToken += 1
-            if let to = waveTarget { engine.call("land", to) }
+            // 取消（拖回起点）时网页必须落回原来那一页，不能停在截图用的邻页
+            if committed {
+                if let to = waveTarget { engine.call("land", to) }
+            } else if waveFrom >= 0 {
+                engine.call("land", waveFrom)
+            }
             waveTarget = nil
+            waveFrom = -1
             waveCover?.removeFromSuperview()
             waveCover = nil
             waveOld = nil

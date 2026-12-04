@@ -63,7 +63,9 @@ final class WaveTurnView: UIView {
     private var settleDuration = 0.0
     private var pendingFinish = false
     private var done = false
-    var onFinish: (() -> Void)?
+    /// 这一趟最后是「翻过去」还是「退回来」：点按 = 翻；拖动中被打断 = 退回；松手才定
+    private var commitIntent = true
+    var onFinish: ((Bool) -> Void)?
 
     init(frame: CGRect, old: UIImage, new: UIImage, forward: Bool) {
         // 按位图像素算预算（UIImage.size 是点，不是像素）
@@ -143,6 +145,7 @@ final class WaveTurnView: UIView {
     /// 点按翻页：整段播放（先同步把第一帧摆上，免得底下那页闪一下）
     func start() {
         guard !done, link == nil else { return }
+        commitIntent = true
         front = startFront
         if let first = makeFrame(front) { imageView.layer.contents = first }
         lock.lock()
@@ -159,6 +162,7 @@ final class WaveTurnView: UIView {
         guard !done else { return }
         settling = false
         pendingFinish = false
+        commitIntent = false
         self.front = min(max(front, 0), 1)
         request(self.front)
         showLatest()
@@ -167,6 +171,7 @@ final class WaveTurnView: UIView {
     /// 松手：commit 就补完，否则退回起点
     func release(commit: Bool) {
         guard !done, !settling else { return }
+        commitIntent = commit
         let target = commit ? endFront : startFront
         beginSettle(to: target, duration: settleTime(to: target))
     }
@@ -249,7 +254,7 @@ final class WaveTurnView: UIView {
         lock.lock()
         cancelled = true
         lock.unlock()
-        onFinish?()
+        onFinish?(commitIntent)
     }
 
     // MARK: - 渲染（后台线程）

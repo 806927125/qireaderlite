@@ -73,6 +73,16 @@ mut '变异 L' '拖动时波前不再跟手指 ⇒ 退回「不跟手」' \
   "$SRC/PagerController.swift" 'waveView?.drag(to: waveFront)' ''
 mut '变异 M' '松手不再决定补完还是退回 ⇒ 拖到一半就卡住' \
   "$SRC/PagerController.swift" 'waveView.release(commit:' 'waveView.finishNow(); _ = ('
+mut '变异 X' '取消时也翻页 ⇒ 拖回起点页码却变了' \
+  "$SRC/PagerController.swift" 'if committed {
+                topPage.configure(target, model: model)
+                model.didShow(target)
+            }' 'if true {
+                topPage.configure(target, model: model)
+                model.didShow(target)
+            }'
+mut '变异 Y' '取消时网页落回目标页 ⇒ 停在截图用的邻页' \
+  "$SRC/WebReaderEngine.swift" 'engine.call("land", waveFrom)' 'engine.call("land", waveTarget ?? 0)'
 mut '变异 N' '波前方向反了 ⇒ 前进时新页从左边揭开，和参考视频正好相反' \
   "$SRC/WaveTurnView.swift" 'startFront = forward ? 1.0 : 0.0' 'startFront = forward ? 0.0 : 1.0'
 mut '变异 O' '新页位移方向和旧页一样了 ⇒ 波前两侧不再被吸向波前' \
