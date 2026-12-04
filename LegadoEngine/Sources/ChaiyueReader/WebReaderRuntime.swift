@@ -827,7 +827,7 @@ enum WebReaderRuntime {
         if (target < 0 || target >= total) return post('edge', { dir: forward ? 'next' : 'prev' });
         if (cfg.turn === 'curl') return post('curl', { phase: 'tap', forward: !!forward, from: pageNow(), to: target });
         // 水波：原生先截旧页并盖住，再调 waveGo 让正文瞬间滚到下一页，截完新页才放水波
-        if (cfg.turn === 'wave') return post('wave', { forward: !!forward });
+        if (cfg.turn === 'wave') return post('wave', { forward: !!forward, to: target });
         const instant = cfg.turn === 'none' || themeStill();
         scrollToPage(target, !instant);
         if (instant) report();
@@ -897,14 +897,6 @@ enum WebReaderRuntime {
         quiet = false;
         remember();
         endQuiet();
-      };
-      /// 水波翻页用：把正文瞬间滚到下一页（不播动画）并上报位置；到头了只报 edge
-      R.waveGo = function (forward) {
-        if (!cur || !paged()) return;
-        const target = pageNow() + (forward ? 1 : -1);
-        if (target < 0 || target >= total) return post('edge', { dir: forward ? 'next' : 'prev' });
-        scrollToPage(target, false);
-        report();
       };
       R.edgeGo = function (forward) { post('edge', { dir: forward ? 'next' : 'prev' }); };
       /// 点在系统卷页上时，先问网页这下是翻页、菜单，还是贴纸

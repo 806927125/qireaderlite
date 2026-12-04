@@ -88,9 +88,9 @@ run_mutation '变异 F' '逐帧' $TMP/f.py
 cat > $TMP/g.py <<'PY'
 p='LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift'
 s=open(p,encoding='utf-8').read()
-old="if (cfg.turn === 'wave') return post('wave', { forward: !!forward });"
+old="if (cfg.turn === 'wave') return post('wave', { forward: !!forward, to: target });"
 assert s.count(old) == 1, 'anchor g'
-open(p,'w',encoding='utf-8').write(s.replace(old,"if (false) return post('wave', { forward: !!forward });",1))
+open(p,'w',encoding='utf-8').write(s.replace(old,"if (false) return post('wave', { forward: !!forward, to: target });",1))
 print('     (网页主题里点按不再通知原生 ⇒ 又退回平移)')
 PY
 echo '▶ 变异 G：网页主题点按不走水波'
@@ -110,12 +110,12 @@ run_mutation '变异 H' '网页配置' $TMP/h.py
 cat > $TMP/i.py <<'PY'
 p='LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift'
 s=open(p,encoding='utf-8').read()
-old='R.waveGo = function'
+old="post('wave', { forward: !!forward, to: target })"
 assert s.count(old) == 1, 'anchor i'
-open(p,'w',encoding='utf-8').write(s.replace(old,'R.waveGone = function',1))
-print('     (网页不再提供 waveGo ⇒ 原生截完旧页后网页翻不动)')
+open(p,'w',encoding='utf-8').write(s.replace(old,"post('wave', { forward: !!forward })",1))
+print('     (水波请求不带目标页号 ⇒ 原生不知道让网页滚到哪一页)')
 PY
-echo '▶ 变异 I：网页没有 waveGo'
+echo '▶ 变异 I：水波请求不带目标页号'
 run_mutation '变异 I' 'waveGo' $TMP/i.py
 
 cat > $TMP/j.py <<'PY'
@@ -128,6 +128,28 @@ print('     (原生不再接网页的水波请求 ⇒ 静默无动画)')
 PY
 echo '▶ 变异 J：原生不接水波请求'
 run_mutation '变异 J' '原生接应' $TMP/j.py
+
+cat > $TMP/k.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
+s=open(p,encoding='utf-8').read()
+old='renderQueue.async'
+assert s.count(old) == 1, 'anchor k'
+open(p,'w',encoding='utf-8').write(s.replace(old,'DispatchQueue.main.async',1))
+print('     (渲染又回到主线程 ⇒ 每帧几十毫秒、只剩 6~7 帧)')
+PY
+echo '▶ 变异 K：渲染回到主线程'
+run_mutation '变异 K' '后台渲染' $TMP/k.py
+
+cat > $TMP/l.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
+s=open(p,encoding='utf-8').read()
+old='let next = shown + 1'
+assert s.count(old) == 1, 'anchor l'
+open(p,'w',encoding='utf-8').write(s.replace(old,'let next = frameCount - 1',1))
+print('     (不再按帧播 ⇒ 直接跳到最后一帧)')
+PY
+echo '▶ 变异 L：只渲染一帧'
+run_mutation '变异 L' '按帧播' $TMP/l.py
 
 echo '▶ 复原后必须恢复绿'
 restore

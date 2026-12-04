@@ -6,25 +6,51 @@
 //   · 位移图 —— 波前附近的内容被上下推挤（正弦起伏）⇒ 水波感
 // 再用 Core Image 自带的 CIDisplacementDistortion（位移）+ CIBlendWithMask（混合）合成。
 // ⚠️ 只用系统自带滤镜、不写自定义 kernel ⇒ 不依赖任何需要赌名字的 kernel API
+//
+// ⭐⭐⭐ **两条血泪**（build380 真机录屏实测）：
+//   ① **整屏 3x 有 380 万像素**，每帧 GPU 回读 + 上传要 50~250ms ⇒ 只画得出 6~7 帧、尾巴还被截掉，
+//      用户看到的就是「闪一下」。⇒ **像素压到预算内 + 渲染挪到后台线程**。
+//   ② **按墙上时间算进度会把尾巴切掉**（渲染一慢，最后几帧直接跳过）。
+//      ⇒ **按帧播**：渲染好一帧显示一帧，慢就慢放，一帧都不丢。
+//
+// ⚠️ Swift 6 + 默认 MainActor 隔离：后台线程只能碰标了 `nonisolated(unsafe)` 的状态，且全部由 `lock` 保护。
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import UIKit
 
 final class WaveTurnView: UIView {
-    private let oldImage: CIImage
-    private let newImage: CIImage
-    private let forward: Bool
-    private let duration: CFTimeInterval = 0.38
-    private let context = CIContext()
+    // ── 后台线程也要碰的：标 nonisolated(unsafe)，由 lock 保护 ──
+    nonisolated(unsafe) private let oldImage: CIImage
+    nonisolated(unsafe) private let newImage: CIImage
+    nonisolated(unsafe) private let forward: Bool
+    nonisolated(unsafe) private let context = CIContext()
+    nonisolated(unsafe) private let lock = NSLock()
+    nonisolated(unsafe) private var frames: [Int: CGImage] = [:]
+    nonisolated(unsafe) private var produced = 0
+    nonisolated(unsafe) private var consumed = 0
+    nonisolated(unsafe) private var cancelled = false
+    nonisolated(unsafe) private var producedAll = false
+
+    // ── 只在主线程碰的 ──
+    /// 一共几帧（60fps 下 24 帧 ≈ 0.4 秒）；后台线程也读 ⇒ nonisolated(unsafe)
+    nonisolated(unsafe) private let frameCount = 24
+    /// 渲染像素预算：超过就等比缩小（整屏 3x 约 380 万像素）
+    nonisolated(unsafe) private let pixelBudget: Double = 1_500_000
     private let imageView = UIImageView()
+    private let renderQueue = DispatchQueue(label: "wave.turn.render", qos: .userInteractive)
     private var link: CADisplayLink?
-    private var startTime: CFTimeInterval = 0
+    private var shown = 0
     private var done = false
+    private var startTime: CFTimeInterval = 0
     var onFinish: (() -> Void)?
 
     init(frame: CGRect, old: CIImage, new: CIImage, forward: Bool) {
-        oldImage = old
-        newImage = new
+        // 两个图同尺寸，按同一比例缩到预算内（观感与分辨率无关：带宽、起伏、推挤都按图宽高算）
+        let pixels = Double(old.extent.width) * Double(old.extent.height)
+        let scale = pixels > pixelBudget ? (pixelBudget / pixels).squareRoot() : 1
+        let transform = CGAffineTransform(scaleX: CGFloat(scale), y: CGFloat(scale))
+        oldImage = old.transformed(by: transform)
+        newImage = new.transformed(by: transform)
         self.forward = forward
         super.init(frame: frame)
         isOpaque = true
@@ -37,13 +63,20 @@ final class WaveTurnView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    // ⚠️ 不写 deinit：Swift 6 下 deinit 是 nonisolated，碰不了 CADisplayLink 这种非 Sendable 的隔离属性；
+    // ⚠️ 不写 deinit：Swift 6 下 deinit 是 nonisolated，碰不了 CADisplayLink / 渲染队列这些非 Sendable 的隔离属性；
     //    而且 CADisplayLink 强引用 target ⇒ 视图在 link 存活期间根本不会析构 ⇒ 失效只靠 finish() / cancel()
+
     func start() {
-        render(progress: 0)
+        if let first = makeFrame(0) {
+            lock.lock()
+            frames[0] = first
+            lock.unlock()
+            show(first)
+        }
         let display = CADisplayLink(target: self, selector: #selector(step(_:)))
         display.add(to: .main, forMode: .common)
         link = display
+        renderQueue.async { [weak self] in self?.produce() }
     }
 
     /// 立刻收尾（连点翻页或换翻页方式时用）
@@ -53,13 +86,53 @@ final class WaveTurnView: UIView {
     func cancel() {
         link?.invalidate()
         link = nil
+        lock.lock()
+        cancelled = true
+        lock.unlock()
+    }
+
+    /// 后台按顺序把每一帧都渲染出来，排队等主线程显示
+    nonisolated private func produce() {
+        for index in 1..<frameCount {
+            if isCancelled() { return }
+            guard let frame = makeFrame(Double(index) / Double(frameCount - 1)) else { continue }
+            lock.lock()
+            frames[index] = frame
+            produced += 1
+            // 已经显示过的帧立刻扔掉，别把内存堆起来
+            if consumed > 0 { frames = frames.filter { $0.key > consumed } }
+            lock.unlock()
+            // 别跑太前面：最多领先 6 帧
+            while !isCancelled() && ahead() > 6 {
+                Thread.sleep(forTimeInterval: 0.003)
+            }
+        }
+        lock.lock()
+        producedAll = true
+        lock.unlock()
     }
 
     @objc private func step(_ display: CADisplayLink) {
+        guard !done else { return }
         if startTime == 0 { startTime = display.timestamp }
-        let progress = min(1, max(0, (display.timestamp - startTime) / duration))
-        render(progress: progress)
-        if progress >= 1 { finish() }
+        let next = shown + 1
+        lock.lock()
+        let frame = frames[next]
+        frames[next] = nil
+        let allDone = producedAll
+        if frame != nil { consumed = next }
+        lock.unlock()
+        guard let frame else {
+            // 渲染全做完了却缺这一帧（Core Image 失败），或拖太久 ⇒ 收尾，别把盖层一直留着
+            if allDone || display.timestamp - startTime > 2 { finish() }
+            return
+        }
+        show(frame)
+        if next >= frameCount - 1 { finish() }
+    }
+
+    private func show(_ frame: CGImage) {
+        imageView.layer.contents = frame
     }
 
     private func finish() {
@@ -69,11 +142,23 @@ final class WaveTurnView: UIView {
         onFinish?()
     }
 
-    private func render(progress: Double) {
+    nonisolated private func ahead() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return produced - consumed
+    }
+
+    nonisolated private func isCancelled() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    nonisolated private func makeFrame(_ progress: Double) -> CGImage? {
         let extent = oldImage.extent
         let w = Double(extent.width)
         let h = Double(extent.height)
-        guard w > 1, h > 1 else { return }
+        guard w > 1, h > 1 else { return nil }
         let cell = 8.0
         let mw = max(2, Int((w / cell).rounded(.up)))
         let mh = max(2, Int((h / cell).rounded(.up)))
@@ -120,12 +205,11 @@ final class WaveTurnView: UIView {
         blend.inputImage = warped(newImage, by: displacementMap, scale: Float(scale))
         blend.backgroundImage = warped(oldImage, by: displacementMap, scale: Float(scale))
         blend.maskImage = maskMap
-        guard let output = blend.outputImage?.cropped(to: extent),
-              let cg = context.createCGImage(output, from: extent) else { return }
-        imageView.image = UIImage(cgImage: cg)
+        guard let output = blend.outputImage?.cropped(to: extent) else { return nil }
+        return context.createCGImage(output, from: extent)
     }
 
-    private func warped(_ image: CIImage, by map: CIImage, scale: Float) -> CIImage {
+    nonisolated private func warped(_ image: CIImage, by map: CIImage, scale: Float) -> CIImage {
         let filter = CIFilter.displacementDistortion()
         filter.inputImage = image
         filter.displacementImage = map

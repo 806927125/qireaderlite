@@ -112,6 +112,10 @@ const stripComments = (s) => {
   ok(wave.includes('displacementDistortion()'), '⑥ 水波有「波前推挤」（位移滤镜）');
   ok(wave.includes('blendWithMask()'), '⑥ 水波有「波前混合」（遮罩）');
   ok(wave.includes('CADisplayLink(target: self'), '⑥ 水波是逐帧动画（不是一次性的淡入淡出）');
+  ok(wave.includes('renderQueue.async'), '⑥ 渲染在后台线程（整屏 3x 每帧回读要几十毫秒，放主线程就只剩 6~7 帧）');
+  ok(wave.includes('let next = shown + 1'), '⑥ 按帧播（下一帧 = 已显示帧 + 1），不是按墙上时间跳帧 ⇒ 渲染慢就慢放，尾巴不丢');
+  ok(wave.includes('private let frameCount = 24'), '⑥ 一共 24 帧（60fps 下约 0.4 秒）');
+  ok(wave.includes('pixelBudget'), '⑥ 渲染像素有预算（不把整屏 3x 全量回读）');
   const pager = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/PagerController.swift'), 'utf8'));
   ok(pager.split('style == .wave').length - 1 >= 2, '⑥ 点按与拖动两条路都走水波');
   ok(pager.includes('runWave(target:'), '⑥ 翻页控制器真的调水波');
@@ -126,13 +130,16 @@ const stripComments = (s) => {
 {
   const runtime = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/WebReaderRuntime.swift'), 'utf8'));
   ok(runtime.includes("if (cfg.turn === 'wave') return post('wave'"), '⑦ 网页运行时认「水波」这一档（点按翻页交给原生）');
-  ok(runtime.includes('R.waveGo = function'), '⑦ 网页运行时提供 waveGo（原生指挥它瞬间翻页）');
+  ok(runtime.includes("post('wave', { forward: !!forward, to: target })"), '⑦ 水波请求带上目标页号（原生据此让网页滚过去）');
   ok(runtime.includes('.wave.paged #viewport'), '⑦ 水波时正文不被手指拖走');
   ok(runtime.includes('tt.dx'), '⑦ 横向一划也走水波');
   const engine = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/WebReaderEngine.swift'), 'utf8'));
   ok(engine.includes('settings.pageStyle == .wave ? "wave"'), '⑦ 网页阅读器把水波这一档告诉网页');
   ok(engine.includes('case "wave":'), '⑦ 原生接住网页的水波请求');
-  ok(engine.includes('runWave(forward:'), '⑦ 原生真的放水波（旧页盖住 → 网页瞬间翻页 → 截新页 → 动画）');
+  ok(engine.includes('runWave(forward:'), '⑦ 原生真的放水波（旧页盖住 → 网页滚到目标页 → 截新页 → 动画）');
+  ok(engine.includes('call("hold", to,'), '⑦ 走仿真那条截图协议：等网页连画两帧回话再截');
+  ok(engine.includes('waveCaptured(token:'), '⑦ 收到网页「画好了」才截新页放水波');
+  ok(engine.includes('call("land", to)'), '⑦ 水波放完才让网页落地（截图期间是 quiet）');
   ok(engine.includes('WaveTurnView('), '⑦ 网页路径复用同一个水波动画');
 }
 

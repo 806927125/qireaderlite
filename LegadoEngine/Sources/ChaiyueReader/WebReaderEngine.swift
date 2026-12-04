@@ -1387,7 +1387,8 @@ struct WebReaderView: UIViewControllerRepresentable {
                 guard (body["phase"] as? String) == "tap", let to = Self.int(body["to"]) else { return }
                 pageCurl.turn(to: to)
             case "held":
-                pageCurl.held(Self.int(body["token"]) ?? 0)
+                let shot = Self.int(body["token"]) ?? 0
+                if waveBusy { waveCaptured(token: shot) } else { pageCurl.held(shot) }
             case "pages":
                 guard let index = Self.int(body["index"]), let total = Self.int(body["total"]) else { return }
                 pageCurl.note(index: index, total: total)
@@ -1407,7 +1408,7 @@ struct WebReaderView: UIViewControllerRepresentable {
             case "edge":
                 handleEdge(forward: body["dir"] as? String == "next")
             case "wave":
-                runWave(forward: Self.flag(body["forward"]))
+                runWave(forward: Self.flag(body["forward"]), to: Self.int(body["to"]) ?? -1)
             case "menu":
                 onCenterTap()
             case "tick":
@@ -1435,36 +1436,31 @@ struct WebReaderView: UIViewControllerRepresentable {
         private var waveView: WaveTurnView?
         private var waveBusy = false
         private var waveToken = 0
+        private var waveShot = 0
+        private var waveTarget: Int?
+        private var waveForward = true
 
-        /// 网页主题的水波翻页：旧页、新页各截一张，中间让网页瞬间滚过去，水波盖在上面放
-        private func runWave(forward: Bool) {
-            guard let model, model.settings.pageStyle == .wave else { return }
+        /// 网页主题的水波翻页。截图走仿真那条已经验证过的协议（arm → hold → 网页连画两帧回 held → 截新页），
+        /// 只是把卷页换成水波：旧页、新页各一张快照，水波盖在上面放，放完才让网页落地
+        private func runWave(forward: Bool, to: Int) {
+            guard let model, model.settings.pageStyle == .wave, to >= 0 else { return }
             if waveBusy {
                 waveView?.finishNow()
                 finishWave()
             }
             waveToken += 1
             let token = waveToken
-            let flag = forward ? "true" : "false"
-            engine.eval("window.reader && window.reader.atEdge(" + flag + ")") { [weak self] value in
-                guard let self, token == self.waveToken else { return }
-                if Self.flag(value) {
-                    self.handleEdge(forward: forward)
-                    return
-                }
-                self.startWave(forward: forward, token: token)
-            }
-        }
-
-        private func startWave(forward: Bool, token: Int) {
+            waveShot = 1_000_000 + token
             waveBusy = true
+            waveForward = forward
+            waveTarget = to
             snapshot(updates: false) { [weak self] old in
                 guard let self else { return }
                 guard token == self.waveToken, let old, let host = self.host else {
-                    if token == self.waveToken { self.waveBusy = false }
+                    if token == self.waveToken { self.finishWave() }
                     return
                 }
-                // 先用旧页盖严：网页在底下瞬间翻过去也不会闪出来
+                // 先用旧页盖严：网页在底下滚到下一页也不会闪出来
                 let cover = UIImageView(image: old)
                 cover.frame = self.engine.webView.frame
                 cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -1472,36 +1468,45 @@ struct WebReaderView: UIViewControllerRepresentable {
                 host.view.addSubview(cover)
                 self.waveCover = cover
                 self.waveOld = old
-                self.engine.call("waveGo", forward, then: { [weak self] in
-                    guard let self, token == self.waveToken else { return }
-                    // 等网页把新页画出来再截
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                        guard let self, token == self.waveToken else { return }
-                        self.snapshot(updates: true) { [weak self] new in
-                            guard let self, token == self.waveToken else { return }
-                            guard let cover = self.waveCover, let old = self.waveOld, let new,
-                                  let oldImage = CIImage(image: old), let newImage = CIImage(image: new) else {
-                                self.finishWave()
-                                return
-                            }
-                            let wave = WaveTurnView(frame: cover.bounds, old: oldImage, new: newImage, forward: forward)
-                            wave.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-                            wave.isUserInteractionEnabled = false
-                            wave.onFinish = { [weak self, weak wave] in
-                                wave?.removeFromSuperview()
-                                self?.finishWave()
-                            }
-                            cover.addSubview(wave)
-                            self.waveView = wave
-                            wave.start()
-                        }
-                    }
-                })
+                self.engine.call("arm", true, self.waveShot)
+                self.engine.call("hold", to, self.waveShot)
+                // 网页没回话就收尾，别把盖层和 quiet 一直留着
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                    guard let self, token == self.waveToken, self.waveBusy else { return }
+                    self.finishWave()
+                }
             }
         }
 
+        /// 网页报「已经滚到目标页并画好了」：这时才截新页、放水波
+        private func waveCaptured(token shot: Int) {
+            guard waveBusy, shot == waveShot else { return }
+            let token = waveToken
+            snapshot(updates: true) { [weak self] new in
+                guard let self, token == self.waveToken else { return }
+                guard let cover = self.waveCover, let old = self.waveOld, let new,
+                      let oldImage = CIImage(image: old), let newImage = CIImage(image: new) else {
+                    self.finishWave()
+                    return
+                }
+                let wave = WaveTurnView(frame: cover.bounds, old: oldImage, new: newImage, forward: self.waveForward)
+                wave.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                wave.isUserInteractionEnabled = false
+                wave.onFinish = { [weak self, weak wave] in
+                    wave?.removeFromSuperview()
+                    self?.finishWave()
+                }
+                cover.addSubview(wave)
+                self.waveView = wave
+                wave.start()
+            }
+        }
+
+        /// 收尾：撤盖层，并让网页落地到目标页（截图期间是 quiet，位置还没上报）
         private func finishWave() {
             waveToken += 1
+            if let to = waveTarget { engine.call("land", to) }
+            waveTarget = nil
             waveCover?.removeFromSuperview()
             waveCover = nil
             waveOld = nil
