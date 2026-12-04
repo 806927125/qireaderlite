@@ -1487,7 +1487,8 @@ struct WebReaderView: UIViewControllerRepresentable {
                 self.engine.call("hold", to, self.waveShot)
                 // 网页没回话就收尾，别把盖层和 quiet 一直留着
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-                    guard let self, token == self.waveToken, self.waveBusy else { return }
+                    // 只管「网页没回话」：水波已经放出来就归它自己管，慢拖多久都不能被这条看门狗掐掉
+                    guard let self, token == self.waveToken, self.waveBusy, self.waveView == nil else { return }
                     self.finishWave(committed: self.wavePendingCommit ?? true)
                 }
             }

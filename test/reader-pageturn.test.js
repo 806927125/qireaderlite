@@ -170,6 +170,8 @@ const stripComments = (s) => {
   ok(engine.includes('call("land", to)'), '⑦ 水波放完才让网页落地（截图期间是 quiet）');
   ok(engine.includes('WaveTurnView('), '⑦ 网页路径复用同一个水波动画');
   ok(engine.includes('waveInteractive'), '⑦ 截图期间手指走过的位置先记下，等新页截好再补上');
+  ok(engine.includes('self.waveView == nil else { return }'),
+     '⑦ 截图看门狗只管「网页没回话」：慢拖不会被它掐掉');
   ok(engine.includes('waveFrom') && engine.includes('engine.call("land", waveFrom)'),
      '⑦ 取消时网页落回原来那一页（不能停在截图用的邻页）');
 }

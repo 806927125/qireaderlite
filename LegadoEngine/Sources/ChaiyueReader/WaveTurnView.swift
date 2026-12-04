@@ -62,6 +62,7 @@ final class WaveTurnView: UIView {
     private var settleStart: CFTimeInterval = 0
     private var settleDuration = 0.0
     private var pendingFinish = false
+    private var pendingSince: CFTimeInterval = 0
     private var done = false
     /// 这一趟最后是「翻过去」还是「退回来」：点按 = 翻；拖动中被打断 = 退回；松手才定
     private var commitIntent = true
@@ -215,11 +216,13 @@ final class WaveTurnView: UIView {
                 front = settleTo
                 settling = false
                 pendingFinish = true
+                pendingSince = CACurrentMediaTime()
             }
         }
         request(front)
         showLatest()
-        if pendingFinish, hasRendered(front) { finish() }
+        // 末帧渲染出来就收尾；万一渲染线程卡住，半秒后也照样收尾，别把盖层一直留着
+        if pendingFinish, hasRendered(front) || CACurrentMediaTime() - pendingSince > 0.5 { finish() }
     }
 
     private func hasRendered(_ front: Double) -> Bool {
