@@ -222,6 +222,13 @@ struct ExploreView: View {
             //   ⇒ **别再叠 `.background` / `.glassEffectShape`** ⇒ 玻璃套玻璃 = 一坨灰糊
             .glassCapsule()
         }
+        // ⭐⭐⭐⭐⭐ **Menu 的 label 会自带【系统按钮样式】**（2026-12-04 用户截图实证）⭐⭐⭐⭐⭐
+        //   ⚠️ iOS 26 上**系统按钮样式本身就是一层玻璃** ⇒ 叠在我们自己的 `.glassCapsule()` 上
+        //     = **双层玻璃**（用户原话：「分类胶囊的怎么双层玻璃，应该要单层玻璃的」）
+        //   ⇒ 正解：**把系统那层关掉** ⇒ 只剩我们这一层
+        //     （与全 App 其它地方「按钮 `.buttonStyle(.plain)` + 一层玻璃」的写法一致）⭐⭐⭐
+        .buttonStyle(.plain)
+        .menuStyle(.borderlessButton)
     }
 
     /// 选中一个筛选项 ⇒ **写源级变量** ⇒ 重新跑站方 exploreUrl

@@ -57,6 +57,9 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **站方变量写【标量 token】必须留着**（2026-12-04 真机：UAA「获取Token」后「查询Token」永远查不到）⭐⭐⭐⭐⭐
   #   ⇒ 判空不能看「能不能解成 map」（标量 token 解不出 map ⇒ 被当成站方清空 ⇒ token 被清掉）⭐⭐⭐
   "station-variable-scalar:test/station-variable-scalar.test.js"
+  # ⭐⭐⭐⭐⭐ **Menu 的 label 不许叠系统玻璃**（2026-12-04 用户：「分类胶囊的怎么双层玻璃，应该要单层玻璃的」）⭐⭐⭐⭐⭐
+  #   ⇒ iOS 26 的系统按钮样式本身就是一层玻璃 ⇒ Menu + 我们自己的 glassCapsule() = 双层 ⭐⭐⭐
+  "glass-single-layer:test/glass-single-layer.test.js"
   # ⭐⭐⭐⭐⭐ **书山适配版的改名隔离必须【完整】且【可复现】**（2026-11-24 真机「切平台无效」实证）⭐⭐⭐⭐⭐
   #   ⇒ 站方的筛选 action 是**字符串** ⇒ 改名（按 AST 改）**漏掉了里面的调用** ⭐⭐⭐
   #   ⇒ 引擎里符号未定义 ⇒ ReferenceError ⇒ **筛选静默失效**（切到 QQ 阅读，分类还在番茄）⭐⭐⭐
@@ -450,7 +453,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "发现页图标:mutation-explore-login-badge.sh" "存储统一:mutation-source-storage-unify.sh" "Cookie写回:mutation-cookie-jar-writeback.sh" "站方静默:mutation-station-silence-visibility.sh" "网页登录:mutation-web-login-without-ui.sh" "java.util容器:mutation-java-util-collections.sh" "站方标量:mutation-station-variable-scalar.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "发现页图标:mutation-explore-login-badge.sh" "存储统一:mutation-source-storage-unify.sh" "Cookie写回:mutation-cookie-jar-writeback.sh" "站方静默:mutation-station-silence-visibility.sh" "网页登录:mutation-web-login-without-ui.sh" "java.util容器:mutation-java-util-collections.sh" "站方标量:mutation-station-variable-scalar.sh" "单层玻璃:mutation-glass-single-layer.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"
