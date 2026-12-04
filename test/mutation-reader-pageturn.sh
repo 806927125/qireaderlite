@@ -151,6 +151,18 @@ PY
 echo '▶ 变异 L：只渲染一帧'
 run_mutation '变异 L' '按帧播' $TMP/l.py
 
+cat > $TMP/m.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
+s=open(p,encoding='utf-8').read()
+old='        shown = next
+'
+assert s.count(old) == 1, 'anchor m'
+open(p,'w',encoding='utf-8').write(s.replace(old,'',1))
+print('     (显示完不推进帧号 ⇒ 永远停在第 1 帧，2 秒后被看门狗收尾)')
+PY
+echo '▶ 变异 M：显示完不推进帧号'
+run_mutation '变异 M' '推进帧号' $TMP/m.py
+
 echo '▶ 复原后必须恢复绿'
 restore
 if node $GATE > $TMP/after.txt 2>&1; then ok 0 '复原后门禁恢复绿'; else ok 1 '复原后仍红'; tail -20 $TMP/after.txt; fi

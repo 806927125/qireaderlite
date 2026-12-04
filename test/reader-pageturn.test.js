@@ -114,6 +114,7 @@ const stripComments = (s) => {
   ok(wave.includes('CADisplayLink(target: self'), '⑥ 水波是逐帧动画（不是一次性的淡入淡出）');
   ok(wave.includes('renderQueue.async'), '⑥ 渲染在后台线程（整屏 3x 每帧回读要几十毫秒，放主线程就只剩 6~7 帧）');
   ok(wave.includes('let next = shown + 1'), '⑥ 按帧播（下一帧 = 已显示帧 + 1），不是按墙上时间跳帧 ⇒ 渲染慢就慢放，尾巴不丢');
+  ok(wave.includes('shown = next'), '⑥ 显示完必须推进已显示帧号（否则永远停在第 1 帧）');
   ok(wave.includes('private let frameCount = 24'), '⑥ 一共 24 帧（60fps 下约 0.4 秒）');
   ok(wave.includes('pixelBudget'), '⑥ 渲染像素有预算（不把整屏 3x 全量回读）');
   const pager = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/PagerController.swift'), 'utf8'));
