@@ -1,22 +1,36 @@
 #if os(iOS)
-// ⭐ 水波翻页（2026-12-04 · 用户参考视频里的「水波」）
+// ⭐ 水波翻页（2026-12-04 · 照用户给的参考视频逐帧量出来重做）
 //
-// 做法：旧页、新页各拍一张快照；每一帧现算一张小尺寸的「位移图 + 遮罩」：
-//   · 遮罩   —— 波前一侧露出新页，软边过渡（波前位置随高度正弦起伏）
-//   · 位移图 —— 波前附近的内容被上下推挤（正弦起伏）⇒ 水波感
+// 参考视频实测（60fps 逐帧拆 + 像素级比对 + 字符块匹配）：
+//   ① **方向**：前进时新页从**右边**被揭开，波前**从右往左**扫（旧页在左、新页在右）
+//   ② **时长**：一次约 1.1~1.35 秒（不是我之前以为的 0.4 秒）
+//   ③ **波前轨迹**：前 82% 匀速走完大半程，最后 18% 加速扫完
+//   ④ **位移**：波前两侧的内容都被**吸向波前**——旧页内容右移（最多约 5% 屏宽）、
+//      新页内容左移（最多约 3.3% 屏宽），离波前越远越弱（约 30% 屏宽内衰减到 0）
+//   ⑤ **波前形状**：整体是「中间往左鼓」的一道弧，再叠一点小起伏
+//   ⑥ **落定**：最后 14% 位移幅度收到 0 ⇒ 末帧就是新页原图
+//   ⑦ 旧页在波前左侧**纹丝不动**（块匹配位移 = 0），新页在波前右侧远端也原位
+//
+// 做法：旧页、新页各一张快照；每帧现算三张小尺寸图（1/8）——
+//   · 遮罩       —— 波前一侧露出新页，软边过渡
+//   · 旧页位移图 —— 内容被吸向波前（R 横向、G 纵向）
+//   · 新页位移图 —— 同上，方向相反
 // 再用 Core Image 自带的 CIDisplacementDistortion（位移）+ CIBlendWithMask（混合）合成。
 // ⚠️ 只用系统自带滤镜、不写自定义 kernel ⇒ 不依赖任何需要赌名字的 kernel API
 //
 // ⭐⭐⭐ **两条血泪**（build380 真机录屏实测）：
-//   ① **整屏 3x 有 380 万像素**，每帧 GPU 回读 + 上传要 50~250ms ⇒ 只画得出 6~7 帧、尾巴还被截掉，
-//      用户看到的就是「闪一下」。⇒ **像素压到预算内 + 渲染挪到后台线程**。
-//   ② **按墙上时间算进度会把尾巴切掉**（渲染一慢，最后几帧直接跳过）。
-//      ⇒ **按帧播**：渲染好一帧显示一帧，慢就慢放，一帧都不丢。
-//
-// ⚠️ Swift 6 + 默认 MainActor 隔离：后台线程只能碰标了 `nonisolated(unsafe)` 的状态，且全部由 `lock` 保护。
+//   ① 整屏 3x 有 380 万像素，每帧 GPU 回读 + 上传要 50~250ms ⇒ 像素压到预算内 + 渲染挪到后台线程
+//   ② 按墙上时间算进度会把尾巴切掉 ⇒ 帧号 = max(已显示 + 1, min(时间目标, 已渲染))：
+//      渲染快就按时间播满 1.2 秒；渲染慢就播已经渲染出来的最新一帧（尾巴不丢，只是变疏）
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import UIKit
+
+/// smoothstep：0→1 的缓入缓出。放在文件作用域 ⇒ 不受 MainActor 隔离影响（后台线程也能调）
+private func waveSmoothstep(_ t: Double) -> Double {
+    let x = min(max(t, 0), 1)
+    return x * x * (3 - 2 * x)
+}
 
 final class WaveTurnView: UIView {
     // ── 后台线程也要碰的：标 nonisolated(unsafe)，由 lock 保护 ──
@@ -32,10 +46,11 @@ final class WaveTurnView: UIView {
     nonisolated(unsafe) private var producedAll = false
 
     // ── 只在主线程碰的 ──
-    /// 一共几帧（60fps 下 24 帧 ≈ 0.4 秒）；后台线程也读 ⇒ nonisolated(unsafe)
-    nonisolated(unsafe) private let frameCount = 24
-    /// 渲染像素预算：超过就等比缩小（整屏 3x 约 380 万像素）
-    nonisolated(unsafe) private let pixelBudget: Double = 1_500_000
+    /// 一共几帧：目标时长 1.2 秒（参考视频实测 1.1~1.35 秒）⇒ 40 帧
+    nonisolated(unsafe) private let frameCount = 40
+    nonisolated(unsafe) private let duration: Double = 1.2
+    /// 渲染像素预算：超过就等比缩小（整屏 3x 约 380 万像素，每帧回读要几十毫秒）
+    nonisolated(unsafe) private let pixelBudget: Double = 1_400_000
     private let imageView = UIImageView()
     private let renderQueue = DispatchQueue(label: "wave.turn.render", qos: .userInteractive)
     private var link: CADisplayLink?
@@ -98,7 +113,7 @@ final class WaveTurnView: UIView {
             guard let frame = makeFrame(Double(index) / Double(frameCount - 1)) else { continue }
             lock.lock()
             frames[index] = frame
-            produced += 1
+            produced = index
             // 已经显示过的帧立刻扔掉，别把内存堆起来
             if consumed > 0 { frames = frames.filter { $0.key > consumed } }
             lock.unlock()
@@ -115,21 +130,35 @@ final class WaveTurnView: UIView {
     @objc private func step(_ display: CADisplayLink) {
         guard !done else { return }
         if startTime == 0 { startTime = display.timestamp }
-        let next = shown + 1
+        let elapsed = display.timestamp - startTime
+        // 按时间算应该播到第几帧；渲染跟不上时最多跳到「已经渲染出来」的那一帧
+        // ⇒ 渲染快：按时间播满 duration；渲染慢：播最新一帧，尾巴不丢，只是变疏
+        let want = min(frameCount - 1, Int(elapsed / (duration / Double(frameCount))))
+        let next = max(shown + 1, min(want, producedIndex()))
         lock.lock()
         let frame = frames[next]
         frames[next] = nil
+        if frame != nil {
+            consumed = next
+            frames = frames.filter { $0.key > next }
+        }
         let allDone = producedAll
-        if frame != nil { consumed = next }
         lock.unlock()
         guard let frame else {
             // 渲染全做完了却缺这一帧（Core Image 失败），或拖太久 ⇒ 收尾，别把盖层一直留着
-            if allDone || display.timestamp - startTime > 2 { finish() }
+            if allDone || elapsed > 3 { finish() }
             return
         }
         shown = next
         show(frame)
         if next >= frameCount - 1 { finish() }
+    }
+
+    /// 已经渲染出来的最高帧号（后台线程在写 ⇒ 加锁读）
+    private func producedIndex() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return produced
     }
 
     private func show(_ frame: CGImage) {
@@ -163,48 +192,74 @@ final class WaveTurnView: UIView {
         let cell = 8.0
         let mw = max(2, Int((w / cell).rounded(.up)))
         let mh = max(2, Int((h / cell).rounded(.up)))
-        var displacement = [UInt8](repeating: 128, count: mw * mh * 4)
+        // 位移图的 scale：最大位移约 5% 宽 ⇒ scale 取 12% 宽，8 位图才够细（否则一格 5px 会抖）
+        let scale = max(1, w * 0.12)
+
+        // ── 波前中心（按图宽归一）──
+        // 前 82% 匀速走完大半程，最后 18% 加速扫完（参考视频实测）
+        let rush = max(0, (progress - 0.82) / 0.18)
+        let center = forward
+            ? 0.92 - 0.54 * progress - 0.55 * rush * rush
+            : 0.08 + 0.54 * progress + 0.55 * rush * rush
+        // 落定：最后 14% 位移幅度收到 0 ⇒ 末帧就是新页原图
+        let settle = 1 - waveSmoothstep((progress - 0.86) / 0.14)
+        // 波前形状：中间往左鼓的一道弧（鼓点随时间往上走）+ 一点小起伏
+        let bulge = 1.0 - 0.8 * progress
+        let band = 0.06
+        let ramp = 0.30
+        let plat = 0.03
+        let pullOld = 0.050 * settle
+        let pullNew = 0.033 * settle
+        let pushDown = 0.006 * settle
+        // 前进时新页在波前右侧；后退时在左侧
+        let sgn = forward ? 1.0 : -1.0
+
+        var mapOld = [UInt8](repeating: 128, count: mw * mh * 4)
+        var mapNew = [UInt8](repeating: 128, count: mw * mh * 4)
         var mask = [UInt8](repeating: 255, count: mw * mh * 4)
-        // 缓入缓出；波前从屏外一侧扫到另一侧屏外
-        let eased = progress < 0.5 ? 2 * progress * progress : 1 - pow(-2 * progress + 2, 2) / 2
-        let span = w * 1.3
-        let front = forward ? -0.15 * w + span * eased : 1.15 * w - span * eased
-        let band = w * 0.10
-        let sway = w * 0.030
-        let waveLength = max(120, h * 0.2)
-        let phase = eased * 5
-        let push = h * 0.010
-        let scale = max(1, h * 0.06)
         for j in 0..<mh {
             let y = (Double(j) + 0.5) * cell
-            let edge = front + sway * sin(2 * Double.pi * y / waveLength + phase)
-            let ripple = sin(2 * Double.pi * y / (waveLength * 0.8) - phase * 1.7)
+            let wave = -0.06 * cos(2 * Double.pi * (y / h - bulge))
+                + 0.012 * sin(2 * Double.pi * 2.5 * y / h + 2 * Double.pi * 1.5 * progress)
+            let front = (center + wave) * w
             for i in 0..<mw {
                 let x = (Double(i) + 0.5) * cell
-                let d = (x - edge) / band
-                let cover = forward ? 0.5 - d : 0.5 + d
-                let value = UInt8(clamping: Int(min(max(cover, 0), 1) * 255))
+                let u = (x - front) / w
                 let index = (j * mw + i) * 4
-                // 遮罩：RGB 与 A 同值 ⇒ 滤镜无论读亮度还是读 alpha 都对
+                // 遮罩：波前一侧露出新页（RGB 与 A 同值 ⇒ 滤镜无论读亮度还是读 alpha 都对）
+                let cover = waveSmoothstep(sgn * u / band + 0.5)
+                let value = UInt8(clamping: Int(cover * 255))
                 mask[index] = value
                 mask[index + 1] = value
                 mask[index + 2] = value
                 mask[index + 3] = value
-                // 位移图：R 居中（不横移），G 编码上下推挤量
-                let dy = push * exp(-d * d * 1.5) * ripple
-                displacement[index + 1] = UInt8(clamping: Int((0.5 + dy / scale) * 255))
-                displacement[index + 3] = 255
+                // 位移：两侧内容都被吸向波前，离波前越远越弱
+                let nearOld = waveSmoothstep(1 - (max(-sgn * u, 0) - plat) / ramp)
+                let nearNew = waveSmoothstep(1 - (max(sgn * u, 0) - plat) / ramp)
+                // 位移图：R 横向、G 纵向；(通道 - 0.5) * scale = 位移量（源位置 - 屏幕位置）
+                let shiftOld = -sgn * pullOld * w * nearOld
+                let shiftNew = sgn * pullNew * w * nearNew
+                let dropOld = -pushDown * h * nearOld
+                let dropNew = -pushDown * h * nearNew
+                mapOld[index] = UInt8(clamping: Int((0.5 + shiftOld / scale) * 255))
+                mapOld[index + 1] = UInt8(clamping: Int((0.5 + dropOld / scale) * 255))
+                mapOld[index + 3] = 255
+                mapNew[index] = UInt8(clamping: Int((0.5 + shiftNew / scale) * 255))
+                mapNew[index + 1] = UInt8(clamping: Int((0.5 + dropNew / scale) * 255))
+                mapNew[index + 3] = 255
             }
         }
         let mapSize = CGSize(width: mw, height: mh)
         let upscale = CGAffineTransform(scaleX: CGFloat(cell), y: CGFloat(cell))
-        let displacementMap = CIImage(bitmapData: Data(displacement), bytesPerRow: mw * 4,
-                                     size: mapSize, format: .RGBA8, colorSpace: nil).transformed(by: upscale)
+        let oldMap = CIImage(bitmapData: Data(mapOld), bytesPerRow: mw * 4,
+                             size: mapSize, format: .RGBA8, colorSpace: nil).transformed(by: upscale)
+        let newMap = CIImage(bitmapData: Data(mapNew), bytesPerRow: mw * 4,
+                             size: mapSize, format: .RGBA8, colorSpace: nil).transformed(by: upscale)
         let maskMap = CIImage(bitmapData: Data(mask), bytesPerRow: mw * 4,
                               size: mapSize, format: .RGBA8, colorSpace: nil).transformed(by: upscale)
         let blend = CIFilter.blendWithMask()
-        blend.inputImage = warped(newImage, by: displacementMap, scale: Float(scale))
-        blend.backgroundImage = warped(oldImage, by: displacementMap, scale: Float(scale))
+        blend.inputImage = warped(newImage, by: newMap, scale: Float(scale))
+        blend.backgroundImage = warped(oldImage, by: oldMap, scale: Float(scale))
         blend.maskImage = maskMap
         guard let output = blend.outputImage?.cropped(to: extent) else { return nil }
         return context.createCGImage(output, from: extent)

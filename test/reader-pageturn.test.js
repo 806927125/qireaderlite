@@ -113,10 +113,23 @@ const stripComments = (s) => {
   ok(wave.includes('blendWithMask()'), '⑥ 水波有「波前混合」（遮罩）');
   ok(wave.includes('CADisplayLink(target: self'), '⑥ 水波是逐帧动画（不是一次性的淡入淡出）');
   ok(wave.includes('renderQueue.async'), '⑥ 渲染在后台线程（整屏 3x 每帧回读要几十毫秒，放主线程就只剩 6~7 帧）');
-  ok(wave.includes('let next = shown + 1'), '⑥ 按帧播（下一帧 = 已显示帧 + 1），不是按墙上时间跳帧 ⇒ 渲染慢就慢放，尾巴不丢');
+  // ⭐ 下面的断言盯的是「照参考视频量出来的观感」，用压掉空白的源码比对 ⇒ 换行/缩进改了也不会假绿
+  const flat = wave.replace(/\s+/g, '');
+  ok(flat.includes('letnext=max(shown+1,min(want,producedIndex()))'),
+     '⑥ 下一帧 = max(已显示+1, min(时间目标, 已渲染)) ⇒ 渲染快按时间播满，渲染慢播最新一帧，尾巴不丢');
   ok(wave.includes('shown = next'), '⑥ 显示完必须推进已显示帧号（否则永远停在第 1 帧）');
-  ok(wave.includes('private let frameCount = 24'), '⑥ 一共 24 帧（60fps 下约 0.4 秒）');
+  ok(wave.includes('private let frameCount = 40'), '⑥ 一共 40 帧');
+  ok(wave.includes('private let duration: Double = 1.2'), '⑥ 目标时长 1.2 秒（参考视频实测一次 1.1~1.35 秒，不是 0.4 秒）');
   ok(wave.includes('pixelBudget'), '⑥ 渲染像素有预算（不把整屏 3x 全量回读）');
+  // ⭐⭐⭐ 方向：参考视频里前进时新页是从**右边**被揭开的（我前三版都做反了）
+  ok(flat.includes('forward?0.92-0.54*progress-0.55*rush*rush:0.08+0.54*progress+0.55*rush*rush'),
+     '⑥ 前进波前从右侧 0.92 起步往左扫、后退从左侧 0.08 起步往右扫');
+  ok(flat.includes('letsgn=forward?1.0:-1.0'), '⑥ 新页露在波前哪一侧由方向决定');
+  // ⭐⭐⭐ 位移：波前两侧内容都被吸向波前（旧页、新页各一张位移图，方向相反）
+  ok(wave.includes('mapOld') && wave.includes('mapNew'), '⑥ 旧页、新页各一张位移图');
+  ok(flat.includes('letshiftOld=-sgn*pullOld*w*nearOld'), '⑥ 旧页内容被吸向波前');
+  ok(flat.includes('letshiftNew=sgn*pullNew*w*nearNew'), '⑥ 新页内容被吸向波前（与旧页方向相反）');
+  ok(flat.includes('letsettle=1-waveSmoothstep'), '⑥ 末段位移幅度收到 0 ⇒ 末帧就是新页原图');
   const pager = stripComments(fs.readFileSync(path.join(PKG, 'ChaiyueReader/PagerController.swift'), 'utf8'));
   ok(pager.split('style == .wave').length - 1 >= 2, '⑥ 点按与拖动两条路都走水波');
   ok(pager.includes('runWave(target:'), '⑥ 翻页控制器真的调水波');

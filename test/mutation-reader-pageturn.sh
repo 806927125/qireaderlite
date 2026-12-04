@@ -143,13 +143,58 @@ run_mutation '变异 K' '后台渲染' $TMP/k.py
 cat > $TMP/l.py <<'PY'
 p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
 s=open(p,encoding='utf-8').read()
-old='let next = shown + 1'
+old='let next = max(shown + 1, min(want, producedIndex()))'
 assert s.count(old) == 1, 'anchor l'
 open(p,'w',encoding='utf-8').write(s.replace(old,'let next = frameCount - 1',1))
 print('     (不再按帧播 ⇒ 直接跳到最后一帧)')
 PY
 echo '▶ 变异 L：只渲染一帧'
 run_mutation '变异 L' '按帧播' $TMP/l.py
+
+cat > $TMP/n.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
+s=open(p,encoding='utf-8').read()
+old='forward\n            ? 0.92 - 0.54 * progress - 0.55 * rush * rush\n            : 0.08 + 0.54 * progress + 0.55 * rush * rush'
+assert s.count(old) == 1, 'anchor n'
+new='forward\n            ? 0.08 + 0.54 * progress + 0.55 * rush * rush\n            : 0.92 - 0.54 * progress - 0.55 * rush * rush'
+open(p,'w',encoding='utf-8').write(s.replace(old,new,1))
+print('     (方向反了 ⇒ 前进时新页从左边揭开，和参考视频正好相反)')
+PY
+echo '▶ 变异 N：波前方向反了'
+run_mutation '变异 N' '方向' $TMP/n.py
+
+cat > $TMP/o.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
+s=open(p,encoding='utf-8').read()
+old='let shiftNew = sgn * pullNew * w * nearNew'
+assert s.count(old) == 1, 'anchor o'
+open(p,'w',encoding='utf-8').write(s.replace(old,'let shiftNew = -sgn * pullNew * w * nearNew',1))
+print('     (新页位移方向和旧页一样了 ⇒ 波前两侧不再被吸向波前，水波感没了)')
+PY
+echo '▶ 变异 O：新页位移方向反了'
+run_mutation '变异 O' '新页位移' $TMP/o.py
+
+cat > $TMP/p.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
+s=open(p,encoding='utf-8').read()
+old='let settle = 1 - waveSmoothstep((progress - 0.86) / 0.14)'
+assert s.count(old) == 1, 'anchor p'
+open(p,'w',encoding='utf-8').write(s.replace(old,'let settle = 1.0',1))
+print('     (末段位移不收 0 ⇒ 最后一帧不是新页原图，翻完会跳一下)')
+PY
+echo '▶ 变异 P：末段不落定'
+run_mutation '变异 P' '落定' $TMP/p.py
+
+cat > $TMP/q.py <<'PY'
+p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
+s=open(p,encoding='utf-8').read()
+old='private let duration: Double = 1.2'
+assert s.count(old) == 1, 'anchor q'
+open(p,'w',encoding='utf-8').write(s.replace(old,'private let duration: Double = 0.4',1))
+print('     (时长退回 0.4 秒 ⇒ 太快，参考视频里一次是 1.1~1.35 秒)')
+PY
+echo '▶ 变异 Q：时长退回 0.4 秒'
+run_mutation '变异 Q' '时长' $TMP/q.py
 
 cat > $TMP/m.py <<'PY'
 p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
