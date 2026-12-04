@@ -154,8 +154,7 @@ run_mutation '变异 L' '按帧播' $TMP/l.py
 cat > $TMP/m.py <<'PY'
 p='LegadoEngine/Sources/ChaiyueReader/WaveTurnView.swift'
 s=open(p,encoding='utf-8').read()
-old='        shown = next
-'
+old='        shown = next\n'
 assert s.count(old) == 1, 'anchor m'
 open(p,'w',encoding='utf-8').write(s.replace(old,'',1))
 print('     (显示完不推进帧号 ⇒ 永远停在第 1 帧，2 秒后被看门狗收尾)')
