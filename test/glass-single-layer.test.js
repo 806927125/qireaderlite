@@ -50,11 +50,15 @@ console.log('\n── ① 顶栏「分类按钮」（ToolbarItem）：系统那�
 const nav = /private var navCapsule[\s\S]{0,3200}?\n    \}/.exec(code);
 const navSrc = nav ? nav[0] : '';
 ok(navSrc.length > 0, '① 能定位到 navCapsule（顶栏分类按钮）');
-ok(/\.liquidGlass\(cornerRadius: 999\)/.test(navSrc), '① 我们自己那层玻璃还在（形状/浓度由我们说了算）');
-ok(/\.sharedBackgroundVisibility\(\.hidden\)/.test(navSrc),
-   '① ⭐ 系统给 toolbar 项的玻璃被显式藏掉（只剩一层）');
+// ⭐⭐⭐ **不许叠我们自己的玻璃**（iOS 26 给 toolbar 项自动套一层 ⇒ 再叠就是双层）⭐⭐⭐
+ok(!/\.liquidGlass\(/.test(navSrc) && !/glassCapsule\(\)/.test(navSrc) && !/glassEffectShape\(/.test(navSrc),
+   '① ⭐ navCapsule 里没有我们自己的玻璃（只剩系统 toolbar 那一层）');
+ok(!/sharedBackgroundVisibility/.test(code),
+   '① 没有 sharedBackgroundVisibility（CI 实锤该 API 在本 SDK 不存在 ⇒ 不许再写）');
 ok(/ToolbarItem\(placement: \.topBarTrailing\)\s*\{\s*navCapsule\s*\}/.test(code),
    '① toolbar 里挂的就是它（拆成独立属性 ⇒ body 不会类型检查超时）');
+const plainCount = (navSrc.match(/\.buttonStyle\(\.plain\)/g) || []).length;
+ok(plainCount >= 2, '① 内层两个按钮都是 .plain（系统不给它们各画一层底）', '实际 ' + plainCount + ' 处');
 
 console.log('\n── ② 筛选胶囊：保持原样（用户明确要求），不许再改成 Button/popover ──');
 const chip = /private func filterChip[\s\S]{0,2600}?\n    \}/.exec(code);

@@ -22,10 +22,11 @@ if node $GATE > $TMP/base.txt 2>&1; then ok 0 '基线：门禁通过'; else ok 1
 cat > $TMP/a.py <<'PY'
 p='QiReaderLite/Features/Explore/ExploreView.swift'
 s=open(p,encoding='utf-8').read()
-old='        .sharedBackgroundVisibility(.hidden)\n'
+old='    }\n\n    var body: some View {'
 assert old in s, 'anchor a'
-open(p,'w',encoding='utf-8').write(s.replace(old,'',1))
-print('     (顶栏不再藏系统玻璃 ⇒ 又变双层)')
+new='        .liquidGlass(cornerRadius: 999)\n    }\n\n    var body: some View {'
+open(p,'w',encoding='utf-8').write(s.replace(old,new,1))
+print('     (又给顶栏叠上我们自己的玻璃 ⇒ 变双层)')
 PY
 echo '▶ 变异 A：顶栏去掉 sharedBackgroundVisibility'
 run_mutation '变异 A' 'toolbar系统玻璃' $TMP/a.py

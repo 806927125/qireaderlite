@@ -96,12 +96,12 @@ struct ExploreView: View {
                 .buttonStyle(.plain)
                 .disabled(kinds.isEmpty)
             }
-            .liquidGlass(cornerRadius: 999)
-            // ⭐⭐⭐⭐⭐ **关掉系统给 toolbar 项的那层玻璃**（2026-12-04 用户第三次截图实证）⭐⭐⭐⭐⭐
-            //   ⚠️ iOS 26 会**自动**给 toolbar 项套 Liquid Glass ⇒ 我们再叠自己的 liquidGlass = **双层**
-            //     ⇒ 前两版我改的是「下面那排筛选胶囊」（Menu → Button），**改错了地方** ⭐⭐⭐
-            //   ⇒ 正解：保留我们这层（形状/浓度都由我们说了算），把系统那层**显式藏掉** ⇒ 只剩一层
-        .sharedBackgroundVisibility(.hidden)
+        // ⭐⭐⭐⭐⭐ **这里【不叠】我们自己的玻璃**（2026-12-04 三轮 CI + 真机实证）⭐⭐⭐⭐⭐
+        //   ⚠️ iOS 26 会**自动**给 toolbar 项套一层 Liquid Glass ⇒ 我们再叠自己的 = **双层**（用户三次截图）
+        //   ⇒ 试过「保留我们这层 + 藏掉系统那层」：sharedBackgroundVisibility(.hidden)
+        //     ⇒ **CI 实锤这个 API 在本 SDK 不存在**（value of type some View has no member）
+        //     ⇒ 不再猜 SDK 的名字 ⇒ 正解：**去掉我们自己这层** ⇒ 只剩系统那一层 = 单层 ⭐⭐⭐
+        //   ⚠️ 内层两个按钮必须保持 buttonStyle(.plain) ⇒ 系统不会给它们各画一层底
     }
 
     var body: some View {
@@ -201,7 +201,7 @@ struct ExploreView: View {
     ///
     /// ⚠️⚠️⚠️ **这里保持原样（Menu）**（2026-12-04 用户明确要求：「你改的是我筛选的啊，这个我要原来的那样啊」）⭐⭐⭐
     ///   ⇒ build372 / build374 我把它改成了 Button + popover ⇒ **改错了对象** ⇒ 已整段回退
-    ///   ⇒ 「双层玻璃」真正的地方是**顶栏那个分类按钮**（ToolbarItem 自动玻璃）⇒ 见上面 sharedBackgroundVisibility
+    ///   ⇒ 「双层玻璃」真正的地方是**顶栏那个分类按钮**（ToolbarItem 自动玻璃）⇒ 见上面 navCapsule
     private func filterChip(_ f: SourceService.FilterDTO) -> some View {
         // ⚠️ 别写成 if let cur = ...currentValue(...) —— currentValue 返回的是非可选 String ⇒ 那样编不过
         let cur = SourceService.FilterDTO.currentValue(f, sourceUrl: currentSourceUrl)
