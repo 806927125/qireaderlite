@@ -82,6 +82,14 @@ FILES=(
   "QiReaderLite/Core/BookSource.swift"
   "QiReaderLite/Core/Book.swift"
   "QiReaderLite/Core/SourceVariables.swift"
+  # ★★★★★ **LoginStatus.swift 也要编**（2026-12-05 CI 实锤）★★★★★
+  #   ⇒ 它只 import Foundation ⇒ 沙盒能 typecheck ⇒ 它的类型错 3 秒就能抓 ★★★★★
+  #   ⇒ 2026-12-05 那一发 CI 就是因为它的 if let 绑定了一个非可选 String 而挂的 ★★★★★
+  "QiReaderLite/Core/LoginStatus.swift"
+  # ★★★★★ **LoginOpQueue.swift 也要编**（2026-12-05 门禁自检抓到）★★★★★
+  #   ⇒ SourceService 引用它 3 处 ⇒ 不进清单就报 cannot find in scope ★★★★★
+  #   ⇒ 它是纯 Foundation 的 actor ⇒ 沙盒能编 ★★★★★
+  "QiReaderLite/Core/LoginOpQueue.swift"
   # ⭐⭐⭐ 写穿合并的纯逻辑（沙盒能编 ⇒ 门禁能真跑）
   "QiReaderLite/Core/SourceStateMerge.swift"
   "QiReaderLite/Core/StationVarForm.swift"

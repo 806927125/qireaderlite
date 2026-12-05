@@ -1,4 +1,9 @@
 import Foundation
+// ⚠️ Linux（沙盒 swiftc）上 URLRequest / URLSession 在 FoundationNetworking 里，iOS 上在 Foundation
+//    ⇒ 条件导入，两边都能编 ✅（2026-12-05：把这个文件加进 Linux 编译门禁后抓到的）
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// **登录状态检测** —— 「登录到底成没成功」的可证伪答案。
 ///
@@ -214,7 +219,9 @@ enum LoginStatus {
         if !cookie.isEmpty { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
         // ⭐⭐⭐⭐⭐ **站方的 token 走【loginHeader 槽】**（栖阅机制：自动注入每次请求）⭐⭐⭐⭐⭐
         //   ⇒ 不带 ⇒ 服务器不认 ⇒ 假「未登录」⇒ 2026-12-05 实锤的又一处 ⭐⭐⭐⭐⭐
-        if let lh = SourceVariables.loginHeader(for: source.bookSourceUrl), !lh.isEmpty {
+        // ⚠️ `loginHeader(for:)` 返回的是**非可选** String ⇒ 不能写 `if let`（CI 编译错）
+        let lh = SourceVariables.loginHeader(for: source.bookSourceUrl)
+        if !lh.isEmpty {
             for (name, value) in LegadoCompat.parseLoginHeader(lh) {
                 if name.lowercased() == "cookie" {
                     // ⭐⭐⭐ Cookie 头要**合并**（站方 token 可能就是一条 Cookie）⭐⭐⭐
