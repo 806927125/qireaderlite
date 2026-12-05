@@ -407,7 +407,16 @@ enum SourceVariables {
     ///   ⇒ 整份覆盖 ⇒ 站方每次都回落默认值 ⇒ **筛选全乱** ⭐⭐⭐
     static func setStationVarMap(_ obj: [String: Any], for sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
-        var cur = [String: Any]()
+        // ==== MUST MERGE INCREMENTALLY (2026-12-05 regression fix) ====
+        //   This line used to be `var cur = [String: Any]()` (whole-value overwrite)
+        //   => the station's own gender/status/sort/line were all wiped
+        //   => the station fell back to its defaults
+        //   => real-device symptom == the 2026-11-21 filter-looks-dead bug
+        //   Gate: test/filter-var-roundtrip.test.js (real run + mutation control)
+        //   Note: when the station variable is a credential string (not a map),
+        //   stationVarObject returns empty => merged result == the patch only
+        //   => a token never gets clobbered by a map.
+        var cur = stationVarObject(for: sourceUrl)
         for (k, v) in obj { cur[k] = v }
         let merged = jsonString(cur)
         // ⚠️ 长度上限保护（与 setVariable 一致 ⇒ 超长拒收）

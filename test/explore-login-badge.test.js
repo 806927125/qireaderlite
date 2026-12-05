@@ -96,9 +96,14 @@ const detail = codeOnly(read(path.join(ROOT, 'QiReaderLite/Features/Sources/Sour
 const core = read(path.join(ROOT, 'QiReaderLite/Core/SourceLoginOptions.swift'));
 
 // 顶栏那一段（图标 + 分类胶囊都在里面）
-const tbStart = explore.indexOf('.toolbar {');
-const tbEnd = explore.indexOf('.task {', tbStart);
-const toolbar = tbStart >= 0 ? explore.slice(tbStart, tbEnd > tbStart ? tbEnd : tbStart + 3000) : '';
+// ==== 2026-12-05：门禁的取样窗口过期了（假红）====
+//   2026-12-04 CI 实锤：body 里那个大表达式类型检查超时
+//   => 顶栏胶囊被拆成【独立属性 navCapsule】
+//   => 而门禁还在按「body 里的 .toolbar { ... }」切片
+//   => 切到的是【空的】（人头的真身在 navCapsule 里）=> 7 条假红 ====
+//   => 现在：按【独立属性】取样（与 test/glass-single-layer.test.js 同一份逻辑）
+const navMatch = /private var navCapsule[\s\S]{0,4000}?\n    \}/.exec(explore);
+const toolbar = navMatch ? navMatch[0] : '';
 
 console.log('\n── ① 人头图标在【分类胶囊】里、且在分类文字左边 ──');
 {
@@ -110,8 +115,17 @@ console.log('\n── ① 人头图标在【分类胶囊】里、且在分类文
   ok(toolbar.indexOf('person.crop.circle.fill') >= 0 &&
      toolbar.indexOf('person.crop.circle.fill') < toolbar.indexOf('showCategoryPicker = true'),
      '① 图标在分类按钮【左边】（★ 用户截图的位置）');
-  ok(/\.liquidGlass\(cornerRadius: 999\)/.test(toolbar),
-     '① 玻璃挂在胶囊容器上（两段共用一块玻璃 ⇒ 看起来还是一个胶囊）');
+  // ==== 2026-12-05：这条断言的【前提】已经变了 ====
+  //   2026-12-04 真机三轮截图：iOS 26 会自动给 toolbar 项套一层 Liquid Glass
+  //   => 我们再叠自己那层 = 双层玻璃（用户三次截图）
+  //   => 正解：顶栏胶囊【不叠我们自己的玻璃】=> 只剩系统那一层 = 单层
+  //   => 而「人头 + 分类名共用一块玻璃」这个视觉效果仍然成立
+  //      （ToolbarItem 整体包住 navCapsule ⇒ 系统那层玻璃盖住整个胶囊）
+  //   => 详见 test/glass-single-layer.test.js（同一件事的另一条门禁）
+  ok(!/\.liquidGlass\(/.test(toolbar) && !/glassCapsule\(\)/.test(toolbar),
+     '① 顶栏胶囊不叠我们自己的玻璃（单层玻璃：系统 toolbar 那一层）');
+  ok(/ToolbarItem\(placement: \.topBarTrailing\)\s*\{\s*navCapsule\s*\}/.test(explore),
+     '① 顶栏挂的是整个胶囊（⇒ 人头 + 分类名共用系统那一层玻璃 ⇒ 看起来还是一个胶囊）');
 }
 
 console.log('\n── ② 图标必须有条件（只有当前书源有登录选项才出现）──');

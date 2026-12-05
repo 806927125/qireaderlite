@@ -154,106 +154,61 @@ ok(seeded4.contains("server"), "⭐⭐⭐ 站方自己写过 map ⇒ 不许清�
 for u in [uaa, dhl, host, orphan, own] { SourceVariables.clear(for: u) }
 
 // ============================================================
-// ⭐⭐⭐⭐⭐ ⑧ 凭据双写（2026-10-29 真机 401「目录 0 章」根因）
+// ⭐⭐⭐⭐⭐ ⑧ 凭据【不再由宿主补写】+ 站方 put 的令牌天然在书源变量里
 //
 // ────────────────────────────────────────────────────────────
-// ⚠️ **根因**：Legado 的**站方变量**与**书源变量**是**两套**：
-//   · `source.getVariable()` / `setVariable(str)` ⇒ 站方变量（一整串）
-//   · `source.get(k)` / `put(k,v)`             ⇒ 书源变量（map）
-//   ⇒ **互不相通** ⭐⭐⭐
+// ⚠️ **前提变了**（2026-12-03 用户原话「我要的就是只剩门面」）：
+//   以前宿主有一层「凭据补写」（mirrorCredentialToVars）：
+//   把站方变量那一格的 token 抄一份进书源变量 ⇒ 新版站方源 source.get('token') 才读得到。
+//   ⇒ 那套自研语义已**连函数一起删掉**（81ff6f1 删掉凭据补写整套自研语义）
 //
-// ⚠️ **不同版本的站方源把 token 存在不同的地方**：
-//   · 老版：`setVariable(token)` + `Bearer ${source.getVariable()}`
-//   · **新版：`put('token', t)` + `Bearer ${source.get('token')}`** ⭐⭐⭐
-//   ⇒ 宿主只写站方变量 ⇒ **新版站方源读 `source.get('token')` = 空**
-//   ⇒ 请求头 `authorization: "Bearer "` ⇒ **401** ⇒ 目录 0 章 ⭐⭐⭐
-//   ⇒ 而探针读 `getVariable()` ⇒ 显示「有 token」⇒ **看着一切正常** ⭐
+// ⭐⭐⭐ **现在为什么不需要它**（审计证据）：
+//   · 书源变量已改成「每项一键」⇒ 站方 put('token', t) 写的就是**书源变量槽**
+//     ⇒ 新版站方源 source.get('token') **本来就读得到**
+//   · 老版站方源读 source.getVariable() ⇒ 站方变量那一格**原样保留**（下面第②条）
+//   ⇒ 两条路都通 ⇒ 宿主不再需要抄一份（抄反而会污染：把 map 塞进凭据那一格）
 //
-// ⭐ **修法 = 两套都写**（不是挑一套）⇒ 新旧版站方源都能读到 ⭐
-// ⚠️ **只对「凭据形态」做**（map 形态塞 token = 制造污染 ⇒ 绝不做）
+// ⭐⭐⭐ **本节钉住**：宿主不许再补写（复活即红），且站方 put 的令牌确实落在书源变量里。
 // ============================================================
-print("\n=== ⑧ 凭据双写：站方变量 ⇄ 书源变量的 `token` 项 ===")
+print("\n=== ⑧ 凭据补写已删：站方 put 的令牌天然在书源变量里 ===")
 let newUaa = "form-gate-#newuaa"
-let mapUaa = "form-gate-#mapuaa"
-for u in [newUaa, mapUaa] { SourceVariables.clear(for: u) }
+let credUaa = "form-gate-#cred"
+let legacyUaa = "form-gate-#legacyuaa"
+for u in [newUaa, credUaa, legacyUaa] { SourceVariables.clear(for: u) }
 
-// ① ⭐⭐⭐ **新版站方源**：jsLib 只用 `source.get('token')`（压根不碰 getVariable）
-//   ⇒ 静态扫描判 **unknown**（不是 map）⇒ 双写**放行** ⭐
+// ① ⭐⭐⭐⭐⭐ 站方 put('token', t) ⇒ 令牌**天然**在书源变量里（每项一键）
 let newJsLib = "let h = {authorization: 'Bearer ' + source.get('token')}"
 ok(SourceVariables.form(for: newUaa, jsLib: newJsLib) == .unknown,
    "⭐⭐⭐ 新版站方源（只用 get('token')）⇒ 形态 unknown（扫描器只认 getVariable/setVariable）")
-SourceVariables.setVariable("eyJpZCI6IjRhZDJhYmUwN2M1ZWRlZDEi", for: newUaa, origin: .station)
-SourceVariables.mirrorCredentialToVars("eyJpZCI6IjRhZDJhYmUwN2M1ZWRlZDEi", for: newUaa, jsLib: newJsLib)
+SourceVariables.setSourceVarItem("token", "eyJpZCI6IjRhZDJhYmUwN2M1ZWRlZDEi", for: newUaa)
 ok(SourceVariables.varsMap(for: newUaa)["token"] == "eyJpZCI6IjRhZDJhYmUwN2M1ZWRlZDEi",
-   "⭐⭐⭐⭐⭐ 凭据双写：token 也进了书源变量 ⇒ 新版站方 `source.get('token')` 读得到 ⇒ 不再是空 Bearer")
+   "⭐⭐⭐⭐⭐ 站方 put 的令牌在书源变量里（★ 不需要宿主补写 ⇒ 新版站方 source.get('token') 读得到）")
 
-// ② ⭐⭐⭐⭐⭐ **老版站方源**（用 getVariable）⇒ 站方变量那一格仍然有效（不能回归）
+// ② ⭐⭐⭐ 老版站方源读站方变量那一格 ⇒ 原样保留
+SourceVariables.setVariable("eyJpZCI6IjRhZDJhYmUwN2M1ZWRlZDEi", for: newUaa, origin: .station)
 ok(SourceVariables.variable(for: newUaa) == "eyJpZCI6IjRhZDJhYmUwN2M1ZWRlZDEi",
    "⭐⭐⭐ 站方变量那一格仍然原样保留（老版站方源照样读得到）")
 
-// ③ ⭐⭐⭐⭐⭐ **map 形态的源 ⇒ 凭据【仍然要落】，但绝不落整份 map**（2026-12-03 通则）
-//   ⚠️⚠️⚠️ **旧断言已被推翻**（★ 用户原话「token 都要保存进源变量里」）⭐⭐⭐⭐⭐
-//   以前这里断言「map 形态的源**不写** token 进书源变量」⇒
-//   ⇒ **正是这条规则让「只有那一个源能用」**（别的源走不到这条 ⇒ 令牌进不了源变量 ⇒ 重启掉登录）⭐⭐⭐
-//   ⇒ 现在：**值是标量 ⇒ 就是凭据 ⇒ 要落**（落点键按站方 jsLib 决定）；
-//     **值是 map ⇒ 只挑凭据项落** ⇒ **绝不落整份 map**（不污染源变量）⭐⭐⭐
-SourceVariables.setVariable("{\"server\":\"https://v1\"}", for: mapUaa, origin: .station)
-// ⭐ 场景 B：裸标量（不是 JSON）⇒ 就是凭据 ⇒ 必须落
-SourceVariables.mirrorCredentialToVars("裸标量token", for: mapUaa,
-                                        jsLib: "let d=JSON.parse(source.getVariable())")
-ok(SourceVariables.varsMap(for: mapUaa)["token"] == "裸标量token",
-   "⭐⭐⭐⭐⭐ 场景 B（值是标量 + 形态证据 = map）⇒ **仍然落**进书源变量（★ 通则：token 都要保存进源变量）")
-// ⚠️ 整份 map **绝不**落进去（污染）
-SourceVariables.mirrorCredentialToVars("{\"server\":\"https://v1\",\"token\":\"T2\"}", for: mapUaa,
-                                        jsLib: "let d=JSON.parse(source.getVariable())")
-ok(SourceVariables.varsMap(for: mapUaa)["server"] == nil,
-   "⭐⭐⭐⭐⭐ map 形态 ⇒ 只挑凭据项落 ⇒ **整份 map 绝不落进去**（不污染源变量）")
-
-// ⭐ 场景 A：**值本身是 JSON map**（凭据形态的源里躺着污染 map）⇒ 第①道就该挡
-let polluteUaa = "form-gate-#polluteuaa"
-SourceVariables.clear(for: polluteUaa)
-SourceVariables.setVariable("{\"androidId\":\"b4e6\"}", for: polluteUaa, origin: .app)
-SourceVariables.mirrorCredentialToVars("{\"androidId\":\"b4e6\"}", for: polluteUaa,
-                                        jsLib: "let h='Bearer '+source.getVariable()")
-ok(SourceVariables.varsMap(for: polluteUaa)["token"] == nil,
-   "⭐⭐⭐⭐⭐ 场景 A（值本身是 JSON map）⇒ **不写** token 进书源变量（那份是污染，不是凭据）")
-
-// ④ ⭐⭐⭐ 站方自己写的 token ≠ 宿主那份 ⇒ 不许覆盖
-let keepUaa = "form-gate-#keepuaa"
-SourceVariables.clear(for: keepUaa)
-SourceVariables.setVars("{\"token\":\"站方自己写的\"}", for: keepUaa)
-SourceVariables.setVariable("宿主这份", for: keepUaa, origin: .station)
-SourceVariables.mirrorCredentialToVars("宿主这份", for: keepUaa, jsLib: newJsLib)
-ok(SourceVariables.varsMap(for: keepUaa)["token"] == "站方自己写的",
-   "⭐⭐⭐ 站方自己写的 token 优先 ⇒ 宿主那份不许覆盖它")
-
-// ⑤ ⭐⭐⭐ 幂等：双写两次结果一样（不重复折腾）
-SourceVariables.mirrorCredentialToVars("eyJpZCI6IjRhZDJhYmUwN2M1ZWRlZDEi", for: newUaa, jsLib: newJsLib)
-ok(SourceVariables.varsMap(for: newUaa)["token"] == "eyJpZCI6IjRhZDJhYmUwN2M1ZWRlZDEi",
-   "⭐⭐⭐ 双写是幂等的（重复写结果不变）")
-
-// ⑥ ⭐⭐⭐ 空值 ⇒ 不写（清空站方变量不该留下旧 token）
-let emptyUaa = "form-gate-#emptyuaa"
-SourceVariables.clear(for: emptyUaa)
-SourceVariables.mirrorCredentialToVars("", for: emptyUaa, jsLib: newJsLib)
-ok(SourceVariables.varsMap(for: emptyUaa)["token"] == nil,
-   "⭐⭐⭐ 空凭据 ⇒ 不写进书源变量")
-
-// ⑦ ⭐⭐⭐⭐⭐ **读时自愈**：存量 token（只存在站方变量那一格）⇒ 灌给引擎时自动补写
-//   ⇒ 老版本存的 token 也能被新版站方源（读 `source.get('token')`）读到 ⭐⭐⭐
-let legacyUaa = "form-gate-#legacyuaa"
-SourceVariables.clear(for: legacyUaa)
-// 模拟「老版本只写了站方变量那一格」⇒ 书源变量里**没有** token 项
+// ③ ⭐⭐⭐⭐⭐ 宿主【不再】替站方补写（复活 mirrorCredentialToVars 即红）
+//   ⇒ 站方变量那一格是 token、书源变量里没有 token 时 ⇒ 灌给引擎的那一步**不许**凭空补
 SourceVariables.setVariable("老版本存的token", for: legacyUaa, origin: .station)
 ok(SourceVariables.varsMap(for: legacyUaa)["token"] == nil,
    "（前提）老版本：token 只在站方变量那一格，书源变量里没有")
-// 灌给引擎的那一步（每个 op 都会走）⇒ 自动补写
-let seededLegacy = SourceVariables.stationVariableToSeed(for: legacyUaa, jsLib: newJsLib)
+let seededLegacy = SourceVariables.stationVariableToSeed(for: legacyUaa,
+                                                        jsLib: "let h='Bearer '+source.getVariable()")
 ok(seededLegacy == "老版本存的token", "⭐⭐⭐ 灌给引擎的仍是站方变量那一串（没被改）")
-ok(SourceVariables.varsMap(for: legacyUaa)["token"] == "老版本存的token",
-   "⭐⭐⭐⭐⭐ 读时自愈：存量 token 已自动补写进书源变量 ⇒ 新版站方源读得到 ⇒ 不再是空 Bearer")
+ok(SourceVariables.varsMap(for: legacyUaa)["token"] == nil,
+   "⭐⭐⭐⭐⭐ 读时【不再】自愈补写（★ 2026-12-03 已删 ⇒ 复活即红）")
 
-for u in [newUaa, mapUaa, polluteUaa, keepUaa, emptyUaa, legacyUaa] { SourceVariables.clear(for: u) }
+// ④ ⭐⭐⭐⭐⭐ 凭据形态的源 ⇒ 宿主【不许】把 map 塞进站方变量那一格（403 无效JWT 的老坑）
+SourceVariables.setVariable("裸标量token", for: credUaa, origin: .station)
+SourceVariables.setHostMap("\"server\":\"https://v1\"}", for: credUaa,
+                           jsLib: "let h='Bearer '+source.getVariable()",
+                           stationKeys: ["src"], stationValue: "QQ阅读")
+ok(SourceVariables.variable(for: credUaa) == "裸标量token",
+   "⭐⭐⭐⭐⭐ 凭据形态 ⇒ 宿主不许把 map 塞进站方变量那一格（★ 否则 Bearer {…} ⇒ 403）")
+
+for u in [newUaa, credUaa, legacyUaa] { SourceVariables.clear(for: u) }
 
 print("\n\(fail == 0 ? "✅" : "❌") 通过 \(pass) / 失败 \(fail)")
 exit(fail == 0 ? 0 : 1)

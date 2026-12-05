@@ -161,7 +161,10 @@ if [ -d "$ENGINE_DIR" ]; then
     #   ⇒ **引擎包编译失败也不报红** ⇒ 后面拿**旧 .swiftmodule** 继续编 ⇒ **门禁全绿** ⭐⭐⭐
     #   ⇒ 而我改的引擎文件（`AnalyzeUrl.swift`）**根本没被编过** ⇒ **假绿** ⭐⭐⭐
     #   ⇒ 正解：**退出码必须被检查** ⇒ 引擎编不过 ⇒ **门禁必须红** ⭐⭐⭐
-    if (cd "$ENGINE_DIR" && rm -f .build/*.yaml && timeout 900 "$SWIFT_DRIVER" build > "$TMP/engine-build.txt" 2>&1); then
+    build_engine() {
+      (cd "$ENGINE_DIR" && rm -f .build/*.yaml && timeout 900 "$SWIFT_DRIVER" build)
+    }
+    if build_engine > "$TMP/engine-build.txt" 2>&1; then
       tail -3 "$TMP/engine-build.txt"
       # ⭐⭐⭐ **门禁不该把工作区留脏**（2026-11-29）⭐⭐⭐
       #   `swift build` 会顺手把 `Package.resolved` 改成**当前 SwiftPM 的格式**（`originHash` / identity 改名）
@@ -169,6 +172,25 @@ if [ -d "$ENGINE_DIR" ]; then
       if [ -f "$ENGINE_DIR/Package.resolved" ] && ! git diff --quiet -- LegadoEngine/Package.resolved 2>/dev/null; then
         git checkout -- LegadoEngine/Package.resolved 2>/dev/null || true
         echo "  （已还原 swift build 顺手改写的 Package.resolved）"
+      fi
+    elif grep -q "cannot be imported by the Swift" "$TMP/engine-build.txt"; then
+      # ==== 2026-12-05 自愈：工具链换代 ⇒ .build 里的 .swiftmodule 是旧的 ====
+      #   症状：module compiled with Swift 6.1.2 cannot be imported by the Swift 6.3 compiler
+      #   ⇒ 【不是代码坏了】⇒ 是【陈旧的构建缓存】⇒ 清掉 .build 重编一次
+      #   ⇒ 没有这层 ⇒ 换一次工具链，整条 Linux 编译门禁就永久红
+      echo "  （检测到工具链换代导致的陈旧 .build ⇒ 清掉重编一次）"
+      rm -rf "$ENGINE_DIR/.build"
+      if build_engine > "$TMP/engine-build.txt" 2>&1; then
+        echo "  ✅ 清掉陈旧 .build 后重编通过"
+        tail -3 "$TMP/engine-build.txt"
+        if [ -f "$ENGINE_DIR/Package.resolved" ] && ! git diff --quiet -- LegadoEngine/Package.resolved 2>/dev/null; then
+          git checkout -- LegadoEngine/Package.resolved 2>/dev/null || true
+          echo "  （已还原 swift build 顺手改写的 Package.resolved）"
+        fi
+      else
+        echo "❌ **引擎包编译失败**（清掉陈旧 .build 后仍失败 ⇒ 真编译错）⭐⭐⭐"
+        grep -E "error:" "$TMP/engine-build.txt" | head -20 | sed "s/^/     /"
+        exit 1
       fi
     else
       echo "❌ **引擎包编译失败**（这层原来吞错 ⇒ 门禁假绿 ⇒ 2026-11-24 build318 实证）⭐⭐⭐"

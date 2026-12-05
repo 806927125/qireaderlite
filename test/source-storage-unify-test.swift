@@ -29,14 +29,24 @@ let j1 = SourceVariables.varsJSON(["b": "2", "a": "1"])
 let j2 = SourceVariables.varsJSON(["a": "1", "b": "2"])
 check(j1 == j2, "★ 键序稳定（★ 以前键序不稳 ⇒ 截断时切掉的键随机不同）")
 
-// ── ③ 保守合并：**凭据键让位** ──────────────────────────────
+// ── ③ 合并 = 【柴阅语义：站方新值整份写穿】─────────────────────
+//   ⚠️ 2026-12-03 用户原话「我要的就是只剩门面」⇒ 删掉了按键级保守合并（本地赢）
+//     ⇒ 代价（站方换令牌 / logout 不生效）没有了
+//     ⇒ 并发「旧快照盖新值」已由 LoginOpQueue（登录 op 串行）从根上解决
 let merged = SourceStateMerge.mergeMapPreservingLocal(local: ["token": "V1-新", "line": "L1"],
                                                        incoming: ["token": "V0-旧", "line": "L2"])
-check(merged["token"] == "V1-新",
-      "★ 并发旧快照吃不掉新登录态（★ 2026-01 真机规则：这条不许被推翻）")
-check(merged["line"] == "L1", "非凭据键同样保留本地")
-check(SourceStateMerge.looksLikeCredentialKey("nhUaaToken"), "凭据键判定：token 算凭据")
-check(!SourceStateMerge.looksLikeCredentialKey("nhAuthed"), "凭据键判定：★ nhAuthed（标志位）不算")
+check(merged["token"] == "V0-旧",
+      "★ 站方新值赢（柴阅语义：整份写穿 ⇒ 换令牌立刻生效）")
+check(merged["line"] == "L2", "★ 站方新值赢（不再按键级保留本地）")
+let merged2 = SourceStateMerge.mergeMapPreservingLocal(local: ["oldOnly": "X"], incoming: ["new": "Y"])
+check(merged2["oldOnly"] == nil, "★ 本地独有的键不保留（整份写穿）")
+check(merged2["new"] == "Y", "★ 站方新值写穿")
+check(SourceStateMerge.mergeLoginInfo(local: ["token": "L"], incomingJSON: "") == nil,
+      "★ 登录信息整份空 ⇒ 不动本地（★ 别把用户的口令/令牌吃掉）")
+let li = SourceStateMerge.mergeLoginInfo(local: ["token": "L", "pwd": "P"],
+                                         incomingJSON: "{\"token\":\"N\"}")
+check(li?["token"] == "N" && li?["pwd"] == nil,
+      "★ 登录信息非空 ⇒ 整份写穿（本地独有的键不保留 ⇒ logout 真正生效）")
 
 // ── ④ 自动迁移：老的一整份 map ⇒ 每项一键 ────────────────────
 let legacyUrl = "unify-legacy-\(UUID().uuidString)"

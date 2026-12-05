@@ -81,8 +81,15 @@ console.log('\n── ② 静态：形态不许回退（每项一键 / 排序 / 
   ok(setItem.length > 0 && setItem.indexOf('mergeVarItem') < 0,
      '② ★ setSourceVarItem 不再「读整份 → 改一项 → 整份写回」（★ 并发覆盖的根因）');
   ok(/m\.keys\.sorted\(\)/.test(vars), '② 键序稳定（varsJSON 按键排序）');
-  ok(/mergeMapPreservingLocal/.test(merge), '② ★ 保守合并仍在（★ 2026-01 真机规则：并发旧快照吃不掉新登录态）');
-  ok(/static func looksLikeCredentialKey/.test(merge), '② 凭据键判定在纯逻辑层（可真跑）');
+  ok(/static func mergeMapPreservingLocal/.test(merge), '② ★ 合并在纯逻辑层（可真跑）');
+  // ⚠️ 柴阅语义的【真身】：函数体就是 `incoming`（隐式返回 ⇒ 整份写穿）
+  //   ⇒ 用「函数体取出来再比」而不是全文搜 `return incoming`（源码是隐式返回）
+  const mergeFn = (merge.match(/static func mergeMapPreservingLocal[\s\S]*?\n    \}/) || [''])[0];
+  ok(mergeFn.length > 0 && /^\s*incoming\s*$/m.test(mergeFn),
+     '② ★ 合并 = 柴阅语义（站方新值整份写穿 ⇒ 换令牌/logout 立刻生效）');
+  ok(!/mergeVarItem|mergeMapPreservingLocal\(local: local, incoming: incoming\)[\s\S]{0,200}local\[/m.test(mergeFn),
+     '② ★ 合并里没有「本地赢」的按键级分支（★ 不许复活保守合并）');
+  ok(!/looksLikeCredentialKey/.test(merge), '② ★ 凭据键判定已删（2026-12-03 用户「只剩门面」⇒ 不再按键级保留本地）');
   ok(/migrateLegacyVarsIfNeeded/.test(vars), '② 有老键自动迁移');
   ok(/legacyVarsPrefix = "sourcevars\."/.test(vars), '② 老键前缀（迁移读的就是它）');
 }
