@@ -49,9 +49,9 @@ struct ChaiyueReaderScreen: View {
                 //     （AppModel 是**我们 App 侧**造的 ⇒ shim 在宿主，不在包里）⭐⭐⭐
                 ReaderContainer(launch: launch)
                     .environment(host.app)
-                    // ⭐⭐⭐⭐⭐ **左缘返回手势**（2026-12-05 用户：「加个阅读界面强化返回手势」）⭐⭐⭐⭐⭐
-                    //   ⇒ 走柴阅自己的关闭路径（`app.reader = nil`）⇒ 进度照常回写 ⭐⭐⭐
-                    .readerEdgeBack { host?.app.reader = nil }
+                    // ⭐⭐⭐⭐⭐ **上滑返回**（2026-12-05 用户：「我说的是上滑返回」）⭐⭐⭐⭐⭐
+                    //   ⇒ 从屏幕底部往上滑 ⇒ 退出阅读器（走柴阅自己的关闭路径 ⇒ 进度照常回写）⭐⭐⭐
+                    .readerSwipeUpBack { host?.app.reader = nil }
             } else if let errorText {
                 failure(errorText)
             } else {
@@ -148,59 +148,71 @@ struct ChaiyueReaderScreen: View {
     }
 }
 
-// MARK: - ⭐⭐⭐⭐⭐ **阅读器左缘返回手势**（2026-12-05 用户：「加个阅读界面强化返回手势」）⭐⭐⭐⭐⭐
+// MARK: - ⭐⭐⭐⭐⭐ **阅读器「上滑返回」**（2026-12-05 用户：「我说的是上滑返回」）⭐⭐⭐⭐⭐
 //
 // ⚠️ **为什么需要**：阅读器是 `fullScreenCover` ⇒ **系统没有边缘返回手势**
 //   ⇒ 想退出只能找顶栏那个返回按钮（还常被「沉浸模式」藏起来）⇒ 单手够不着 ⭐⭐⭐
 //
-// ⭐⭐⭐ **强化在哪**：
-//   · 左缘热区（默认 28pt，可调）⇒ 从左缘往右拖
-//   · **整页跟手**（带 35% 阻尼）+ 左侧露出返回箭头 ⇒ 一眼知道「在往回拉」
-//   · 松手判定**双重**：拖过 96pt **或** 预测落点过 180pt（快甩也算）⇒ 不用拖到底
-//   · 热区只占最左 28pt ⇒ 中间/右侧的翻页、点按**完全不受影响** ⭐⭐⭐
-struct ReaderEdgeBackModifier: ViewModifier {
-    /// 左缘热区宽度（pt）
-    var width: CGFloat = 28
+// ⭐⭐⭐ **手势**：**从屏幕底部往上滑**
+//   · 底部热区（默认 36pt 高，通栏，可调）
+//   · **整页跟手往上挪**（35% 阻尼）+ 底部露出「松手返回」提示
+//   · 松手**双重判定**：上滑超过 96pt **或** 快甩（预测落点超过 180pt）⇒ 退出
+//   · ⚠️ 热区**只在最底下 36pt** ⇒ 中间/上面的翻页、滚动、点按**完全不受影响** ⭐⭐⭐
+//   · ⚠️⚠️⚠️ **不用左缘热区**：左缘是「仿真 / 水波 / 错位」翻页的起点
+//     ⇒ 抢了它，上一页就翻不了（2026-12-05 第一版就踩了这个坑）⭐⭐⭐
+struct ReaderSwipeUpBackModifier: ViewModifier {
+    /// 底部热区高度（pt）
+    var height: CGFloat = 36
     /// 松手达到阈值 ⇒ 退出阅读器
     var onBack: () -> Void
 
-    @State private var dragX: CGFloat = 0
+    /// 往上滑了多少（pt，往上为正）
+    @State private var dragUp: CGFloat = 0
     @State private var active = false
 
     func body(content: Content) -> some View {
         content
-            // ⭐ 跟手：只挪 35%（阻尼）⇒ 不会把整页拖飞
-            .offset(x: active ? dragX * 0.35 : 0)
-            .overlay(alignment: .leading) {
-                // ⭐ 返回箭头（跟手淡入）
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.4), radius: 3)
-                    .padding(.leading, 8)
-                    .opacity(active ? min(1, max(0.25, dragX / 60)) : 0)
-                    .allowsHitTesting(false)
+            // ⭐ 跟手：整页往上挪 35%（阻尼）⇒ 不会把整页拖飞
+            .offset(y: active ? -dragUp * 0.35 : 0)
+            .overlay(alignment: .bottom) {
+                // ⭐「松手返回」提示（跟手淡入）
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("松手返回")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Color.black.opacity(0.55), in: Capsule())
+                .padding(.bottom, 16)
+                .opacity(active ? min(1, max(0.2, dragUp / 50)) : 0)
+                .allowsHitTesting(false)
             }
-            .overlay(alignment: .leading) {
-                // ⭐ 左缘热区（透明）
+            .overlay(alignment: .bottom) {
+                // ⭐ 底部热区（透明）
                 Color.clear
-                    .frame(width: width)
+                    .frame(height: height)
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 10)
                             .onChanged { v in
+                                // ⭐ 只认【往上】⇒ 往下拖不触发（也不会误弹提示）
+                                let up = -v.translation.height
+                                guard up > 0 else { return }
                                 if !active { active = true }
-                                dragX = max(0, v.translation.width)
+                                dragUp = up
                             }
                             .onEnded { v in
-                                // ⭐ 双重判定：拖得够远 **或** 快甩（预测落点）
+                                // ⭐ 双重判定：滑得够远 **或** 快甩（预测落点）
                                 //   ⚠️ 用 `predictedEndTranslation`（iOS 13+）而不是 `velocity`（iOS 17+）
-                                let far = v.translation.width > 96
-                                let flick = v.predictedEndTranslation.width > 180
-                                if far || flick { onBack() }
+                                let up = -v.translation.height
+                                let predictedUp = -v.predictedEndTranslation.height
+                                if up > 96 || predictedUp > 180 { onBack() }
                                 withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                                     active = false
-                                    dragX = 0
+                                    dragUp = 0
                                 }
                             }
                     )
@@ -209,8 +221,8 @@ struct ReaderEdgeBackModifier: ViewModifier {
 }
 
 extension View {
-    /// ⭐⭐⭐ 阅读器左缘返回手势（强化版）
-    func readerEdgeBack(width: CGFloat = 28, onBack: @escaping () -> Void) -> some View {
-        modifier(ReaderEdgeBackModifier(width: width, onBack: onBack))
+    /// ⭐⭐⭐ 阅读器「上滑返回」（从底部往上滑 ⇒ 退出阅读器）
+    func readerSwipeUpBack(height: CGFloat = 36, onBack: @escaping () -> Void) -> some View {
+        modifier(ReaderSwipeUpBackModifier(height: height, onBack: onBack))
     }
 }

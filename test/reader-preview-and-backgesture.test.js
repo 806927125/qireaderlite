@@ -61,30 +61,35 @@ console.log('\n── ② 水波预览动画：波前必须可动画 ──');
      '② 缩略图里波幅给到 16%（46×60 的卡片上 8% 几乎是一条直线）');
 }
 
-console.log('\n── ③ 阅读器左缘返回手势（强化）──');
+console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说的是上滑返回」）──');
 {
-  ok(/struct ReaderEdgeBackModifier: ViewModifier/.test(reader),
-     '③ 有左缘返回手势的修饰器');
-  const mod = (reader.match(/struct ReaderEdgeBackModifier[\s\S]{0,2600}?\n\}/) || [''])[0];
+  ok(/struct ReaderSwipeUpBackModifier: ViewModifier/.test(reader),
+     '③ 有上滑返回的修饰器');
+  const mod = (reader.match(/struct ReaderSwipeUpBackModifier[\s\S]{0,2600}?\n\}/) || [''])[0];
   ok(mod.length > 0, '③ 能定位到修饰器');
-  ok(/Color\.clear[\s\S]{0,200}?\.frame\(width: width\)[\s\S]{0,200}?\.contentShape\(Rectangle\(\)\)/.test(mod),
-     '③ ⭐ 左缘热区（透明 + contentShape）');
+  ok(/\.overlay\(alignment: \.bottom\)[\s\S]{0,400}?Color\.clear[\s\S]{0,120}?\.frame\(height: height\)[\s\S]{0,120}?\.contentShape\(Rectangle\(\)\)/.test(mod),
+     '③ ⭐ 底部热区（通栏 + 透明 + contentShape）');
   ok(/DragGesture\(minimumDistance: 10\)/.test(mod),
      '③ ⭐ 拖动才触发（minimumDistance 10 ⇒ 不吃点击）');
-  ok(/v\.translation\.width > 96/.test(mod) && /v\.predictedEndTranslation\.width > 180/.test(mod),
-     '③ ⭐⭐ 双重判定：拖够远 **或** 快甩（预测落点）');
+  ok(/let up = -v\.translation\.height/.test(mod) && /guard up > 0 else \{ return \}/.test(mod),
+     '③ ⭐⭐ 只认【往上】⇒ 往下拖不触发、也不误弹提示');
+  ok(/up > 96 \|\| predictedUp > 180/.test(mod),
+     '③ ⭐⭐ 双重判定：滑够远 **或** 快甩（预测落点）');
   ok(!/\.velocity/.test(mod),
      '③ ⭐⭐⭐ 不用 `velocity`（iOS 17+ 才有的 API ⇒ 不许猜 SDK 名字）');
-  ok(/\.offset\(x: active \? dragX \* 0\.35 : 0\)/.test(mod),
-     '③ ⭐ 整页跟手（带 35% 阻尼）');
-  ok(/Image\(systemName: "chevron\.left"\)/.test(mod),
-     '③ ⭐ 有返回箭头反馈');
-  ok(/\.readerEdgeBack \{ host\?\.app\.reader = nil \}/.test(reader),
+  ok(/\.offset\(y: active \? -dragUp \* 0\.35 : 0\)/.test(mod),
+     '③ ⭐ 整页跟手往上挪（带 35% 阻尼）');
+  ok(/Text\("松手返回"\)/.test(mod) && /Image\(systemName: "chevron\.up"\)/.test(mod),
+     '③ ⭐ 有「松手返回」提示');
+  // ⚠️⚠️⚠️ 第一版做的是【左缘】热区 ⇒ 会抢「仿真 / 水波 / 错位」的左缘翻页 ⇒ 不许复活
+  ok(!/\.overlay\(alignment: \.leading\)[\s\S]{0,200}?\.frame\(width: width\)/.test(mod),
+     '③ ⭐⭐⭐ 不许用左缘热区（左缘是仿真/水波/错位翻页的起点 ⇒ 抢了上一页就翻不了）');
+  ok(/\.readerSwipeUpBack \{ host\?\.app\.reader = nil \}/.test(reader),
      '③ ⭐⭐ 文字阅读器接上（走柴阅自己的关闭路径 ⇒ 进度照常回写）');
-  ok(/\.readerEdgeBack \{ host\?\.app\.closeMedia\(\) \}/.test(comic),
+  ok(/\.readerSwipeUpBack \{ host\?\.app\.closeMedia\(\) \}/.test(comic),
      '③ ⭐⭐ 漫画阅读页也接上');
-  const m3 = reader.replace('.readerEdgeBack { host?.app.reader = nil }', '');
-  ok(!/\.readerEdgeBack \{ host\?\.app\.reader = nil \}/.test(m3), '③ 变异：摘掉接线 ⇒ 会被上面那条抓住');
+  const m3 = reader.replace('.readerSwipeUpBack { host?.app.reader = nil }', '');
+  ok(!/\.readerSwipeUpBack \{ host\?\.app\.reader = nil \}/.test(m3), '③ 变异：摘掉接线 ⇒ 会被上面那条抓住');
 }
 
 console.log('\n── ④ 不许把别的翻页方式的预览改坏 ──');
