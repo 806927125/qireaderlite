@@ -55,7 +55,11 @@ struct AnalyzeByJSoup {
             }
         } else {
             for part in split.parts {
-                let segments = RuleSplitter.split(RuleSplitter.trimLeading(part), separators: ["@"]).parts
+                // ⭐⭐⭐ **每段都要 trim**（Legado 语义）⭐⭐⭐
+                //   `a@href || b@href` 这种写法里，分隔符前后的空格会粘在属性名上（"href "）
+                //   ⇒ 属性查不到 ⇒ 整条规则返回空（真机：漫画源目录只剩 1 章）⭐⭐⭐
+                let segments = RuleSplitter.split(RuleSplitter.trimLeading(part), separators: ["@"])
+                    .parts.map { $0.trimmedControl }
                 var els: [Element]
                 if segments.count > 1 {
                     els = [temp]
@@ -112,14 +116,15 @@ struct AnalyzeByJSoup {
             let temp: [String]?
             if source.isCss {
                 if let at = part.lastIndex(of: "@") {
-                    let css = String(part[..<at])
-                    let last = String(part[part.index(after: at)...])
+                    let css = String(part[..<at]).trimmedControl
+                    let last = String(part[part.index(after: at)...]).trimmedControl
                     temp = Self.resultLast((try? element.select(css).array()) ?? [], last)
                 } else {
                     temp = Self.resultLast((try? element.select(part).array()) ?? [], "text")
                 }
             } else {
-                temp = resultList(part)
+                // ⭐⭐⭐ 同上：part 要 trim，否则末段的属性名会带尾空格 ⭐⭐⭐
+                temp = resultList(part.trimmedControl)
             }
             if let temp, !temp.isEmpty {
                 results.append(temp)
@@ -131,7 +136,9 @@ struct AnalyzeByJSoup {
 
     private func resultList(_ rule: String) -> [String]? {
         guard !rule.isEmpty else { return nil }
-        let rules = RuleSplitter.split(RuleSplitter.trimLeading(rule), separators: ["@"]).parts
+        // ⭐⭐⭐ 拆出来的每一段都要 trim：末段是属性名，带尾空格就查不到 ⭐⭐⭐
+        let rules = RuleSplitter.split(RuleSplitter.trimLeading(rule), separators: ["@"])
+            .parts.map { $0.trimmedControl }
         var elements: [Element] = [element]
         for r in rules.dropLast() {
             var next: [Element] = []

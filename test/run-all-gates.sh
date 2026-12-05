@@ -72,6 +72,10 @@ declare -a GATES=(
   #      （筛选键 = 切平台/性别/模式的唯一入口 ⇒ 弄没了用户又会遇到「切了没反应」）⭐⭐⭐
   #   ⇒ ③ 玻璃白纱默认必须是「通透」而不是「乳白」（深色底上 38% 白纱会糊成一片白）⭐⭐⭐
   "terminal-theme:test/terminal-theme.test.js"
+  # ⭐⭐⭐⭐⭐ **规则分段必须 trim**（2026-12-05 真机「漫画源目录只剩 1 章」根因）⭐⭐⭐⭐⭐
+  #   ⇒ 规则按 `||` / `&&` / `%%` 拆成多段时，分隔符前的空格会粘在属性名上（"href "）
+  #   ⇒ 属性查不到 ⇒ 整条规则返回空 ⇒ 章节 url 全兜底成同一个 ⇒ 按 url 去重后只剩 1 章 ⭐⭐⭐
+  "rule-segment-trim:test/rule-segment-trim.test.js"
   # ⭐⭐⭐⭐⭐ **正文阅读页的「柴阅皮肤」**（2026-11-25 用户：「我要全搬柴阅的」）⭐⭐⭐⭐⭐
   #   ⇒ 四套皮肤（宣纸/晴窗/星夜/烛灯）+ 一页的页眉页脚 + 章节号装饰 + 排版默认值 ⭐⭐⭐
   "reader-skin-chaiyue:test/reader-skin-chaiyue.test.js"
@@ -371,6 +375,23 @@ for entry in "${GATES[@]}"; do
 done
 
 printf "%s\n" "────────────────────────────────────────────────────"
+
+# ── 变异测试（shell 层）：⭐⭐⭐ **规则分段 trim**（2026-12-05 漫画源根因）──
+if git diff --quiet -- LegadoEngine/ 2>/dev/null; then
+  if bash test/mutation-rule-segment-trim.sh > /tmp/mutation-trim.out 2>&1; then
+    printf "%-24s %-22s %s\n" "变异(规则分段trim)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-trim.out | tail -1)"
+    MP="$(grep -oE '通过 [0-9]+' /tmp/mutation-trim.out | tail -1 | grep -oE '[0-9]+')"
+    TOTAL_PASS=$((TOTAL_PASS + ${MP:-0}))
+  else
+    printf "%-24s %-22s %s\n" "变异(规则分段trim)" "❌ 有失败" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-trim.out | tail -1)"
+    grep -E "✗" /tmp/mutation-trim.out | head -5
+    TOTAL_FAIL=$((TOTAL_FAIL+1))
+    FAILED+=("变异(规则分段trim)")
+  fi
+else
+  printf "%-24s %-22s %s\n" "变异(规则分段trim)" "⚠️ 跳过" "LegadoEngine/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
+  SKIPPED+=("变异(规则分段trim)")
+fi
 
 # ── 变异测试（shell 层）：⭐⭐⭐ **引擎替换契约**（2026-11-19）──
 #   ⇒ 把新引擎接线的「变量回传 / op 接线 / SPM 依赖」改坏 ⇒ 门禁必须红（证明门禁有牙齿）⭐⭐⭐

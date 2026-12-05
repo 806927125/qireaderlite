@@ -1,0 +1,51 @@
+{
+  "bookSourceComment": "<br>\n发布页::https://www.freexcomic.com",
+  "bookSourceGroup": "能用 3",
+  "bookSourceName": "禁忌漫画",
+  "bookSourceType": 2,
+  "bookSourceUrl": "https://www.jjmh.top",
+  "customButton": false,
+  "customOrder": 3,
+  "enabled": true,
+  "enabledCookieJar": true,
+  "enabledExplore": true,
+  "eventListener": false,
+  "exploreUrl": "[{\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":1},\"url\":\"\\/booklist\\/?page={{page}}\",\"title\":\"🔥 全部 🔥\"},{\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"title\":\"⏳ 连载 ⏳\",\"url\":\"\\/booklist\\/?page={{page}}&end=0\"},{\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"title\":\"⏳ 完结 ⏳\",\"url\":\"\\/booklist\\/?page={{page}}&end=1\"},{\"style\":{\"layout_flexBasisPercent\":1,\"layout_flexGrow\":1},\"title\":\"📆 更新 📆\",\"url\":\"\\/update\"},{\"title\":\"🌸 青春\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E9%9D%92%E6%98%A5\"},{\"title\":\"💋 性感\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E6%80%A7%E6%84%9F\"},{\"url\":\"\\/booklist\\/?page={{page}}&tag=%E9%95%BF%E8%85%BF\",\"title\":\"🦵 长腿\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%A4%9A%E4%BA%BA\",\"title\":\"👯 多人\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},{\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%BE%A1%E5%A7%90\",\"title\":\"💃 御姐\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25}},{\"title\":\"🍒 巨乳\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%B7%A8%E4%B9%B3\"},{\"title\":\"💒 新婚\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E6%96%B0%E5%A9%9A\"},{\"title\":\"👩 媳妇\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%AA%B3%E5%A6%87\"},{\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E6%9A%A7%E6%98%A7\",\"title\":\"💕 暧昧\"},{\"url\":\"\\/booklist\\/?page={{page}}&tag=%E6%B8%85%E7%BA%AF\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"title\":\"🌼 清纯\"},{\"url\":\"\\/booklist\\/?page={{page}}&tag=%E8%B0%83%E6%95%99\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1},\"title\":\"⛓ 调教\"},{\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%B0%91%E5%A6%87\",\"title\":\"💃 少妇\"},{\"url\":\"\\/booklist\\/?page={{page}}&tag=%E9%A3%8E%E9%AA%9A\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1},\"title\":\"🔥 风骚\"},{\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%90%8C%E5%B1%85\",\"title\":\"🏠 同居\"},{\"title\":\"🔞 淫乱\",\"url\":\"\\/booklist\\/?page={{page}}&tag=%E6%B7%AB%E4%B9%B1\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1}},{\"title\":\"👫 好友\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%A5%BD%E5%8F%8B\"},{\"title\":\"✨ 女神\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%A5%B3%E7%A5%9E\"},{\"title\":\"🎀 诱惑\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1},\"url\":\"\\/booklist\\/?page={{page}}&tag=%E8%AF%B1%E6%83%91\"},{\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%81%B7%E6%83%85\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"title\":\"🔒 偷情\"},{\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%87%BA%E8%BD%A8\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"title\":\"💔 出轨\"},{\"url\":\"\\/booklist\\/?page={{page}}&tag=%E6%AD%A3%E5%A6%B9\",\"style\":{\"layout_flexGrow\":1,\"layout_flexBasisPercent\":0.25},\"title\":\"🌸 正妹\"},{\"url\":\"\\/booklist\\/?page={{page}}&tag=%E5%AE%B6%E6%95%99\",\"style\":{\"layout_flexBasisPercent\":0.25,\"layout_flexGrow\":1},\"title\":\"📚 家教\"}]",
+  "header": "{\"User-Agent\": \"Mozilla/5.0 (Linux; Android 12; 2112123AC) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.104 Mobile Safari/537.36\",\n\"Referer\":\"https://www.jjmh.top\"}",
+  "lastUpdateTime": "1790074631262",
+  "respondTime": 180000,
+  "ruleBookInfo": {
+    "name": ".detail-main-info-author.0@text##别名：",
+    "author": "p.detail-main-info-author.1@a@text",
+    "coverUrl": "img@data-original",
+    "intro": "<br>\n{{@.detail-desc@text}}",
+    "kind": ".detail-main-info-class@text"
+  },
+  "ruleContent": {
+    "content": "#cp_img@html\n<js>\nvar html = String(result);\nhtml = html.replace(/<img([^>]*?)data-original=\"([^\"]+)\"([^>]*?)\\/?>/g, function(m, p1, p2, p3) {\n  if (/\\bsrc=\"[^\"]*\"/.test(p1 + p3)) return m.replace(/\\bsrc=\"[^\"]*\"/, 'src=\"' + p2 + '\"');\n  return '<img' + p1 + 'src=\"' + p2 + '\"' + p3 + '>';\n});\nresult = html;\nresult;\n</js>",
+    "imageStyle": "FULL"
+  },
+  "ruleExplore": {
+    "bookList": "ul@li",
+    "bookUrl": "a@href",
+    "coverUrl": "img@data-original",
+    "intro": "<br>\n{{@.manga-list-2-tip@text}}",
+    "name": ".manga-list-2-title@text"
+  },
+  "ruleSearch": {
+    "bookList": "ul@li",
+    "bookUrl": "a@href",
+    "checkKeyWord": "玩转",
+    "coverUrl": "img@data-original",
+    "intro": "<br>\n{{@.book-list-info-desc@text}}",
+    "name": ".book-list-info-title@text"
+  },
+  "ruleToc": {
+    "chapterList": "ul.detail-list-select@li",
+    "chapterName": "tag.a@text||a@text||text",
+    "chapterUrl": "tag.a@href||a@href"
+  },
+  "searchUrl": "<js>java.toast('请挂梯使用');</js>\n/search?keyword={{key}}",
+  "storageKind": 0,
+  "weight": 0
+}
