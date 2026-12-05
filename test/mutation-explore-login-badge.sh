@@ -69,18 +69,18 @@ run_mutation "变异 A" "「图标必须有条件」" "$TMP/mA.py"
 cat > "$TMP/mB.py" <<'PY'
 p = "QiReaderLite/Features/Explore/ExploreView.swift"
 s = open(p, encoding="utf-8").read()
-old = """                    if currentHasLogin {
-                        Button { showLogin = true } label: {
-                            Image(systemName: "person.crop.circle.fill")
-                                .font(.system(size: 14))
-                                .foregroundStyle(Theme.sub)
-                                .padding(.leading, 13)
-                                .padding(.trailing, 6)
-                                .frame(height: 34)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+old = """                if currentHasLogin {
+                    Button { showLogin = true } label: {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.sub)
+                            .padding(.leading, 13)
+                            .padding(.trailing, 6)
+                            .frame(height: 34)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                }
 """
 assert old in s, "没找到人头按钮块"
 open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))

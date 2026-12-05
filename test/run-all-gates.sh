@@ -57,6 +57,10 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **站方变量写【标量 token】必须留着**（2026-12-04 真机：UAA「获取Token」后「查询Token」永远查不到）⭐⭐⭐⭐⭐
   #   ⇒ 判空不能看「能不能解成 map」（标量 token 解不出 map ⇒ 被当成站方清空 ⇒ token 被清掉）⭐⭐⭐
   "station-variable-scalar:test/station-variable-scalar.test.js"
+  # ★★★★★ **站方变量的【形态与守卫】不许退化**（2026-12-05 补登记）★★★★★
+  #   ⇒ 这条门禁以前**没登记进全量** ⇒ 它的红没人看见 ⇒ 孤儿门禁★★★★★
+  #   ⇒ 2026-12-05：5 条假红已清（过期协议 __sourceVariableChanged / 读错文件 / 取样锚点撞 clearVars）★★★★★
+  "source-variable-shape:test/source-variable-shape.test.js"
   # ⭐⭐⭐⭐⭐ **Menu 的 label 不许叠系统玻璃**（2026-12-04 用户：「分类胶囊的怎么双层玻璃，应该要单层玻璃的」）⭐⭐⭐⭐⭐
   #   ⇒ iOS 26 的系统按钮样式本身就是一层玻璃 ⇒ Menu + 我们自己的 glassCapsule() = 双层 ⭐⭐⭐
   "glass-single-layer:test/glass-single-layer.test.js"

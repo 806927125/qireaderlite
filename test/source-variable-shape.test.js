@@ -50,11 +50,15 @@ function stripComments(src) {
 const serviceRaw = read('QiReaderLite/Core/SourceService.swift');
 const varsRaw = read('QiReaderLite/Core/SourceVariables.swift');
 const backendRaw = read('QiReaderLite/Core/LegadoEngineBackend.swift');
+const runtimeRaw = read('QiReaderLite/Core/ChaiyueRuntime.swift');
 const exploreRaw = read('QiReaderLite/Features/Explore/ExploreView.swift');
-const sheetRaw = read('QiReaderLite/Features/Sources/SourceLoginSheet.swift');
+// 2026-12-05：变量写回在【变量面板】里（SourceVariablesSheet）⇒ 原来读错文件 ⇒ 假红
+const sheetRaw = read('QiReaderLite/Features/Sources/SourceVariablesSheet.swift')
+  + read('QiReaderLite/Features/Sources/SourceLoginSheet.swift');
 const service = stripComments(serviceRaw);
 const vars = stripComments(varsRaw);
 const backend = stripComments(backendRaw);
+const runtime = stripComments(runtimeRaw);
 const explore = stripComments(exploreRaw);
 const sheet = stripComments(sheetRaw);
 
@@ -117,12 +121,22 @@ ok(/static func form\s*\(\s*for\s+sourceUrl\s*:\s*String\s*,\s*jsLib\s*:\s*Strin
 console.log('\n=== ③·c ⭐⭐⭐ 证据不许「自证」（2026-10-27 真机复盘挖出来的根因）===');
 // ⚠️⚠️⚠️ **回传时值「一模一样」** ⇒ 那是**宿主灌的污染被原样弹回来** ⇒ **不是证据** ⭐⭐⭐
 //   ⇒ 拿它当证据 = 自证 ⇒ 「凭据形态」永远判不出来 ⇒ 真机上的污染**永远清不掉** ⭐⭐⭐
-ok(/__sourceVariableChanged/.test(backend),
-   '⭐ 引擎回传要带「站方到底改没改这一格」（__sourceVariableChanged）');
-ok(/seededStationVariable/.test(backend),
-   '⭐ 引擎要记得「灌进去的是哪一串」⇒ 才算得出改没改');
-ok(/__sourceVariableChanged"\]\s*=\s*\(sv\.text\s*!=/.test(backend),
-   '⭐ 「改没改」= 灌进去的 ≠ 回传出来的');
+// ⚠️ 2026-12-05：**__sourceVariableChanged 协议已随老 JS 引擎退役**
+//   （柴阅的 KeyValueStore 直接写槽 ⇒ 回传里根本没有这个键 ⇒ 协议是死代码）
+//   ⇒ 现在的证据链是【纯逻辑层】那一条：
+//     适配器写槽（ChaiyueRuntime.writeSlot → .stationVariable）
+//       ⇒ SourceVariables.mergeStationVariable(...)
+//         ⇒ setVariable(..., origin: .station)  ← 「站方自己写的」才算证据
+ok(/case \.stationVariable\(let sourceKey\):/.test(runtime),
+   '⭐ 适配器认得站方变量这一槽');
+ok(/SourceVariables\.mergeStationVariable\(\s*value\s*\?\?\s*""/.test(runtime),
+   '⭐⭐⭐ 站方变量写回走【mergeStationVariable】（★ 证据链的单一入口）');
+ok(/static func mergeStationVariable/.test(vars),
+   '⭐⭐⭐ mergeStationVariable 在纯逻辑层（可真跑）');
+ok(/setVariable\([^)]*origin: \.station/s.test(vars),
+   '⭐⭐⭐⭐⭐ 站方写回这一格 ⇒ origin = .station（★ 站方自己写的才算证据）');
+ok(!/__sourceVariableChanged/.test(runtime),
+   '（对照）适配器不自己造 __sourceVariableChanged（★ 那套协议已退役）');
 {
   const calls = (service.match(/stationWroteIt\s*\(/g) || []).length;
   ok(calls >= 3, `⭐ 落盘那几处都要问「站方真改过没」（stationWroteIt）`, `只有 ${calls} 处`);
@@ -222,7 +236,8 @@ ok(/enum StationVarForm\b/.test(scannerRaw) && /case credential/.test(scannerRaw
 }
 
 console.log('\n=== ④ 删源时站方变量也要清（token 别残留）===');
-const clearStart = vars.indexOf('static func clear');
+// ⚠️ 2026-12-05：原来 indexOf('static func clear') 会先撞上【clearVars】⇒ 取样错 ⇒ 假红
+const clearStart = vars.indexOf('static func clear(for sourceUrl');
 ok(clearStart >= 0, 'SourceVariables 里有 clear(');
 if (clearStart >= 0) {
   const c = vars.slice(clearStart, vars.indexOf('\n    }', clearStart) + 6);

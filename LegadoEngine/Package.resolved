@@ -1,4 +1,5 @@
 {
+  "originHash" : "a20c6b5ebdd27e9d308f404446802fc6a6c04d7db976cbe06ba37880c6073df4",
   "pins" : [
     {
       "identity" : "chronometer",
@@ -19,7 +20,7 @@
       }
     },
     {
-      "identity" : "kanna-4a88db86",
+      "identity" : "kanna",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tid-kijyun/Kanna.git",
       "state" : {
@@ -46,12 +47,12 @@
       }
     },
     {
-      "identity" : "swift-asn1-7065ad2c",
+      "identity" : "swift-asn1",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
       "state" : {
-        "revision" : "97fd57437fc94cfa6b62f2b8f84c50f433534e17",
-        "version" : "1.7.5"
+        "revision" : "917b472dbe53ba699cbb0495f9a95a084bc6364d",
+        "version" : "1.7.4"
       }
     },
     {
@@ -64,7 +65,7 @@
       }
     },
     {
-      "identity" : "swiftsoup-04d4e63a",
+      "identity" : "swiftsoup",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/scinfu/SwiftSoup.git",
       "state" : {
@@ -82,5 +83,5 @@
       }
     }
   ],
-  "version" : 2
+  "version" : 3
 }

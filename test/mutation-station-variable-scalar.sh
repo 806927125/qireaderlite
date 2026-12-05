@@ -37,12 +37,12 @@ s=open(p,encoding='utf-8').read()
 old='''            } else {
                 // 标量（token 串）/ 非 map ⇒ 原样整份写
                 setVariable(value, for: sourceUrl, origin: .station)
-            }'''
+'''
 assert old in s, 'anchor b'
 new='''            } else {
                 // 标量（token 串）/ 非 map ⇒ 原样整份写
                 setVariable("", for: sourceUrl, origin: .station)
-            }'''
+'''
 open(p,'w',encoding='utf-8').write(s.replace(old,new,1))
 print('     (标量分支改成清空)')
 PY
