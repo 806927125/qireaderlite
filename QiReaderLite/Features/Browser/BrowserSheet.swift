@@ -13,6 +13,13 @@ import WebKit
 /// · `websiteDataStore = .default()` —— 共享 WK 的 cookie 罐，登录态留得住
 /// · 关闭时把 WK 的 cookie **同步进 `HTTPCookieStorage.shared`** ——
 ///   引擎发请求走的是 URLSession，用的是 shared 那个罐，两边得对上
+///
+/// ## ⭐⭐⭐⭐⭐ cookie「有没有拿到」的结果窗口（2026-12-05 用户要求）
+/// 以前：关掉浏览器就完了 ⇒ 用户根本不知道登录成没成、cookie 有没有进 App。
+/// 现在：
+/// · **地址栏下面一条实时状态条**：每加载完一页就数一次 cookie ⇒ 登录过程中就能看到
+/// · **关闭时弹一个结果窗**：`✅ 已拿到 N 条（含登录态 cookie）` / `⚠️ 没拿到 cookie`
+/// · **下滑关闭也同步**（`onDisappear` 兜底）+ Toast 提示 ⇒ 以前下滑关掉是**不同步**的
 struct BrowserSheet: View {
     let url: String
     let title: String
@@ -25,14 +32,27 @@ struct BrowserSheet: View {
     @State private var canGoForward = false
     @State private var address = ""
 
+    // ⭐⭐⭐⭐⭐ cookie 状态（2026-12-05）
+    @State private var cookieNames: [String] = []
+    @State private var showCookieResult = false
+    @State private var cookieVerdict = ""
+    @State private var cookieDetail: [String] = []
+    @State private var pendingHTML = ""
+    @State private var pendingURL = ""
+    @State private var pendingCookie = ""
+    /// `onFinish` 只许调一次（按钮关 / 下滑关 / 结果窗关 三条路）
+    @State private var didFinish = false
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 addressBar
+                cookieBar
                 Divider()
                 BrowserWebView(url: url,
                                webView: $webView,
-                               onNav: { back, fwd in canGoBack = back; canGoForward = fwd })
+                               onNav: { back, fwd in canGoBack = back; canGoForward = fwd },
+                               onLoaded: { refreshCookies() })
             }
             .navigationTitle(title.isEmpty ? "浏览器" : title)
             .navigationBarTitleDisplayMode(.inline)
@@ -48,6 +68,15 @@ struct BrowserSheet: View {
                     Button { reload() } label: { Image(systemName: "arrow.clockwise") }
                 }
             }
+            // ⭐⭐⭐⭐⭐ **结果窗口**（用户：「加个 cookie 有没有获取成功的窗口」）⭐⭐⭐⭐⭐
+            .alert("cookie 获取结果", isPresented: $showCookieResult) {
+                Button("知道了") { finishAndDismiss() }
+            } message: {
+                Text(cookieVerdict + (cookieDetail.isEmpty ? "" : "\n\n" + cookieDetail.joined(separator: "\n")))
+            }
+            .onAppear { refreshCookies() }
+            // ⭐⭐⭐ **下滑关闭的兜底**（以前下滑关掉【不同步】⇒ cookie 白拿）⭐⭐⭐
+            .onDisappear { syncOnDisappear() }
         }
     }
 
@@ -73,6 +102,30 @@ struct BrowserSheet: View {
         .background(Theme.bg)
     }
 
+    /// ⭐⭐⭐⭐⭐ **实时 cookie 状态条**（登录过程中就能看到「有没有拿到」）⭐⭐⭐⭐⭐
+    private var cookieBar: some View {
+        HStack(spacing: 6) {
+            Image(systemName: cookieNames.isEmpty ? "exclamationmark.triangle" : "checkmark.seal.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(cookieNames.isEmpty ? Theme.sub : Color.green)
+            Text(cookieNames.isEmpty
+                 ? "还没有 cookie（登录成功后会出现在这里）"
+                 : "已有 \(cookieNames.count) 条 cookie：" + cookieNames.prefix(4).joined(separator: "、"))
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.sub)
+                .lineLimit(1)
+            Spacer()
+            Button { refreshCookies() } label: {
+                Image(systemName: "arrow.clockwise").font(.system(size: 10))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.sub)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(Theme.bg)
+    }
+
     private func go(_ text: String) {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty { return }
@@ -84,19 +137,57 @@ struct BrowserSheet: View {
         webView?.reload()
     }
 
-    /// 关闭：把页面 HTML / 当前 URL / cookie 交回去
+    /// ⭐ 每加载完一页就数一次 cookie（登录完马上能看到）
+    private func refreshCookies() {
+        guard let wv = webView else { return }
+        Task { @MainActor in
+            cookieNames = await Self.cookieNames(of: wv)
+        }
+    }
+
+    /// 关闭：把页面 HTML / 当前 URL / cookie 交回去 **并弹结果窗**
     private func close() {
         guard let wv = webView else {
-            onFinish("", "", "")
-            dismiss()
+            finish(html: "", url: "", cookie: "")
             return
         }
         let current = wv.url?.absoluteString ?? ""
         Task { @MainActor in
             let html = await Self.html(of: wv)
-            let cookie = await Self.syncCookies(from: wv)
-            onFinish(html, current, cookie)
-            dismiss()
+            let (cookie, names) = await Self.syncCookies(from: wv)
+            pendingHTML = html
+            pendingURL = current
+            pendingCookie = cookie
+            cookieNames = names
+            let verdict = CookieVerdict.make(for: names)
+            cookieVerdict = verdict.title
+            cookieDetail = verdict.detail
+            showCookieResult = true
+        }
+    }
+
+    private func finishAndDismiss() {
+        finish(html: pendingHTML, url: pendingURL, cookie: pendingCookie)
+    }
+
+    private func finish(html: String, url: String, cookie: String) {
+        guard !didFinish else { return }
+        didFinish = true
+        onFinish(html, url, cookie)
+        dismiss()
+    }
+
+    /// ⭐⭐⭐ **下滑关闭的兜底**：同步 cookie + Toast（不拦截下滑）⭐⭐⭐
+    private func syncOnDisappear() {
+        guard !didFinish else { return }
+        guard let wv = webView else { return }
+        didFinish = true
+        let current = wv.url?.absoluteString ?? ""
+        Task { @MainActor in
+            let (cookie, names) = await Self.syncCookies(from: wv)
+            onFinish("", current, cookie)
+            let verdict = CookieVerdict.make(for: names)
+            Toast.show(verdict.title)
         }
     }
 
@@ -110,19 +201,37 @@ struct BrowserSheet: View {
     }
 
     /// 把 WK 的 cookie 同步进 `HTTPCookieStorage.shared`（引擎发请求用那个罐）
-    private static func syncCookies(from wv: WKWebView) async -> String {
-        let store = wv.configuration.websiteDataStore.httpCookieStore
-        let all = await withCheckedContinuation { cont in
-            store.getAllCookies { cont.resume(returning: $0) }
-        }
+    /// - Returns: (cookie 串, cookie 名字列表)
+    private static func syncCookies(from wv: WKWebView) async -> (String, [String]) {
+        let all = await allCookies(of: wv)
         var parts: [String] = []
+        var names: [String] = []
         for c in all {
             // 只同步当前站点的（别把别的站的 cookie 倒过去）
             if let host = wv.url?.host, !c.domain.contains(host) && !host.contains(c.domain) { continue }
             HTTPCookieStorage.shared.setCookie(c)
             parts.append("\(c.name)=\(c.value)")
+            if !names.contains(c.name) { names.append(c.name) }
         }
-        return parts.joined(separator: "; ")
+        return (parts.joined(separator: "; "), names)
+    }
+
+    /// 只数当前站点的 cookie 名字（状态条用，不写罐）
+    private static func cookieNames(of wv: WKWebView) async -> [String] {
+        let all = await allCookies(of: wv)
+        var names: [String] = []
+        for c in all {
+            if let host = wv.url?.host, !c.domain.contains(host) && !host.contains(c.domain) { continue }
+            if !names.contains(c.name) { names.append(c.name) }
+        }
+        return names
+    }
+
+    private static func allCookies(of wv: WKWebView) async -> [HTTPCookie] {
+        let store = wv.configuration.websiteDataStore.httpCookieStore
+        return await withCheckedContinuation { cont in
+            store.getAllCookies { cont.resume(returning: $0) }
+        }
     }
 }
 
@@ -131,6 +240,8 @@ private struct BrowserWebView: UIViewRepresentable {
     let url: String
     @Binding var webView: WKWebView?
     var onNav: (Bool, Bool) -> Void
+    /// ⭐ 每加载完一页（登录跳转回来也算）⇒ 让外面数一次 cookie
+    var onLoaded: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -153,6 +264,7 @@ private struct BrowserWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             parent.onNav(webView.canGoBack, webView.canGoForward)
+            parent.onLoaded()
         }
         func webView(_ webView: WKWebView,
                      decidePolicyFor navigationAction: WKNavigationAction,

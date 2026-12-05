@@ -65,6 +65,9 @@ declare -a GATES=(
   #   ⇒ 消费端读的键 != 引擎真返回的键（msgs/ok/error）=> 面板永远「不确定」★★★★★
   #   ⇒ 站方只用 java.toast 报登录结果 => 原文从来没被收回来★★★★★
   "login-status-probe:test/login-status-probe.test.js"
+  # ★★★★★ **网页登录之后必须告诉用户「cookie 有没有拿到」**（2026-12-05 用户原话）★★★★★
+  #   ⇒ 关掉浏览器要弹结果窗；登录过程中有实时状态条；下滑关掉也同步★★★★★
+  "browser-cookie-result:test/browser-cookie-result.test.js"
   # ⭐⭐⭐⭐⭐ **Menu 的 label 不许叠系统玻璃**（2026-12-04 用户：「分类胶囊的怎么双层玻璃，应该要单层玻璃的」）⭐⭐⭐⭐⭐
   #   ⇒ iOS 26 的系统按钮样式本身就是一层玻璃 ⇒ Menu + 我们自己的 glassCapsule() = 双层 ⭐⭐⭐
   "glass-single-layer:test/glass-single-layer.test.js"

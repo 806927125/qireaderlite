@@ -55,6 +55,37 @@ enum ToastCollector {
     }
 }
 
+/// ⭐⭐⭐⭐⭐ **cookie 有没有拿到「登录态」**（纯逻辑 ⇒ 沙盒能真编真跑 ⇒ 门禁能真跑）⭐⭐⭐⭐⭐
+///
+/// ⇒ 用户原话（2026-12-05）：「加个 cookie 有没有获取成功的窗口」
+/// ⇒ 网页登录关掉之后，**必须告诉用户 cookie 有没有拿到**，而不是「关掉就完了」
+enum CookieVerdict {
+    /// ⭐⭐⭐ **哪些 cookie 算登录态**（两种 sessionid 键名都要认 ⇒ 站方两种都用）⭐⭐⭐
+    static let loginKeys = ["sessionid", "sessionid_ss", "token", "qttoken",
+                            "auth", "authorization", "jwt", "uid", "user_id",
+                            "login", "member", "vip"]
+
+    /// - Returns: (标题, 明细行)
+    static func make(for names: [String]) -> (title: String, detail: [String]) {
+        if names.isEmpty {
+            return ("⚠️ 没拿到 cookie",
+                    ["这个页面没有给当前站点种下 cookie。",
+                     "可能：还没登录完（回到登录页再试一次）；",
+                     "或者这个站用的是 token 而不是 cookie（看登录面板的其它按钮）。"])
+        }
+        let login = names.filter { n in
+            let low = n.lowercased()
+            return loginKeys.contains { low.contains($0) }
+        }
+        if login.isEmpty {
+            return ("⚠️ 拿到 \(names.count) 条 cookie，但没有一条像登录态",
+                    names.map { "· " + $0 } + ["", "可能还没登录完，或这个站的登录态不靠 cookie。"])
+        }
+        return ("✅ 已拿到登录态 cookie（\(login.count) 条），已同步进 App",
+                login.map { "· " + $0 } + ["", "共 \(names.count) 条 cookie 已同步进 App 的 cookie 罐。"])
+    }
+}
+
 enum LegadoCompat {
 
     // MARK: - java.timeFormat
