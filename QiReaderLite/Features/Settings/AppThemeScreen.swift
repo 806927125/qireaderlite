@@ -42,6 +42,39 @@ struct AppThemeScreen: View {
                 .padding(.horizontal, 14)
                 .glassCard(cornerRadius: 16, strong: true)
 
+                // ── 内置壁纸（一点就换，不用进相册）──
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("内置壁纸")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.sub)
+                        .padding(.horizontal, 4)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(AppThemeStore.builtins) { w in
+                                Button { theme.setBuiltin(w) } label: {
+                                    VStack(spacing: 6) {
+                                        LinearGradient(colors: [Color(uiColor: UIColor(appHex: w.top)),
+                                                                Color(uiColor: UIColor(appHex: w.bottom))],
+                                                       startPoint: .top, endPoint: .bottom)
+                                            .frame(width: 74, height: 110)
+                                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .stroke(Theme.line, lineWidth: 1))
+                                        Text(w.name)
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(Theme.ink)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .glassCard(cornerRadius: 16, strong: true)
+
                 // ── 强调色 ──
                 VStack(spacing: 0) {
                     ColorPicker(selection: $accent, supportsOpacity: false) {

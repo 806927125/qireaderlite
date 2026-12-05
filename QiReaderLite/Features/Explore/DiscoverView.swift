@@ -197,6 +197,8 @@ struct DiscoverView: View {
     // MARK: - 列表
 
     private var list: some View {
+        // ⚠️⚠️⚠️ **左右留白放在【内容】上，不放 ScrollView 上**（2026-12-06 用户：「下拉的右边方块条不在边缘上」）
+        //   ⇒ 放在 ScrollView 上 ⇒ 滚动条被内缩 14pt ⇒ 不贴屏幕边缘 ⭐⭐⭐
         ScrollView {
             if grid {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
@@ -207,19 +209,21 @@ struct DiscoverView: View {
                             .contextMenu { pinMenu(s) }
                     }
                 }
+                .padding(.horizontal, 14)
                 .padding(.bottom, 24)
             } else {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 12) {
                     ForEach(usable) { s in
                         NavigationLink { ExploreView(source: s) } label: { card(s) }
                             .buttonStyle(.plain)
                             .contextMenu { pinMenu(s) }
                     }
                 }
+                .padding(.horizontal, 14)
                 .padding(.bottom, 24)
             }
         }
-        .padding(.horizontal, 14)
+        // ⚠️ 这里【不再】加 .padding(.horizontal) ⇒ 滚动条贴屏幕边缘 ⭐⭐⭐
     }
 
     @ViewBuilder
@@ -277,9 +281,10 @@ struct DiscoverView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.sub.opacity(0.5))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-        .glassCard(cornerRadius: 18)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+        // ⭐⭐⭐ 圆角照截图加大（2026-12-06 用户：「圆角弧度这些跟截图不一致」）：18 → 24 ⭐⭐⭐
+        .glassCard(cornerRadius: 24)
         .contentShape(Rectangle())
     }
 
@@ -304,7 +309,7 @@ struct DiscoverView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
-        .glassCard(cornerRadius: 18)
+        .glassCard(cornerRadius: 24)
         .contentShape(Rectangle())
     }
 

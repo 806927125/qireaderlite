@@ -79,13 +79,21 @@ console.log('\n── ④ 全局主题（自定义壁纸 + 强调色）──');
   ok(/func setAccent\(_ color: Color\)/.test(store) && /AppThemeKeys\.accent/.test(store), '④ ⭐ 强调色落 UserDefaults');
   ok(/static var accent: Color/.test(app) && /UserDefaults\.standard\.integer\(forKey: AppThemeKeys\.accent\)/.test(app),
      '④ ⭐⭐ Theme.accent 改成读用户设置（默认还是青）');
-  ok(/AppThemeStore\.shared\.wallpaper/.test(components), '④ ⭐⭐ PageBackdrop 用自定义壁纸');
+  ok(/appTheme\.wallpaper/.test(components), '④ ⭐⭐ PageBackdrop 用自定义壁纸');
   ok(/\.id\(appTheme\.revision\)/.test(root) && /@ObservedObject private var appTheme/.test(root),
      '④ ⭐⭐ 改动后整棵重画（静态色不会自己刷新）');
   ok(/struct AppThemeScreen: View/.test(appTheme) && /PhotosPicker/.test(appTheme) && /ColorPicker/.test(appTheme),
      '④ ⭐ 设置页：相册选壁纸 + 色盘调强调色');
   ok(/theme\.bump\(\)/.test(appTheme) && /onDisappear/.test(appTheme),
      '④ ⭐⭐ 离开页面才 bump（拖色盘时不会把设置页自己重建掉）');
+  // ⭐⭐⭐ 2026-12-06：用户「全局主题我要的是可以更换壁纸」⇒ 内置壁纸 + 壁纸立即生效
+  ok(/static let builtins: \[BuiltinWallpaper\]/.test(store) && /func setBuiltin/.test(store),
+     '④ ⭐⭐⭐ 有内置壁纸（不用进相册也能换）');
+  ok(/ForEach\(AppThemeStore\.builtins\)/.test(appTheme) && /theme\.setBuiltin\(w\)/.test(appTheme),
+     '④ ⭐⭐⭐ 设置页有内置壁纸一栏（一点就换）');
+  ok(/@ObservedObject private var appTheme = AppThemeStore\.shared/.test(components)
+     && /if let wp = appTheme\.wallpaper/.test(components),
+     '④ ⭐⭐⭐ PageBackdrop 盯住主题 ⇒ 换壁纸**立刻**生效（不用等离开设置页）');
   const m4 = app.replace('static var accent: Color {', 'static let accent_disabled = Terminal.cyan');
   ok(!/static var accent: Color/.test(m4), '④ 变异：退回写死 ⇒ 会被上面那条抓住');
 }
@@ -103,6 +111,16 @@ console.log('\n── ⑤ 发现页改版（上排按钮 + 搜索框 + 卡片）
      '⑤ ⭐ 第二行：文件夹 + 分组 + 站点');
   ok(/\.toolbar\(\.hidden, for: \.navigationBar\)/.test(discover), '⑤ 自己画顶栏 ⇒ 隐藏系统导航栏');
   ok(/NavigationLink \{ ExploreView\(source: s\) \}/.test(discover), '⑤ 点卡片进那个书源的榜单（两级结构没变）');
+  // ⭐⭐⭐ 2026-12-06：用户「圆角弧度跟截图不一致」「下拉的右边方块条不在边缘上」
+  ok(/\.glassCard\(cornerRadius: 24\)/.test(discover),
+     '⑤ ⭐⭐⭐ 卡片圆角 24（照截图；原来 18）');
+  const listBlock = (discover.match(/private var list: some View \{[\s\S]{0,1400}?\n    \}/) || [''])[0];
+  ok(listBlock.length > 0, '⑤ 能定位到列表块');
+  // ⚠️ ScrollView 自己的修饰器是 8 空格缩进；内容上的是 16 空格 ⇒ 按缩进区分
+  ok(!/\n        \.padding\(\.horizontal/.test(listBlock),
+     '⑤ ⭐⭐⭐ ScrollView 上不许加左右留白（滚动条要贴屏幕边缘）');
+  ok(/LazyVStack\(spacing: 12\)/.test(discover) && /\.padding\(\.horizontal, 14\)\s*\n\s*\.padding\(\.bottom, 24\)/.test(discover),
+     '⑤ ⭐⭐ 留白放在内容上（卡片间距 12）');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

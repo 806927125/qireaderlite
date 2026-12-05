@@ -226,7 +226,9 @@ const ENTRY_SYSTEM = new Set([
   'URLSession', 'UIApplication', 'UIScene', 'UIWindowScene', 'UIApplicationDelegate',
   'NSObject', 'ObservableObject', 'Published',
   // Swift 内建类型（入口文件里 `String(...)` / `Int(...)` 这类很常见）
-  'String', 'Int', 'Int8', 'Int16', 'Int32', 'Int64', 'UInt', 'UInt8', 'Double', 'Float', 'Bool',
+  // ⚠️ 2026-12-06 补：UInt16 / UInt32 / UInt64 也是标准库标量（build401 的 Theme.accent 用了 UInt32(truncatingIfNeeded:)）
+  'String', 'Int', 'Int8', 'Int16', 'Int32', 'Int64', 'UInt', 'UInt8', 'UInt16', 'UInt32', 'UInt64',
+  'Double', 'Float', 'Bool',
   'Array', 'Dictionary', 'Set', 'Optional', 'Result', 'Date', 'Data', 'Character', 'Any', 'AnyObject',
   'Error', 'Never', 'Void', 'Range', 'Substring',
   // UIKit 里常出现的

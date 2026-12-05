@@ -101,4 +101,37 @@ final class AppThemeStore: ObservableObject {
 
     /// 让全 App 重画一次（离开设置页时调）⭐⭐⭐
     func bump() { revision += 1 }
+
+    // MARK: - 内置壁纸（不用相册也能换）⭐⭐⭐
+
+    /// 一套内置壁纸（渐变）——「更换壁纸」不用进相册也能立刻换 ⭐⭐⭐
+    struct BuiltinWallpaper: Identifiable, Hashable {
+        public let id: String
+        public let name: String
+        public let top: UInt32
+        public let bottom: UInt32
+    }
+
+    static let builtins: [BuiltinWallpaper] = [
+        BuiltinWallpaper(id: "dawn", name: "青蓝晨雾", top: 0xDAE5F6, bottom: 0xF2F6FB),
+        BuiltinWallpaper(id: "dusk", name: "暮色紫", top: 0x2B1B4A, bottom: 0x6B3FA0),
+        BuiltinWallpaper(id: "paper", name: "暖纸", top: 0xF7F1E3, bottom: 0xEADFC8),
+        BuiltinWallpaper(id: "forest", name: "墨绿", top: 0x0F2A24, bottom: 0x1F4A3F),
+        BuiltinWallpaper(id: "night", name: "深空", top: 0x070912, bottom: 0x1D1E2E),
+    ]
+
+    /// 把一套内置壁纸画成图（1200×2600，够任何机型铺满）
+    static func render(_ w: BuiltinWallpaper) -> UIImage {
+        let size = CGSize(width: 1200, height: 2600)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let colors = [UIColor(appHex: w.top).cgColor, UIColor(appHex: w.bottom).cgColor] as CFArray
+            if let space = CGColorSpace(name: CGColorSpace.sRGB),
+               let g = CGGradient(colorsSpace: space, colors: colors, locations: [0, 1]) {
+                ctx.cgContext.drawLinearGradient(g, start: .zero,
+                                                 end: CGPoint(x: 0, y: size.height), options: [])
+            }
+        }
+    }
+
+    func setBuiltin(_ w: BuiltinWallpaper) { setWallpaper(Self.render(w)) }
 }

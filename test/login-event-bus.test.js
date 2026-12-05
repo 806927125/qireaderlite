@@ -155,8 +155,10 @@ ok(/fqTokenBox|番茄/.test(vars), '⭐⭐⭐ 番茄 sessionid 兜底也在变�
 // ── ⑤ 接线完整性 ───────────────────────────────────────────────────
 console.log('\n=== ⑤ 接线完整性：书源列表 → 详情面板 → 变量 / 登录 ===');
 ok(list.length > 0, `⑤ ${LIST_REL} 在`);
-ok(/onTapGesture \{ detailTarget = s \}/.test(list),
-   '⭐⭐⭐ 点书源行 ⇒ 打开【书源详情面板】（★ 柴阅层级）');
+// ⚠️ 2026-12-06：build400 加了「批量选择导出」⇒ 点行在选择模式下是勾选、平时才是开详情面板
+//   ⇒ 断言改成「点按里必须能走到 detailTarget = s」（行为没变：非选择模式点行 = 开详情面板）
+ok(/onTapGesture[\s\S]{0,420}?detailTarget = s/.test(list),
+   '⭐⭐⭐ 点书源行 ⇒ 打开【书源详情面板】（★ 柴阅层级；选择模式下才是勾选）');
 ok(/sheet\(item: \$detailTarget\)/.test(list) && /SourceDetailView\(sourceURL:/.test(list),
    '⭐⭐⭐ 详情面板是从书源列表弹出来的');
 ok(detail.length > 0, `⑤ ${DETAIL_REL} 在`);

@@ -32,10 +32,14 @@ extension Theme {
 ///    底下越接近纯色，glassEffect 的折射和高光越看不出来（就是一块灰白板）。
 ///    栖阅那种高饱和插画正是为此存在的，所以这里加了彩色光斑来给玻璃"咬东西"。
 struct PageBackdrop: View {
+    /// ⭐⭐⭐ **盯住全局主题**（2026-12-06）：壁纸换了**立刻**换底，不用等离开设置页 ⭐⭐⭐
+    ///   （以前要靠 RootView 的 `.id(revision)` 整棵重画 ⇒ 现在壁纸自己会刷新）
+    @ObservedObject private var appTheme = AppThemeStore.shared
+
     var body: some View {
         // ⭐⭐⭐⭐⭐ **全局主题：用户自定义了壁纸就用壁纸**（2026-12-05）⭐⭐⭐⭐⭐
         //   ⚠️ 壁纸上要盖一层很淡的纸色 ⇒ 玻璃卡片上的字才看得清 ⭐⭐⭐
-        if let wp = AppThemeStore.shared.wallpaper {
+        if let wp = appTheme.wallpaper {
             ZStack {
                 Image(uiImage: wp)
                     .resizable()
