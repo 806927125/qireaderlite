@@ -51,7 +51,7 @@ struct ChaiyueReaderScreen: View {
                     .environment(host.app)
                     // ⭐⭐⭐⭐⭐ **上滑返回**（2026-12-05 用户：「我说的是上滑返回」）⭐⭐⭐⭐⭐
                     //   ⇒ 从屏幕底部往上滑 ⇒ 退出阅读器（走柴阅自己的关闭路径 ⇒ 进度照常回写）⭐⭐⭐
-                    .readerSwipeUpBack { host?.app.reader = nil }
+                    .readerSwipeUpBack { host.app.reader = nil }
             } else if let errorText {
                 failure(errorText)
             } else {

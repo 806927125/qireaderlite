@@ -84,12 +84,15 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   // ⚠️⚠️⚠️ 第一版做的是【左缘】热区 ⇒ 会抢「仿真 / 水波 / 错位」的左缘翻页 ⇒ 不许复活
   ok(!/\.overlay\(alignment: \.leading\)[\s\S]{0,200}?\.frame\(width: width\)/.test(mod),
      '③ ⭐⭐⭐ 不许用左缘热区（左缘是仿真/水波/错位翻页的起点 ⇒ 抢了上一页就翻不了）');
-  ok(/\.readerSwipeUpBack \{ host\?\.app\.reader = nil \}/.test(reader),
+  // ⚠️ `if let host` 里 host 已经是非可选 ⇒ 写 `host?.` 会编译错（build397 CI 实锤）
+  ok(/\.readerSwipeUpBack \{ host\.app\.reader = nil \}/.test(reader),
      '③ ⭐⭐ 文字阅读器接上（走柴阅自己的关闭路径 ⇒ 进度照常回写）');
-  ok(/\.readerSwipeUpBack \{ host\?\.app\.closeMedia\(\) \}/.test(comic),
+  ok(/\.readerSwipeUpBack \{ host\.app\.closeMedia\(\) \}/.test(comic),
      '③ ⭐⭐ 漫画阅读页也接上');
-  const m3 = reader.replace('.readerSwipeUpBack { host?.app.reader = nil }', '');
-  ok(!/\.readerSwipeUpBack \{ host\?\.app\.reader = nil \}/.test(m3), '③ 变异：摘掉接线 ⇒ 会被上面那条抓住');
+  ok(!/readerSwipeUpBack \{ host\?\./.test(reader) && !/readerSwipeUpBack \{ host\?\./.test(comic),
+     '③ ⭐⭐⭐ 不许写 host?.（if let 之后 host 非可选 ⇒ 编译错）');
+  const m3 = reader.replace('.readerSwipeUpBack { host.app.reader = nil }', '');
+  ok(!/\.readerSwipeUpBack \{ host\.app\.reader = nil \}/.test(m3), '③ 变异：摘掉接线 ⇒ 会被上面那条抓住');
 }
 
 console.log('\n── ④ 不许把别的翻页方式的预览改坏 ──');
