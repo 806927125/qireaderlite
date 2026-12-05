@@ -61,6 +61,10 @@ declare -a GATES=(
   #   ⇒ 这条门禁以前**没登记进全量** ⇒ 它的红没人看见 ⇒ 孤儿门禁★★★★★
   #   ⇒ 2026-12-05：5 条假红已清（过期协议 __sourceVariableChanged / 读错文件 / 取样锚点撞 clearVars）★★★★★
   "source-variable-shape:test/source-variable-shape.test.js"
+  # ★★★★★ **登录态检测的整条链不许再断**（2026-12-05 用户问「登录状态检测是不是过时了」）★★★★★
+  #   ⇒ 消费端读的键 != 引擎真返回的键（msgs/ok/error）=> 面板永远「不确定」★★★★★
+  #   ⇒ 站方只用 java.toast 报登录结果 => 原文从来没被收回来★★★★★
+  "login-status-probe:test/login-status-probe.test.js"
   # ⭐⭐⭐⭐⭐ **Menu 的 label 不许叠系统玻璃**（2026-12-04 用户：「分类胶囊的怎么双层玻璃，应该要单层玻璃的」）⭐⭐⭐⭐⭐
   #   ⇒ iOS 26 的系统按钮样式本身就是一层玻璃 ⇒ Menu + 我们自己的 glassCapsule() = 双层 ⭐⭐⭐
   "glass-single-layer:test/glass-single-layer.test.js"

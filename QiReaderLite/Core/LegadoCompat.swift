@@ -19,6 +19,42 @@ import Dispatch
 ///     java.timeFormat(res.register_time*1000).padEnd(20,"\t")
 /// `.padEnd` 必须在同一个同步表达式里 → 原生桥的 postMessage（异步）**用不了**。
 /// 唯一能同步拿到原生返回值的通道是 `window.prompt`（见 `RuleSandbox` 的 WKUIDelegate）。
+
+/// ⭐⭐⭐⭐⭐ **站方 toast 的收集器**（登录态检测要拿站方的原文）⭐⭐⭐⭐⭐
+///
+/// ⚠️ **为什么要有它**（2026-12-05 实锤）：
+///   站方书源（🍅大灰狼这类）**只用 `java.toast` 报登录结果**：
+///     java.toast("✅️登录成功") / java.toast("💔登录失败，请重试！")
+///   ⇒ 以前这些只弹个 toast 就没了 ⇒ 登录面板只能看到轻阅自己编的一句
+///   ⇒ 现在：toast 顺手收进这个收集器 ⇒ **登录态检测能拿到站方原文** ⇒ 判定有依据
+///
+/// ⭐⭐⭐ **为什么要「清空式取」（drain）**：
+///   toast 是**全局**的（别的 op 也会弹）⇒ 检测前先清一次、检测后取一次 ⇒ 只看这一轮的
+enum ToastCollector {
+    private static let lock = NSLock()
+    private static var buffer: [String] = []
+    private static let limit = 50
+
+    /// 收一条站方 toast（空白的不要）
+    static func append(_ s: String) {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        lock.lock()
+        buffer.append(t)
+        if buffer.count > limit { buffer.removeFirst(buffer.count - limit) }
+        lock.unlock()
+    }
+
+    /// 取走当前收集到的消息（并清空）
+    static func drain() -> [String] {
+        lock.lock()
+        let out = buffer
+        buffer = []
+        lock.unlock()
+        return out
+    }
+}
+
 enum LegadoCompat {
 
     // MARK: - java.timeFormat
@@ -137,6 +173,11 @@ enum LegadoCompat {
         case notLoggedIn(String)
         /// 服务器异常（5xx / 返回 HTML 错误页）—— **不是用户的锅**
         case serverError(String)
+        /// ⭐⭐⭐⭐⭐ **这个接口不适用于这个站**（404 / 405）⭐⭐⭐⭐⭐
+        ///   ⇒ 例：`/user_api` 是 🍅大灰狼系的接口 ⇒ 别的站打过去必然 404
+        ///   ⇒ **不能报成「未登录」**（那是用户的锅）⇒ **也不能报成「服务器异常」**
+        ///   ⇒ 正解：说「这个源做不了独立验证」⇒ 退回站方自检的结论
+        case notApplicable(String)
     }
 
     /// 把服务器的响应分类 —— **纯函数**（沙盒里能真跑）
@@ -177,6 +218,12 @@ enum LegadoCompat {
     }
 
     static func classify(code: Int, data: Data) -> ProbeResult {
+        // ⭐⭐⭐⭐⭐ **404 / 405 ⇒ 这个接口不是这个站的** ⇒ 不是「未登录」⭐⭐⭐⭐⭐
+        //   ⇒ `/user_api` 是大灰狼系的私有接口 ⇒ 别的源打过去必然 404
+        //   ⇒ 以前会按「返回里有 id 吗」判 ⇒ 404 的错误页 ⇒ 报成「服务器异常」⇒ 误导
+        if code == 404 || code == 405 {
+            return .notApplicable("HTTP \(code)（这个源没有这个登录接口 ⇒ 做不了独立验证）")
+        }
         if code >= 500 {
             return .serverError("HTTP \(code)（服务器临时抽风，过几分钟再试）")
         }

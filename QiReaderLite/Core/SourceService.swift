@@ -263,14 +263,52 @@ final class SourceService {
         // ⭐⭐⭐⭐⭐ **登录态检测也走新引擎**（同上 ⇒ 两套语义的问题）
         let raw = try await Self.invokeEngine("loginProbe", p, source: source)
         let dict = raw as? [String: Any] ?? [:]
+        // ⚠️⚠️⚠️ **2026-12-05 实锤：这里读错了键名 ⇒ 三项恒空 ⇒ 面板永远「不确定」** ⭐⭐⭐⭐⭐
+        //   引擎侧（LegadoEngineBackend 的 loginProbe）真的返回的是：
+        //     ok    = 站方自检跑没跑成
+        //     msgs  = 站方原文（java.toast 的内容）
+        //     error = 失败原因
+        //   ⇒ 以前这里读的是 baseUrl / messages / stationCheck ⇒ **一个都读不到** ⭐⭐⭐⭐⭐
+        //   ⇒ 现在：按引擎的真契约读（并兼容旧键名）⭐⭐⭐
+        var msgs = (dict["msgs"] as? [String]) ?? (dict["messages"] as? [String]) ?? []
+        var ok = (dict["ok"] as? Bool) ?? (dict["stationCheck"] as? Bool) ?? false
         if let e = dict["error"] as? String, !e.isEmpty {
-            throw ServiceError.engineFailed(e)
+            // ⚠️ **不再直接抛** ⇒ 站方原文（msgs）要一起带回去给面板（抛了就丢了）
+            msgs.append("检测失败：\(e)")
+            ok = false
         }
-        return (
-            baseUrl: (dict["baseUrl"] as? String) ?? "",
-            messages: (dict["messages"] as? [String]) ?? [],
-            stationCheck: (dict["stationCheck"] as? Bool) ?? false
-        )
+        // ⭐⭐⭐⭐⭐ **服务器地址**：引擎不一定给 ⇒ 退回站方变量 / 书源变量里的 server ⭐⭐⭐⭐⭐
+        //   ⇒ 没有它 ⇒ 「独立验证」永远跳过 ⇒ 面板永远「不确定（拿不到服务器地址）」⭐⭐⭐⭐⭐
+        let base = (dict["baseUrl"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            ?? Self.stationBaseURL(for: source)
+        return (baseUrl: base, messages: msgs, stationCheck: ok)
+    }
+
+    /// ⭐⭐⭐⭐⭐ **这个源的服务器地址**（站方变量 / 书源变量 / header 三处找）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ **为什么要找**：登录态检测要直连服务器做独立验证 ⇒ 拿不到地址就做不了
+    ///   ⇒ 2026-12-05 之前这里恒为空 ⇒ 面板永远「不确定」⭐⭐⭐⭐⭐
+    static func stationBaseURL(for source: BookSource) -> String {
+        // ① 站方变量（map 形态）里的 server / host
+        let stationRaw = SourceVariables.variable(for: source.bookSourceUrl)
+        if let d = stationRaw.data(using: .utf8),
+           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+            for k in ["server", "host", "api", "baseUrl"] {
+                if let s = o[k] as? String, !s.isEmpty { return s }
+            }
+        }
+        // ② 书源变量里的 server（轻阅自己的线路表）
+        let vars = SourceVariables.varsMap(for: source.bookSourceUrl)
+        for k in ["server", "host", "api"] {
+            if let s = vars[k], !s.isEmpty { return s }
+        }
+        // ③ 站方 header 里的 Referer（取它的 origin）
+        if let h = source.header, let parsed = HeaderCodec.decode(h),
+           let rf = parsed["Referer"] ?? parsed["referer"],
+           let u = URL(string: rf), let host = u.host, !host.isEmpty {
+            return (u.scheme ?? "https") + "://" + host
+        }
+        return ""
     }
 
     // MARK: 桥接

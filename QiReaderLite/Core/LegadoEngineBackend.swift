@@ -423,11 +423,16 @@ final class LegadoEngineBackend {
             if js.isEmpty {
                 return ["ok": false, "error": "书源没有 loginCheckJs", "msgs": []]
             }
+            // ⭐⭐⭐⭐⭐ **先把上一轮残留的 toast 清掉**（toast 是全局的）⭐⭐⭐⭐⭐
+            _ = ToastCollector.drain()
             do {
                 _ = try await web.evalJS(js)
-                return ["ok": true, "msgs": []]
+                // ⭐⭐⭐⭐⭐ **站方原文**（站方只用 java.toast 报登录结果）⇒ 取回来 ⭐⭐⭐⭐⭐
+                let msgs = ToastCollector.drain()
+                return ["ok": true, "msgs": msgs]
             } catch {
-                return ["ok": false, "error": String(describing: error), "msgs": []]
+                let msgs = ToastCollector.drain()
+                return ["ok": false, "error": String(describing: error), "msgs": msgs]
             }
 
         case "explain", "explainToc":

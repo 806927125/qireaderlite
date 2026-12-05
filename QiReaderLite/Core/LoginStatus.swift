@@ -124,6 +124,9 @@ enum LoginStatus {
                 //    别报成「未登录」（会让人以为白登了）。
                 serverBroken = true
                 lines.append("独立验证：⚠️ 服务器异常（\(msg)）——不是你的问题，过几分钟再检一次")
+            case .notApplicable(let msg):
+                // ★★★★★ **这个源没有这个接口** ★★★★★
+                lines.append("独立验证：跳过（\(msg)）")
             }
         }
 
@@ -134,6 +137,10 @@ enum LoginStatus {
         let stationSaysLoggedIn = stationText.contains("会员状态")
             || stationText.contains("在线设备")
             || stationText.contains("注册时间")
+            // ⭐⭐⭐⭐⭐ **站方最常见的说法**（大灰狼系：java.toast('✅️登录成功')）⭐⭐⭐⭐⭐
+            //   2026-12-05 之前这里只认「会员卡片」那三个词 ⇒ toast 报的成功一律看不到
+            || stationText.contains("登录成功")
+            || stationText.contains("已登录")
         let stationSaysFailed = stationText.contains("检测登录失败")
             || stationText.contains("登录失败")
             || stationText.contains("未找到密钥")
@@ -152,7 +159,17 @@ enum LoginStatus {
         } else if serverBroken {
             verdict = "服务器异常，这次测不出来（不是你的问题，过几分钟再试）"
         } else if base.isEmpty {
-            verdict = "不确定（拿不到服务器地址，没法独立验证）"
+            // ⭐⭐⭐⭐⭐ **拿不到服务器地址 ⇒ 做不了独立验证** ⇒ **退回站方自检的结论** ⭐⭐⭐⭐⭐
+            //   2026-12-05 之前这里一律「不确定」⇒ 面板等于没用 ⭐⭐⭐⭐⭐
+            if stationSaysLoggedIn {
+                verdict = "已登录（依据：站方自检；本机拿不到服务器地址 ⇒ 做不了独立验证）"
+            } else if stationSaysFailed {
+                verdict = "未登录（依据：站方自检；本机拿不到服务器地址 ⇒ 做不了独立验证）"
+            } else if stationOK {
+                verdict = "不确定（站方自检没给结论；本机也拿不到服务器地址 ⇒ 做不了独立验证）"
+            } else {
+                verdict = "不确定（这个书源没有自检函数；本机也拿不到服务器地址 ⇒ 做不了独立验证）"
+            }
         } else if stationSaysLoggedIn {
             verdict = "站方说已登录，但独立验证没通过（以服务器为准 = 未登录）"
         } else {
@@ -195,6 +212,19 @@ enum LoginStatus {
             req.setValue(EngineLogPanel.userAgent, forHTTPHeaderField: "User-Agent")
         }
         if !cookie.isEmpty { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
+        // ⭐⭐⭐⭐⭐ **站方的 token 走【loginHeader 槽】**（栖阅机制：自动注入每次请求）⭐⭐⭐⭐⭐
+        //   ⇒ 不带 ⇒ 服务器不认 ⇒ 假「未登录」⇒ 2026-12-05 实锤的又一处 ⭐⭐⭐⭐⭐
+        if let lh = SourceVariables.loginHeader(for: source.bookSourceUrl), !lh.isEmpty {
+            for (name, value) in LegadoCompat.parseLoginHeader(lh) {
+                if name.lowercased() == "cookie" {
+                    // ⭐⭐⭐ Cookie 头要**合并**（站方 token 可能就是一条 Cookie）⭐⭐⭐
+                    let merged = cookie.isEmpty ? value : (cookie + "; " + value)
+                    req.setValue(merged, forHTTPHeaderField: "Cookie")
+                } else {
+                    req.setValue(value, forHTTPHeaderField: name)
+                }
+            }
+        }
 
         // 超时给 6 秒：检测不能把界面卡住
         let cfg = URLSessionConfiguration.ephemeral

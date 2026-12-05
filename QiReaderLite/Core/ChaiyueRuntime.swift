@@ -136,6 +136,9 @@ enum ChaiyueRuntime {
         ui.presenter = ChaiyueInteractionPresenter.shared
         // ⚠️ toast ⇒ 走轻阅的 Toast（站方登录结果就是用 toast 报的）⭐⭐⭐
         ui.onToast = { message, _ in
+            // ⭐⭐⭐⭐⭐ **顺手收集**（2026-12-05）⇒ 登录态检测能拿站方原文 ⭐⭐⭐⭐⭐
+            //   ⇒ 站方只用 java.toast 报登录结果 ⇒ 不收就只能看到轻阅自己编的一句
+            ToastCollector.append(message)
             Task { @MainActor in Toast.show(message) }
         }
         return ui
