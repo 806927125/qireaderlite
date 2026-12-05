@@ -118,7 +118,12 @@ struct ExploreView: View {
                 //     列表**内容**顶部留白（`contentMargins`）
                 //     ⇒ 胶囊贴着导航栏、第一本书从它下面开始、滚起来内容从它底下过 ⭐⭐⭐
                 ZStack(alignment: .top) {
+                    // ⚠️⚠️⚠️ **必须让 list 把整块高度吃满**（2026-12-05 用户：「平台切换的时候筛选按钮跳中间去了」）⭐⭐⭐⭐⭐
+                    //   根因：加载中那个分支是 `Spacer().overlay(转圈)` ⇒ ZStack 里它**没把高度撑开**
+                    //   ⇒ ZStack 只有胶囊那么高 ⇒ 外层 ZStack 把它**垂直居中** ⇒ 胶囊跑到屏幕中间 ⭐⭐⭐
+                    //   ⇒ 加 `maxHeight: .infinity` ⇒ 任何分支都撑满 ⇒ 胶囊永远贴着导航栏 ⭐⭐⭐
                     list
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentMargins(.top, filters.isEmpty ? 0 : 44, for: .scrollContent)
                     filterBar
                 }

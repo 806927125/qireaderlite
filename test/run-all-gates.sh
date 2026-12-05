@@ -73,6 +73,8 @@ declare -a GATES=(
   "glass-single-layer:test/glass-single-layer.test.js"
   # ★★★★★ **发现页：筛选要悬浮 + 分类页要有返回按钮与手势 + 分类按钮要液态玻璃**（2026-12-05）★★★★★
   "explore-floating-and-category-glass:test/explore-floating-and-category-glass.test.js"
+  # ★★★★★ **批量选中导出 + 两套内置主题包（蜡笔小新/海贼王）+ 筛选条不再跳中间**（2026-12-05）★★★★★
+  "sources-batch-export-and-themes:test/sources-batch-export-and-themes.test.js"
   # ⭐⭐⭐⭐⭐ **书山适配版的改名隔离必须【完整】且【可复现】**（2026-11-24 真机「切平台无效」实证）⭐⭐⭐⭐⭐
   #   ⇒ 站方的筛选 action 是**字符串** ⇒ 改名（按 AST 改）**漏掉了里面的调用** ⭐⭐⭐
   #   ⇒ 引擎里符号未定义 ⇒ ReferenceError ⇒ **筛选静默失效**（切到 QQ 阅读，分类还在番茄）⭐⭐⭐

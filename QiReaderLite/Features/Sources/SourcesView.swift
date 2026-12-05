@@ -19,6 +19,13 @@ struct SourcesView: View {
     @State private var probeTarget: BookSource?
     @State private var testTarget: BookSource?
 
+    /// ⭐⭐⭐⭐⭐ **批量选择导出**（2026-12-05 用户：「书源设置里加个批量选中导出功能」）⭐⭐⭐⭐⭐
+    ///   ⇒ 选择模式下：点行 = 勾选/取消（不再进详情面板）⇒ 底部出现「全选 / 取消 / 导出 N 个」
+    ///   ⇒ 导出走系统分享面板（与单源分享同一条路：优先用导入时留的原始 JSON ⇒ 字段全）⭐⭐⭐
+    @State private var selecting = false
+    @State private var selectedURLs: Set<String> = []
+    @State private var exportURL: URL?
+
     var shown: [BookSource] {
         filter.isEmpty ? store.sources : store.sources.filter {
             $0.name.localizedCaseInsensitiveContains(filter)
@@ -83,12 +90,28 @@ struct SourcesView: View {
                     }
                     if !store.sources.isEmpty {
                         Divider()
+                        // ⭐⭐⭐ 批量选择导出（2026-12-05）
+                        Button {
+                            selecting = true
+                            selectedURLs = []
+                        } label: {
+                            Label("批量选择导出", systemImage: "checklist")
+                        }
                         Button(role: .destructive) {
                             store.remove(ids: Set(store.sources.map(\.bookSourceUrl)))
                         } label: { Label("清空全部", systemImage: "trash") }
                     }
                 } label: { Image(systemName: "plus.circle.fill") }
             }
+        }
+        // ⭐⭐⭐ 选择模式的底栏（2026-12-05 批量选择导出）
+        .safeAreaInset(edge: .bottom) {
+            if selecting { selectionBar }
+        }
+        // ⭐⭐⭐ 导出走系统分享面板
+        .sheet(isPresented: Binding(get: { exportURL != nil },
+                                    set: { if !$0 { exportURL = nil } })) {
+            if let u = exportURL { ShareSheet(items: [u]) }
         }
         .fileImporter(isPresented: $showFileImporter,
                       allowedContentTypes: [.json, .text, .data],
@@ -180,6 +203,14 @@ struct SourcesView: View {
     /// 栖阅截图 2 的列表行：彩色圆角方形图标（首字/emoji）+ 玻璃卡片 + 右侧 chevron
     private func row(_ s: BookSource) -> some View {
         HStack(spacing: 11) {
+            // ⭐⭐⭐ 选择模式：左侧给一个勾选圈（2026-12-05 批量选择导出）
+            if selecting {
+                Image(systemName: selectedURLs.contains(s.bookSourceUrl)
+                      ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20))
+                    .foregroundStyle(selectedURLs.contains(s.bookSourceUrl)
+                                     ? Theme.accent : Theme.sub.opacity(0.45))
+            }
             SourceBadge(source: s)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
@@ -219,7 +250,18 @@ struct SourcesView: View {
         // ⭐⭐⭐⭐⭐ **点源行 ⇒ 弹【书源详情面板】**（柴阅层级 · 2026-12-01）⭐⭐⭐⭐⭐
         //   ⇒ 以前这里是「切换启用/停用」⇒ 用户永远进不去「这个源怎么配」⭐⭐⭐
         //   ⇒ 快速启用/停用挪到**左滑手势**（右边还是删除）⭐⭐⭐
-        .onTapGesture { detailTarget = s }
+        .onTapGesture {
+            // ⭐⭐⭐ 选择模式下点行 = 勾选/取消；平时才是进详情面板
+            if selecting {
+                if selectedURLs.contains(s.bookSourceUrl) {
+                    selectedURLs.remove(s.bookSourceUrl)
+                } else {
+                    selectedURLs.insert(s.bookSourceUrl)
+                }
+            } else {
+                detailTarget = s
+            }
+        }
         .swipeActions(edge: .leading) {
             // ⭐⭐ 左滑 = 启用/停用（点行不再干这个 ⇒ 免得与详情面板打架）⭐⭐
             Button {
@@ -265,6 +307,90 @@ struct SourcesView: View {
 
     private func hostOf(_ s: BookSource) -> String {
         URL(string: s.bookSourceUrl)?.host ?? s.bookSourceUrl
+    }
+
+    // MARK: - ⭐⭐⭐⭐⭐ 批量选择导出（2026-12-05）
+
+    /// 选择模式下的底栏：全选 / 取消 / 导出 N 个
+    private var selectionBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                if selectedURLs.count == shown.count {
+                    selectedURLs = []
+                } else {
+                    selectedURLs = Set(shown.map(\.bookSourceUrl))
+                }
+            } label: {
+                Text(selectedURLs.count == shown.count && !shown.isEmpty ? "取消全选" : "全选")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+            }
+            .buttonStyle(.plain)
+            .glassCapsule()
+
+            Button {
+                selecting = false
+                selectedURLs = []
+            } label: {
+                Text("取消")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+            }
+            .buttonStyle(.plain)
+            .glassCapsule()
+
+            Button {
+                exportSelected()
+            } label: {
+                Text("导出 \(selectedURLs.count) 个")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(Theme.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(selectedURLs.isEmpty)
+            .opacity(selectedURLs.isEmpty ? 0.45 : 1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    /// ⭐⭐⭐ 把选中的书源导出成一个 JSON 数组文件 ⇒ 交给系统分享面板
+    private func exportSelected() {
+        let picked = store.sources.filter { selectedURLs.contains($0.bookSourceUrl) }
+        guard !picked.isEmpty else {
+            Toast.show("先勾几个书源")
+            return
+        }
+        // ⚠️ 优先用**导入时留的原始 JSON**（字段全 ⇒ 对方导入不丢东西）；
+        //   没有原档的源退回编码器（只有标准字段）⭐⭐⭐
+        var raws: [Any] = []
+        for s in picked {
+            if let raw = SourceRawArchive.raw(for: s.bookSourceUrl) { raws.append(raw) }
+        }
+        let data: Data
+        if raws.count == picked.count,
+           let d = try? JSONSerialization.data(withJSONObject: raws,
+                                              options: [.prettyPrinted, .sortedKeys]) {
+            data = d
+        } else if let d = try? AppEncoder.encode(picked) {
+            data = d
+        } else {
+            Toast.show("导出失败：这些源序列化不出来")
+            return
+        }
+        let name = "轻阅书源-\(picked.count)个.json"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            try data.write(to: url, options: .atomic)
+            exportURL = url
+        } catch {
+            Toast.show("导出失败：\(error.localizedDescription)")
+        }
     }
 
     /// ⭐⭐⭐ 走共享的导入器（和「从别的 App 打开文件」同一条路 ⇒ 行为一致、错误提示一致）
