@@ -49,6 +49,9 @@ struct ChaiyueReaderScreen: View {
                 //     （AppModel 是**我们 App 侧**造的 ⇒ shim 在宿主，不在包里）⭐⭐⭐
                 ReaderContainer(launch: launch)
                     .environment(host.app)
+                    // ⭐⭐⭐⭐⭐ **左缘返回手势**（2026-12-05 用户：「加个阅读界面强化返回手势」）⭐⭐⭐⭐⭐
+                    //   ⇒ 走柴阅自己的关闭路径（`app.reader = nil`）⇒ 进度照常回写 ⭐⭐⭐
+                    .readerEdgeBack { host?.app.reader = nil }
             } else if let errorText {
                 failure(errorText)
             } else {
@@ -142,5 +145,72 @@ struct ChaiyueReaderScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
+    }
+}
+
+// MARK: - ⭐⭐⭐⭐⭐ **阅读器左缘返回手势**（2026-12-05 用户：「加个阅读界面强化返回手势」）⭐⭐⭐⭐⭐
+//
+// ⚠️ **为什么需要**：阅读器是 `fullScreenCover` ⇒ **系统没有边缘返回手势**
+//   ⇒ 想退出只能找顶栏那个返回按钮（还常被「沉浸模式」藏起来）⇒ 单手够不着 ⭐⭐⭐
+//
+// ⭐⭐⭐ **强化在哪**：
+//   · 左缘热区（默认 28pt，可调）⇒ 从左缘往右拖
+//   · **整页跟手**（带 35% 阻尼）+ 左侧露出返回箭头 ⇒ 一眼知道「在往回拉」
+//   · 松手判定**双重**：拖过 96pt **或** 预测落点过 180pt（快甩也算）⇒ 不用拖到底
+//   · 热区只占最左 28pt ⇒ 中间/右侧的翻页、点按**完全不受影响** ⭐⭐⭐
+struct ReaderEdgeBackModifier: ViewModifier {
+    /// 左缘热区宽度（pt）
+    var width: CGFloat = 28
+    /// 松手达到阈值 ⇒ 退出阅读器
+    var onBack: () -> Void
+
+    @State private var dragX: CGFloat = 0
+    @State private var active = false
+
+    func body(content: Content) -> some View {
+        content
+            // ⭐ 跟手：只挪 35%（阻尼）⇒ 不会把整页拖飞
+            .offset(x: active ? dragX * 0.35 : 0)
+            .overlay(alignment: .leading) {
+                // ⭐ 返回箭头（跟手淡入）
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.4), radius: 3)
+                    .padding(.leading, 8)
+                    .opacity(active ? min(1, max(0.25, dragX / 60)) : 0)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .leading) {
+                // ⭐ 左缘热区（透明）
+                Color.clear
+                    .frame(width: width)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 10)
+                            .onChanged { v in
+                                if !active { active = true }
+                                dragX = max(0, v.translation.width)
+                            }
+                            .onEnded { v in
+                                // ⭐ 双重判定：拖得够远 **或** 快甩（预测落点）
+                                //   ⚠️ 用 `predictedEndTranslation`（iOS 13+）而不是 `velocity`（iOS 17+）
+                                let far = v.translation.width > 96
+                                let flick = v.predictedEndTranslation.width > 180
+                                if far || flick { onBack() }
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                    active = false
+                                    dragX = 0
+                                }
+                            }
+                    )
+            }
+    }
+}
+
+extension View {
+    /// ⭐⭐⭐ 阅读器左缘返回手势（强化版）
+    func readerEdgeBack(width: CGFloat = 28, onBack: @escaping () -> Void) -> some View {
+        modifier(ReaderEdgeBackModifier(width: width, onBack: onBack))
     }
 }

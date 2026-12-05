@@ -249,6 +249,9 @@ declare -a GATES=(
   #   ⇒ 门禁钉「文件在 / 宿主能开 / 启动通道 / 会话能造 / type 不丢 / 详情页分流」六条
   "reader-chaiyue-comic:test/reader-chaiyue-comic.test.js"
   "reader-pageturn:test/reader-pageturn.test.js"
+  # ★★★★★ **翻页预览动画 + 错位图标 + 阅读器返回手势**（2026-12-05 用户报的三件事）★★★★★
+  #   ⇒ 错位三条带要显示页面对应那一截；水波波前必须 Animatable；左缘返回手势★★★★★
+  "reader-preview-and-backgesture:test/reader-preview-and-backgesture.test.js"
   # ⚠️⚠️ **reader-native-paging / paging-algorithm 已删**（2026-11-25）⭐⭐⭐
   #   ⇒ 它们钉的是**我们自己那套**分页器（`ReaderPaginator` / `PagedChapterPager`）⭐⭐⭐
   #   ⇒ 那套实现整套删掉了 ⇒ 门禁的前提消失 ⇒ 删（不是放宽）⭐⭐⭐

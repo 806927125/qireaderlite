@@ -548,19 +548,29 @@ struct ModePreview: View {
                         .mask(WaveEdge(progress: p, phase: t * 6))
                 case .stagger:
                     // 错位：三条横带各自错开起跑（旧带漂走淡出、新带漂进来淡入）
+                    // ⚠️⚠️⚠️ **2026-12-05 用户：「错位图标跟其他不一样」** ⭐⭐⭐⭐⭐
+                    //   根因：三条带各自画的是**整页**再裁到带高 ⇒ **三条带显示的都是页面顶部那一截**
+                    //   ⇒ 静止时图标 = 3 份页眉叠在一起 ⇒ 跟别的翻页方式（整页 6 行）长得不一样 ⭐⭐⭐
+                    //   正解：每条带显示**页面对应的那一截**（第 i 条带 = 整页往上错 i 条带高）
+                    //   ⇒ 静止时与别的翻页方式**一模一样**；动起来才分带漂移 ⭐⭐⭐
+                    let bandH = h / 3
                     ForEach(0..<3, id: \.self) { i in
                         let lp = min(1, max(0, (p - Double(i) * 0.18) / 0.64))
-                        ZStack {
+                        ZStack(alignment: .top) {
                             page(0)
-                                .offset(x: -w * 0.33 * lp)
+                                .frame(width: w, height: h)
+                                .offset(y: -CGFloat(i) * bandH)
+                                .offset(x: -w * 0.5 * lp)
                                 .opacity(max(0, 1 - lp * 1.55))
                             page(1)
-                                .offset(x: w * 0.33 * (1 - lp))
+                                .frame(width: w, height: h)
+                                .offset(y: -CGFloat(i) * bandH)
+                                .offset(x: w * 0.5 * (1 - lp))
                                 .opacity(min(1, max(0, (lp - 0.15) * 1.45)))
                         }
-                        .frame(width: w, height: h / 3)
+                        .frame(width: w, height: bandH, alignment: .top)
                         .clipped()
-                        .offset(y: (Double(i) - 1) * h / 3)
+                        .offset(y: (CGFloat(i) - 1) * bandH)
                     }
                 case .slide:
                     page(1)
@@ -602,9 +612,19 @@ struct ModePreview: View {
     }
 }
 /// 水波缩略图：新页从左往右被一道起伏的波前露出来
-private struct WaveEdge: Shape {
-    let progress: Double
-    let phase: Double
+///
+/// ⚠️⚠️⚠️ **2026-12-05 用户：「水波和错位的翻页预览动画没有」** ⭐⭐⭐⭐⭐
+///   根因：它只是个 `Shape`（`animatableData` 是 `EmptyAnimatableData`）
+///   ⇒ `TimelineView` 每帧重建它时，SwiftUI **认为它没变** ⇒ 路径只算一次 ⇒ **预览永远不动** ⭐⭐⭐
+///   ⇒ 正解：**遵守 `Animatable`**（把 progress / phase 暴露成 animatableData）⇒ 每帧重算 ⭐⭐⭐
+private struct WaveEdge: Shape, Animatable {
+    var progress: Double
+    var phase: Double
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(progress, phase) }
+        set { progress = newValue.first; phase = newValue.second }
+    }
 
     func path(in rect: CGRect) -> Path {
         let width = Double(rect.width)
@@ -615,7 +635,8 @@ private struct WaveEdge: Shape {
         path.addLine(to: CGPoint(x: CGFloat(edge), y: 0))
         var y = 0.0
         while y <= height {
-            let x = edge + sin(y / height * Double.pi * 3 + phase) * width * 0.08
+            // ⭐ 缩略图只有 46×60 ⇒ 振幅给到 16% 才看得出是「波」（原来 8% 几乎是一条直线）
+            let x = edge + sin(y / height * Double.pi * 3 + phase) * width * 0.16
             path.addLine(to: CGPoint(x: CGFloat(x), y: CGFloat(y)))
             y += 2
         }

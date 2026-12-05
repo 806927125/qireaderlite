@@ -46,6 +46,8 @@ struct ChaiyueComicScreen: View {
                 //   · `.environment(host.app)` = 柴阅的 `@Environment(AppModel.self)` ⭐⭐⭐
                 ComicReaderScreen(launch: launch)
                     .environment(host.app)
+                    // ⭐⭐⭐⭐⭐ **左缘返回手势**（2026-12-05 用户：「加个阅读界面强化返回手势」）⭐⭐⭐⭐⭐
+                    .readerEdgeBack { host?.app.closeMedia() }
             } else if let errorText {
                 failure(errorText)
             } else {
