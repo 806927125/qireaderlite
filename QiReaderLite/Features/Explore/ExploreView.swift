@@ -110,8 +110,15 @@ struct ExploreView: View {
 
             VStack(spacing: 0) {
                 picker
-                filterBar
+                // ⭐⭐⭐⭐⭐ **筛选胶囊行【悬浮】在列表之上**（2026-12-05 用户：「筛选按钮应该要悬浮的」）⭐⭐⭐⭐⭐
+                //   ⚠️ 以前它是一个占位的行 ⇒ 列表被它往下顶 ⇒ 滚到下面就看不到筛选了
+                //   ⇒ 现在：叠在列表上面（列表内容从它底下滚过去）⭐⭐⭐
+                //   ⇒ 列表顶部留出它的高度（`safeAreaInset`）⇒ 第一本书不会被挡住 ⭐⭐⭐
                 list
+                    .overlay(alignment: .top) { filterBar }
+                    .safeAreaInset(edge: .top) {
+                        Color.clear.frame(height: filters.isEmpty ? 0 : 44)
+                    }
             }
         }
         .navigationTitle(current?.bookSourceName ?? "发现")

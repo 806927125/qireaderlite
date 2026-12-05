@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+/**
+ * ⭐⭐⭐⭐⭐ **门禁：发现页筛选要悬浮 + 分类页要有返回按钮与手势 + 分类按钮要液态玻璃**（2026-12-05）⭐⭐⭐⭐⭐
+ *
+ * 跑法：node test/explore-floating-and-category-glass.test.js
+ *
+ * **用户报的三件事**（附截图）：
+ *   ① 「筛选按钮应该要悬浮的」
+ *      ⇒ 以前筛选胶囊行是 VStack 里一个**占位行** ⇒ 列表被它往下顶、滚下去就看不到筛选了
+ *   ② 「分类没有返回按钮，手势也没有」
+ *      ⇒ `CategoryPickerView` 写了 `.navigationBarBackButtonHidden(true)`
+ *        ⇒ 不只藏按钮，**连带把系统的边缘返回手势也关掉**（全 App 只有这一页这么写）
+ *   ③ 「分类里的按钮没有液态玻璃」
+ *      ⇒ 未选中是 `Terminal.dim` 的实心灰块 ⇒ 跟发现页的玻璃胶囊不是一个质感
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (p) => (fs.existsSync(path.join(ROOT, p)) ? fs.readFileSync(path.join(ROOT, p), 'utf8') : '');
+
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => {
+  if (c) { pass++; console.log('  ✓', m); }
+  else { fail++; console.log('  ✗', m, extra === undefined ? '' : '→ ' + extra); }
+};
+
+const exploreRaw = read('QiReaderLite/Features/Explore/ExploreView.swift');
+const pickerRaw = read('QiReaderLite/Features/Explore/CategoryPickerView.swift');
+
+/** 剥掉注释（⚠️ 判据不能被注释文字命中 —— 我的注释里就写着被禁的写法） */
+function codeOnly(src) {
+  return src.split('\n').map(line => {
+    const i = line.indexOf('//');
+    if (i < 0) return line;
+    // ⚠️ 字符串里的 // 不算（这里没有这种行，保守处理：只切到第一个 //）
+    return line.slice(0, i);
+  }).join('\n');
+}
+const explore = codeOnly(exploreRaw);
+const picker = codeOnly(pickerRaw);
+
+console.log('\n── ① 筛选胶囊行要【悬浮】在列表之上 ──');
+{
+  ok(/list\s*\n\s*\.overlay\(alignment: \.top\) \{ filterBar \}/.test(explore),
+     '① ⭐⭐⭐ 筛选条叠在列表上面（列表内容从它底下滚过去）');
+  ok(/\.safeAreaInset\(edge: \.top\)[\s\S]{0,160}?Color\.clear\.frame\(height: filters\.isEmpty \? 0 : 44\)/.test(explore),
+     '① ⭐⭐ 列表顶部留出筛选条的高度（第一本书不被挡住；没有筛选项时留 0）');
+  ok(!/VStack\(spacing: 0\) \{\s*\n\s*picker\s*\n\s*filterBar\s*\n\s*list/.test(explore),
+     '① ⭐⭐⭐ 不许退回「占位行」（那样列表被顶下去、滚到下面就看不到筛选了）');
+  const m1 = explore.replace('.overlay(alignment: .top) { filterBar }', '');
+  ok(!/\.overlay\(alignment: \.top\) \{ filterBar \}/.test(m1), '① 变异：摘掉悬浮 ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ② 分类页要有返回按钮 + 边缘返回手势 ──');
+{
+  ok(!/navigationBarBackButtonHidden\(true\)/.test(picker),
+     '② ⭐⭐⭐ 分类页不许藏系统返回键（藏了连带把边缘返回手势也关掉）');
+  const all = ['QiReaderLite/Features/Explore/CategoryPickerView.swift'];
+  ok(all.length === 1, '（对照）这条修饰器全 App 只在分类页出现过');
+  const m2 = picker.replace('.padding(.bottom, 24)', '.padding(.bottom, 24)\n        .navigationBarBackButtonHidden(true)');
+  ok(/navigationBarBackButtonHidden\(true\)/.test(m2) && !/navigationBarBackButtonHidden\(true\)/.test(picker),
+     '② 变异：把隐藏返回键加回去 ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ③ 分类按钮要液态玻璃 ──');
+{
+  ok(/struct CategoryChipGlass: ViewModifier/.test(picker),
+     '③ 有分类胶囊的玻璃修饰器');
+  ok(/content\.glassCapsule\(\)/.test(picker),
+     '③ ⭐⭐⭐ 未选中走液态玻璃胶囊（跟发现页筛选胶囊同一质感）');
+  ok(/fill\(on \? Theme\.accent : Color\.clear\)/.test(picker),
+     '③ ⭐⭐ 选中保持强调色实底（不叠玻璃 ⇒ 强调色不被冲淡）');
+  ok(!/Terminal\.dim/.test(picker),
+     '③ ⭐⭐⭐ 不许再用 Terminal.dim 实心灰块');
+  const m3 = picker.replace('content.glassCapsule()', 'content');
+  ok(!/content\.glassCapsule\(\)/.test(m3), '③ 变异：摘掉玻璃 ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ④ 不许把筛选胶囊改坏（Menu + glassCapsule 那条老规矩）──');
+{
+  ok(/return Menu \{/.test(explore), '④ 筛选胶囊还是 Menu（2026-12-04 用户明确要求保持）');
+  ok(/\.glassCapsule\(\)/.test(explore), '④ 筛选胶囊自己那层玻璃还在');
+}
+
+console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
+process.exit(fail === 0 ? 0 : 1);

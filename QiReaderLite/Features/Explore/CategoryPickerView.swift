@@ -110,6 +110,9 @@ struct CategoryPickerView: View {
                                             // 父页负责 pop 回榜单（onPick 里置 showCategoryPicker = false）
                                             onPick(k)
                                         } label: {
+                                            // ⭐⭐⭐⭐⭐ **分类按钮要有液态玻璃**（2026-12-05 用户：「分类里的按钮没有液态玻璃」）⭐⭐⭐⭐⭐
+                                            //   ⚠️ 以前未选中是 `Terminal.dim` 的**实心灰块** ⇒ 跟发现页的玻璃胶囊完全不是一个质感
+                                            //   ⇒ 现在：未选中 = 玻璃胶囊；选中 = 强调色实底（一眼看出选的是哪个）⭐⭐⭐
                                             Text(k.title)
                                                 .font(.system(size: 13))
                                                 .lineLimit(1)
@@ -118,8 +121,10 @@ struct CategoryPickerView: View {
                                                 .frame(height: 38)
                                                 .background(
                                                     RoundedRectangle(cornerRadius: 999, style: .continuous)
-                                                        .fill(on ? Theme.accent : Terminal.dim)
+                                                        .fill(on ? Theme.accent : Color.clear)
                                                 )
+                                                .modifier(CategoryChipGlass(on: on))
+                                                // ⚠️ 选中态不叠玻璃（会把强调色冲淡）⇒ 由修饰器按 on 决定
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -134,6 +139,25 @@ struct CategoryPickerView: View {
                 .padding(.bottom, 24)
             }
         }
-        .navigationBarBackButtonHidden(true)
+        // ⭐⭐⭐⭐⭐ **不再藏系统返回键**（2026-12-05 用户：「分类没有返回按钮，手势也没有」）⭐⭐⭐⭐⭐
+        //   ⚠️ `navigationBarBackButtonHidden(true)` 不只藏按钮，**连带把系统的边缘返回手势也关掉**
+        //   ⇒ 整个 App 里只有这一页这么写（别的 push 页都正常）⇒ 删掉它 ⇒ 按钮和手势一起回来 ⭐⭐⭐
+    }
+}
+
+/// ⭐⭐⭐⭐⭐ **分类胶囊的玻璃**（2026-12-05 用户：「分类里的按钮没有液态玻璃」）⭐⭐⭐⭐⭐
+///
+/// · 未选中 ⇒ **液态玻璃胶囊**（跟发现页的筛选胶囊同一个质感）⭐⭐⭐
+/// · 选中 ⇒ 保持**强调色实底**（不叠玻璃 ⇒ 否则强调色被冲淡、看不清选的是哪个）⭐⭐⭐
+private struct CategoryChipGlass: ViewModifier {
+    let on: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if on {
+            content
+        } else {
+            content.glassCapsule()
+        }
     }
 }
