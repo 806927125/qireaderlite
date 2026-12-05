@@ -42,14 +42,19 @@ const picker = codeOnly(pickerRaw);
 
 console.log('\n── ① 筛选胶囊行要【悬浮】在列表之上 ──');
 {
-  ok(/list\s*\n\s*\.overlay\(alignment: \.top\) \{ filterBar \}/.test(explore),
-     '① ⭐⭐⭐ 筛选条叠在列表上面（列表内容从它底下滚过去）');
-  ok(/\.safeAreaInset\(edge: \.top\)[\s\S]{0,160}?Color\.clear\.frame\(height: filters\.isEmpty \? 0 : 44\)/.test(explore),
-     '① ⭐⭐ 列表顶部留出筛选条的高度（第一本书不被挡住；没有筛选项时留 0）');
+  // ⚠️⚠️⚠️ **第一版（build398）做错了**：`list.overlay` + `safeAreaInset`
+  //   ⇒ 真机实测：胶囊被顶到很下面、还盖住第一本书的标题（用户：「位置太下了吧」）
+  //   ⇒ 现在必须是【ZStack 叠胶囊 + 列表内容顶部留白】⭐⭐⭐⭐⭐
+  ok(/ZStack\(alignment: \.top\) \{[\s\S]{0,400}?list[\s\S]{0,200}?filterBar[\s\S]{0,40}?\}/.test(explore),
+     '① ⭐⭐⭐ 胶囊叠在 ZStack 上、列表占满整个区域（内容从胶囊底下滚过去）');
+  ok(/\.contentMargins\(\.top, filters\.isEmpty \? 0 : 44, for: \.scrollContent\)/.test(explore),
+     '① ⭐⭐ 列表【内容】顶部留白 44pt（第一本书从胶囊下面开始；没有筛选项时留 0）');
+  ok(!/list\s*\n\s*\.overlay\(alignment: \.top\) \{ filterBar \}/.test(explore),
+     '① ⭐⭐⭐ 不许退回 build398 那个错法（list.overlay + safeAreaInset ⇒ 胶囊太下、盖住标题）');
   ok(!/VStack\(spacing: 0\) \{\s*\n\s*picker\s*\n\s*filterBar\s*\n\s*list/.test(explore),
      '① ⭐⭐⭐ 不许退回「占位行」（那样列表被顶下去、滚到下面就看不到筛选了）');
-  const m1 = explore.replace('.overlay(alignment: .top) { filterBar }', '');
-  ok(!/\.overlay\(alignment: \.top\) \{ filterBar \}/.test(m1), '① 变异：摘掉悬浮 ⇒ 会被上面那条抓住');
+  const m1 = explore.replace('filterBar', 'Color.clear');
+  ok(!/ZStack\(alignment: \.top\) \{[\s\S]{0,400}?list[\s\S]{0,200}?filterBar/.test(m1), '① 变异：摘掉悬浮 ⇒ 会被上面那条抓住');
 }
 
 console.log('\n── ② 分类页要有返回按钮 + 边缘返回手势 ──');

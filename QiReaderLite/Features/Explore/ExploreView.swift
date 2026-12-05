@@ -111,14 +111,17 @@ struct ExploreView: View {
             VStack(spacing: 0) {
                 picker
                 // ⭐⭐⭐⭐⭐ **筛选胶囊行【悬浮】在列表之上**（2026-12-05 用户：「筛选按钮应该要悬浮的」）⭐⭐⭐⭐⭐
-                //   ⚠️ 以前它是一个占位的行 ⇒ 列表被它往下顶 ⇒ 滚到下面就看不到筛选了
-                //   ⇒ 现在：叠在列表上面（列表内容从它底下滚过去）⭐⭐⭐
-                //   ⇒ 列表顶部留出它的高度（`safeAreaInset`）⇒ 第一本书不会被挡住 ⭐⭐⭐
-                list
-                    .overlay(alignment: .top) { filterBar }
-                    .safeAreaInset(edge: .top) {
-                        Color.clear.frame(height: filters.isEmpty ? 0 : 44)
-                    }
+                //   ⚠️⚠️⚠️ **第一版做错了**（`list.overlay` + `safeAreaInset`）：
+                //     真机实测 ⇒ 胶囊被顶到**很下面**、还**盖住第一本书的标题**
+                //     （用户：「位置太下了吧」）⭐⭐⭐⭐⭐
+                //   ⇒ 现在：胶囊叠在【ZStack】上、列表**占满整个区域**，
+                //     列表**内容**顶部留白（`contentMargins`）
+                //     ⇒ 胶囊贴着导航栏、第一本书从它下面开始、滚起来内容从它底下过 ⭐⭐⭐
+                ZStack(alignment: .top) {
+                    list
+                        .contentMargins(.top, filters.isEmpty ? 0 : 44, for: .scrollContent)
+                    filterBar
+                }
             }
         }
         .navigationTitle(current?.bookSourceName ?? "发现")
