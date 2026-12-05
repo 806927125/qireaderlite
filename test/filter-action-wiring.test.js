@@ -113,9 +113,15 @@ console.log('\n=== 6. 变异对照（改坏 ⇒ 必须红） ===');
   ok(!/Self\.invalidateKindsCache\(source:\s*source\)/.test(m3), '★ 变异③（不清缓存）⇒ 被抓住');
 
   // ④ 缓存键不读站方变量槽
-  const m4 = svc.replace(/SourceVariables\.variable\(for: source\.bookSourceUrl\)/, '""');
-  ok(!/SourceVariables\.variable\(for: source\.bookSourceUrl\)/.test(m4)
-     && /SourceVariables\.effectiveVars/.test(m4), '★ 变异④（缓存键不读站方变量槽）⇒ 被抓住');
+  // ⚠️ 2026-12-05：原来这条变异是「替换文件里第一处 variable(for:)」
+  //   ⇒ 而 stationBaseURL 里也新加了一处 ⇒ 变异打到了它身上 ⇒ 假红
+  //   ⇒ 现在：锚到【缓存键那个 for raw in [...]】上（唯一）⭐⭐⭐
+  const cacheKeyRe = /for raw in \[SourceVariables\.effectiveVars\(for: source\.bookSourceUrl\),\s*SourceVariables\.variable\(for: source\.bookSourceUrl\)\]/;
+  ok(cacheKeyRe.test(svc),
+     '★ 缓存键同时读【书源变量槽 + 站方变量槽】（2026-11-21 真机「筛选键没用」实证）');
+  const m4 = svc.replace(cacheKeyRe, 'for raw in [SourceVariables.effectiveVars(for: source.bookSourceUrl)]');
+  ok(!cacheKeyRe.test(m4) && /SourceVariables\.effectiveVars/.test(m4),
+     '★ 变异④（缓存键不读站方变量槽）⇒ 被抓住');
 
   // ⑤ 通用性：不优先执行站方 action
   const sheet = strip(read('QiReaderLite/Features/Explore/ExploreView.swift'));
