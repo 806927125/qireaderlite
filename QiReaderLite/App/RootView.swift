@@ -2,6 +2,8 @@ import SwiftUI
 
 struct RootView: View {
     @State private var tab = 0
+    /// ⭐⭐⭐ **全局主题**（壁纸 + 强调色）：改动后靠 `.id(revision)` 整棵重画 ⭐⭐⭐
+    @ObservedObject private var appTheme = AppThemeStore.shared
     /// 外壳外观：浅色 / 深色 / 跟随系统（默认跟随系统）
     @AppStorage(ShellAppearance.key) private var shellAppearance: String = ShellAppearance.auto
     /// ⚠️ 这里读到的是**系统**外观（`.preferredColorScheme` 施加在下面的 TabView 上，不影响本层）
@@ -35,6 +37,9 @@ struct RootView: View {
                 .tag(3)
         }
         .tint(Theme.accent)
+        // ⭐⭐⭐ 全局主题改了 ⇒ 整棵重画（`Theme.accent` 是静态读 UserDefaults 的，不会自己刷新）⭐⭐⭐
+        //   ⚠️ 只在【离开主题设置页】时才 bump ⇒ 不会把用户正在拖的色盘重建掉
+        .id(appTheme.revision)
         .preferredColorScheme(ShellAppearance.scheme(shellAppearance))
         // ⭐⭐⭐⭐⭐ **导航栏：玻璃**（星澜终端）⭐⭐⭐⭐⭐
         //   ⇒ `.toolbarColorScheme(scheme)` ⇒ 标题/按钮跟着外观走（深底浅字、浅底深字）⭐⭐⭐

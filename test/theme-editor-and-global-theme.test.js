@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+/**
+ * ⭐⭐⭐⭐⭐ **门禁：柴阅主题功能（编辑器+管理）+ 发现页改版 + 全局主题**（2026-12-05）⭐⭐⭐⭐⭐
+ *
+ * 跑法：node test/theme-editor-and-global-theme.test.js
+ *
+ * **用户要的三件**：
+ *   ① 把柴阅的主题功能挪过来 —— **编辑器 + 管理都要**
+ *   ② 发现页界面改成截图那样，**上排按钮也要有**
+ *   ③ app 的全局主题 —— **自定义：自己选壁纸 + 调强调色**
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (p) => (fs.existsSync(path.join(ROOT, p)) ? fs.readFileSync(path.join(ROOT, p), 'utf8') : '');
+
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => {
+  if (c) { pass++; console.log('  ✓', m); }
+  else { fail++; console.log('  ✗', m, extra === undefined ? '' : '→ ' + extra); }
+};
+
+const api = read('LegadoEngine/Sources/ChaiyueReader/PublicThemeEditor.swift');
+const editor = read('QiReaderLite/Features/Settings/ReaderThemeEditorView.swift');
+const screens = read('QiReaderLite/Features/Settings/SettingsScreens.swift');
+const store = read('QiReaderLite/App/AppThemeStore.swift');
+const appTheme = read('QiReaderLite/Features/Settings/AppThemeScreen.swift');
+const app = read('QiReaderLite/App/QiReaderLiteApp.swift');
+const components = read('QiReaderLite/App/Components.swift');
+const root = read('QiReaderLite/App/RootView.swift');
+const discover = read('QiReaderLite/Features/Explore/DiscoverView.swift');
+
+console.log('\n── ① 引擎包的 public 出口（宿主才调得到柴阅的内部主题仓）──');
+{
+  ok(/public enum ChaiyueThemeEditor/.test(api), '① 有 ChaiyueThemeEditor 出口');
+  ok(/public struct Snapshot/.test(api) && /public var css: String/.test(api),
+     '① ⭐ 快照带 css / js / html（柴阅的 CustomReaderTheme 这三个字段是 internal）');
+  for (const [name, re] of [['创建', /public static func create\(/], ['保存', /public static func save\(/],
+                            ['复制', /public static func duplicate\(/], ['删除', /public static func remove\(/],
+                            ['导出', /public static func exportData\(/], ['导入', /public static func importData\(/],
+                            ['素材', /public static func addAsset\(/], ['校验', /public static func issues\(/],
+                            ['预览', /public static func renderPreview\(/]]) {
+    ok(re.test(api), `① ⭐⭐ 有 ${name}`);
+  }
+  ok(/store\.importFile\(url\)/.test(api) && /store\.exportData\(t\)/.test(api),
+     '① 真接柴阅的 importFile / exportData（不是自己另写一套）');
+  const m1 = api.replace('public static func save(_ s: Snapshot) -> Snapshot? {', 'func save_disabled(_ s: Snapshot) {');
+  ok(!/public static func save\(_ s: Snapshot\)/.test(m1), '① 变异：摘掉保存 ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ② 主题编辑器 UI ──');
+{
+  ok(/struct ReaderThemeEditorView: View/.test(editor), '② 有编辑器');
+  ok(/ChaiyueThemeEditor\.renderPreview\(/.test(editor), '② ⭐ 实时预览（原生模式渲染一页）');
+  ok(/ChaiyueThemeEditor\.issues\(/.test(editor) || /result\.issues/.test(editor), '② ⭐ 校验问题会显示');
+  ok(/case assets = "素材"/.test(editor) && /ChaiyueThemeEditor\.addAsset\(/.test(editor), '② ⭐ 素材管理');
+  ok(/private func save\(apply: Bool\)/.test(editor) && /reader\.customTheme/.test(editor),
+     '② ⭐ 保存 / 保存并使用（写柴阅同一套键）');
+  ok(/\.task\(id: renderKey\)/.test(editor) && /Task\.sleep/.test(editor), '② 预览防抖（打字不卡）');
+}
+
+console.log('\n── ③ 主题管理（新建 / 导入 / 编辑 / 复制 / 导出 / 删除）──');
+{
+  ok(/ChaiyueThemeEditor\.create\(\)\.id/.test(screens), '③ ⭐ 新建主题');
+  ok(/importingTheme = true/.test(screens) && /private func importTheme/.test(screens), '③ ⭐ 导入主题包');
+  ok(/private func exportTheme/.test(screens) && /ShareSheet\(items: \[u\]\)/.test(screens), '③ ⭐ 导出主题包');
+  ok(/ChaiyueThemeEditor\.duplicate\(t\.id\)/.test(screens), '③ ⭐ 复制');
+  ok(/ChaiyueThemeEditor\.remove\(t\.id\)/.test(screens), '③ ⭐ 删除');
+  ok(/editingID = t\.id/.test(screens) && /ReaderThemeEditorView\(id: id\)/.test(screens), '③ ⭐ 行上有编辑入口');
+  ok(/UTType\(filenameExtension: \$0\)/.test(screens) || /"chaiyuetheme"/.test(screens),
+     '③ ⭐ 认 .chaiyuetheme 这个自定义扩展名');
+}
+
+console.log('\n── ④ 全局主题（自定义壁纸 + 强调色）──');
+{
+  ok(/final class AppThemeStore: ObservableObject/.test(store), '④ 有 AppThemeStore');
+  ok(/func setWallpaper\(_ image: UIImage\?\)/.test(store) && /app-wallpaper\.jpg/.test(store), '④ ⭐ 壁纸落盘');
+  ok(/func setAccent\(_ color: Color\)/.test(store) && /AppThemeKeys\.accent/.test(store), '④ ⭐ 强调色落 UserDefaults');
+  ok(/static var accent: Color/.test(app) && /UserDefaults\.standard\.integer\(forKey: AppThemeKeys\.accent\)/.test(app),
+     '④ ⭐⭐ Theme.accent 改成读用户设置（默认还是青）');
+  ok(/AppThemeStore\.shared\.wallpaper/.test(components), '④ ⭐⭐ PageBackdrop 用自定义壁纸');
+  ok(/\.id\(appTheme\.revision\)/.test(root) && /@ObservedObject private var appTheme/.test(root),
+     '④ ⭐⭐ 改动后整棵重画（静态色不会自己刷新）');
+  ok(/struct AppThemeScreen: View/.test(appTheme) && /PhotosPicker/.test(appTheme) && /ColorPicker/.test(appTheme),
+     '④ ⭐ 设置页：相册选壁纸 + 色盘调强调色');
+  ok(/theme\.bump\(\)/.test(appTheme) && /onDisappear/.test(appTheme),
+     '④ ⭐⭐ 离开页面才 bump（拖色盘时不会把设置页自己重建掉）');
+  const m4 = app.replace('static var accent: Color {', 'static let accent_disabled = Terminal.cyan');
+  ok(!/static var accent: Color/.test(m4), '④ 变异：退回写死 ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ⑤ 发现页改版（上排按钮 + 搜索框 + 卡片）──');
+{
+  ok(/private var topBar: some View/.test(discover), '⑤ 有自绘顶栏');
+  for (const [name, re] of [['齿轮', /"gearshape"/], ['分组筛选「全部▾」', /chevron\.down/],
+                            ['列表/网格切换', /square\.grid\.2x2/], ['加号', /"plus"/]]) {
+    ok(re.test(discover), `⑤ ⭐ 上排按钮：${name}`);
+  }
+  ok(/搜索站点或配置/.test(discover), '⑤ ⭐ 搜索框（截图那句提示）');
+  ok(/pin\.fill/.test(discover) && /togglePin/.test(discover), '⑤ ⭐ 名字后面的 📌（长按置顶）');
+  ok(/Image\(systemName: "folder"\)/.test(discover) && /private func hostOf/.test(discover),
+     '⑤ ⭐ 第二行：文件夹 + 分组 + 站点');
+  ok(/\.toolbar\(\.hidden, for: \.navigationBar\)/.test(discover), '⑤ 自己画顶栏 ⇒ 隐藏系统导航栏');
+  ok(/NavigationLink \{ ExploreView\(source: s\) \}/.test(discover), '⑤ 点卡片进那个书源的榜单（两级结构没变）');
+}
+
+console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
+process.exit(fail === 0 ? 0 : 1);

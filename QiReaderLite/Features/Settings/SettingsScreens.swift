@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import ChaiyueReader
+import UniformTypeIdentifiers
 
 // ══════════════════════════════════════════════════════════════════
 //  ⭐⭐⭐⭐⭐ **App 设置区 = 柴阅的「一页一个独立子页」** ⭐⭐⭐⭐⭐
@@ -445,6 +446,30 @@ struct ReaderThemesScreen: View {
             //   ⚠️ 装进来后落在「自定义主题」区（CSS/JS 主题 ⇒ 柴阅的 `ThemeStore` 管）⭐⭐⭐
             presetThemesSection
 
+            // ⭐⭐⭐ **主题管理**：新建 / 导入（2026-12-05）⭐⭐⭐
+            VStack(spacing: 0) {
+                Button {
+                    editingID = ChaiyueThemeEditor.create().id
+                } label: {
+                    SettingsRow(icon: "plus.circle", title: "新建主题", subtitle: "从空白样式表开始", tint: Theme.tagOrange)
+                }
+                .buttonStyle(.plain)
+                Rectangle().fill(Theme.ink.opacity(0.07)).frame(height: 1).padding(.leading, 36)
+                Button { importingTheme = true } label: {
+                    SettingsRow(icon: "square.and.arrow.down", title: "导入主题包", subtitle: ".chaiyuetheme / .css / .html", tint: Theme.tagBlue)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .glassCard(cornerRadius: 16, strong: true)
+
+            if let themeMessage {
+                Text(themeMessage)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.sub)
+                    .padding(.horizontal, 4)
+            }
+
             // ⭐⭐⭐ **柴阅的自定义主题**（CSS/JS 主题 ⇒ `ThemeStore` 管）⭐⭐⭐
             //   自定义主题的编辑/导入在**柴阅自己的「外观」面板**里（`StylePanel` → 主题小页纸）⭐⭐⭐
             //   ⇒ 这里只负责**选用**（写 `reader.customTheme` ⇒ 盖过内置主题）⭐⭐⭐
@@ -465,6 +490,33 @@ struct ReaderThemesScreen: View {
                 .glassCard(cornerRadius: 16, strong: true)
             }
         }
+        // ⭐⭐⭐ **主题编辑器 / 导入 / 导出**（2026-12-05）⭐⭐⭐
+        .navigationDestination(isPresented: Binding(get: { editingID != nil },
+                                                   set: { if !$0 { editingID = nil } })) {
+            if let id = editingID { ReaderThemeEditorView(id: id) }
+        }
+        .fileImporter(isPresented: $importingTheme,
+                      allowedContentTypes: Self.themeTypes,
+                      allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first { importTheme(url) }
+        }
+        .sheet(isPresented: Binding(get: { exportURL != nil },
+                                    set: { if !$0 { exportURL = nil } })) {
+            if let u = exportURL { ShareSheet(items: [u]) }
+        }
+    }
+
+    /// 导入一个主题包（zip / 旧版 JSON / .css / .html）
+    private func importTheme(_ url: URL) {
+        let needsScope = url.startAccessingSecurityScopedResource()
+        defer { if needsScope { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            let theme = try ChaiyueThemeEditor.importData(data, fileName: url.lastPathComponent)
+            themeMessage = "已导入「\(theme.name)」"
+        } catch {
+            themeMessage = "导入失败：\(error.localizedDescription)"
+        }
     }
 
     /// ⭐⭐⭐ 柴阅主题仓里的自定义主题（`@Observable` ⇒ 读了就会自动刷新）⭐⭐⭐
@@ -474,6 +526,18 @@ struct ReaderThemesScreen: View {
 
     /// 柴阅的主题包仓（装入后下面的「自定义主题」区会自动刷新）
     private var themeStore: ReaderThemeStore { ReaderThemeStore.shared }
+
+    // ⭐⭐⭐ **主题管理**（2026-12-05 用户：「编辑器 + 管理都要」）⭐⭐⭐
+    @State private var editingID: String?
+    @State private var importingTheme = false
+    @State private var exportURL: URL?
+    @State private var themeMessage: String?
+
+    /// 主题包能选的文件类型（`.chaiyuetheme` 是自定义扩展名 ⇒ 用 UTType(filenameExtension:)）
+    private static var themeTypes: [UTType] {
+        [.data, .zip, .json, .plainText, .html]
+            + ["chaiyuetheme", "css"].compactMap { UTType(filenameExtension: $0) }
+    }
 
     /// 可用的内置包数量（柴阅有 9 个预设，其中 2 个（海贼王 / 蜡笔小新）仓库里没放包 ⇒ 不可用）
     private var availablePresetCount: Int { ChaiyuePresetThemes.all.filter { $0.isAvailable }.count }
@@ -583,6 +647,15 @@ struct ReaderThemesScreen: View {
 
     private func customThemeRow(_ t: CustomReaderTheme) -> some View {
         HStack(spacing: 12) {
+            // ⭐⭐⭐ 编辑入口（2026-12-05 主题管理）
+            Button { editingID = t.id } label: {
+                Image(systemName: "pencil")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(Theme.ink.opacity(0.07))
@@ -611,6 +684,36 @@ struct ReaderThemesScreen: View {
         .onTapGesture {
             customTheme = t.id
             darkTheme = t.id
+        }
+        // ⭐⭐⭐ **主题管理**：编辑 / 复制 / 导出 / 删除（2026-12-05）⭐⭐⭐
+        .contextMenu {
+            Button { editingID = t.id } label: { Label("编辑", systemImage: "pencil") }
+            Button {
+                _ = ChaiyueThemeEditor.duplicate(t.id)
+                themeMessage = "已复制一份"
+            } label: { Label("复制", systemImage: "doc.on.doc") }
+            Button { exportTheme(t.id) } label: { Label("导出主题包", systemImage: "square.and.arrow.up") }
+            Button(role: .destructive) {
+                ChaiyueThemeEditor.remove(t.id)
+                if customTheme == t.id { customTheme = "" }
+                themeMessage = "已删除"
+            } label: { Label("删除", systemImage: "trash") }
+        }
+    }
+
+    /// 导出成 .chaiyuetheme 交给系统分享面板
+    private func exportTheme(_ id: String) {
+        guard let data = try? ChaiyueThemeEditor.exportData(id) else {
+            themeMessage = "导出失败"
+            return
+        }
+        let name = (ChaiyueThemeEditor.snapshot(id)?.name ?? "theme") + ".chaiyuetheme"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            try data.write(to: url, options: .atomic)
+            exportURL = url
+        } catch {
+            themeMessage = "导出失败：\(error.localizedDescription)"
         }
     }
 

@@ -33,11 +33,24 @@ extension Theme {
 ///    栖阅那种高饱和插画正是为此存在的，所以这里加了彩色光斑来给玻璃"咬东西"。
 struct PageBackdrop: View {
     var body: some View {
-        // ⭐⭐⭐⭐⭐ **换成「星澜终端」深空背景**（2026-11-24）⭐⭐⭐⭐⭐
-        //   ⇒ 深空底 + 星点 + 三个漂移光球（原型）⭐⭐⭐
-        //   ⇒ ⚠️ 光斑**一律径向渐变、绝不 `.blur()`** ⇒ 零模糊成本 ⇒ 不会触发
-        //      「scene-update watchdog」那个真机死机坑 ⭐⭐⭐
-        TerminalBackdrop()
+        // ⭐⭐⭐⭐⭐ **全局主题：用户自定义了壁纸就用壁纸**（2026-12-05）⭐⭐⭐⭐⭐
+        //   ⚠️ 壁纸上要盖一层很淡的纸色 ⇒ 玻璃卡片上的字才看得清 ⭐⭐⭐
+        if let wp = AppThemeStore.shared.wallpaper {
+            ZStack {
+                Image(uiImage: wp)
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                Terminal.pageBottom.opacity(0.28)
+                    .ignoresSafeArea()
+            }
+        } else {
+            // ⭐⭐⭐⭐⭐ **默认「星澜终端」深空背景**（2026-11-24）⭐⭐⭐⭐⭐
+            //   ⇒ 深空底 + 星点 + 三个漂移光球（原型）⭐⭐⭐
+            //   ⇒ ⚠️ 光斑**一律径向渐变、绝不 `.blur()`** ⇒ 零模糊成本 ⇒ 不会触发
+            //      「scene-update watchdog」那个真机死机坑 ⭐⭐⭐
+            TerminalBackdrop()
+        }
     }
 }
 

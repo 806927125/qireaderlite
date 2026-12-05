@@ -113,6 +113,16 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                     }
 
+                    // ⭐⭐⭐ 全局主题：壁纸 + 强调色（2026-12-05）
+                    settingsGroup {
+                        NavigationLink {
+                            AppThemeScreen()
+                        } label: {
+                            rowLabel("paintpalette", "全局主题", "壁纸 · 强调色", Theme.tagPurple)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     // 外观：外壳的深浅色（阅读器有自己那一套，不受这一项影响）
                     settingsGroup {
                         Menu {

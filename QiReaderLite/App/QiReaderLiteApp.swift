@@ -147,8 +147,12 @@ enum Theme {
     static let ink = Terminal.ink
     /// 次级文字
     static let sub = Terminal.dim
-    /// 主强调色（青 #7dd3fc）
-    static let accent = Terminal.cyan
+    /// ⭐⭐⭐ **主强调色**（默认青 #7dd3fc；用户在「设置 → 全局主题」里改过就用那套）⭐⭐⭐
+    ///   ⚠️ 改成【静态读 UserDefaults】⇒ SwiftUI 不会自己刷新 ⇒ 靠 RootView 的 `.id(appTheme.revision)` 重画 ⭐⭐⭐
+    static var accent: Color {
+        let raw = UserDefaults.standard.integer(forKey: AppThemeKeys.accent)
+        return raw == 0 ? Terminal.cyan : Color(uiColor: UIColor(appHex: UInt32(truncatingIfNeeded: raw)))
+    }
     /// 分隔线（白描边）
     static let line = Terminal.edge
 }
