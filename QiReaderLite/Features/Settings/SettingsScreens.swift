@@ -71,6 +71,46 @@ struct SettingsRow: View {
     }
 }
 
+/// ⭐⭐⭐⭐⭐ **不可点的那一行**（给 PhotosPicker / ColorPicker / 外层 Button 当 label 用）⭐⭐⭐⭐⭐
+///
+/// ⚠️⚠️⚠️ **2026-12-06 真机实证**：`SettingsRow` 自己就是个 `Button`
+///   ⇒ 把它塞进 `PhotosPicker` / `ColorPicker` / 外层 `Button` 的 label 里
+///   ⇒ **内层按钮把点按吃掉** ⇒ 外层根本不触发
+///   ⇒ 症状：「壁纸选了没反应」「色盘点不开」「恢复默认点了没反应」⭐⭐⭐
+struct SettingsRowLabel: View {
+    let icon: String
+    let title: String
+    var subtitle: String? = nil
+    var tint: Color = Theme.tagBlue
+    var dimmed = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 17))
+                .foregroundStyle(dimmed ? Theme.sub.opacity(0.5) : tint)
+                .frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15))
+                    .foregroundStyle(dimmed ? Theme.sub : Theme.ink)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.sub)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 6)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.sub.opacity(0.6))
+        }
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
+    }
+}
+
 /// 一行开关（柴阅 `ToggleRow`）。
 struct SettingsToggleRow: View {
     let icon: String
@@ -448,15 +488,16 @@ struct ReaderThemesScreen: View {
 
             // ⭐⭐⭐ **主题管理**：新建 / 导入（2026-12-05）⭐⭐⭐
             VStack(spacing: 0) {
+                // ⚠️ label 里必须用【不可点】的 SettingsRowLabel（SettingsRow 自己是 Button ⇒ 会把点按吃掉）⭐⭐⭐
                 Button {
                     editingID = ChaiyueThemeEditor.create().id
                 } label: {
-                    SettingsRow(icon: "plus.circle", title: "新建主题", subtitle: "从空白样式表开始", tint: Theme.tagOrange)
+                    SettingsRowLabel(icon: "plus.circle", title: "新建主题", subtitle: "从空白样式表开始", tint: Theme.tagOrange)
                 }
                 .buttonStyle(.plain)
                 Rectangle().fill(Theme.ink.opacity(0.07)).frame(height: 1).padding(.leading, 36)
                 Button { importingTheme = true } label: {
-                    SettingsRow(icon: "square.and.arrow.down", title: "导入主题包", subtitle: ".chaiyuetheme / .css / .html", tint: Theme.tagBlue)
+                    SettingsRowLabel(icon: "square.and.arrow.down", title: "导入主题包", subtitle: ".chaiyuetheme / .css / .html", tint: Theme.tagBlue)
                 }
                 .buttonStyle(.plain)
             }

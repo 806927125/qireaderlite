@@ -74,7 +74,6 @@ struct DiscoverView: View {
             PageBackdrop()
 
             VStack(spacing: 0) {
-                topBar
                 searchField
                 if usable.isEmpty {
                     EmptyHint(icon: "safari",
@@ -89,80 +88,61 @@ struct DiscoverView: View {
                 }
             }
         }
-        // ⭐ 自己画顶栏 ⇒ 隐藏系统导航栏（push 出去的页面不受影响）
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("发现")
+        .navigationBarTitleDisplayMode(.inline)
+        // ⭐⭐⭐ **顶栏那排按钮放进【系统导航栏】**（2026-12-06 用户：「发现上面按钮显示 bug」）⭐⭐⭐
+        //   ⚠️⚠️⚠️ 原来是自己画顶栏 + 隐藏导航栏 ⇒ 内容顶到屏幕最上沿
+        //     ⇒ 齿轮 / 标题 / 胶囊**被状态栏和灵动岛盖住**（真机截图实证）⭐⭐⭐
+        //   ⇒ 改用 toolbar：安全区由系统管，按钮在系统玻璃里（单层，不再自己叠玻璃）⭐⭐⭐
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { gearButton }
+            ToolbarItem(placement: .topBarTrailing) { trailingCapsule }
+        }
         .navigationDestination(isPresented: $showSources) { SourcesView() }
     }
 
-    // MARK: - 顶栏（截图那排按钮）
+    // MARK: - 顶栏（截图那排按钮 · 放进系统导航栏）
 
-    private var topBar: some View {
-        HStack(spacing: 10) {
-            // 齿轮 ⇒ 书源管理
-            Button { showSources = true } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 44)
-                    .glassCapsule()
-            }
-            .buttonStyle(.plain)
+    /// 齿轮 ⇒ 书源管理
+    private var gearButton: some View {
+        Button { showSources = true } label: {
+            Image(systemName: "gearshape")
+                .font(.system(size: 16, weight: .medium))
+        }
+    }
 
-            Text("发现")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-
-            Spacer(minLength: 0)
-
-            // 右侧胶囊：分组筛选 + 列表/网格 + 加号
-            HStack(spacing: 0) {
-                Menu {
-                    ForEach(groups, id: \.self) { g in
-                        Button { group = g } label: {
-                            HStack {
-                                Text(g)
-                                if g == group { Image(systemName: "checkmark") }
-                            }
+    /// 右侧那排：分组筛选「全部▾」+ 列表/网格 + 加号
+    private var trailingCapsule: some View {
+        HStack(spacing: 6) {
+            Menu {
+                ForEach(groups, id: \.self) { g in
+                    Button { group = g } label: {
+                        HStack {
+                            Text(g)
+                            if g == group { Image(systemName: "checkmark") }
                         }
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(group)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Theme.ink)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Theme.sub)
-                    }
-                    .padding(.leading, 14)
-                    .padding(.trailing, 8)
-                    .frame(height: 44)
-                    .contentShape(Rectangle())
                 }
-
-                Button { grid.toggle() } label: {
-                    Image(systemName: grid ? "square.grid.2x2" : "list.bullet")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Theme.ink)
-                        .frame(width: 40, height: 44)
-                        .contentShape(Rectangle())
+            } label: {
+                HStack(spacing: 4) {
+                    Text(group)
+                        .font(.system(size: 14, weight: .medium))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
                 }
-                .buttonStyle(.plain)
-
-                Button { showSources = true } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(Theme.ink)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
             }
-            .glassCapsule()
+
+            Button { grid.toggle() } label: {
+                Image(systemName: grid ? "square.grid.2x2" : "list.bullet")
+                    .font(.system(size: 16, weight: .medium))
+            }
+
+            Button { showSources = true } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .medium))
+            }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
     }
 
     // MARK: - 搜索框

@@ -94,13 +94,31 @@ console.log('\n── ④ 全局主题（自定义壁纸 + 强调色）──');
   ok(/@ObservedObject private var appTheme = AppThemeStore\.shared/.test(components)
      && /if let wp = appTheme\.wallpaper/.test(components),
      '④ ⭐⭐⭐ PageBackdrop 盯住主题 ⇒ 换壁纸**立刻**生效（不用等离开设置页）');
+  // ⭐⭐⭐ 2026-12-06 真机实证：SettingsRow 自己是 Button ⇒ 塞进 Picker/Button 的 label 会把点按吃掉
+  ok(/struct SettingsRowLabel: View/.test(screens),
+     '④ ⭐⭐⭐ 有【不可点】的 SettingsRowLabel（SettingsRow 自己是 Button）');
+  const pickerLabels = (appTheme.match(/PhotosPicker[\s\S]{0,220}?SettingsRowLabel/g) || []).length
+     + (appTheme.match(/ColorPicker[\s\S]{0,220}?SettingsRowLabel/g) || []).length;
+  ok(pickerLabels >= 2, '④ ⭐⭐⭐ 相册 / 色盘的 label 用的是不可点那版（否则点了没反应）', `只找到 ${pickerLabels} 处`);
+  ok(!/PhotosPicker[\s\S]{0,220}?SettingsRow\(/.test(appTheme) && !/ColorPicker[\s\S]{0,220}?SettingsRow\(/.test(appTheme),
+     '④ ⭐⭐⭐ 不许把 SettingsRow（Button）塞进 Picker 的 label');
+  ok(/从相册选图片/.test(appTheme) && /从文件选图片/.test(appTheme) && /pickingFile/.test(appTheme),
+     '④ ⭐⭐⭐ 自己的图片：相册 + 文件两条路都能选');
   const m4 = app.replace('static var accent: Color {', 'static let accent_disabled = Terminal.cyan');
   ok(!/static var accent: Color/.test(m4), '④ 变异：退回写死 ⇒ 会被上面那条抓住');
 }
 
 console.log('\n── ⑤ 发现页改版（上排按钮 + 搜索框 + 卡片）──');
 {
-  ok(/private var topBar: some View/.test(discover), '⑤ 有自绘顶栏');
+  // ⭐⭐⭐ 2026-12-06 用户：「发现上面按钮显示 bug」⇒ 自绘顶栏被状态栏/灵动岛盖住
+  //   ⇒ 改用【系统导航栏 toolbar】⇒ 安全区由系统管
+  ok(/ToolbarItem\(placement: \.topBarLeading\)/.test(discover)
+     && /ToolbarItem\(placement: \.topBarTrailing\)/.test(discover),
+     '⑤ ⭐⭐⭐ 上排按钮放进系统导航栏（安全区由系统管 ⇒ 不会被状态栏盖住）');
+  ok(/\.navigationTitle\("发现"\)/.test(discover) && /navigationBarTitleDisplayMode\(\.inline\)/.test(discover),
+     '⑤ ⭐ 标题也在导航栏里');
+  ok(!/private var topBar: some View/.test(discover),
+     '⑤ ⭐⭐⭐ 不许退回自绘顶栏（那会被状态栏盖住）');
   for (const [name, re] of [['齿轮', /"gearshape"/], ['分组筛选「全部▾」', /chevron\.down/],
                             ['列表/网格切换', /square\.grid\.2x2/], ['加号', /"plus"/]]) {
     ok(re.test(discover), `⑤ ⭐ 上排按钮：${name}`);
@@ -109,7 +127,7 @@ console.log('\n── ⑤ 发现页改版（上排按钮 + 搜索框 + 卡片）
   ok(/pin\.fill/.test(discover) && /togglePin/.test(discover), '⑤ ⭐ 名字后面的 📌（长按置顶）');
   ok(/Image\(systemName: "folder"\)/.test(discover) && /private func hostOf/.test(discover),
      '⑤ ⭐ 第二行：文件夹 + 分组 + 站点');
-  ok(/\.toolbar\(\.hidden, for: \.navigationBar\)/.test(discover), '⑤ 自己画顶栏 ⇒ 隐藏系统导航栏');
+  ok(!/\.toolbar\(\.hidden, for: \.navigationBar\)/.test(discover), '⑤ ⭐⭐⭐ 不许隐藏导航栏');
   ok(/NavigationLink \{ ExploreView\(source: s\) \}/.test(discover), '⑤ 点卡片进那个书源的榜单（两级结构没变）');
   // ⭐⭐⭐ 2026-12-06：用户「圆角弧度跟截图不一致」「下拉的右边方块条不在边缘上」
   ok(/\.glassCard\(cornerRadius: 24\)/.test(discover),
