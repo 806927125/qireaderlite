@@ -6,6 +6,8 @@ struct QiReaderLiteApp: App {
     /// ⭐⭐⭐ 浏览器入口（引擎 → 主线程 → SwiftUI 的桥梁）⭐⭐⭐
     @StateObject private var browserPresenter = BrowserPresenter.shared
     @StateObject private var library = LibraryStore()
+    /// ⭐⭐⭐ **开屏动画**（2026-12-06 · 每次冷启动都播）⭐⭐⭐
+    @StateObject private var splash = SplashPresenter.shared
     /// 液态玻璃浓度（用户可调）—— 0 最透，1 最实
     @AppStorage(GlassTintStore.key) private var glassTintPercent: Double = 45
 
@@ -74,6 +76,17 @@ struct QiReaderLiteApp: App {
                 //   ⇒ ⚠️ **阅读正文不受影响**：阅读器那层自己 `.preferredColorScheme`，纸色主题是写死的颜色 ⭐⭐⭐
                 .environmentObject(sources)
                 .environmentObject(library)
+                // ⭐⭐⭐⭐⭐ **开屏动画盖在最上面**（2026-12-06）⭐⭐⭐⭐⭐
+                //   ⇒ 播完 / 点一下跳过 / 减弱动态效果开着 ⇒ 撤掉这一层露出首页
+                //   ⇒ 配色读设置（默认青瓷）；设置页里改了 + 点「重播开屏」立刻能看
+                .overlay {
+                    if splash.showing {
+                        SplashScreen(palette: SplashSettings.palette) {
+                            splash.dismiss()
+                        }
+                        .transition(.opacity)
+                    }
+                }
                 // ⭐⭐⭐ **文件 / 分享进来的书源**（2026-10-26）
                 //   ⇒ 以前**没有这个入口** ⇒ 文件送进来了没人接 ⇒ 静默无反应（「选中打不开」）⭐⭐⭐
                 // ⭐⭐⭐ **按类型分流**（2026-12-06 用户：「文件管理的文件导不进去」）⭐⭐⭐

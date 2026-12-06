@@ -86,6 +86,10 @@ declare -a GATES=(
   #   ⇒ 卡片入场 / 放大转场 / 按压回弹 + 图标弹跳 / 数字滚动 + 骨架高光
   #   ⇒ 铁律：动效只用图层变换（不许 .blur / drawingGroup）；「减弱动态效果」开着就全关 ★★★★★
   "motion-effects:test/motion-effects.test.js"
+  # ★★★★★ **开屏动画必须照原型逐字还原**（2026-12-06 用户：「按照这个做个开屏动画，要青绿米白的这个」）★★★★★
+  #   ⇒ 时间线表（delay/duration/曲线）+ 三套配色数值 + 书页线稿控制点，一个字不许改
+  #   ⇒ 驱动方式必须是 TimelineView(.animation)：用 withAnimation 驱动时钟会丢中间关键帧 ★★★★★
+  "splash-animation:test/splash-animation.test.js"
   # ★★★★★ **发现页：筛选要悬浮 + 分类页要有返回按钮与手势 + 分类按钮要液态玻璃**（2026-12-05）★★★★★
   "explore-floating-and-category-glass:test/explore-floating-and-category-glass.test.js"
   # ★★★★★ **批量选中导出 + 两套内置主题包（蜡笔小新/海贼王）+ 筛选条不再跳中间**（2026-12-05）★★★★★

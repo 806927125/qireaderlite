@@ -35,6 +35,8 @@ struct SettingsView: View {
     @AppStorage(GlassTintStore.key) private var glassTintPercent: Double = 45
     /// 外壳外观：浅色 / 深色 / 跟随系统
     @AppStorage(ShellAppearance.key) private var shellAppearance: String = ShellAppearance.auto
+    /// ⭐⭐⭐ **开屏配色**（青瓷 / 晨曦 / 暮色；默认青瓷）⭐⭐⭐
+    @AppStorage(SplashSettings.paletteKey) private var splashPaletteRaw: String = SplashPalette.celadon.rawValue
 
     var body: some View {
         ZStack {
@@ -119,6 +121,27 @@ struct SettingsView: View {
                             AppThemeScreen()
                         } label: {
                             rowLabel("paintpalette", "全局主题", "壁纸 · 强调色", Theme.tagPurple)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // ⭐⭐⭐ 开屏动画：配色三选一 + 重播（2026-12-06）⭐⭐⭐
+                    settingsGroup {
+                        Menu {
+                            Picker("开屏配色", selection: $splashPaletteRaw) {
+                                ForEach(SplashPalette.allCases) { p in
+                                    Text(p.title).tag(p.rawValue)
+                                }
+                            }
+                        } label: {
+                            rowLabel("sparkles", "开屏配色",
+                                     SplashPalette(rawValue: splashPaletteRaw)?.title ?? "青瓷 · 青绿米白",
+                                     Theme.tagGreen)
+                        }
+                        Button {
+                            SplashPresenter.shared.play()
+                        } label: {
+                            rowLabel("play.circle", "重播开屏", "看效果", Theme.tagBlue)
                         }
                         .buttonStyle(.plain)
                     }

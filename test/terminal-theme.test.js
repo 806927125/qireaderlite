@@ -54,6 +54,13 @@ const EXEMPT = [
   'App/TerminalTheme.swift',
   'App/LiquidGlass.swift',
   'App/GlassTint.swift',
+  // ⭐⭐⭐ **开屏动画自带三套配色**（2026-12-06 用户：「要青绿米白的这个」）⭐⭐⭐
+  //   ⇒ 原型的立意就是「墨色换成纸色」：开屏**故意不跟 App 主题走**
+  //   ⇒ 颜色全部来自 SplashPalette（青瓷/晨曦/暮色）+ 原型里写死的白（玻璃 / 高光 / 进度条底）
+  //   ⇒ 强行套深空皮肤会把开屏改成一片黑底 ⇒ 直接违背用户的要求 ⭐⭐⭐
+  'App/SplashScreen.swift',
+  'App/SplashPalette.swift',
+  'App/SplashTimeline.swift',
 ];
 // ⚠️⚠️⚠️ **阅读器整体豁免**（2026-11-24）⭐⭐⭐
 //   ⇒ 阅读器有**自己的一套「纸色配色」用户设置**（8 浅 + 8 深 + 跟随系统）⭐⭐⭐
