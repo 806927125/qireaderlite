@@ -12,6 +12,13 @@ struct RootView: View {
     /// 真正生效的那一套：设置写了就用设置，没写就跟随系统
     private var scheme: ColorScheme { ShellAppearance.scheme(shellAppearance) ?? systemScheme }
 
+    /// ⭐⭐⭐ **顶栏渐隐的起点色**：跟页面背景的【顶部】走
+    ///   ⇒ 有壁纸 = 壁纸顶边平均色；没有 = `Terminal.pageTop`（`TerminalBackdrop` 的顶色）⭐⭐⭐
+    private var topScrim: Color {
+        if let c = appTheme.wallpaperTopColor { return Color(uiColor: c) }
+        return Terminal.pageTop
+    }
+
     var body: some View {
         TabView(selection: $tab) {
             // ⭐⭐⭐⭐⭐ **「终端」首页**（2026-11-24 星澜终端换肤）⭐⭐⭐⭐⭐
@@ -55,11 +62,23 @@ struct RootView: View {
         //   ⚠️ 只在【离开主题设置页】时才 bump ⇒ 不会把用户正在拖的色盘重建掉
         .id(appTheme.revision)
         .preferredColorScheme(ShellAppearance.scheme(shellAppearance))
-        // ⭐⭐⭐⭐⭐ **导航栏：玻璃**（星澜终端）⭐⭐⭐⭐⭐
-        //   ⇒ `.toolbarColorScheme(scheme)` ⇒ 标题/按钮跟着外观走（深底浅字、浅底深字）⭐⭐⭐
-        //   ⇒ `.ultraThinMaterial` ⇒ 毛玻璃底 ⇒ 底下的背景隐约透出来 ⭐⭐⭐
-        .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
+        // ⭐⭐⭐⭐⭐ **导航栏：从上往下【渐隐】**（2026-12-06 用户：「顶部的这个能不能改成这种渐进的效果」）⭐⭐⭐⭐⭐
+        //   ⇒ 原来是 `.ultraThinMaterial` ⇒ 一条**硬边**的磨砂带，底边直接切到壁纸/内容（真机截图实证）
+        //   ⇒ 现在：上面是不透明的「页面顶部色」，**往下渐隐到透明** ⇒ 底边是虚的，内容从它底下穿过去
+        //   ⚠️ 起点色跟页面背景的【顶部】走：有壁纸就取壁纸顶边平均色（`wallpaperTopColor`），
+        //     否则浅色壁纸上会冒出一条不搭的色带 ⭐⭐⭐
+        //   ⚠️ 前 78% 保持不透明 ⇒ 标题/返回键仍然清楚；只在最底下那一小截淡出 ⭐
+        .toolbarBackground(
+            LinearGradient(
+                stops: [
+                    .init(color: topScrim.opacity(0.95), location: 0),
+                    .init(color: topScrim.opacity(0.95), location: 0.78),
+                    .init(color: topScrim.opacity(0), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom),
+            for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        // ⭐⭐⭐ `.toolbarColorScheme(scheme)` ⇒ 标题/按钮跟着外观走（深底浅字、浅底深字）⭐⭐⭐
         .toolbarColorScheme(scheme, for: .navigationBar)
         // ⭐⭐⭐ **标签栏【不要】再叠一层 material** ⭐⭐⭐
         //   ⇒ iOS 26 的 `TabView` 标签栏**本身就是系统液态玻璃**（自带高光和描边）⭐⭐⭐

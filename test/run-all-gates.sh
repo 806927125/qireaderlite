@@ -90,6 +90,10 @@ declare -a GATES=(
   #   ⇒ 时间线表（delay/duration/曲线）+ 三套配色数值 + 书页线稿控制点，一个字不许改
   #   ⇒ 驱动方式必须是 TimelineView(.animation)：用 withAnimation 驱动时钟会丢中间关键帧 ★★★★★
   "splash-animation:test/splash-animation.test.js"
+  # ★★★★★ **全 App 顶栏背景必须从上往下渐隐**（2026-12-06 用户：「顶部的这个能不能改成这种渐进的效果」）★★★★★
+  #   ⇒ 原来是 .ultraThinMaterial 硬边带子；现在上面不透明、往下淡到透明
+  #   ⇒ 起点色跟页面背景顶部走（有壁纸取壁纸顶边平均色）★★★★★
+  "navbar-gradient-fade:test/navbar-gradient-fade.test.js"
   # ★★★★★ **发现页：筛选要悬浮 + 分类页要有返回按钮与手势 + 分类按钮要液态玻璃**（2026-12-05）★★★★★
   "explore-floating-and-category-glass:test/explore-floating-and-category-glass.test.js"
   # ★★★★★ **批量选中导出 + 两套内置主题包（蜡笔小新/海贼王）+ 筛选条不再跳中间**（2026-12-05）★★★★★
