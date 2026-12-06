@@ -158,5 +158,26 @@ console.log('\n── ⑥ 接线：App 入口 / 设置页 / 启动屏底色 ─�
   ok(!/TimelineView\(\.animation\)/.test(m2), '⑥ 变异：去掉 TimelineView ⇒ 会被 ③ 那条抓住');
 }
 
+console.log('\n── ⑦ 布局：任何子视图都不许把舞台撑宽（2026-12-06 真机实证）──');
+{
+  // ⚠️⚠️⚠️ 症状：进度条跑到屏幕最左、三圈水波圈心偏到左边
+  //   根因：纸纹 scaledToFill 没给 frame ⇒ 布局尺寸被撑到 852 宽 ⇒ 舞台 ZStack 变宽
+  //         ⇒ 被外层 .frame(width: m.w) 居中裁回 ⇒ 坐标原点左移半个溢出量
+  //         ⇒ 所有 .position(x: m.w * 0.5) 全错位（卡片「撑满后居中」反而歪打正着）⭐⭐⭐
+  ok(/\.scaledToFill\(\)\s*\n\s*\.frame\(width: m\.w, height: m\.h\)\s*\n\s*\.clipped\(\)/.test(sc),
+     '⑦ ⭐⭐⭐ 纸纹 scaledToFill 后必须紧跟 frame + clipped');
+  ok((sc.match(/\.scaledToFill\(\)/g) || []).length === 1,
+     '⑦ ⭐⭐ 整个开屏只有纸纹一处 scaledToFill（别再引入新的）');
+  // 呼吸光是 1.48 倍屏宽的圆（故意溢出）⇒ 必须放进 overlay，否则同样会把背景层撑宽
+  ok(/Color\.clear\s*\n\s*\.frame\(width: m\.w, height: m\.h\)\s*\n\s*\.overlay \{[\s\S]{0,420}?\.frame\(width: m\.w \* 1\.48, height: m\.w \* 1\.48\)/.test(sc),
+     '⑦ ⭐⭐⭐ 呼吸光必须放进 overlay（overlay 不参与父视图布局尺寸）');
+  ok(/m\.w \* 1\.48/.test(sc), '⑦ ⭐⭐ 呼吸光仍是 1.48 倍屏宽（不许为了不撑宽把它改小）');
+  ok(/\.position\(x: m\.w \* 0\.5, y: m\.h \* 0\.38\)/.test(sc), '⑦ ⭐⭐ 水波圈心在 (50%, 38%)');
+  ok(/\.position\(x: m\.w \* 0\.5, y: m\.h - m\.cqh \* 9\)/.test(sc), '⑦ ⭐⭐ 进度条居中、离底 9cqh');
+  const m3 = sc.replace('.scaledToFill()\n                    .frame(width: m.w, height: m.h)\n                    .clipped()', '.scaledToFill()');
+  ok(!/\.scaledToFill\(\)\s*\n\s*\.frame\(width: m\.w, height: m\.h\)\s*\n\s*\.clipped\(\)/.test(m3),
+     '⑦ 变异：摘掉纸纹的 frame ⇒ 会被上面那条抓住（真机上就是进度条/波纹错位）');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

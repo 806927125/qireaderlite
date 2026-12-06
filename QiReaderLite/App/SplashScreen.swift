@@ -162,22 +162,44 @@ struct SplashScreen: View {
             glow(m, cx: 0.16, cy: 0.82, wFrac: 0.64, hFrac: 0.44,
                  hex: palette.glowB, alpha: 0.34, stop: 0.74)
             // ③ 呼吸光（6.5s 往复）
+            // ⚠️⚠️⚠️ **必须放进 overlay**（2026-12-06 真机：进度条/波纹位置不对的第二个同源坑）⭐⭐⭐
+            //   这团光是 1.48 倍屏宽的圆（故意溢出屏幕）⇒ 直接当 ZStack 子视图会把**背景层撑宽**
+            //   ⇒ .frame(width: m.w) 只「报告」尺寸、**不会阻止子视图把 ZStack 撑大**
+            //   ⇒ ZStack 仍比屏幕宽 ⇒ 被外层 frame 居中裁回 ⇒ 坐标原点左移 ⇒ .position 全错位 ⭐⭐⭐
+            //   ⇒ overlay 不参与父视图的布局尺寸 ⇒ 背景层保持 m.w × m.h ⭐⭐⭐
             let b = SplashTimeline.breath(t)
-            Circle()
-                .fill(RadialGradient(colors: [.white.opacity(0.55), .white.opacity(0)],
-                                     center: .center, startRadius: 0, endRadius: m.w * 0.74))
-                .frame(width: m.w * 1.48, height: m.w * 1.48)
-                .scaleEffect(b.scale)
-                .opacity(b.opacity)
+            Color.clear
+                .frame(width: m.w, height: m.h)
+                .overlay {
+                    Circle()
+                        .fill(RadialGradient(colors: [.white.opacity(0.55), .white.opacity(0)],
+                                             center: .center, startRadius: 0, endRadius: m.w * 0.74))
+                        .frame(width: m.w * 1.48, height: m.w * 1.48)
+                        .scaleEffect(b.scale)
+                        .opacity(b.opacity)
+                }
+                .clipped()
             // ④ 纸纹
+            // ⚠️⚠️⚠️ **scaledToFill 必须配 frame + clipped**（2026-12-06 真机：「进度条和波纹位置不对」）⭐⭐⭐
+            //   360×360 的图在 393×852 里 scaledToFill ⇒ 布局尺寸被撑到 **852 宽**
+            //   ⇒ 整个舞台 ZStack 变成 852 宽，再被外层 .frame(width: m.w) 居中裁回
+            //   ⇒ **舞台坐标原点左移半个溢出量（≈ −229pt）**
+            //   ⇒ 所有 .position(x: m.w * 0.5) 的元素（进度条 / 三圈水波 / 两团光斑）全跑到屏幕左侧外 ⭐⭐⭐
+            //   （卡片是「撑满后居中」⇒ 歪打正着看着是对的，所以只有它没暴露问题）
+            //   ⇒ 这就是 build404 那个「scaledToFill 溢出吃掉布局尺寸」的同一类坑
             if let g = SplashGrain.image {
                 Image(uiImage: g)
                     .resizable()
                     .scaledToFill()
+                    .frame(width: m.w, height: m.h)
+                    .clipped()
                     .blendMode(.multiply)
                     .opacity(palette.grain)
             }
         }
+        // ⚠️ 呼吸光是 1.48 倍屏宽的圆（故意溢出）⇒ 背景层自己也必须钉死 frame，
+        //   否则它会把外层 ZStack 撑宽 ⇒ 同样的坐标原点偏移 ⭐⭐⭐
+        .frame(width: m.w, height: m.h)
     }
 
     private func glow(_ m: SplashMetrics, cx: Double, cy: Double, wFrac: Double, hFrac: Double,
