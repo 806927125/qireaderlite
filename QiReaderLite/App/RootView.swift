@@ -42,6 +42,14 @@ struct RootView: View {
         }
         // ⭐⭐⭐ 切标签用弹簧曲线（2026-12-06 用户：「多加一些动画效果」· 强度「明显」）⭐⭐⭐
         .animation(Motion.spring(), value: tab)
+        // ⭐⭐⭐ **TabView 后面垫一层主题底色**（2026-12-06 真机：「过程中四周都是白色」）⭐⭐⭐
+        //   ⇒ 标签切换的动效会让内容短暂缩放/半透明 ⇒ 任何露出来的缝都不能是系统白底
+        //   ⇒ 这里垫上与 PageBackdrop 同一套的渐变 ⇒ 就算露缝也是深空色，不是白 ⭐⭐⭐
+        .background(
+            LinearGradient(colors: [Terminal.pageTop, Terminal.pageBottom],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+        )
         .tint(Theme.accent)
         // ⭐⭐⭐ 全局主题改了 ⇒ 整棵重画（`Theme.accent` 是静态读 UserDefaults 的，不会自己刷新）⭐⭐⭐
         //   ⚠️ 只在【离开主题设置页】时才 bump ⇒ 不会把用户正在拖的色盘重建掉

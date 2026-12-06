@@ -129,15 +129,20 @@ private struct TabBump: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .opacity(entering ? 0.35 : 1)
-            .scaleEffect(entering ? 0.965 : 1)
+            .opacity(entering ? 0.5 : 1)
+            // ⚠️⚠️⚠️ **必须往上放大，绝不能往下缩**（2026-12-06 真机：「过程中四周都是白色」）⭐⭐⭐
+            //   原来写的是 `entering ? 0.965 : 1` ⇒ 缩到 96.5% ⇒ **四周露出 3.5% 的缝**
+            //   ⇒ 露出 TabView 的底（系统白）⇒ 一圈白边；再叠 0.35 透明度 ⇒ 整屏发白 ⭐⭐⭐
+            //   改成**从 1.03 收到 1.0**：内容溢出屏幕边缘（被裁掉一点）⇒ **永远不会露底** ⭐⭐⭐
+            .scaleEffect(entering ? 1.03 : 1)
             .onChange(of: active) { _, now in
                 guard now, !Motion.reduceMotion else { return }
                 entering = true
                 // ⚠️ 必须隔一帧再动：同一轮里「先设 false 再 withAnimation 设 true」
                 //   SwiftUI 只会看到最后那个值 ⇒ 压根不会动
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-                    withAnimation(Motion.spring(0.45, 0.62)) { entering = false }
+                    // ⚠️ 曲线调软（原来 0.45 / 0.62 太弹 ⇒ 用户：「太生硬」）⭐
+                    withAnimation(Motion.spring(0.55, 0.8)) { entering = false }
                 }
             }
     }

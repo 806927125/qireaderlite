@@ -127,6 +127,21 @@ console.log('\n── ③ 页面与标签切换转场 ──');
      '③ ⭐⭐ tabBump 必须隔一帧再动（同一轮里先设 false 再 withAnimation 设 true ⇒ 压根不会动）');
   const m3 = root.split('.tabBump(active: tab == 3)').join('');
   ok(!/\.tabBump\(active: tab == 3\)/.test(m3), '③ 变异：摘掉一个标签的 tabBump ⇒ 会被上面那条抓住');
+
+  // ⚠️⚠️⚠️ 2026-12-06 真机：「发现页到终端页或设置页，转场太生硬，过程中四周都是白色」
+  //   ⇒ 根因：缩到 0.965 ⇒ 四周露 3.5% 的缝 ⇒ 露出 TabView 的系统白底 ⭐⭐⭐
+  ok(/\.scaleEffect\(entering \? 1\.03 : 1\)/.test(motion)
+     && !/\.scaleEffect\(entering \? 0\.9/.test(motion),
+     '③ ⭐⭐⭐ tabBump 只能**往上放大**（1.03 → 1）⇒ 永远不会露底；往下缩会露白边');
+  ok(/\.opacity\(entering \? 0\.5 : 1\)/.test(motion),
+     '③ ⭐⭐ 透明度起点收到 0.5（原来 0.35 ⇒ 整屏发白）');
+  ok(/Motion\.spring\(0\.55, 0\.8\)/.test(motion),
+     '③ ⭐⭐ 曲线调软（原来 0.45/0.62 太弹 ⇒ 「太生硬」）');
+  ok(/\.background\(\s*LinearGradient\(colors: \[Terminal\.pageTop, Terminal\.pageBottom\]/.test(root),
+     '③ ⭐⭐⭐ TabView 后面垫主题底色 ⇒ 就算露缝也是深空色，不是系统白');
+  const m4 = motion.split('.scaleEffect(entering ? 1.03 : 1)').join('.scaleEffect(entering ? 0.965 : 1)');
+  ok(!/\.scaleEffect\(entering \? 1\.03 : 1\)/.test(m4),
+     '③ 变异：改回往下缩 0.965 ⇒ 会被上面那条抓住（真机上就是一圈白边）');
 }
 
 console.log('\n── ④ 微交互 + 数字滚动 + 加载占位 ──');
