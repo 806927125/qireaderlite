@@ -83,8 +83,13 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
      '③ ⭐⭐ 修饰器读得到 AppModel（两个调用点都在 .environment(host.app) 之后）');
   ok(/\.onChange\(of: model\?\.menuVisible\) \{ _, on in app\.readerMenuVisible = on \?\? false \}/.test(container),
      '③ ⭐⭐⭐ ReaderContainer 把「窗口是否显示」同步给宿主');
-  ok(/var readerMenuVisible = false/.test(appModel),
-     '③ ⭐⭐ AppModel 上有 readerMenuVisible 标志');
+  // ⚠️⚠️⚠️ build422 CI 编译错的真凶：手势修饰器在**宿主 App**（另一个模块）读它 ⇒ 必须 public
+  //   internal 会报 'readerMenuVisible' is inaccessible due to 'internal' protection level ⭐⭐⭐
+  ok(/public var readerMenuVisible = false/.test(appModel),
+     '③ ⭐⭐⭐ AppModel 上有 readerMenuVisible 标志，且**必须 public**（宿主侧要读）');
+  const mInternal = appModel.replace('public var readerMenuVisible = false', 'var readerMenuVisible = false');
+  ok(!/public var readerMenuVisible = false/.test(mInternal),
+     '③ 变异：退回 internal ⇒ 会被上面那条抓住（真机上就是 CI 编译错）');
   const mInset = mod.split('.padding(.bottom, bottomInset)').join('');
   ok(!/\.padding\(\.bottom, bottomInset\)/.test(mInset),
      '③ 变异：把热区挪回屏幕底 ⇒ 会被上面那条抓住（真机上就是朗读条按钮点不动）');

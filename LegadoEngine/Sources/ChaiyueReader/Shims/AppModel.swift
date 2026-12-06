@@ -145,7 +145,9 @@ public final class AppModel {
     ///   ⇒ `ReaderContainer` 里同步 `model.menuVisible` ⇒ 宿主侧的 `readerSwipeUpBack` 读它
     ///   ⇒ 窗口显示时底栏有一排按钮（目录 / 书签 / 设置…）⇒ 热区会把它们的点按吃掉
     ///   ⇒ 所以**窗口显示时干脆不挂热区** ⭐⭐⭐
-    var readerMenuVisible = false
+    /// ⚠️ **必须 public**（build422 CI 编译错的真凶）：手势修饰器在**宿主 App**（另一个模块）读它
+    ///   ⇒ internal 会报 'readerMenuVisible' is inaccessible due to 'internal' protection level ⭐⭐⭐
+    public var readerMenuVisible = false
     /// 书源要求阅读器重新加载当前章节（`java.refreshContent`）
     var contentSignal: SourceSignal?
     /// 书源要求刷新登录界面（`java.reLoginView` / `java.upLoginData`）
