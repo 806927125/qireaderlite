@@ -62,7 +62,10 @@ final class ChaiyueHostLibrary: ChaiyueReaderLibrary {
     init(directory: URL = AppPaths.chaiyueDir) {
         shelf = BookshelfRepository(fileURL: directory.appendingPathComponent("bookshelf.json"))
         sources = SourceRepository(fileURL: directory.appendingPathComponent("sources.json"))
-        httpTTS = HttpTTSRepository(fileURL: directory.appendingPathComponent("httpTTS.json"))
+        // ⭐⭐⭐⭐⭐ **在线朗读源仓：全 App 共用一份**（2026-12-06 用户：「tts 语音这个版还没好」）⭐⭐⭐⭐⭐
+        //   ⇒ 原来每次打开阅读器都新建一个 ⇒ 设置页改的是另一个实例 ⇒ 阅读页「声音」面板读不到
+        //   ⚠️ directory 默认就是 AppPaths.chaiyueDir（与 SpeechSourceStore 同一个文件）
+        httpTTS = SpeechSourceStore.shared.repo
         speechLoader = SpeechAudioLoader(environment: ChaiyueRuntime.environment)
         chapterStore = ChapterStore(root: directory.appendingPathComponent("Chapters", isDirectory: true))
         readingRecords = ReadingRecordStore(fileURL: directory.appendingPathComponent("readingRecords.json"))

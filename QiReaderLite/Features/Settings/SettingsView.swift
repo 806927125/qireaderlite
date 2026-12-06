@@ -94,6 +94,14 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
 
                         NavigationLink {
+                            SpeechSettingsScreen()
+                        } label: {
+                            rowLabel("waveform", "朗读设置",
+                                     "\(SpeechSourceStore.shared.repo.engines.count) 个在线源", Theme.tagGreen)
+                        }
+                        .buttonStyle(.plain)
+
+                        NavigationLink {
                             CacheScreen()
                         } label: {
                             rowLabel("externaldrive", "缓存", "", Theme.tagBlue)

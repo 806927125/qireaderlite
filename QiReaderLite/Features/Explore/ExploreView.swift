@@ -129,8 +129,10 @@ struct ExploreView: View {
                     //   ⇒ 加 `maxHeight: .infinity` ⇒ 任何分支都撑满 ⇒ 胶囊永远贴着导航栏 ⭐⭐⭐
                     list
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .contentMargins(.top, filters.isEmpty ? 0 : 44, for: .scrollContent)
+                        .contentMargins(.top, filters.isEmpty ? 0 : 44 + Self.filterBarTopInset,
+                                        for: .scrollContent)
                     filterBar
+                        .padding(.top, Self.filterBarTopInset)
                 }
             }
         }
@@ -203,6 +205,12 @@ struct ExploreView: View {
     /// ⚠️ 这些是站方 exploreUrl 返回的 `type:"select"` 项
     ///    （**没有 url 字段** ⇒ 以前混在分类列表里、点不动 ⇒ 用户看到「平台」没有 api）
     @ViewBuilder
+    /// ⭐⭐⭐⭐⭐ **筛选胶囊离顶的距离**（2026-12-06 用户：「筛选按钮上半部分被这个渐变弄的有点模糊了」）⭐⭐⭐⭐⭐
+    ///   iOS 27 的 .scrollEdgeEffectStyle(.soft, for: .top) 会在导航栏**下方**再画一段柔和模糊
+    ///   ⇒ 胶囊贴着导航栏放 ⇒ 上半截被那层模糊盖住（真机截图实证）
+    ///   ⇒ 往下挪开这段距离 ⇒ 胶囊整条都清楚；列表顶部留白同步加大，卡片不被多盖 ⭐⭐⭐
+    private static let filterBarTopInset: CGFloat = 32
+
     private var filterBar: some View {
         if !filters.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {

@@ -45,10 +45,21 @@ console.log('\n── ① 筛选胶囊行要【悬浮】在列表之上 ──')
   // ⚠️⚠️⚠️ **第一版（build398）做错了**：`list.overlay` + `safeAreaInset`
   //   ⇒ 真机实测：胶囊被顶到很下面、还盖住第一本书的标题（用户：「位置太下了吧」）
   //   ⇒ 现在必须是【ZStack 叠胶囊 + 列表内容顶部留白】⭐⭐⭐⭐⭐
-  ok(/ZStack\(alignment: \.top\) \{[\s\S]{0,400}?list[\s\S]{0,200}?filterBar[\s\S]{0,40}?\}/.test(explore),
+  ok(/ZStack\(alignment: \.top\) \{[\s\S]{0,400}?list[\s\S]{0,280}?filterBar[\s\S]{0,140}?\}/.test(explore),
      '① ⭐⭐⭐ 胶囊叠在 ZStack 上、列表占满整个区域（内容从胶囊底下滚过去）');
-  ok(/\.contentMargins\(\.top, filters\.isEmpty \? 0 : 44, for: \.scrollContent\)/.test(explore),
-     '① ⭐⭐ 列表【内容】顶部留白 44pt（第一本书从胶囊下面开始；没有筛选项时留 0）');
+  // ⭐⭐⭐ 2026-12-06 用户：「筛选按钮上半部分被这个渐变弄的有点模糊了」
+  //   ⇒ iOS 27 的 .scrollEdgeEffectStyle(.soft, for: .top) 会在导航栏**下方**再画一段柔和模糊
+  //   ⇒ 胶囊贴着导航栏放 ⇒ 上半截被那层模糊盖住（真机截图实证）
+  //   ⇒ 胶囊往下挪开，列表顶部留白同步加大 ⭐⭐⭐
+  ok(/\.contentMargins\(\.top, filters\.isEmpty \? 0 : 44 \+ Self\.filterBarTopInset,\s*\n\s*for: \.scrollContent\)/.test(explore),
+     '① ⭐⭐ 列表【内容】顶部留白 = 44 + 胶囊下移量（第一本书从胶囊下面开始；没有筛选项时留 0）');
+  ok(/private static let filterBarTopInset: CGFloat = 32/.test(explore)
+     && /filterBar\s*\n\s*\.padding\(\.top, Self\.filterBarTopInset\)/.test(explore),
+     '① ⭐⭐⭐ 胶囊必须往下挪开软边缘的模糊带（否则上半截被模糊盖住）');
+  // ⚠️ 变量名别撞：下面已经有 m1 了
+  const mFilter = explore.split('.padding(.top, Self.filterBarTopInset)').join('');
+  ok(!/filterBar\s*\n\s*\.padding\(\.top, Self\.filterBarTopInset\)/.test(mFilter),
+     '① 变异：把胶囊挪回去 ⇒ 会被上面那条抓住（真机上就是上半截被模糊）');
   ok(!/list\s*\n\s*\.overlay\(alignment: \.top\) \{ filterBar \}/.test(explore),
      '① ⭐⭐⭐ 不许退回 build398 那个错法（list.overlay + safeAreaInset ⇒ 胶囊太下、盖住标题）');
   ok(!/VStack\(spacing: 0\) \{\s*\n\s*picker\s*\n\s*filterBar\s*\n\s*list/.test(explore),
