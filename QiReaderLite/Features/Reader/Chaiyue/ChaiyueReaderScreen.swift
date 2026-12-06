@@ -161,8 +161,15 @@ struct ChaiyueReaderScreen: View {
 //   · ⚠️⚠️⚠️ **不用左缘热区**：左缘是「仿真 / 水波 / 错位」翻页的起点
 //     ⇒ 抢了它，上一页就翻不了（2026-12-05 第一版就踩了这个坑）⭐⭐⭐
 struct ReaderSwipeUpBackModifier: ViewModifier {
+    /// ⭐⭐⭐ **读「窗口（菜单）是否显示」**（2026-12-06 用户：上滑返回手势只能在窗口隐藏时生效）⭐⭐⭐
+    @Environment(AppModel.self) private var app
     /// 底部热区高度（pt）
     var height: CGFloat = 36
+    /// ⭐⭐⭐ **热区底边离屏幕底的距离**（2026-12-06 用户：「上滑返回手势区域给我挪上面点」）⭐⭐⭐
+    ///   原来热区贴着屏幕底（0~36pt）⇒ 朗读条（底边距屏底 26pt、高 66pt）正好被它盖住
+    ///   ⇒ 按钮点不动（真机截图实证）
+    ///   ⇒ 挪到朗读条**上方**：26 + 66 = 92 ⇒ 取 96 ⭐⭐⭐
+    var bottomInset: CGFloat = 96
     /// 松手达到阈值 ⇒ 退出阅读器
     var onBack: () -> Void
 
@@ -191,9 +198,14 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
                 .allowsHitTesting(false)
             }
             .overlay(alignment: .bottom) {
+                // ⭐⭐⭐ **只在【窗口隐藏】时挂热区**（2026-12-06 用户：「只能在窗口隐藏的状态下生效」）⭐⭐⭐
+                //   ⇒ 窗口（菜单）显示时底栏有一排按钮 ⇒ 热区会把它们的点按吃掉 ⇒ 干脆不挂
+                //   ⇒ 窗口隐藏时挂，但**挪到朗读条上方**（bottomInset）⇒ 不再盖住朗读条 ⭐⭐⭐
+                if !app.readerMenuVisible {
                 // ⭐ 底部热区（透明）
                 Color.clear
                     .frame(height: height)
+                    .padding(.bottom, bottomInset)
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 10)
@@ -216,13 +228,15 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
                                 }
                             }
                     )
+                }
             }
     }
 }
 
 extension View {
     /// ⭐⭐⭐ 阅读器「上滑返回」（从底部往上滑 ⇒ 退出阅读器）
-    func readerSwipeUpBack(height: CGFloat = 36, onBack: @escaping () -> Void) -> some View {
-        modifier(ReaderSwipeUpBackModifier(height: height, onBack: onBack))
+    func readerSwipeUpBack(height: CGFloat = 36, bottomInset: CGFloat = 96,
+                           onBack: @escaping () -> Void) -> some View {
+        modifier(ReaderSwipeUpBackModifier(height: height, bottomInset: bottomInset, onBack: onBack))
     }
 }

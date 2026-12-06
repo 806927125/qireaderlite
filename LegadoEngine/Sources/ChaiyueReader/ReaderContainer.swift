@@ -57,6 +57,10 @@ public struct ReaderContainer: View {
         .ignoresSafeArea()
         .onAppear(perform: start)
         .onChange(of: scheme) { _, new in model?.update(theme: app.settings.theme(for: new)) }
+        // ⭐⭐⭐ **把「窗口（菜单）是否显示」透给宿主**（2026-12-06 用户：上滑返回手势只能在窗口隐藏时生效）⭐⭐⭐
+        //   ⇒ 宿主侧的 `readerSwipeUpBack` 读 `app.readerMenuVisible` ⇒ 窗口显示时不挂热区，
+        //     免得把菜单底栏那排按钮的点按吃掉 ⭐⭐⭐
+        .onChange(of: model?.menuVisible) { _, on in app.readerMenuVisible = on ?? false }
         .onChange(of: app.settings.lightTheme) { model?.update(theme: app.settings.theme(for: scheme)) }
         .onChange(of: app.settings.darkTheme) { model?.update(theme: app.settings.theme(for: scheme)) }
         .onChange(of: app.settings.customTheme) { model?.update(theme: app.settings.theme(for: scheme)) }

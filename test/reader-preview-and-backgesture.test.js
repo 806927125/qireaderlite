@@ -31,6 +31,9 @@ const ok = (c, m, extra) => {
 const panel = read('LegadoEngine/Sources/ChaiyueReader/StylePanel.swift');
 const reader = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderScreen.swift');
 const comic = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueComicScreen.swift');
+// ⭐⭐⭐ 2026-12-06：上滑返回要读「窗口是否显示」⇒ 这两个文件也要扫
+const container = read('LegadoEngine/Sources/ChaiyueReader/ReaderContainer.swift');
+const appModel = read('LegadoEngine/Sources/ChaiyueReader/Shims/AppModel.swift');
 
 console.log('\n── ① 错位图标：三条带各显示页面对应的那一截 ──');
 {
@@ -65,10 +68,29 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
 {
   ok(/struct ReaderSwipeUpBackModifier: ViewModifier/.test(reader),
      '③ 有上滑返回的修饰器');
-  const mod = (reader.match(/struct ReaderSwipeUpBackModifier[\s\S]{0,2600}?\n\}/) || [''])[0];
+  // ⚠️ 窗口要够大：2026-12-06 加了 bottomInset + 「只在窗口隐藏时生效」之后这个块变长了
+  const mod = (reader.match(/struct ReaderSwipeUpBackModifier[\s\S]{0,4200}?\n\}/) || [''])[0];
   ok(mod.length > 0, '③ 能定位到修饰器');
-  ok(/\.overlay\(alignment: \.bottom\)[\s\S]{0,400}?Color\.clear[\s\S]{0,120}?\.frame\(height: height\)[\s\S]{0,120}?\.contentShape\(Rectangle\(\)\)/.test(mod),
+  ok(/\.overlay\(alignment: \.bottom\)[\s\S]{0,700}?Color\.clear[\s\S]{0,200}?\.frame\(height: height\)[\s\S]{0,200}?\.contentShape\(Rectangle\(\)\)/.test(mod),
      '③ ⭐ 底部热区（通栏 + 透明 + contentShape）');
+  // ⭐⭐⭐ 2026-12-06 用户：「上滑返回手势区域给我挪上面点，而且只能在窗口隐藏的状态下生效」
+  //   ⇒ 原来热区贴屏幕底（0~36pt）⇒ 朗读条（底边距屏底 26pt、高 66pt）被它盖住 ⇒ 按钮点不动
+  ok(/var bottomInset: CGFloat = 96/.test(mod) && /\.padding\(\.bottom, bottomInset\)/.test(mod),
+     '③ ⭐⭐⭐ 热区必须挪到朗读条上方（bottomInset = 96）⇒ 不再盖住朗读条按钮');
+  ok(/if !app\.readerMenuVisible \{/.test(mod),
+     '③ ⭐⭐⭐ 只在【窗口隐藏】时挂热区（窗口显示时底栏有一排按钮 ⇒ 热区会吃掉点按）');
+  ok(/@Environment\(AppModel\.self\) private var app/.test(mod),
+     '③ ⭐⭐ 修饰器读得到 AppModel（两个调用点都在 .environment(host.app) 之后）');
+  ok(/\.onChange\(of: model\?\.menuVisible\) \{ _, on in app\.readerMenuVisible = on \?\? false \}/.test(container),
+     '③ ⭐⭐⭐ ReaderContainer 把「窗口是否显示」同步给宿主');
+  ok(/var readerMenuVisible = false/.test(appModel),
+     '③ ⭐⭐ AppModel 上有 readerMenuVisible 标志');
+  const mInset = mod.split('.padding(.bottom, bottomInset)').join('');
+  ok(!/\.padding\(\.bottom, bottomInset\)/.test(mInset),
+     '③ 变异：把热区挪回屏幕底 ⇒ 会被上面那条抓住（真机上就是朗读条按钮点不动）');
+  const mMenu = mod.split('if !app.readerMenuVisible {').join('if true {');
+  ok(!/if !app\.readerMenuVisible \{/.test(mMenu),
+     '③ 变异：退回「窗口显示时也挂热区」⇒ 会被上面那条抓住');
   ok(/DragGesture\(minimumDistance: 10\)/.test(mod),
      '③ ⭐ 拖动才触发（minimumDistance 10 ⇒ 不吃点击）');
   ok(/let up = -v\.translation\.height/.test(mod) && /guard up > 0 else \{ return \}/.test(mod),
