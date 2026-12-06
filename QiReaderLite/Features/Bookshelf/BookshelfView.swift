@@ -82,7 +82,7 @@ struct BookshelfView: View {
                         kicker: "READING TERMINAL",
                         title: "星澜终端",
                         trailing: AnyView(
-                            NavigationLink { SourcesView() } label: {
+                            NavigationLink { SourcesView().pageZoomDestination("top-sources", in: zoomNS) } label: {
                                 Image(systemName: "dot.radiowaves.left.and.right")
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(Terminal.ink)
@@ -94,6 +94,7 @@ struct BookshelfView: View {
                                     )
                             }
                             .buttonStyle(.plain)
+                            .pageZoomSource("top-sources", in: zoomNS)
                         )
                     )
                     .padding(.top, 6)
@@ -232,6 +233,7 @@ struct BookshelfView: View {
         if let item = currentItem {
             NavigationLink {
                 BookDetailView(book: item.book)
+                    .pageZoomDestination("cabin-" + item.id, in: zoomNS)
             } label: {
                 VStack(spacing: 12) {
                     // 进度环 + 封面（原型 `.cabin .ring`）
@@ -294,6 +296,7 @@ struct BookshelfView: View {
                 .terminalCard()
             }
             .buttonStyle(.plain)
+            .pageZoomSource("cabin-" + item.id, in: zoomNS)
         } else {
             // 空态也给一张玻璃卡（别让首页空荡荡）
             VStack(spacing: 10) {
@@ -328,26 +331,29 @@ struct BookshelfView: View {
 
     private var quickBar: some View {
         HStack(spacing: 12) {
-            NavigationLink { SourcesView() } label: {
+            NavigationLink { SourcesView().pageZoomDestination("quick-sources", in: zoomNS) } label: {
                 QuickBubble(icon: "dot.radiowaves.left.and.right",
                             title: "书源频道",
                             sub: "\(sources.enabled.count) 个")
             }
             .buttonStyle(.plain)
+            .pageZoomSource("quick-sources", in: zoomNS)
 
-            NavigationLink { SearchView() } label: {
+            NavigationLink { SearchView().pageZoomDestination("quick-search", in: zoomNS) } label: {
                 QuickBubble(icon: "magnifyingglass",
                             title: "找书",
                             sub: "搜索书源")
             }
             .buttonStyle(.plain)
+            .pageZoomSource("quick-search", in: zoomNS)
 
-            NavigationLink { SettingsView() } label: {
+            NavigationLink { SettingsView().pageZoomDestination("quick-settings", in: zoomNS) } label: {
                 QuickBubble(icon: "person.crop.circle",
                             title: "我的",
                             sub: "数据中心")
             }
             .buttonStyle(.plain)
+            .pageZoomSource("quick-settings", in: zoomNS)
         }
     }
 }

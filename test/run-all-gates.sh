@@ -288,6 +288,10 @@ declare -a GATES=(
   # ★★★★★ **翻页预览动画 + 错位图标 + 阅读器返回手势**（2026-12-05 用户报的三件事）★★★★★
   #   ⇒ 错位三条带要显示页面对应那一截；水波波前必须 Animatable；左缘返回手势★★★★★
   "reader-preview-and-backgesture:test/reader-preview-and-backgesture.test.js"
+  # ⭐⭐⭐ 2026-12-06 用户：「详情页进阅读界面加个转场动画」+「打开书本一样的动画」+「上滑返回退出动画也要有」·「缩小飞回封面」
+  "reader-open-close-flight:test/reader-open-close-flight.test.js"
+  # ⭐⭐⭐ 2026-12-06 用户：「页面进出动画也要有」（全部 push 页面）· 发现页那套【不许动】
+  "page-zoom-transitions:test/page-zoom-transitions.test.js"
   # ⚠️⚠️ **reader-native-paging / paging-algorithm 已删**（2026-11-25）⭐⭐⭐
   #   ⇒ 它们钉的是**我们自己那套**分页器（`ReaderPaginator` / `PagedChapterPager`）⭐⭐⭐
   #   ⇒ 那套实现整套删掉了 ⇒ 门禁的前提消失 ⇒ 删（不是放宽）⭐⭐⭐

@@ -61,6 +61,10 @@ public struct ReaderContainer: View {
         //   ⇒ 宿主侧的 `readerSwipeUpBack` 读 `app.readerMenuVisible` ⇒ 窗口显示时不挂热区，
         //     免得把菜单底栏那排按钮的点按吃掉 ⭐⭐⭐
         .onChange(of: model?.menuVisible) { _, on in app.readerMenuVisible = on ?? false }
+        // ⭐⭐⭐⭐⭐ **【改造点】宿主请求合书**（2026-12-06 用户：「上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
+        //   ⇒ 走自己的 close()：页面缩回封面位置 + 封面翻回去 + 播完才 app.closeReader()
+        //   ⚠️ 以前宿主直接把 app.reader 置 nil ⇒ 硬撤 ⇒ 没有合书动画 ⭐⭐⭐
+        .onChange(of: app.readerCloseRequest) { _, _ in close() }
         .onChange(of: app.settings.lightTheme) { model?.update(theme: app.settings.theme(for: scheme)) }
         .onChange(of: app.settings.darkTheme) { model?.update(theme: app.settings.theme(for: scheme)) }
         .onChange(of: app.settings.customTheme) { model?.update(theme: app.settings.theme(for: scheme)) }

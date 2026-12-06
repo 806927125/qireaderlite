@@ -24,6 +24,10 @@ struct ChaiyueComicScreen: View {
     let chapters: [QiChapter]
     /// 从哪一章开始（nil = 接着上次看的）
     let start: QiChapter?
+    /// ⭐⭐⭐ **详情页封面在窗口里的位置**（2026-12-06 用户：「详情页进阅读界面加个转场动画」）⭐⭐⭐
+    ///   ⇒ 柴阅的 MediaLaunch.origin = 播放页从这里展开 ⭐⭐⭐
+    /// ⚠️⚠️⚠️ **必须是 var，不能写 let**（let + 默认值不进 memberwise init ⇒ 传参会编译错）⭐⭐⭐
+    var origin: CGRect? = nil
 
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var library: LibraryStore
@@ -51,8 +55,16 @@ struct ChaiyueComicScreen: View {
             } else if let errorText {
                 failure(errorText)
             } else {
+                // ⭐⭐⭐ **准备阶段不要黑屏闪一下**（2026-12-06）：把封面摆在原位 ⭐⭐⭐
                 Color.black.ignoresSafeArea()
-                ProgressView().tint(.white)
+                    .overlay {
+                        if let origin {
+                            CoverImage(url: book.cleanCover, width: origin.width, height: origin.height)
+                                .position(x: origin.midX, y: origin.midY)
+                        } else {
+                            ProgressView().tint(.white)
+                        }
+                    }
             }
         }
         .task { prepare() }
@@ -106,6 +118,7 @@ struct ChaiyueComicScreen: View {
                                   source: source,
                                   libraryItems: library.items,
                                   progressIndex: progress,
+                                  origin: origin,
                                   mode: .comic)
         // ⚠️ **先校验再挂上去**（挂上去就进 `if let host` 分支 ⇒ 兜底界面永远看不见）⭐⭐⭐
         if h.chaiyueBook.name.isEmpty {

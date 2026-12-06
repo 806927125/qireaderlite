@@ -23,6 +23,9 @@ struct BookDetailView: View {
     @State private var tocLoading = false
     @State private var showCatalog = false
     @State private var readerChapter: Chapter?
+    /// ⭐⭐⭐⭐⭐ **封面在窗口里的位置**（2026-12-06 用户：「详情页进阅读界面加个转场动画」·「打开书本一样的动画」）⭐⭐⭐⭐⭐
+    ///   ⇒ 传给阅读器当开书动画的起点（封面绕左边缘翻开 + 正文页从封面放大到全屏）⭐⭐⭐
+    @State private var coverFrame: CGRect?
     /// 简介默认截 6 行，栖阅那个「展开全部」就是干这个的
     @State private var showAllIntro = false
     /// ⭐⭐⭐⭐⭐ **阅读形态的手动选择**（2026-12-03 · 用户「把类型这里改成选择小说或者漫画」）⭐⭐⭐⭐⭐
@@ -161,9 +164,9 @@ struct BookDetailView: View {
             //   ⇒ 开柴阅的**漫画阅读器**（`ComicReaderScreen`）⇒ 图片一页一张地翻 ⭐⭐⭐
             //   ⇒ 判定**只用柴阅那一份真相**（`Book.mediaKind(sourceType:)`）⇒ 宿主不再自己判一遍 ⭐⭐⭐
             if isComicBook {
-                ChaiyueComicScreen(book: book, chapters: chapters, start: ch)
+                ChaiyueComicScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
             } else {
-                ChaiyueReaderScreen(book: book, chapters: chapters, start: ch)
+                ChaiyueReaderScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
             }
         }
         .alert("目录诊断", isPresented: Binding(
@@ -177,6 +180,14 @@ struct BookDetailView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
             CoverImage(url: book.cleanCover, width: 104, height: 140)
+                // ⭐⭐⭐ 记住封面在窗口里的位置 ⇒ 开书动画的起点（封面翻开 + 正文页从封面放大）⭐⭐⭐
+                .background(
+                    GeometryReader { geo in
+                        Color.clear
+                            .onAppear { coverFrame = geo.frame(in: .global) }
+                            .onChange(of: geo.frame(in: .global)) { _, f in coverFrame = f }
+                    }
+                )
             VStack(alignment: .leading, spacing: 8) {
                 Text(book.name)
                     .font(.system(size: 20, weight: .bold))

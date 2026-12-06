@@ -562,7 +562,10 @@ struct ReaderThemesScreen: View {
         // ⭐⭐⭐ **主题编辑器 / 导入 / 导出**（2026-12-05）⭐⭐⭐
         .navigationDestination(isPresented: Binding(get: { editingID != nil },
                                                    set: { if !$0 { editingID = nil } })) {
-            if let id = editingID { ReaderThemeEditorView(id: id) }
+            if let id = editingID {
+                ReaderThemeEditorView(id: id)
+                    .pageZoomDestination(id, in: zoomNS)
+            }
         }
         .sheet(isPresented: Binding(get: { exportURL != nil },
                                     set: { if !$0 { exportURL = nil } })) {
@@ -612,6 +615,8 @@ struct ReaderThemesScreen: View {
 
     // ⭐⭐⭐ **主题管理**（2026-12-05 用户：「编辑器 + 管理都要」）⭐⭐⭐
     @State private var editingID: String?
+    /// ⭐⭐⭐ 页面进出的放大转场（2026-12-06 用户：「页面进出动画也要有」）⭐⭐⭐
+    @Namespace private var zoomNS
     @State private var exportURL: URL?
     @State private var themeMessage: String?
     /// ⭐⭐⭐ 导入失败的**弹窗**（2026-12-06 用户：「文件管理的文件导不进去」⇒ 要看到原因）⭐⭐⭐
@@ -740,6 +745,7 @@ struct ReaderThemesScreen: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .pageZoomSource(t.id, in: zoomNS)
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(Theme.ink.opacity(0.07))

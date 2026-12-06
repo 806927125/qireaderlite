@@ -27,6 +27,9 @@ struct ExploreView: View {
     /// 点书籍卡片进详情。走 navigationDestination(item:) 而不是 NavigationLink，
     /// 因为后者在 List 行里会自动多出一个行尾箭头。
     @State private var pickedBook: Book?
+    /// ⭐⭐⭐ 页面进出的放大转场（2026-12-06 用户：「页面进出动画也要有」）
+    ///   ⚠️ 发现页（DiscoverView）那套**一个字没动** —— 用户明确说「发现页书源的进出动画别改就行」⭐⭐⭐
+    @Namespace private var zoomNS
 
     /// 从发现页点进来时书源是定死的，没定死才回退到「第一个启用的」
     private let pinnedSourceId: String?
@@ -154,6 +157,8 @@ struct ExploreView: View {
         // sheet 自带顶部区域 + 我自己画的「× 关闭」胶囊打架，下半屏还全是空白。
         .navigationDestination(item: $pickedBook) { b in
             BookDetailView(book: b)
+                // ⭐⭐⭐ 放大转场：书卡原位放大成详情页（2026-12-06 用户：「页面进出动画也要有」）⭐⭐⭐
+                .pageZoomDestination(b.id, in: zoomNS)
         }
         // ⭐⭐⭐⭐⭐ **点头像 ⇒ 弹书源登录窗**（2026-12-03 用户「我要的是点人头弹出登录窗」）⭐⭐⭐⭐⭐
         //   ⇒ 走**同一个** `SourceLoginSheet`（书源详情页那个）⇒ 登录表单 / 平台按钮 / 退出登录全都一样 ⭐⭐⭐
@@ -448,6 +453,7 @@ struct ExploreView: View {
                             .buttonStyle(.plain)
                             // ⭐⭐⭐ 卡片入场（这条分支以前**完全没接**）⭐⭐⭐
                             .cardAppear(i, rise: 40, startScale: 0.90)
+                            .pageZoomSource(b.id, in: zoomNS)
                             // ⭐ 行底清掉（深色下默认行底是纯黑）
                             .listRowBackground(Color.clear)
                     }
@@ -479,6 +485,7 @@ struct ExploreView: View {
                         .buttonStyle(.plain)
                         // ⭐⭐⭐ 卡片入场：书本是这一页的主角 ⇒ 幅度给大（浮 40pt、从 0.90 放大）⭐⭐⭐
                         .cardAppear(i, rise: 40, startScale: 0.90)
+                        .pageZoomSource(b.id, in: zoomNS)
                         // BookRow 自己是玻璃卡片，List 的默认行背景会把它压住
                         .listRowSeparator(.hidden)
                         // ⭐⭐⭐ 行底也要清（深色下默认行底是纯黑 ⇒ 卡片边缘会露出黑边）⭐⭐⭐

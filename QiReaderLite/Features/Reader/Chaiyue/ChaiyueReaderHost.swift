@@ -216,6 +216,7 @@ final class ChaiyueReaderHost {
          source: QiBookSource?,
          libraryItems: [LibraryItem],
          progressIndex: Int,
+         origin: CGRect? = nil,
          mode: Mode = .text) {
         self.mode = mode
         self.qiBook = book
@@ -341,9 +342,16 @@ final class ChaiyueReaderHost {
         switch mode {
         case .text:
             app.openReader(chaiyueBook)
+            // ⭐⭐⭐⭐⭐ **把详情页封面的位置喂给柴阅的开书动画**（2026-12-06 用户：「打开书本一样的动画」）⭐⭐⭐⭐⭐
+            //   柴阅的 ReaderContainer.start() 用 launch.origin 播「封面绕左边缘翻开 + 正文页从封面放大到全屏」
+            //   ⚠️ 以前这里 origin 恒为 nil ⇒ 只播 0.38 秒淡入 ⇒ 看着像「闪一下就进去了」⭐⭐⭐
+            //   ⚠️ coverKey 不给：app.coverFrames 是包内 internal（宿主写不了）⇒ 合书时 close() 回退用 launch.origin ⭐⭐⭐
+            if let origin {
+                app.reader = ReaderLaunch(book: app.reader?.book ?? chaiyueBook, origin: origin, coverKey: nil)
+            }
             launch = app.reader ?? ReaderLaunch(book: chaiyueBook, origin: nil, coverKey: nil)
         case .comic:
-            app.media = MediaLaunch(book: chaiyueBook, kind: .comic, origin: nil)
+            app.media = MediaLaunch(book: chaiyueBook, kind: .comic, origin: origin)
             launch = nil
         }
 

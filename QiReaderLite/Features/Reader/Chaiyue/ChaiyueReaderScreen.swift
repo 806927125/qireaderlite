@@ -18,6 +18,14 @@ struct ChaiyueReaderScreen: View {
     let chapters: [QiChapter]
     /// 从哪一章开始读（nil = 接着上次读的）
     let start: QiChapter?
+    /// ⭐⭐⭐⭐⭐ **详情页封面在窗口里的位置**（2026-12-06 用户：「详情页进阅读界面加个转场动画」·「打开书本一样的动画」）⭐⭐⭐⭐⭐
+    ///   ⇒ 柴阅的开书动画（封面绕左边缘翻开 + 正文页从封面位置放大到全屏）**本来就有**，
+    ///     只是以前宿主没把位置传给它（origin 恒为 nil）⇒ 一直只播 0.38 秒淡入 ⭐⭐⭐
+    ///   ⇒ 现在把位置传进去 ⇒ 真正「翻开书」⭐⭐⭐
+    /// ⚠️⚠️⚠️ **必须是 var，不能写 let**（2026-12-06 沙盒 swiftc 实测）：
+    ///   「let + 默认值」**不会**进 memberwise init ⇒ 详情页传 origin: 会报
+    ///   「extra argument 'origin' in call」⇒ 只有 var + 默认值才能被传参 ⭐⭐⭐
+    var origin: CGRect? = nil
 
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var library: LibraryStore
@@ -51,12 +59,24 @@ struct ChaiyueReaderScreen: View {
                     .environment(host.app)
                     // ⭐⭐⭐⭐⭐ **上滑返回**（2026-12-05 用户：「我说的是上滑返回」）⭐⭐⭐⭐⭐
                     //   ⇒ 从屏幕底部往上滑 ⇒ 退出阅读器（走柴阅自己的关闭路径 ⇒ 进度照常回写）⭐⭐⭐
-                    .readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible) { host.app.reader = nil }
+                    // ⭐⭐⭐⭐⭐ **上滑返回走柴阅自己的合书路径**（2026-12-06 用户：「上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
+                    //   ⚠️ 以前是直接把 app.reader 置 nil ⇒ 阅读器被硬撤掉 ⇒ 没有任何退出动画
+                    //   ⇒ 现在 readerCloseRequest += 1 ⇒ 柴阅的 close() 播「页面缩回封面 + 封面翻回去」⭐⭐⭐
+                    .readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible) { host.app.readerCloseRequest += 1 }
             } else if let errorText {
                 failure(errorText)
             } else {
+                // ⭐⭐⭐ **准备阶段不要黑屏闪一下**（2026-12-06）：把封面摆在原位
+                //   ⇒ 跟开书动画的第一帧**对齐** ⇒ 看起来是「封面一直在这儿，然后被翻开」⭐⭐⭐
                 Color.black.ignoresSafeArea()
-                ProgressView().tint(.white)
+                    .overlay {
+                        if let origin {
+                            CoverImage(url: book.cleanCover, width: origin.width, height: origin.height)
+                                .position(x: origin.midX, y: origin.midY)
+                        } else {
+                            ProgressView().tint(.white)
+                        }
+                    }
             }
         }
         .task { prepare() }
@@ -103,7 +123,8 @@ struct ChaiyueReaderScreen: View {
                                   start: start,
                                   source: source,
                                   libraryItems: library.items,
-                                  progressIndex: progress)
+                                  progressIndex: progress,
+                                  origin: origin)
         // ⚠️ **先校验再挂上去**（挂上去就进 `if let host, let launch` 分支 ⇒ 兜底界面永远看不见）⭐⭐⭐
         // ⚠️ 用 `chaiyueBook`（两种模式都有）而不是 `launch`（漫画模式是 nil）⭐⭐⭐
         if h.chaiyueBook.name.isEmpty {
@@ -121,7 +142,13 @@ struct ChaiyueReaderScreen: View {
     private func close() {
         // ⭐⭐⭐ 进度回写：柴阅写的是它自己的书架仓 ⇒ 轻阅的书库要手动搬回来 ⭐⭐⭐
         host?.writeBackProgress(to: library)
-        dismiss()
+        // ⭐⭐⭐⭐⭐ **收摊不要再滑下去**（2026-12-06 用户：「上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
+        //   合书动画（页面缩回封面 + 封面翻回去）**已经播完**了 ⇒ 这时再让模态往下滑，
+        //   刚飞回去的封面会跟着一起滑走 ⇒ 很难看
+        //   ⇒ 关掉这次 dismiss 的动画 ⇒ 画面停在「封面回到详情页原位」⭐⭐⭐
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) { dismiss() }
     }
 
     // MARK: - 兜底
@@ -229,10 +256,21 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
                                 //   ⚠️ 用 `predictedEndTranslation`（iOS 13+）而不是 `velocity`（iOS 17+）
                                 let up = -v.translation.height
                                 let predictedUp = -v.predictedEndTranslation.height
-                                if up > 96 || predictedUp > 180 { onBack() }
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                                    active = false
-                                    dragUp = 0
+                                if up > 96 || predictedUp > 180 {
+                                    // ⭐⭐⭐⭐⭐ **要退出了：别把页面弹回去**（2026-12-06 用户：「上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
+                                    //   ⚠️ 以前这里跟 onBack() 一起把页面**弹回原位** ⇒ 页面先弹回去、再被撤掉 ⇒ 很突兀
+                                    //   ⇒ 现在：跟手的那点位移**跟着合书动画一起收**（同一条曲线），
+                                    //     剩下的交给柴阅的 close()（页面缩回封面 + 封面翻回去）⭐⭐⭐
+                                    withAnimation(.timingCurve(0.5, 0, 0.2, 1, duration: 0.72)) {
+                                        active = false
+                                        dragUp = 0
+                                    }
+                                    onBack()
+                                } else {
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                        active = false
+                                        dragUp = 0
+                                    }
                                 }
                             }
                     )

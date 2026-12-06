@@ -153,6 +153,11 @@ public final class AppModel {
     ///   ⇒ 不在别处再算一遍 speakingHere 条件 ⇒ 不会跟它漂移 ⭐⭐⭐
     /// ⚠️ **必须 public**：宿主侧的 readerSwipeUpBack 要读（跨模块）⭐⭐⭐
     public var readerSpeechVisible = false
+    /// ⭐⭐⭐⭐⭐ **宿主请求「合书」**（2026-12-06 用户：「阅读页上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
+    ///   ⇒ 宿主把它 +1 ⇒ ReaderContainer 走**自己的** close()：页面缩回封面 + 封面翻回去
+    ///   ⚠️ 以前宿主是直接把 app.reader 置 nil ⇒ 阅读器被硬撤掉 ⇒ **没有任何合书动画** ⭐⭐⭐
+    /// ⚠️ **必须 public**：宿主侧要写（跨模块）⭐⭐⭐
+    public var readerCloseRequest = 0
     /// 书源要求阅读器重新加载当前章节（`java.refreshContent`）
     var contentSignal: SourceSignal?
     /// 书源要求刷新登录界面（`java.reLoginView` / `java.upLoginData`）

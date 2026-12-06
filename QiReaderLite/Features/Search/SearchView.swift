@@ -14,6 +14,8 @@ struct SearchView: View {
     /// 因为 List 行里的 NavigationLink 会被 SwiftUI 自动加上行尾的 ">" 箭头，
     /// 栖阅的书籍卡片没有箭头，iOS 26/27 上外面套 HStack 也压不住。
     @State private var pickedBook: Book?
+    /// ⭐⭐⭐ 页面进出的放大转场（2026-12-06 用户：「页面进出动画也要有」）⭐⭐⭐
+    @Namespace private var zoomNS
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,6 +28,7 @@ struct SearchView: View {
         .onSubmit(of: .search) { Task { await run() } }
         .navigationDestination(item: $pickedBook) { b in
             BookDetailView(book: b)
+                .pageZoomDestination(b.id, in: zoomNS)
         }
     }
 
@@ -75,6 +78,7 @@ struct SearchView: View {
             List(BookDedup.unique(results)) { b in
                 Button { pickedBook = b } label: { BookRow(book: b) }
                     .buttonStyle(.plain)
+                    .pageZoomSource(b.id, in: zoomNS)
                     // BookRow 是玻璃卡片，List 默认行背景会压住它
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)

@@ -70,8 +70,11 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
 {
   ok(/struct ReaderSwipeUpBackModifier: ViewModifier/.test(reader),
      '③ 有上滑返回的修饰器');
-  // ⚠️ 窗口要够大：2026-12-06 加了 bottomInset + 「只在窗口隐藏时生效」之后这个块变长了
-  const mod = (reader.match(/struct ReaderSwipeUpBackModifier[\s\S]{0,4200}?\n\}/) || [''])[0];
+  // ⚠️⚠️ 窗口要够大（踩过两次）：
+  //   · 2026-12-06 加了 bottomInset + 「只在窗口隐藏时生效」⇒ 变长
+  //   · 2026-12-06 又加了「合书时位移跟着收」+ 一堆注释 ⇒ 4200 不够 ⇒ 门禁假红 10 条
+  //   ⇒ 放到 9000（锚点是「换行 + 列首右花括号」⇒ 懒匹配到修饰器自己的结尾为止，不会吃到后面的 extension）⭐⭐⭐
+  const mod = (reader.match(/struct ReaderSwipeUpBackModifier[\s\S]{0,9000}?\n\}/) || [''])[0];
   ok(mod.length > 0, '③ 能定位到修饰器');
   ok(/\.overlay\(alignment: \.bottom\)[\s\S]{0,700}?Color\.clear[\s\S]{0,200}?\.frame\(height: height\)[\s\S]{0,200}?\.contentShape\(Rectangle\(\)\)/.test(mod),
      '③ ⭐ 底部热区（通栏 + 透明 + contentShape）');

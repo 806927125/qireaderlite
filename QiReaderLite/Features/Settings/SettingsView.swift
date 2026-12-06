@@ -37,6 +37,8 @@ struct SettingsView: View {
     @AppStorage(ShellAppearance.key) private var shellAppearance: String = ShellAppearance.auto
     /// ⭐⭐⭐ **开屏配色**（青瓷 / 晨曦 / 暮色；默认青瓷）⭐⭐⭐
     @AppStorage(SplashSettings.paletteKey) private var splashPaletteRaw: String = SplashPalette.celadon.rawValue
+    /// ⭐⭐⭐ 页面进出的放大转场（2026-12-06 用户：「页面进出动画也要有」· 选了「全部 push 页面」）⭐⭐⭐
+    @Namespace private var zoomNS
 
     var body: some View {
         ZStack {
@@ -54,17 +56,21 @@ struct SettingsView: View {
                         // 书架 / 发现 / 搜索 / 设置，书源不占格子
                         NavigationLink {
                             SourcesView()
+                                .pageZoomDestination("set-sources", in: zoomNS)
                         } label: {
                             rowLabel("slider.horizontal.3", "书源管理", "\(store.sources.count) 个", Theme.tagBlue)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource("set-sources", in: zoomNS)
 
                         NavigationLink {
                             BookshelfView()
+                                .pageZoomDestination("set-bookshelf", in: zoomNS)
                         } label: {
                             rowLabel("books.vertical", "书库", "\(library.items.count) 本", Theme.tagGreen)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource("set-bookshelf", in: zoomNS)
                     }
 
                     // ⭐⭐⭐⭐⭐ **设置项 = 柴阅的「一页一个独立子页」** ⭐⭐⭐⭐⭐
@@ -74,63 +80,79 @@ struct SettingsView: View {
                     settingsGroup {
                         NavigationLink {
                             ReadingSettingsScreen()
+                                .pageZoomDestination("set-reading", in: zoomNS)
                         } label: {
                             rowLabel("textformat.size", "阅读设置", "", Theme.tagBlue)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource("set-reading", in: zoomNS)
 
                         NavigationLink {
                             ReaderThemesScreen()
+                                .pageZoomDestination("set-themes", in: zoomNS)
                         } label: {
                             rowLabel("paintpalette", "阅读主题", "\(ReaderThemeSpec.find(themeKey)?.name ?? "")", Theme.tagPurple)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource("set-themes", in: zoomNS)
 
                         NavigationLink {
                             FontsScreen()
+                                .pageZoomDestination("set-fonts", in: zoomNS)
                         } label: {
                             rowLabel("character", "字体", ReaderFontChoice(rawValue: fontKey)?.name ?? "宋体", Theme.tagGreen)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource("set-fonts", in: zoomNS)
 
                         NavigationLink {
                             SpeechSettingsScreen()
+                                .pageZoomDestination("set-speech", in: zoomNS)
                         } label: {
                             rowLabel("waveform", "朗读设置",
                                      "\(SpeechSourceStore.shared.repo.engines.count) 个在线源", Theme.tagGreen)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource("set-speech", in: zoomNS)
 
                         NavigationLink {
                             CacheScreen()
+                                .pageZoomDestination("set-cache", in: zoomNS)
                         } label: {
                             rowLabel("externaldrive", "缓存", "", Theme.tagBlue)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource("set-cache", in: zoomNS)
 
                         NavigationLink {
                             BackupScreen()
+                                .pageZoomDestination("set-backup", in: zoomNS)
                         } label: {
                             rowLabel("icloud", "备份", "", Theme.tagBlue)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource("set-backup", in: zoomNS)
 
                         NavigationLink {
                             AboutScreen()
+                                .pageZoomDestination("set-about", in: zoomNS)
                         } label: {
                             rowLabel("info.circle", "关于", "build \(AppBuildInfo.number)", Theme.tagPurple)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource("set-about", in: zoomNS)
                     }
 
                     // ⭐⭐⭐ 全局主题：壁纸 + 强调色（2026-12-05）
                     settingsGroup {
                         NavigationLink {
                             AppThemeScreen()
+                                .pageZoomDestination("set-apptheme", in: zoomNS)
                         } label: {
                             rowLabel("paintpalette", "全局主题", "壁纸 · 强调色", Theme.tagPurple)
                         }
                         .buttonStyle(.plain)
+                        .pageZoomSource("set-apptheme", in: zoomNS)
                     }
 
                     // ⭐⭐⭐ 开屏动画：配色三选一 + 重播（2026-12-06）⭐⭐⭐
