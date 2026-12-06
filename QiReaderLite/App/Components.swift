@@ -76,6 +76,10 @@ struct PageBackdrop: View {
 struct GlassCard: ViewModifier {
     /// ⭐⭐⭐ 浅色底上「通透玻璃」等于没有卡片 ⇒ 白纱要一个下限 ⭐⭐⭐
     @Environment(\.colorScheme) private var scheme
+    /// ⭐⭐⭐⭐⭐ **用户调的玻璃通透度**（2026-12-06 用户：「玻璃通透度不够」）⭐⭐⭐⭐⭐
+    ///   ⇒ 滑块拉到底（几乎不要白纱）时，浅色底也换成 **`.clear`（真通透）**
+    ///     否则 `.regular` 自带磨砂底 ⇒ 滑块调到 0 看着还是一块乳白板 ⭐⭐⭐
+    @Environment(\.glassTint) private var glassTint
     var cornerRadius: CGFloat = 18
     var strong = false
     /// 档位：大卡片默认走 **`.clear`（通透）**。
@@ -107,9 +111,12 @@ struct GlassCard: ViewModifier {
             //   · 浅色底反过来：`.clear` 没有磨砂底，只能靠我们自己那层白纱硬撑 ⇒ 浅底上白纱叠白底
             //     = 一块平的白板，**没有折射、没有高光、没有自适应阴影** ⇒ 完全不像玻璃
             //   · `.regular` 会**采样背后内容**做磨砂 + 自适应 tint + 系统阴影 ⇒ 浅底上才是真玻璃 ⭐⭐⭐
-            variant: light ? .regular : variant,
+            // ⭐⭐⭐ 浅色底：默认 `.regular`（有磨砂底才像玻璃）；
+            //   但**用户把通透度拉到最低时换 `.clear`** ⇒ 真的能透出底下的壁纸 ⭐⭐⭐
+            variant: light ? (glassTint < 0.08 ? .clear : .regular) : variant,
             // 深色底：大卡片不设白纱下限 —— 它就是要能一路透到底（透出底下的彩色光斑）
             // 浅色底：`.regular` 自己有磨砂底，白纱只补一点点通透感就够
+            //   ⚠️ 下限本身也会被 LiquidGlass 按滑块再压一次（滑块 0 ⇒ 只剩 0.02）⭐⭐⭐
             minVeil: light ? 0.16 : 0
         )
     }

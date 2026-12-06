@@ -71,6 +71,9 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **Menu 的 label 不许叠系统玻璃**（2026-12-04 用户：「分类胶囊的怎么双层玻璃，应该要单层玻璃的」）⭐⭐⭐⭐⭐
   #   ⇒ iOS 26 的系统按钮样式本身就是一层玻璃 ⇒ Menu + 我们自己的 glassCapsule() = 双层 ⭐⭐⭐
   "glass-single-layer:test/glass-single-layer.test.js"
+  # ★★★★★ **玻璃通透度滑块必须真的有用**（2026-12-06 用户：「玻璃通透度不够」）★★★★★
+  #   ⇒ 各处写死的白纱下限把滑块架空了（滑块调到 0 也照样盖一层白纱）★★★★★
+  "glass-transparency:test/glass-transparency.test.js"
   # ★★★★★ **发现页：筛选要悬浮 + 分类页要有返回按钮与手势 + 分类按钮要液态玻璃**（2026-12-05）★★★★★
   "explore-floating-and-category-glass:test/explore-floating-and-category-glass.test.js"
   # ★★★★★ **批量选中导出 + 两套内置主题包（蜡笔小新/海贼王）+ 筛选条不再跳中间**（2026-12-05）★★★★★

@@ -273,7 +273,12 @@ struct LiquidGlass: ViewModifier {
         //   白纱垫在玻璃**下面** → 玻璃采样到的是「被白纱压过」的背景，
         //   玻璃自己的高光/折射还在，但整体变白变实。
         let g: Glass = variant == .clear ? Glass.clear : Glass.regular
-        let veil = Color.white.opacity(max(glassTint, minVeil))
+        // ⭐⭐⭐⭐⭐ **白纱下限不许把滑块架空**（2026-12-06 用户：「玻璃通透度不够」）⭐⭐⭐⭐⭐
+        //   ⚠️ 原来写死 `max(glassTint, minVeil)` ⇒ 滑块调到 0 时，各处写死的下限
+        //     （卡片浅色 0.16 / 胶囊 0.10 / 面板 0.10）照样盖一层白纱 ⇒ **怎么调都不透** ⭐⭐⭐
+        //   ⇒ 现在：滑块调低时**下限跟着一起降**（只留 0.02 保住轮廓）⇒ 滑块真的有用 ⭐⭐⭐
+        let floor = min(minVeil, max(0.02, glassTint))
+        let veil = Color.white.opacity(max(glassTint, floor))
         if isCircle {
             content.glassEffect(g, in: .circle)
                 .background(veil, in: Circle())
@@ -308,7 +313,9 @@ struct LiquidGlass: ViewModifier {
         // 手搓版没有"档位"这个概念，用**降低白色层**来近似 `.clear`：
         // 磨砂（.ultraThinMaterial）还在，但上面的白渐变和高光压到 45% → 更透。
         let s = variant == .clear ? strength * 0.45 : strength
-        let fill = GlassFill(tint: tint, strength: s, veil: max(glassTint, minVeil))
+        // ⭐ 同上：下限跟着滑块走（手搓版也要一致）
+        let floor = min(minVeil, max(0.02, glassTint))
+        let fill = GlassFill(tint: tint, strength: s, veil: max(glassTint, floor))
         // ⭐⭐⭐ 异形玻璃（柴阅底栏）⇒ 两层都用同一个形状，否则描边会跟外形错位 ⭐⭐⭐
         // ⚠️ `AnyShape` **没有 `strokeBorder`** ⇒ 描边那一层必须用**具体形状**（下面的 GlassInnerStroke）⭐⭐⭐
         let shape: AnyShape
