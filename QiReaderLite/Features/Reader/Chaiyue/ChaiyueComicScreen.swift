@@ -55,8 +55,8 @@ struct ChaiyueComicScreen: View {
             } else if let errorText {
                 failure(errorText)
             } else {
-                // ⭐⭐⭐ **准备阶段不要黑屏闪一下**（2026-12-06）：把封面摆在原位 ⭐⭐⭐
-                Color.black.ignoresSafeArea()
+                // ⭐⭐⭐ **准备阶段：透明底 + 封面摆在原位**（详情页留在下面）⭐⭐⭐
+                Color.clear.ignoresSafeArea()
                     .overlay {
                         if let origin {
                             CoverImage(url: book.cleanCover, width: origin.width, height: origin.height)

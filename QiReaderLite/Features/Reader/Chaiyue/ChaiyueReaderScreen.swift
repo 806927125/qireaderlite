@@ -66,9 +66,10 @@ struct ChaiyueReaderScreen: View {
             } else if let errorText {
                 failure(errorText)
             } else {
-                // ⭐⭐⭐ **准备阶段不要黑屏闪一下**（2026-12-06）：把封面摆在原位
-                //   ⇒ 跟开书动画的第一帧**对齐** ⇒ 看起来是「封面一直在这儿，然后被翻开」⭐⭐⭐
-                Color.black.ignoresSafeArea()
+                // ⭐⭐⭐ **准备阶段：透明底 + 封面摆在原位**（2026-12-06 用户：「进入效果应该是打开书本的动效」）
+                //   ⚠️ 以前这里是 Color.black ⇒ 模态一出现就黑一下，详情页也没了
+                //   ⇒ 现在透明（详情页留在下面）+ 封面在原位 ⇒ 跟开书动画的第一帧**对齐** ⭐⭐⭐
+                Color.clear.ignoresSafeArea()
                     .overlay {
                         if let origin {
                             CoverImage(url: book.cleanCover, width: origin.width, height: origin.height)

@@ -117,5 +117,34 @@ console.log('\n── ③ 不许把已有的东西改坏 ──');
      '③ ⭐⭐⭐ 修饰器里仍然【不许】读环境（build425 的闪退教训）');
 }
 
+console.log('\n── ④ 阅读器必须【浮在详情页之上】：透明模态 + 不要模态自己那个上滑 ──');
+{
+  // ⭐⭐⭐⭐⭐ 2026-12-06 用户：「不对啊，立即阅读进入效果应该是打开书本的动效啊，还有退出是关闭书本的动效」⭐⭐⭐⭐⭐
+  //   根因：fullScreenCover 默认**不透明黑底 + 从下往上滑**
+  //     ⇒ 详情页被盖掉，封面飞入动画的起点还被滑动的模态带着走 ⇒ 看着像「黑屏滑上来」
+  //   ⇒ 正解：presentationBackground(.clear) + 关掉模态自己的呈现动画
+  ok(/\.presentationBackground\(\.clear\)/.test(detail),
+     '④ ⭐⭐⭐ 阅读器模态背景透明 ⇒ 详情页留在下面（柴阅原版：上一屏压暗 + 封面翻开）');
+  ok(/tx\.disablesAnimations = true[\s\S]{0,140}?withTransaction\(tx\) \{ readerChapter = resumeChapter \}/.test(detail),
+     '④ ⭐⭐⭐ 「立即阅读」关掉模态自己的上滑（否则封面动画的起点被带着走，对不上详情页的封面）');
+  ok(/withTransaction\(tx\) \{ readerChapter = ch \}/.test(detail),
+     '④ ⭐⭐ 目录里选章也关掉');
+  ok(/Color\.clear\.ignoresSafeArea\(\)[\s\S]{0,300}?CoverImage\(url: book\.cleanCover/.test(reader),
+     '④ ⭐⭐⭐ 准备阶段：透明底 + 封面摆在原位（不许黑底）');
+  ok(/Color\.clear\.ignoresSafeArea\(\)[\s\S]{0,300}?CoverImage\(url: book\.cleanCover/.test(comic),
+     '④ ⭐⭐ 漫画页同上');
+  ok(!/Color\.black\.ignoresSafeArea\(\)[\s\S]{0,300}?CoverImage/.test(reader),
+     '④ ⭐⭐⭐ 不许退回「黑底 + 封面」（那样详情页又没了）');
+  const mOpaque = detail.split('.presentationBackground(.clear)').join('');
+  ok(!/\.presentationBackground\(\.clear\)/.test(mOpaque),
+     '④ 变异：摘掉透明背景（= build427）⇒ 会被上面那条抓住（真机上就是黑屏滑上来）');
+  const mSlide = detail.split('tx.disablesAnimations = true').join('');
+  ok(!/tx\.disablesAnimations = true/.test(mSlide),
+     '④ 变异：恢复模态自己的上滑 ⇒ 会被上面那条抓住');
+  const mBlack = reader.replace('Color.clear.ignoresSafeArea()', 'Color.black.ignoresSafeArea()');
+  ok(!/Color\.clear\.ignoresSafeArea\(\)/.test(mBlack),
+     '④ 变异：准备阶段退回黑底 ⇒ 会被上面那条抓住');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

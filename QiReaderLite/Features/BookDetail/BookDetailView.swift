@@ -151,7 +151,10 @@ struct BookDetailView: View {
                          bookTitle: book.name.isEmpty ? nil : book.name,
                          sourceLabel: source?.name) { ch in
                 showCatalog = false
-                readerChapter = ch
+                // ⭐⭐⭐ 同「立即阅读」：关掉模态自己的上滑，让开书动画从封面原位开始 ⭐⭐⭐
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) { readerChapter = ch }
             }
         }
         .fullScreenCover(item: $readerChapter) { ch in
@@ -163,11 +166,20 @@ struct BookDetailView: View {
             //   站方把 `book.type` 标成图片（iOS 2 / Legado 64）⇒ 这本书是**漫画**
             //   ⇒ 开柴阅的**漫画阅读器**（`ComicReaderScreen`）⇒ 图片一页一张地翻 ⭐⭐⭐
             //   ⇒ 判定**只用柴阅那一份真相**（`Book.mediaKind(sourceType:)`）⇒ 宿主不再自己判一遍 ⭐⭐⭐
-            if isComicBook {
-                ChaiyueComicScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
-            } else {
-                ChaiyueReaderScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
+            // ⭐⭐⭐⭐⭐ **阅读器【浮在详情页之上】**（2026-12-06 用户：「进入效果应该是打开书本的动效」·「退出是关闭书本的动效」）⭐⭐⭐⭐⭐
+            //   ⚠️⚠️⚠️ **上一版错在哪**：fullScreenCover 默认是**不透明黑底**（呈现容器自己有底色）
+            //     ⇒ 详情页被整个盖掉 ⇒ 柴阅的开书动画（封面在原位翻开 + 正文页从封面放大）只能在黑底上播
+            //     ⇒ 看着像「黑屏滑上来」，不是「书被翻开」⭐⭐⭐
+            //   ⇒ 正解：presentationBackground(.clear) ⇒ 详情页**留在下面**，柴阅那层压暗（0.42）盖在上面
+            //     ⇒ 封面就在它原本的位置被翻开，合书时页面缩回封面、封面翻回去 ⇒ 才是「打开 / 关闭书本」⭐⭐⭐
+            Group {
+                if isComicBook {
+                    ChaiyueComicScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
+                } else {
+                    ChaiyueReaderScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
+                }
             }
+            .presentationBackground(.clear)
         }
         .alert("目录诊断", isPresented: Binding(
             get: { tocDiag != nil }, set: { if !$0 { tocDiag = nil } })) {
@@ -232,7 +244,12 @@ struct BookDetailView: View {
                 // ⭐⭐⭐⭐⭐ **「开始阅读」= 接着上次读的位置**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
                 //   以前这里固定开**第一章** ⇒ 读到第 50 章再点「开始阅读」还是从第一章开始
                 //   ⇒ 柴阅的阅读器是**记住进度**的 ⇒ 这里也改成跟着进度走 ⭐⭐⭐
-                readerChapter = resumeChapter
+                // ⭐⭐⭐ **不要模态自己那个「从下往上滑」**（2026-12-06 用户：「进入效果应该是打开书本的动效」）：
+                //   滑动的模态会把封面动画的起点**带着走** ⇒ 封面对不上详情页的封面
+                //   ⇒ 关掉这次呈现的动画 ⇒ 阅读器**瞬间就位**，然后柴阅的开书动画从原位开始 ⭐⭐⭐
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) { readerChapter = resumeChapter }
             } label: {
                 // ⭐⭐⭐ 漫画书的按钮写「开始看漫画」（文案取柴阅的 `actionTitle(for:)`）⭐⭐⭐
                 Label(comicActionTitle, systemImage: isComicBook ? "photo" : "book")
