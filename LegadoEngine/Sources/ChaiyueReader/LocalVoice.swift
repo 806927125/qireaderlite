@@ -33,7 +33,12 @@ final class LocalVoice {
     private(set) var state: State = .idle
     @ObservationIgnored private var engine: SystemVoiceEngine?
     @ObservationIgnored private var loading: Task<SystemVoiceEngine?, Never>?
-    @ObservationIgnored private let queue = DispatchQueue(label: "chaiyue.systemtts", qos: .userInitiated)
+    // ⭐⭐⭐ **必须并发**（2026-12-06 用户：「点击朗读没声音，而且下面这些按钮还点不了」）⭐⭐⭐
+    //   原来这里是 **serial** 队列 ⇒ prepare() / 当前句 / 预取两句**全排在同一队**
+    //   ⇒ 一句合成阻塞（原来还自旋烧满一个核）⇒ 后面全堵死 ⇒ 一直转圈、界面被拖到点不动 ⭐⭐⭐
+    //   ⚠️ 每句各自新建 AVSpeechSynthesizer + 各自的 collector ⇒ 并发是安全的
+    @ObservationIgnored private let queue = DispatchQueue(label: "chaiyue.systemtts", qos: .userInitiated,
+                                                         attributes: .concurrent)
     @ObservationIgnored private var cache: [String: Task<TTSAudio, Error>] = [:]
     @ObservationIgnored private var order: [String] = []
     private static let capacity = 6
@@ -184,14 +189,25 @@ nonisolated final class SystemVoiceEngine: @unchecked Sendable {
 
         let collector = PCMCollector()
         let semaphore = DispatchSemaphore(value: 0)
+        let progress = SynthesisProgress()
         synthesizer.write(utterance) { buffer in
             collector.append(buffer)
-            if (buffer as? AVAudioPCMBuffer)?.frameLength == 0 { semaphore.signal() }
+            let frames = (buffer as? AVAudioPCMBuffer)?.frameLength ?? 0
+            if frames > 0 { progress.markFirstFrame() } else { progress.markDone(); semaphore.signal() }
         }
-        // `write` 的回调在内部串行队列上触发；最多等 30 秒，超时按已有数据返回
-        let deadline = DispatchTime.now() + .seconds(30)
-        while semaphore.wait(timeout: .now()) == .timedOut {
-            if DispatchTime.now() >= deadline { break }
+        // ⭐⭐⭐⭐⭐ **不许再自旋**（2026-12-06 用户：「点击朗读没声音，而且下面这些按钮还点不了」）⭐⭐⭐⭐⭐
+        //   原来是 `while semaphore.wait(timeout: .now()) == .timedOut { … }`
+        //   ⇒ timeout 给的是「现在」⇒ **每次立即超时再重试** ⇒ 30 秒里 **100% 占满一个核**
+        //   ⇒ 而且它跑在 chaiyue.systemtts 队列上 ⇒ 把 prepare() / 下一句 / 预取**全堵死**
+        //   ⇒ 表现：一直转圈、**界面被拖到按钮点不动**、没声音（真机截图实证）⭐⭐⭐
+        //
+        //   现在：**阻塞等待**（不烧 CPU）+ 两级超时：
+        //     ① 3 秒内没「完成」信号 **且一帧都没收到** ⇒ 判定这个语音 write 不回调 ⇒ 立刻放弃
+        //        ⇒ 上层 fallBack 改用系统语音 ⇒ **用户马上能听到声音**（而不是干等 30 秒）⭐⭐⭐
+        //     ② 有帧但没结束 ⇒ 再给 15 秒；还没完就放弃（返回 nil，不播半句）⭐
+        if semaphore.wait(timeout: DispatchTime.now() + .seconds(3)) == .timedOut {
+            guard progress.hasFirstFrame else { return nil }
+            if semaphore.wait(timeout: DispatchTime.now() + .seconds(15)) == .timedOut { return nil }
         }
         return collector.wavData()
     }
@@ -214,7 +230,18 @@ nonisolated final class SystemVoiceEngine: @unchecked Sendable {
     }
 }
 
-/// 收集 `AVSpeechSynthesizer.write` 回调里分块给出的 PCM，拼成 WAV
+/// 合成进度（write 的回调跑在系统线程上 ⇒ 必须 nonisolated + 锁）
+nonisolated private final class SynthesisProgress: @unchecked Sendable {
+    private let lock = NSLock()
+    private var first = false
+    private var done = false
+    var hasFirstFrame: Bool { lock.lock(); defer { lock.unlock() }; return first }
+    var isDone: Bool { lock.lock(); defer { lock.unlock() }; return done }
+    func markFirstFrame() { lock.lock(); first = true; lock.unlock() }
+    func markDone() { lock.lock(); done = true; lock.unlock() }
+}
+
+/// 收集 AVSpeechSynthesizer.write 回调里分块给出的 PCM，拼成 WAV
 ///
 /// ⭐⭐⭐⭐⭐ **必须 `nonisolated`**（2026-11-30 · build335 闪退同款机制）⭐⭐⭐⭐⭐
 ///   `AVSpeechSynthesizer.write` 的回调跑在**系统自己的队列**上（不是主线程）⭐⭐⭐

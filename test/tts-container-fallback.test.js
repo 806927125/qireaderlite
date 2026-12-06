@@ -59,7 +59,37 @@ console.log('\n── ② 错误文案要说清「为什么 + 怎么办」──
      '② ⭐⭐ 错误会通过 onOnlineFailure 抛给宿主（不是静默）');
 }
 
-console.log('\n── ③ isNativelyPlayable 降级成「提示」，不是门禁 ──');
+console.log('\n── ③ 本地语音（降级版系统 TTS）不许自旋、不许堵队列 ──');
+{
+  // ⭐⭐⭐ 2026-12-06 用户：「点击朗读没声音，而且下面这些按钮还点不了」
+  //   根因：SystemVoiceEngine.wav 用 `while semaphore.wait(timeout: .now()) == .timedOut`
+  //   ⇒ timeout 给「现在」⇒ 每次立即超时再重试 ⇒ 30 秒里 100% 占满一个核
+  //   ⇒ 而且跑在 chaiyue.systemtts **serial** 队列上 ⇒ prepare() / 当前句 / 预取全堵死
+  //   ⇒ 表现：一直转圈、界面被拖到按钮点不动、没声音（真机截图实证）⭐⭐⭐
+  const voice = strip(read('LegadoEngine/Sources/ChaiyueReader/LocalVoice.swift'));
+  ok(!/while semaphore\.wait\(timeout: \.now\(\)\)/.test(voice),
+     '③ ⭐⭐⭐ 不许再自旋（wait(timeout: .now()) 循环 = 烧满一个核）');
+  ok(/semaphore\.wait\(timeout: DispatchTime\.now\(\) \+ \.seconds\(3\)\)/.test(voice),
+     '③ ⭐⭐⭐ 首帧 3 秒超时（一帧都没来 ⇒ 立刻放弃 ⇒ 上层 fallBack 到系统语音）');
+  ok(/guard progress\.hasFirstFrame else \{ return nil \}/.test(voice),
+     '③ ⭐⭐⭐ 「一帧都没收到」要立刻放弃（不等满 30 秒）');
+  ok(/semaphore\.wait\(timeout: DispatchTime\.now\(\) \+ \.seconds\(15\)\)/.test(voice),
+     '③ ⭐⭐ 有帧但没结束 ⇒ 再给 15 秒，还不完就放弃（不播半句）');
+  ok(/nonisolated private final class SynthesisProgress/.test(voice)
+     && /func markFirstFrame\(\)/.test(voice) && /func markDone\(\)/.test(voice),
+     '③ ⭐⭐⭐ 有合成进度记录（回调跑在系统线程上 ⇒ nonisolated + 锁）');
+  ok(/attributes: \.concurrent\)/.test(voice),
+     '③ ⭐⭐⭐ chaiyue.systemtts 队列必须是**并发**（serial 会把 prepare/当前句/预取全堵死）');
+  const mSpin = voice.replace('if semaphore.wait(timeout: DispatchTime.now() + .seconds(3)) == .timedOut {',
+                             'while semaphore.wait(timeout: .now()) == .timedOut { if DispatchTime.now() >= DispatchTime.now() + .seconds(30) { break } }\n        if false {');
+  ok(!/semaphore\.wait\(timeout: DispatchTime\.now\(\) \+ \.seconds\(3\)\)/.test(mSpin),
+     '③ 变异：退回自旋 ⇒ 会被上面那条抓住');
+  const mSerial = voice.split('attributes: .concurrent)').join(')');
+  ok(!/attributes: \.concurrent\)/.test(mSerial),
+     '③ 变异：退回 serial 队列 ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ④ isNativelyPlayable 降级成「提示」，不是门禁 ──');
 {
   // ⚠️ 这条查的是**注释**（剥注释后的 engine 里没有）⇒ 用原文
   const engineRaw = read('LegadoEngine/Sources/ChaiyueEngine/Engine/HttpTTSEngine.swift');
