@@ -22,11 +22,13 @@ enum Motion {
 
     /// ⭐⭐⭐ 明显风格的弹性曲线（response 0.42 / damping 0.62 ⇒ 看得见回弹）
     static func spring(_ response: Double = 0.42, _ damping: Double = 0.62) -> Animation {
-        // ⚠️⚠️⚠️ **必须写全 Animation.spring / Animation.default**（build408 CI 实证的编译错）⭐⭐⭐
-        //   这个静态方法**自己也叫 spring** ⇒ 隐式成员查找 `.spring(...)` 会先撞上**自己**
-        //   ⇒ 编译错：`cannot call value of non-function type 'Animation'`
-        //   （沙盒的 `swiftc -parse` 只查语法，**查不出这种类型错** ⇒ 只有 CI 能抓）⭐⭐⭐
-        reduceMotion ? Animation.default(duration: 0.01)
+        // ⚠️⚠️⚠️ **两条都踩过 CI 的编译错**（build408 实证，沙盒的 swiftc -parse 查不出类型错）⭐⭐⭐
+        //   ① `Animation.default` 是**静态属性**（类型就是 Animation），不是函数
+        //      ⇒ `.default(duration:)` / `Animation.default(duration:)` 都报
+        //        `cannot call value of non-function type 'Animation'` ⇒ 换成 timingCurve ⭐⭐⭐
+        //   ② 这个静态方法**自己也叫 spring** ⇒ 隐式成员 `.spring(...)` 会先撞上自己
+        //      ⇒ 必须写全 `Animation.spring` ⭐⭐⭐
+        reduceMotion ? Animation.timingCurve(0.4, 0, 0.6, 1, duration: 0.01)
                      : Animation.spring(response: response, dampingFraction: damping)
     }
 
@@ -170,7 +172,8 @@ struct ShimmerBlock: View {
         .frame(height: height)
         .onAppear {
             guard !Motion.reduceMotion else { return }
-            withAnimation(.linear(duration: 1.15).repeatForever(autoreverses: false)) {
+            // ⚠️ 写全 `Animation.linear`（同上：隐式成员查找容易被同名声明劫持）⭐
+            withAnimation(Animation.linear(duration: 1.15).repeatForever(autoreverses: false)) {
                 phase = 1
             }
         }

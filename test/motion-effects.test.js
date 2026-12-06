@@ -46,14 +46,21 @@ console.log('\n── ① 工具箱 + 两条铁律 ──');
      '① ⭐⭐⭐ 读系统「减弱动态效果」');
   // ⚠️⚠️⚠️ build408 CI 真错：Motion 自己就叫 spring ⇒ `.spring(...)` 隐式成员查找会撞上自己
   //   ⇒ 编译错 cannot call value of non-function type Animation（swiftc -parse 查不出，只有 CI 能抓）⭐⭐⭐
-  ok(/Animation\.spring\(response: response, dampingFraction: damping\)/.test(motion)
-     && /Animation\.default\(duration: 0\.01\)/.test(motion),
+  ok(/Animation\.spring\(response: response, dampingFraction: damping\)/.test(motion),
      '① ⭐⭐⭐ spring 必须写全 Animation.spring（自己同名 ⇒ 隐式成员查找会撞上自己）');
+  // ⚠️⚠️⚠️ `Animation.default` 是**静态属性**（类型就是 Animation）⇒ `.default(duration:)` 调不动
+  // ⚠️ 判据要**剥掉注释**再查：Motion.swift 的注释里就写着「不要用 .default(duration:)」
+  const motionCode = motion.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+  ok(!/\.default\(duration:/.test(motionCode)
+     && /Animation\.timingCurve\(0\.4, 0, 0\.6, 1, duration: 0\.01\)/.test(motionCode),
+     '① ⭐⭐⭐ 代码里不许出现 .default(duration:)（Animation.default 是静态属性 ⇒ CI 报 cannot call value of non-function type）');
+  ok(/Animation\.linear\(duration: 1\.15\)/.test(motion),
+     '① ⭐⭐ 骨架高光也要写全 Animation.linear（同一类隐患）');
   const m0 = motion.split('Animation.spring(response: response, dampingFraction: damping)')
                    .join('.spring(response: response, dampingFraction: damping)');
   ok(!/Animation\.spring\(response: response, dampingFraction: damping\)/.test(m0),
      '① 变异：退回隐式成员 .spring ⇒ 会被上面那条抓住（CI 上就是编译错）');
-  ok(/reduceMotion \? Animation\.default\(duration: 0\.01\)/.test(motion)
+  ok(/reduceMotion \? Animation\.timingCurve/.test(motion)
      && /guard !reduceMotion else \{ return 0 \}/.test(motion),
      '① ⭐⭐ spring / stagger 都要判 reduceMotion');
   ok(/guard !Motion\.reduceMotion else \{ return \}/.test(motion),
