@@ -78,6 +78,10 @@ declare -a GATES=(
   #   ⇒ SwiftUI 的 .fileImporter 在**真机 iPhone** 上「选择器弹得出来，但点文件没反应、回调不触发」
   #   ⇒ 四处导入（书源 / 主题包 / 主题素材 / 壁纸）统一走 Core/FilePicker.swift；全工程零 .fileImporter ★★★★★
   "file-picker-uikit:test/file-picker-uikit.test.js"
+  # ★★★★★ **滑动流畅度优化 —— 不许靠砍动画来换性能**（2026-12-06 用户：「有时候滑动会卡顿」+「不要砍动画效果哈」）★★★★★
+  #   ⇒ 背景光球 drawingGroup（渐变只光栅化一次）+ 水波翻页 init 不再白填 16.8MB
+  #   ⇒ 同时钉住「漂移动画不许删」★★★★★
+  "scroll-perf-keep-animation:test/scroll-perf-keep-animation.test.js"
   # ★★★★★ **发现页：筛选要悬浮 + 分类页要有返回按钮与手势 + 分类按钮要液态玻璃**（2026-12-05）★★★★★
   "explore-floating-and-category-glass:test/explore-floating-and-category-glass.test.js"
   # ★★★★★ **批量选中导出 + 两套内置主题包（蜡笔小新/海贼王）+ 筛选条不再跳中间**（2026-12-05）★★★★★

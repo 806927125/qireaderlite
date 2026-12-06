@@ -81,12 +81,15 @@ final class WaveTurnView: UIView {
         width = w
         height = h
         bytesPerRow = row
+        // ⭐⭐⭐ **不要预填**（2026-12-06 用户：「有时候滑动会卡顿」· 水波动画照旧，不砍）⭐⭐⭐
+        //   init 在**主线程**跑，而 1.4M 像素 × 3 个缓冲区 ≈ **16.8MB 的 memset**
+        //   ⇒ 每次翻页起手都白掉 1~3 帧 ⭐⭐⭐
+        //   为什么可以不填：
+        //     · old / new：rasterize 会把整块画满（拿不到位图才走 fill 兜底）
+        //     · out：makeFrame 每帧把整块写满（逐像素循环覆盖 h × w × 4 字节）
         oldPixels = UnsafeMutablePointer<UInt8>.allocate(capacity: row * h)
         newPixels = UnsafeMutablePointer<UInt8>.allocate(capacity: row * h)
         outPixels = UnsafeMutablePointer<UInt8>.allocate(capacity: row * h)
-        oldPixels.initialize(repeating: 255, count: row * h)
-        newPixels.initialize(repeating: 255, count: row * h)
-        outPixels.initialize(repeating: 255, count: row * h)
         frontRow = UnsafeMutablePointer<Int32>.allocate(capacity: h)
         frontRow.initialize(repeating: 0, count: h)
         let zone = max(2, Int(Double(w) * 0.26))
@@ -133,10 +136,19 @@ final class WaveTurnView: UIView {
         tabShade.deallocate()
     }
 
+    /// 兜底填白：**只有**「拿不到位图 / 建不出 context」才走这里
+    /// （正常路径整块会被 draw 画满，所以 init 里不用预填 ⇒ 省掉主线程 16.8MB memset）⭐⭐⭐
+    private func fill(_ buffer: UnsafeMutablePointer<UInt8>) {
+        buffer.initialize(repeating: 255, count: bytesPerRow * height)
+    }
+
     private func rasterize(_ image: CGImage?, into buffer: UnsafeMutablePointer<UInt8>) {
-        guard let image else { return }
+        guard let image else { fill(buffer); return }
         guard let ctx = CGContext(data: buffer, width: width, height: height, bitsPerComponent: 8,
-                                  bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: bitmapRaw) else { return }
+                                  bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: bitmapRaw) else {
+            fill(buffer)
+            return
+        }
         ctx.interpolationQuality = .high
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
     }

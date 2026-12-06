@@ -186,6 +186,13 @@ struct TerminalBackdrop: View {
         RadialGradient(colors: [c.opacity(0.42), c.opacity(0)],
                        center: .center, startRadius: 0, endRadius: size / 2)
             .frame(width: size, height: size)
+            // ⭐⭐⭐ **光栅化一次**（2026-12-06 用户：「有时候滑动会卡顿」· 动画照旧，不砍）⭐⭐⭐
+            //   原来这里没有它 ⇒ `.scaleEffect(1 → 1.12)` 16 秒来回，**每一帧**都要把一张
+            //   大面积径向渐变按新缩放**重新光栅化一遍**；而这层背景压在**所有页面**的
+            //   系统玻璃卡片底下（玻璃要采样背景）⇒ 每帧整屏重光栅 + 玻璃重新采样 ⇒ 滚动掉帧 ⭐⭐⭐
+            //   ⇒ 加上 drawingGroup：渐变只画一次进离屏层，之后的漂移/缩放只是**图层变换**
+            //   ⇒ 动画**一模一样**，但每帧不再重画 ⭐⭐⭐
+            .drawingGroup()
             .position(x: x, y: y)
             .offset(x: phase == 0 ? 0 : 26, y: phase == 0 ? 0 : 22)
             .scaleEffect(phase == 0 ? 1 : 1.12)
