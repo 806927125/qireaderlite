@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+/**
+ * ⭐⭐⭐⭐⭐ **门禁：四类动效必须真的接上，而且不许把性能吃回来** ⭐⭐⭐⭐⭐
+ *
+ * 跑法：node test/motion-effects.test.js
+ *
+ * 2026-12-06 用户：「往 app 里多加一些动画效果」+ 强度选「明显」
+ *   勾选的四类：列表卡片入场 / 页面与标签切换转场 / 微交互 / 数字滚动与加载占位
+ *
+ * ⚠️ 本门禁同时守两条**铁律**：
+ *   ① 动效只用 图层变换（opacity / offset / scaleEffect / numericText）
+ *      —— **不许** .blur / drawingGroup 这类「逐帧重画大面积内容」的东西
+ *      （build407 刚把背景光球优化掉，不许在动效里把性能吃回来）⭐⭐⭐
+ *   ② 系统开了「减弱动态效果」⇒ 全部动效关掉（无障碍，不是砍效果）
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => {
+  if (c) { pass++; console.log('  ✓ ' + m); }
+  else { fail++; console.log('  ✗ ' + m + (extra === undefined ? '' : '  → ' + extra)); }
+};
+const read = (rel) => {
+  const p = path.join(ROOT, rel);
+  return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
+};
+
+const motion = read('QiReaderLite/App/Motion.swift');
+const root = read('QiReaderLite/App/RootView.swift');
+const discover = read('QiReaderLite/Features/Explore/DiscoverView.swift');
+const explore = read('QiReaderLite/Features/Explore/ExploreView.swift');
+const shelf = read('QiReaderLite/Features/Bookshelf/BookshelfView.swift');
+const sources = read('QiReaderLite/Features/Sources/SourcesView.swift');
+
+console.log('\n── ① 工具箱 + 两条铁律 ──');
+{
+  ok(/enum Motion/.test(motion) && /static func spring/.test(motion) && /static func stagger/.test(motion),
+     '① ⭐⭐⭐ 有统一的 Motion 入口（spring / stagger）');
+  ok(/cap: Int = 14/.test(motion) && /min\(max\(index, 0\), cap\)/.test(motion),
+     '① ⭐⭐⭐ 错峰必须封顶（列表一长，后面那些会「等半天」才出现）');
+  ok(!/\.blur\(/.test(motion) && !/drawingGroup/.test(motion),
+     '① ⭐⭐⭐ 动效里不许用 .blur / drawingGroup（逐帧重画大面积内容 = 把性能吃回来）');
+  ok(/static var reduceMotion: Bool \{ UIAccessibility\.isReduceMotionEnabled \}/.test(motion),
+     '① ⭐⭐⭐ 读系统「减弱动态效果」');
+  ok(/reduceMotion \? \.default\(duration: 0\.01\)/.test(motion)
+     && /guard !reduceMotion else \{ return 0 \}/.test(motion),
+     '① ⭐⭐ spring / stagger 都要判 reduceMotion');
+  ok(/guard !Motion\.reduceMotion else \{ return \}/.test(motion),
+     '① ⭐⭐ ShimmerBlock / TabBump 也要判 reduceMotion');
+  const m1 = motion.replace('reduceMotion ? .default(duration: 0.01) : .spring(response: response, dampingFraction: damping)',
+                            '.spring(response: response, dampingFraction: damping)');
+  ok(!/reduceMotion \? \.default\(duration: 0\.01\)/.test(m1),
+     '① 变异：摘掉 spring 的 reduceMotion ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ② 列表卡片入场（淡入 + 上浮 + 轻微放大 + 错峰）──');
+{
+  ok(/private struct CardAppear: ViewModifier/.test(motion)
+     && /\.opacity\(shown \? 1 : 0\)/.test(motion)
+     && /\.offset\(y: shown \? 0 : 26\)/.test(motion)
+     && /\.scaleEffect\(shown \? 1 : 0\.94\)/.test(motion),
+     '② ⭐⭐⭐ 入场是「淡入 + 上浮 + 放大」三件套');
+  ok(/guard !shown else \{ return \}/.test(motion),
+     '② ⭐⭐ 只播一次（滚回去不反复重播）');
+  const spots = [
+    ['发现页（网格）', discover], ['发现页（列表）', discover],
+    ['书架（最近阅读）', shelf], ['书架（我的藏书）', shelf],
+    ['书源列表', sources], ['发现子页（书籍列表）', explore],
+  ];
+  for (const [name, src] of spots) {
+    ok(/\.cardAppear\(i\)/.test(src), '② ⭐ ' + name + ' 接了 cardAppear');
+  }
+  const m2 = discover.split('.cardAppear(i)').join('');
+  ok(!/\.cardAppear\(i\)/.test(m2), '② 变异：发现页摘掉 cardAppear ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ③ 页面与标签切换转场 ──');
+{
+  ok(/navigationTransition\(\.zoom\(sourceID: s\.id, in: zoomNS\)\)/.test(discover)
+     && /\.matchedTransitionSource\(id: s\.id, in: zoomNS\)/.test(discover),
+     '③ ⭐⭐⭐ 发现页：卡片原位放大成榜单页（zoom 转场）');
+  ok(/navigationTransition\(\.zoom\(sourceID: key, in: zoomNS\)\)/.test(shelf)
+     && /"rail-" \+ item\.id/.test(shelf) && /"lib-" \+ item\.id/.test(shelf),
+     '③ ⭐⭐⭐ 书架：zoom 转场，且 sourceID 区分「最近阅读 / 我的藏书」（同一个 id 会撞车 ⇒ 转场失效）');
+  ok(/@Namespace private var zoomNS/.test(discover) && /@Namespace private var zoomNS/.test(shelf),
+     '③ ⭐⭐ 两个页面都有自己的命名空间');
+  const tabs = (root.match(/\.tabBump\(active: tab == \d\)/g) || []).length;
+  ok(tabs === 4, '③ ⭐⭐⭐ 四个标签都接了 tabBump', '只找到 ' + tabs + ' 个');
+  ok(/\.animation\(Motion\.spring\(\), value: tab\)/.test(root),
+     '③ ⭐⭐ 切标签走弹簧曲线');
+  ok(/DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.02\)/.test(motion),
+     '③ ⭐⭐ tabBump 必须隔一帧再动（同一轮里先设 false 再 withAnimation 设 true ⇒ 压根不会动）');
+  const m3 = root.split('.tabBump(active: tab == 3)').join('');
+  ok(!/\.tabBump\(active: tab == 3\)/.test(m3), '③ 变异：摘掉一个标签的 tabBump ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ④ 微交互 + 数字滚动 + 加载占位 ──');
+{
+  ok(/struct Pressable: ButtonStyle/.test(motion)
+     && /configuration\.isPressed \? scale : 1/.test(motion),
+     '④ ⭐⭐⭐ 按压回弹（按下缩小 + 变淡）');
+  ok((discover + explore).includes('.buttonStyle(Pressable())'),
+     '④ ⭐⭐ 至少两处按钮接了 Pressable');
+  ok(/func iconBounce\(_ value: some Equatable\)/.test(motion)
+     && /\.iconBounce\(showSources\)/.test(discover) && /\.iconBounce\(grid\)/.test(discover),
+     '④ ⭐⭐ 图标弹跳（齿轮 / 列表⇄网格）');
+  ok(/struct RollingNumber: View/.test(motion)
+     && /contentTransition\(\.numericText\(value: Double\(value\)\)\)/.test(motion)
+     && /RollingNumber\(value: library\.items\.count/.test(shelf),
+     '④ ⭐⭐⭐ 数字滚动（藏书数量）');
+  ok(/struct ShimmerBlock: View/.test(motion) && /repeatForever\(autoreverses: false\)/.test(motion),
+     '④ ⭐⭐⭐ 加载占位高光（只动位移 ⇒ 不重光栅）');
+  ok(/struct SkeletonCard: View/.test(motion) && /SkeletonCard\(\)\.cardAppear\(i\)/.test(explore),
+     '④ ⭐⭐ 发现子页加载时出骨架卡');
+  ok(/ForEach\(0\.\.<3, id: \\\.self\)/.test(explore),
+     '④ ⭐ 骨架只放 3 张（那里不是 ScrollView，多了会被裁）');
+}
+
+console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
+process.exit(fail === 0 ? 0 : 1);

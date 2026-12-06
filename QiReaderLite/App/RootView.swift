@@ -18,6 +18,7 @@ struct RootView: View {
             //   ⇒ 原型第一屏是「终端」（当前在读 + 继续阅读 + 快捷入口 + 最近阅读）⭐⭐⭐
             //   ⇒ 原来的「书架」列表**完整保留在终端首页下方** ⇒ 不丢任何功能 ⭐⭐⭐
             NavigationStack { BookshelfView() }
+                .tabBump(active: tab == 0)
                 .tabItem { Label("终端", systemImage: "dot.radiowaves.left.and.right") }
                 .tag(0)
 
@@ -25,17 +26,22 @@ struct RootView: View {
             // 所以发现这一格是 DiscoverView（列书源），不是直接甩榜单列表。
             // ⭐⭐⭐ **发现页的「筛选键」原样保留**（filterBar / filterChip 逻辑一字未动）⭐⭐⭐
             NavigationStack { DiscoverView() }
+                .tabBump(active: tab == 1)
                 .tabItem { Label("发现", systemImage: "safari") }
                 .tag(1)
 
             NavigationStack { SearchView() }
+                .tabBump(active: tab == 2)
                 .tabItem { Label("搜索", systemImage: "magnifyingglass") }
                 .tag(2)
 
             NavigationStack { SettingsView() }
+                .tabBump(active: tab == 3)
                 .tabItem { Label("设置", systemImage: "gearshape") }
                 .tag(3)
         }
+        // ⭐⭐⭐ 切标签用弹簧曲线（2026-12-06 用户：「多加一些动画效果」· 强度「明显」）⭐⭐⭐
+        .animation(Motion.spring(), value: tab)
         .tint(Theme.accent)
         // ⭐⭐⭐ 全局主题改了 ⇒ 整棵重画（`Theme.accent` 是静态读 UserDefaults 的，不会自己刷新）⭐⭐⭐
         //   ⚠️ 只在【离开主题设置页】时才 bump ⇒ 不会把用户正在拖的色盘重建掉

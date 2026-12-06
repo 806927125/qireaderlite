@@ -1,0 +1,194 @@
+import SwiftUI
+import UIKit
+
+// ══════════════════════════════════════════════════════════════════
+//  ⭐⭐⭐⭐⭐ **动效工具箱**（2026-12-06 用户：「往 app 里多加一些动画效果」· 强度「明显」）⭐⭐⭐⭐⭐
+//
+//  ⚠️⚠️⚠️ **铁律：动画不许把性能吃回来**
+//    build407 刚把背景光球改成「光栅化一次、之后只动图层」。
+//    ⇒ 这里所有动效只用 **不透明度 / 位移 / 缩放 / numericText** 这几样
+//      —— 全是图层变换，**不重光栅** ⇒ 滑动不会因此掉帧 ⭐⭐⭐
+//    ⇒ **不许**在动效里用 .blur / 逐帧重画大面积内容。
+//
+//  ⚠️ **统一走一个入口**（通则，不是到处各写各的）：
+//    · Motion.spring()      一条弹性曲线走全 App
+//    · Motion.stagger(i)    错峰
+//    · Motion.reduceMotion  系统开了「减弱动态效果」⇒ 全部关掉（无障碍默认，不是砍效果）
+// ══════════════════════════════════════════════════════════════════
+
+enum Motion {
+    /// 系统「减弱动态效果」开了 ⇒ 全部动效关掉（无障碍）
+    static var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
+
+    /// ⭐⭐⭐ 明显风格的弹性曲线（response 0.42 / damping 0.62 ⇒ 看得见回弹）
+    static func spring(_ response: Double = 0.42, _ damping: Double = 0.62) -> Animation {
+        reduceMotion ? .default(duration: 0.01) : .spring(response: response, dampingFraction: damping)
+    }
+
+    /// 错峰延迟：第 i 个晚 i * step 秒。
+    /// ⚠️ **必须封顶**：列表一长，后面那些会「等半天」才出现 ⇒ 比不动画还糟 ⭐⭐⭐
+    static func stagger(_ index: Int, step: Double = 0.045, cap: Int = 14) -> Double {
+        guard !reduceMotion else { return 0 }
+        return Double(min(max(index, 0), cap)) * step
+    }
+
+    /// 入场用的那条（带错峰）
+    static func enter(_ index: Int) -> Animation {
+        spring().delay(stagger(index))
+    }
+}
+
+// MARK: - ① 列表卡片入场（淡入 + 上浮 + 轻微放大）
+
+/// 卡片入场：出现时淡入 + 从下面浮上来 + 稍微放大到位。
+///
+/// ⚠️ **只做一次**（@State 记住已经进过场）⇒ 滚回去不会反复重播 ⭐⭐⭐
+/// ⚠️ 全部是图层变换（opacity / offset / scaleEffect）⇒ 不重光栅 ⭐⭐⭐
+private struct CardAppear: ViewModifier {
+    let index: Int
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 26)
+            .scaleEffect(shown ? 1 : 0.94)
+            .onAppear {
+                guard !shown else { return }
+                withAnimation(Motion.enter(index)) { shown = true }
+            }
+    }
+}
+
+extension View {
+    /// 列表卡片入场动画（第 index 个会错峰；传 0 就是不带错峰）
+    func cardAppear(_ index: Int = 0) -> some View {
+        modifier(CardAppear(index: index))
+    }
+}
+
+// MARK: - ② 标签切换：选中的那一页「弹」一下
+
+/// 标签切到这一页时，内容从 0.35 透明度 + 0.965 缩放弹回来。
+///
+/// ⚠️ **不能一直挂在低透明度上**：opacity < 1 的大视图会被合成到一个离屏组里
+///   ⇒ 一直有成本。所以用 entering 这个状态，只在过渡的那零点几秒里为 true，
+///   弹完就回到 1 / 1 ⭐⭐⭐
+private struct TabBump: ViewModifier {
+    let active: Bool
+    @State private var entering = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(entering ? 0.35 : 1)
+            .scaleEffect(entering ? 0.965 : 1)
+            .onChange(of: active) { _, now in
+                guard now, !Motion.reduceMotion else { return }
+                entering = true
+                // ⚠️ 必须隔一帧再动：同一轮里「先设 false 再 withAnimation 设 true」
+                //   SwiftUI 只会看到最后那个值 ⇒ 压根不会动
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+                    withAnimation(Motion.spring(0.45, 0.62)) { entering = false }
+                }
+            }
+    }
+}
+
+extension View {
+    /// 标签切换时弹一下（active = 这一页当前被选中）
+    func tabBump(active: Bool) -> some View {
+        modifier(TabBump(active: active))
+    }
+}
+
+// MARK: - ③ 微交互：按压回弹
+
+/// 按压回弹（明显风格）：按下缩小 + 变淡，松手弹回来。
+/// ⚠️ 全是图层变换，不重光栅。
+struct Pressable: ButtonStyle {
+    var scale: CGFloat = 0.92
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(Motion.spring(0.28, 0.55), value: configuration.isPressed)
+    }
+}
+
+extension View {
+    /// 图标弹一下（置顶 / 切换这类「点一下要有反馈」的地方）
+    /// - Note: value 变了才弹；不变不弹（不白耗）
+    func iconBounce(_ value: some Equatable) -> some View {
+        symbolEffect(.bounce, value: value)
+    }
+}
+
+// MARK: - ④ 数字滚动 + 加载占位
+
+/// 数字滚动：数值变化时数字上下翻滚（iOS 17+ 的 numericText）
+struct RollingNumber: View {
+    let value: Int
+    var font: Font = .system(size: 15, weight: .semibold)
+    var color: Color = Theme.ink
+
+    var body: some View {
+        Text("\(value)")
+            .font(font)
+            .foregroundStyle(color)
+            .contentTransition(.numericText(value: Double(value)))
+            .animation(Motion.spring(0.35, 0.7), value: value)
+    }
+}
+
+/// 加载占位块：一条高光横着扫过去。
+///
+/// ⚠️ **只动位移**（图层变换）⇒ 不重光栅；用 repeatForever 一直扫。
+struct ShimmerBlock: View {
+    var height: CGFloat = 14
+    var radius: CGFloat = 7
+    @State private var phase: CGFloat = -1
+
+    var body: some View {
+        GeometryReader { geo in
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            shape
+                .fill(Theme.sub.opacity(0.14))
+                .overlay {
+                    LinearGradient(colors: [.clear, .white.opacity(0.34), .clear],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .frame(width: max(8, geo.size.width * 0.55))
+                        .offset(x: phase * geo.size.width * 1.5)
+                }
+                .clipShape(shape)
+        }
+        .frame(height: height)
+        .onAppear {
+            guard !Motion.reduceMotion else { return }
+            withAnimation(.linear(duration: 1.15).repeatForever(autoreverses: false)) {
+                phase = 1
+            }
+        }
+    }
+}
+
+/// 一张「正在加载」的卡片骨架（几块高光条）
+struct SkeletonCard: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ShimmerBlock(height: 46, radius: 12)
+                .frame(width: 46)
+            VStack(alignment: .leading, spacing: 8) {
+                ShimmerBlock(height: 15)
+                    .frame(maxWidth: 170)
+                ShimmerBlock(height: 11)
+                    .frame(maxWidth: 110)
+                ShimmerBlock(height: 11)
+                    .frame(maxWidth: 210)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .glassCard(cornerRadius: 18)
+    }
+}

@@ -18,6 +18,8 @@ struct DiscoverView: View {
     @AppStorage("discover.pinned") private var pinnedRaw: String = ""
     /// 齿轮 / 加号 ⇒ 书源管理页（导入、启用、分组都在那儿）
     @State private var showSources = false
+    /// ⭐⭐⭐ 放大转场用的命名空间（卡片 → 书源榜单，2026-12-06 用户：「多加一些动画效果」）⭐⭐⭐
+    @Namespace private var zoomNS
 
     static let all = "全部"
     static let ungrouped = "未分组"
@@ -101,6 +103,14 @@ struct DiscoverView: View {
         .navigationDestination(isPresented: $showSources) { SourcesView() }
     }
 
+    /// ⭐⭐⭐ 进入书源榜单的**放大转场**（卡片自己放大成页面，2026-12-06 用户：「多加一些动画效果」）⭐⭐⭐
+    ///   ⚠️ 强度「明显」：用 iOS 18+ 的 navigationTransition(.zoom) ⇒ 卡片原位放大成榜单页
+    @ViewBuilder
+    private func zoomDestination(_ s: BookSource) -> some View {
+        ExploreView(source: s)
+            .navigationTransition(.zoom(sourceID: s.id, in: zoomNS))
+    }
+
     // MARK: - 顶栏（截图那排按钮 · 放进系统导航栏）
 
     /// 齿轮 ⇒ 书源管理
@@ -108,6 +118,8 @@ struct DiscoverView: View {
         Button { showSources = true } label: {
             Image(systemName: "gearshape")
                 .font(.system(size: 16, weight: .medium))
+                // ⭐ 点下去图标弹一下（**不改按钮样式** ⇒ 系统玻璃胶囊原样保留）⭐
+                .iconBounce(showSources)
         }
     }
 
@@ -136,6 +148,8 @@ struct DiscoverView: View {
             Button { grid.toggle() } label: {
                 Image(systemName: grid ? "square.grid.2x2" : "list.bullet")
                     .font(.system(size: 16, weight: .medium))
+                    // ⭐ 列表 ⇄ 网格 切换时图标弹一下 ⭐
+                    .iconBounce(grid)
             }
 
             Button { showSources = true } label: {
@@ -163,7 +177,8 @@ struct DiscoverView: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.sub.opacity(0.6))
                 }
-                .buttonStyle(.plain)
+                // ⭐ 按压回弹（原来 .plain ⇒ 现在 Pressable）⭐
+                .buttonStyle(Pressable())
             }
         }
         .padding(.horizontal, 14)
@@ -183,20 +198,24 @@ struct DiscoverView: View {
             if grid {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
                                     GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach(usable) { s in
-                        NavigationLink { ExploreView(source: s) } label: { gridCard(s) }
+                    ForEach(Array(usable.enumerated()), id: \.element.id) { i, s in
+                        NavigationLink { zoomDestination(s) } label: { gridCard(s) }
                             .buttonStyle(.plain)
+                            .matchedTransitionSource(id: s.id, in: zoomNS)
                             .contextMenu { pinMenu(s) }
+                            .cardAppear(i)
                     }
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 24)
             } else {
                 LazyVStack(spacing: 12) {
-                    ForEach(usable) { s in
-                        NavigationLink { ExploreView(source: s) } label: { card(s) }
+                    ForEach(Array(usable.enumerated()), id: \.element.id) { i, s in
+                        NavigationLink { zoomDestination(s) } label: { card(s) }
                             .buttonStyle(.plain)
+                            .matchedTransitionSource(id: s.id, in: zoomNS)
                             .contextMenu { pinMenu(s) }
+                            .cardAppear(i)
                     }
                 }
                 .padding(.horizontal, 14)

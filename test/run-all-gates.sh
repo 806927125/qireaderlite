@@ -82,6 +82,10 @@ declare -a GATES=(
   #   ⇒ 背景光球 drawingGroup（渐变只光栅化一次）+ 水波翻页 init 不再白填 16.8MB
   #   ⇒ 同时钉住「漂移动画不许删」★★★★★
   "scroll-perf-keep-animation:test/scroll-perf-keep-animation.test.js"
+  # ★★★★★ **四类动效真的接上了，而且不许把性能吃回来**（2026-12-06 用户：「往 app 里多加一些动画效果」· 强度「明显」）★★★★★
+  #   ⇒ 卡片入场 / 放大转场 / 按压回弹 + 图标弹跳 / 数字滚动 + 骨架高光
+  #   ⇒ 铁律：动效只用图层变换（不许 .blur / drawingGroup）；「减弱动态效果」开着就全关 ★★★★★
+  "motion-effects:test/motion-effects.test.js"
   # ★★★★★ **发现页：筛选要悬浮 + 分类页要有返回按钮与手势 + 分类按钮要液态玻璃**（2026-12-05）★★★★★
   "explore-floating-and-category-glass:test/explore-floating-and-category-glass.test.js"
   # ★★★★★ **批量选中导出 + 两套内置主题包（蜡笔小新/海贼王）+ 筛选条不再跳中间**（2026-12-05）★★★★★

@@ -361,7 +361,7 @@ struct ExploreView: View {
             //   聚合源的发现页要**跑站方 JS + 自己 ajax 站方服务器** ⇒ 可能几十秒
             //   ⇒ 以前只转一个圈 ⇒ 用户以为 App 死了（真机就是被 watchdog 杀的）
             //   ⇒ 现在：**明说在等站方服务器**，并给出「最多等多久」
-            Spacer().overlay(
+            VStack(spacing: 16) {
                 VStack(spacing: 10) {
                     ProgressView()
                     Text("在等书源服务器…")
@@ -373,7 +373,21 @@ struct ExploreView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 30)
                 }
-            )
+                .padding(.top, 36)
+
+                // ⭐⭐⭐ **加载占位骨架**（2026-12-06 用户：「多加一些动画效果」）⭐⭐⭐
+                //   ⇒ 原来只有一个转圈 ⇒ 页面看起来是「空的」；现在四张骨架卡错峰浮上来，
+                //     每张上面有一条高光横着扫 ⇒ 一眼看出「在加载，不是坏了」⭐
+                // ⚠️ 只放 3 张：这里不是 ScrollView，卡多了小屏会被裁掉半张
+                VStack(spacing: 12) {
+                    ForEach(0..<3, id: \.self) { i in
+                        SkeletonCard().cardAppear(i)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 24)
+            }
+            .frame(maxWidth: .infinity)
         } else if !statusText.isEmpty && books.isEmpty {
             ErrorHint(message: statusText)
         } else if books.isEmpty {
@@ -424,11 +438,13 @@ struct ExploreView: View {
             }
         } else {
             List {
-                ForEach(BookDedup.unique(books)) { b in
+                ForEach(Array(BookDedup.unique(books).enumerated()), id: \.element.id) { i, b in
                     // 同上：Button + navigationDestination(item:)，不用 NavigationLink，
                     // 否则 List 会自动加行尾的 ">" 箭头。
                     Button { pickedBook = b } label: { BookRow(book: b) }
                         .buttonStyle(.plain)
+                        // ⭐⭐⭐ 卡片入场（淡入 + 上浮 + 轻微放大，错峰）⭐⭐⭐
+                        .cardAppear(i)
                         // BookRow 自己是玻璃卡片，List 的默认行背景会把它压住
                         .listRowSeparator(.hidden)
                         // ⭐⭐⭐ 行底也要清（深色下默认行底是纯黑 ⇒ 卡片边缘会露出黑边）⭐⭐⭐
@@ -457,7 +473,8 @@ struct ExploreView: View {
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(Theme.accent)
                             }
-                            .buttonStyle(.plain)
+                            // ⭐ 按压回弹（原来 .plain）⭐
+                            .buttonStyle(Pressable())
                         }
                         Spacer()
                     }

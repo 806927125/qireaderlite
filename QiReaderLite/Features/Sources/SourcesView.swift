@@ -177,8 +177,10 @@ struct SourcesView: View {
             List {
                 ForEach(grouped, id: \.0) { group, list in
                     Section(group) {
-                        ForEach(list) { s in
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                             row(s)
+                                // ⭐⭐⭐ 卡片入场（淡入 + 上浮 + 轻微放大，错峰）⭐⭐⭐
+                                .cardAppear(i)
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
                                 .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))

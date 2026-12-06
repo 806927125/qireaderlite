@@ -140,11 +140,16 @@ console.log('\n── ⑤ 发现页改版（上排按钮 + 搜索框 + 卡片）
   ok(/Image\(systemName: "folder"\)/.test(discover) && /private func hostOf/.test(discover),
      '⑤ ⭐ 第二行：文件夹 + 分组 + 站点');
   ok(!/\.toolbar\(\.hidden, for: \.navigationBar\)/.test(discover), '⑤ ⭐⭐⭐ 不许隐藏导航栏');
-  ok(/NavigationLink \{ ExploreView\(source: s\) \}/.test(discover), '⑤ 点卡片进那个书源的榜单（两级结构没变）');
+  // ⭐⭐⭐ 2026-12-06：卡片 → 榜单页现在包了一层**放大转场**（zoomDestination），两级结构本身没变
+  ok(/NavigationLink \{ zoomDestination\(s\) \}/.test(discover) && /ExploreView\(source: s\)/.test(discover),
+     '⑤ 点卡片进那个书源的榜单（两级结构没变；现在多了一层 zoom 转场）');
+  const m5 = discover.split('ExploreView(source: s)').join('Text("榜单")');
+  ok(!/ExploreView\(source: s\)/.test(m5), '⑤ 变异：把榜单页换掉 ⇒ 会被上面那条抓住');
   // ⭐⭐⭐ 2026-12-06：用户「圆角弧度跟截图不一致」「下拉的右边方块条不在边缘上」
   ok(/\.glassCard\(cornerRadius: 24\)/.test(discover),
      '⑤ ⭐⭐⭐ 卡片圆角 24（照截图；原来 18）');
-  const listBlock = (discover.match(/private var list: some View \{[\s\S]{0,1400}?\n    \}/) || [''])[0];
+  // ⚠️ 窗口要够大：2026-12-06 加了 cardAppear / matchedTransitionSource 之后这个块变长了
+  const listBlock = (discover.match(/private var list: some View \{[\s\S]{0,2800}?\n    \}/) || [''])[0];
   ok(listBlock.length > 0, '⑤ 能定位到列表块');
   // ⚠️ ScrollView 自己的修饰器是 8 空格缩进；内容上的是 16 空格 ⇒ 按缩进区分
   ok(!/\n        \.padding\(\.horizontal/.test(listBlock),

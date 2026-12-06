@@ -21,6 +21,17 @@ struct BookshelfView: View {
     @State private var search = ""
     @State private var showAdd = false
     @State private var editing = false
+    /// ⭐⭐⭐ 放大转场用的命名空间（书脊 / 藏书卡 → 书籍详情）⭐⭐⭐
+    @Namespace private var zoomNS
+
+    /// ⭐⭐⭐ 放大转场目的地（2026-12-06 用户：「多加一些动画效果」· 强度「明显」）⭐⭐⭐
+    ///   ⚠️ **sourceID 必须区分「最近阅读」和「我的藏书」**：同一本书可能同时出现在两处，
+    ///     共用一个 id 会让 matchedTransitionSource 撞车 ⇒ 转场直接失效 ⭐⭐⭐
+    @ViewBuilder
+    private func zoomDestination(_ item: LibraryItem, key: String) -> some View {
+        BookDetailView(book: item.book)
+            .navigationTransition(.zoom(sourceID: key, in: zoomNS))
+    }
 
     private var shown: [LibraryItem] {
         let list = search.isEmpty
@@ -109,13 +120,15 @@ struct BookshelfView: View {
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 14) {
-                                ForEach(recentItems) { item in
+                                ForEach(Array(recentItems.enumerated()), id: \.element.id) { i, item in
                                     NavigationLink {
-                                        BookDetailView(book: item.book)
+                                        zoomDestination(item, key: "rail-" + item.id)
                                     } label: {
                                         RecentSpine(item: item)
                                     }
                                     .buttonStyle(.plain)
+                                    .matchedTransitionSource(id: "rail-" + item.id, in: zoomNS)
+                                    .cardAppear(i)
                                 }
                             }
                             .padding(.horizontal, 2)
@@ -129,9 +142,15 @@ struct BookshelfView: View {
                             .font(.system(size: 17, weight: .bold, design: .serif))
                             .foregroundStyle(Terminal.ink)
                         Spacer()
-                        Text("\(library.items.count) 本")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Terminal.dim)
+                        // ⭐⭐⭐ 数字滚动（藏书数量变化时上下翻滚）⭐⭐⭐
+                        HStack(spacing: 3) {
+                            RollingNumber(value: library.items.count,
+                                          font: .system(size: 12),
+                                          color: Terminal.dim)
+                            Text("本")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Terminal.dim)
+                        }
                     }
                     .padding(.horizontal, 2)
                     .padding(.top, 6)
@@ -143,13 +162,15 @@ struct BookshelfView: View {
                             .padding(.top, 40)
                     } else {
                         LazyVStack(spacing: 12) {
-                            ForEach(uniqueItems) { item in
+                            ForEach(Array(uniqueItems.enumerated()), id: \.element.id) { i, item in
                                 NavigationLink {
-                                    BookDetailView(book: item.book)
+                                    zoomDestination(item, key: "lib-" + item.id)
                                 } label: {
                                     ShelfCard(item: item)
                                 }
                                 .buttonStyle(.plain)
+                                .matchedTransitionSource(id: "lib-" + item.id, in: zoomNS)
+                                .cardAppear(i)
                                 // List 换成 ScrollView 后没有 swipeActions，
                                 // 长按菜单是唯一入口 —— 空出来就是"能看不能删"，不可接受
                                 .contextMenu {
