@@ -63,7 +63,12 @@ console.log('\n── ② 主题编辑器 UI ──');
 console.log('\n── ③ 主题管理（新建 / 导入 / 编辑 / 复制 / 导出 / 删除）──');
 {
   ok(/ChaiyueThemeEditor\.create\(\)\.id/.test(screens), '③ ⭐ 新建主题');
-  ok(/importingTheme = true/.test(screens) && /private func importTheme/.test(screens), '③ ⭐ 导入主题包');
+  // ⭐⭐⭐ 2026-12-06：SwiftUI 的 .fileImporter 在真机 iPhone 上「点文件没反应」⇒ 改走 UIKit 选择器
+  ok(/private func pickThemePackage/.test(screens) && /private func importTheme/.test(screens)
+     && /FilePicker\.present\(types: Self\.themeTypes/.test(screens),
+     '③ ⭐ 导入主题包（走 UIKit 的 FilePicker，不是 .fileImporter）');
+  const m3 = screens.split('FilePicker.present(types: Self.themeTypes').join('FilePicker.present(types: []');
+  ok(!/FilePicker\.present\(types: Self\.themeTypes/.test(m3), '③ 变异：换掉类型表 ⇒ 会被上面那条抓住');
   ok(/private func exportTheme/.test(screens) && /ShareSheet\(items: \[u\]\)/.test(screens), '③ ⭐ 导出主题包');
   ok(/ChaiyueThemeEditor\.duplicate\(t\.id\)/.test(screens), '③ ⭐ 复制');
   ok(/ChaiyueThemeEditor\.remove\(t\.id\)/.test(screens), '③ ⭐ 删除');
@@ -107,8 +112,10 @@ console.log('\n── ④ 全局主题（自定义壁纸 + 强调色）──');
   ok(pickerLabels >= 2, '④ ⭐⭐⭐ 相册 / 色盘的 label 用的是不可点那版（否则点了没反应）', `只找到 ${pickerLabels} 处`);
   ok(!/PhotosPicker[\s\S]{0,220}?SettingsRow\(/.test(appTheme) && !/ColorPicker[\s\S]{0,220}?SettingsRow\(/.test(appTheme),
      '④ ⭐⭐⭐ 不许把 SettingsRow（Button）塞进 Picker 的 label');
-  ok(/从相册选图片/.test(appTheme) && /从文件选图片/.test(appTheme) && /pickingFile/.test(appTheme),
-     '④ ⭐⭐⭐ 自己的图片：相册 + 文件两条路都能选');
+  ok(/从相册选图片/.test(appTheme) && /从文件选图片/.test(appTheme)
+     && /private func pickWallpaperFile/.test(appTheme)
+     && /FilePicker\.present\(types: \[\.image\]/.test(appTheme),
+     '④ ⭐⭐⭐ 自己的图片：相册 + 文件两条路都能选（文件那条走 UIKit 选择器）');
   const m4 = app.replace('static var accent: Color {', 'static let accent_disabled = Terminal.cyan');
   ok(!/static var accent: Color/.test(m4), '④ 变异：退回写死 ⇒ 会被上面那条抓住');
 }

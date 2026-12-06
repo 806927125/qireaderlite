@@ -91,6 +91,72 @@
 				<string>public.plain-text</string>
 			</array>
 		</dict>
+		<!-- ⭐⭐⭐ 2026-12-06：主题包（.chaiyuetheme = zip）—— 以前没声明 ⇒ 「文件」App 里
+		     点主题包根本没有「用轻阅打开」这一项 ⇒ 导不进去 ⭐⭐⭐ -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>轻阅主题包</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.qireaderlite.chaiyuetheme</string>
+				<string>public.zip-archive</string>
+			</array>
+		</dict>
+		<!-- 主题源码（.css / .html） -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>主题样式表 / 网页</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.css</string>
+				<string>public.html</string>
+			</array>
+		</dict>
+		<!-- 图片（从「文件」App 直接设成壁纸） -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>图片</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.image</string>
+			</array>
+		</dict>
+	</array>
+	<!-- ⭐⭐⭐ 我们自己导出的类型：.chaiyuetheme（本质是 zip）
+	     ⚠️ 不声明的话 UTType(filenameExtension: "chaiyuetheme") 只能拿到一个 dyn.xxx 动态类型
+	     ⇒ 文件选择器里这种文件会被**置灰、选不中** ⇒ 又是「点了没反应」⭐⭐⭐ -->
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.qireaderlite.chaiyuetheme</string>
+			<key>UTTypeDescription</key>
+			<string>轻阅主题包</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.zip-archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>chaiyuetheme</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>

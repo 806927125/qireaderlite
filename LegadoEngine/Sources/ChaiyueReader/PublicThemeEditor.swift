@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import UIKit
 import ChaiyueReaderKit
+import ZIPFoundation
 
 /// ⭐⭐⭐⭐⭐ **宿主可用的【主题编辑 / 管理】出口**（2026-12-05 用户：「把柴阅的主题功能挪过来」）⭐⭐⭐⭐⭐
 ///
@@ -80,12 +81,70 @@ public enum ChaiyueThemeEditor {
     }
 
     /// 导入主题包（zip / 旧版 JSON / .css / .html）
+    ///
+    /// ⭐⭐⭐⭐⭐ **2026-12-06 用户：「文件管理的文件导不进去」** ⭐⭐⭐⭐⭐
+    ///   柴阅自己的 `importFile` 对**社区包**比较严，常见卡点：
+    ///   · 样式表不是 UTF-8（中文社区包常见 GBK）⇒ 解析成 nil ⇒ 整包拒收
+    ///   · 单个素材 > 40MB ⇒ 被跳过
+    ///   · 目录套了两层 / 关键文件不在根
+    ///   ⇒ 这里先走柴阅那条（标准包行为不变），**失败再用【宽松解析】兜底**（四个关键文件任意深度找、
+    ///     非 UTF-8 就当空、其余全当素材）⇒ 社区包也能导进来 ⭐⭐⭐
     @discardableResult
     public static func importData(_ data: Data, fileName: String) throws -> Snapshot {
         let url = FileManager.default.temporaryDirectory.appending(path: fileName)
         try data.write(to: url, options: .atomic)
         defer { try? FileManager.default.removeItem(at: url) }
+        if let theme = try? store.importFile(url) { return snapshot(theme) }
+        if let theme = try? lenientImport(data: data, fallbackName: url.deletingPathExtension().lastPathComponent) {
+            return snapshot(theme)
+        }
+        // 两条都失败 ⇒ 把柴阅原本的错抛出去（调用方要能看到原因）
         return snapshot(try store.importFile(url))
+    }
+
+    /// ⭐⭐⭐ **宽松解析**（社区包兜底）—— 尽力导进来，绝不因为「格式不标准」整包拒收
+    private static func lenientImport(data: Data, fallbackName: String) throws -> CustomReaderTheme {
+        let archive = try Archive(data: data, accessMode: .read)
+        var files: [String: Data] = [:]
+        for entry in archive where entry.type == .file {
+            let path = entry.path
+            if path.hasPrefix("__MACOSX/") { continue }
+            if (path as NSString).lastPathComponent.hasPrefix(".") { continue }
+            var bytes = Data()
+            _ = try archive.extract(entry, skipCRC32: false) { bytes.append($0) }
+            files[path] = bytes
+        }
+        guard !files.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+
+        /// 找某个文件名（**任意深度**；同名取路径最短的 = 最外层那份）
+        func find(_ name: String) -> Data? {
+            files.filter { ($0.key as NSString).lastPathComponent == name }
+                .min(by: { $0.key.count < $1.key.count })?.value
+        }
+        func text(_ data: Data?) -> String { data.flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+
+        let css = text(find("style.css") ?? find("theme.css"))
+        let js = text(find("script.js"))
+        let html = text(find("page.html"))
+        var name = fallbackName
+        if let manifest = find("theme.json"),
+           let obj = try? JSONSerialization.jsonObject(with: manifest) as? [String: Any],
+           let n = obj["name"] as? String, !n.isEmpty {
+            name = n
+        }
+        let theme = store.create(name: name, css: css, js: js,
+                                 mode: html.isEmpty ? .native : .web, html: html)
+
+        // 其余全当素材（四个关键文件除外）
+        let known: Set<String> = ["theme.json", "style.css", "theme.css", "script.js", "page.html"]
+        for (path, bytes) in files where !known.contains((path as NSString).lastPathComponent) {
+            let fileName = (path as NSString).lastPathComponent
+            let tmp = FileManager.default.temporaryDirectory.appending(path: fileName)
+            guard (try? bytes.write(to: tmp, options: .atomic)) != nil else { continue }
+            _ = try? store.addImage(tmp, to: theme.id)
+            try? FileManager.default.removeItem(at: tmp)
+        }
+        return theme
     }
 
     // MARK: - 素材（样式表里 `url(文件名)` 引用的那些）

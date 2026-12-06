@@ -74,6 +74,10 @@ declare -a GATES=(
   # ★★★★★ **玻璃通透度滑块必须真的有用**（2026-12-06 用户：「玻璃通透度不够」）★★★★★
   #   ⇒ 各处写死的白纱下限把滑块架空了（滑块调到 0 也照样盖一层白纱）★★★★★
   "glass-transparency:test/glass-transparency.test.js"
+  # ★★★★★ **文件选择必须走 UIKit 的 UIDocumentPickerViewController**（2026-12-06 用户：「点了没反应」）★★★★★
+  #   ⇒ SwiftUI 的 .fileImporter 在**真机 iPhone** 上「选择器弹得出来，但点文件没反应、回调不触发」
+  #   ⇒ 四处导入（书源 / 主题包 / 主题素材 / 壁纸）统一走 Core/FilePicker.swift；全工程零 .fileImporter ★★★★★
+  "file-picker-uikit:test/file-picker-uikit.test.js"
   # ★★★★★ **发现页：筛选要悬浮 + 分类页要有返回按钮与手势 + 分类按钮要液态玻璃**（2026-12-05）★★★★★
   "explore-floating-and-category-glass:test/explore-floating-and-category-glass.test.js"
   # ★★★★★ **批量选中导出 + 两套内置主题包（蜡笔小新/海贼王）+ 筛选条不再跳中间**（2026-12-05）★★★★★

@@ -24,6 +24,7 @@ const discover = read(path.join(APP, 'Features/Explore/DiscoverView.swift'));
 const sources = read(path.join(APP, 'Features/Sources/SourcesView.swift'));
 const app = read(path.join(APP, 'App/QiReaderLiteApp.swift'));
 const importer = read(path.join(APP, 'Core/SourceFileImport.swift'));
+const router = read(path.join(APP, 'Core/IncomingFileRouter.swift'));
 const plistRaw = fs.existsSync(path.join(ROOT, 'Config/Info.plist'))
   ? fs.readFileSync(path.join(ROOT, 'Config/Info.plist'), 'utf8') : '';
 
@@ -50,8 +51,12 @@ ok(/CFBundleDocumentTypes/.test(plistRaw), 'Info.plist 声明 CFBundleDocumentTy
 ok(/public\.json/.test(plistRaw), '声明能打开 public.json');
 ok(/onOpenURL/.test(app), 'App 必须有 onOpenURL 入口（文件送进来要有人接）');
 ok(/startAccessingSecurityScopedResource/.test(importer), '必须开安全作用域（自签包尤其需要）');
-ok(/SourceFileImport\.importFile/.test(app) && /SourceFileImport\.importFile/.test(sources),
-   '两条入口共用同一个导入器（行为一致）');
+// ⭐⭐⭐ 2026-12-06：「文件 App 送进来的文件」按类型分流（主题包 / 图片 / 书源）⇒ 入口改成 IncomingFileRouter
+ok(/IncomingFileRouter\.handle/.test(app) && /SourceFileImport\.importFile/.test(router)
+   && /SourceFileImport\.importFile/.test(sources),
+   '两条入口共用同一个导入器（文件 App → 分流器 → 导入器；App 内选择器 → 导入器）');
+ok(/importThemePackage/.test(router) && /setWallpaper/.test(router),
+   '分流器要认主题包和图片（以前一律当书源 JSON 解析 ⇒ 主题包只报「不是合法书源」）');
 ok(/SourceImportError/.test(importer), '导入失败要区分「读不到」和「解析不了」');
 
 console.log(`\n通过 ${pass} / 失败 ${fail}`);

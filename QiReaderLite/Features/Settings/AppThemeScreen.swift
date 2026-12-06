@@ -24,7 +24,6 @@ struct AppThemeScreen: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var accent = Color.cyan
     @State private var loaded = false
-    @State private var pickingFile = false
 
     var body: some View {
         SettingsScreenScaffold(title: "全局主题",
@@ -40,7 +39,7 @@ struct AppThemeScreen: View {
                                          tint: Theme.tagBlue)
                     }
                     divider
-                    Button { pickingFile = true } label: {
+                    Button { pickWallpaperFile() } label: {
                         SettingsRowLabel(icon: "folder", title: "从文件选图片",
                                          subtitle: "相册选不到？走文件选择器", tint: Theme.tagBlue)
                     }
@@ -134,15 +133,6 @@ struct AppThemeScreen: View {
             guard loaded else { return }
             theme.setAccent(new)
         }
-        // ⭐⭐⭐ 从文件选图片（相册选不到时的另一条路）⭐⭐⭐
-        .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
-            guard case .success(let urls) = result, let url = urls.first else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            if let data = try? Data(contentsOf: url), let img = UIImage(data: data) {
-                theme.setWallpaper(img)
-            }
-        }
         // ⭐⭐⭐ 离开页面 ⇒ 让全 App 重画一次（强调色是静态读 UserDefaults 的）⭐⭐⭐
         .onDisappear {
             Task {
@@ -150,6 +140,21 @@ struct AppThemeScreen: View {
                 theme.bump()
             }
         }
+    }
+
+    /// ⭐⭐⭐ 从文件选图片（相册选不到时的另一条路）⭐⭐⭐
+    ///   ⇒ 走 UIKit 的文件选择器（SwiftUI 的 .fileImporter 在真机 iPhone 上「点文件没反应」）⭐⭐⭐
+    private func pickWallpaperFile() {
+        FilePicker.present(types: [.image], onPick: { urls in
+            guard let url = urls.first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url), let img = UIImage(data: data) else {
+                Toast.show("这张图读不出来：\(url.lastPathComponent)")
+                return
+            }
+            theme.setWallpaper(img)
+        })
     }
 
     /// 实时预览：壁纸 + 强调色（跟着 @Published 变）

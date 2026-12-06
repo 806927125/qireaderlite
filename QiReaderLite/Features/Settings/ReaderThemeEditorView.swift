@@ -33,7 +33,6 @@ struct ReaderThemeEditorView: View {
     @State private var preview: UIImage?
     @State private var issues: [String] = []
     @State private var assets: [String] = []
-    @State private var picking = false
     @State private var loaded = false
     @State private var message: String?
 
@@ -102,11 +101,6 @@ struct ReaderThemeEditorView: View {
         .onChange(of: mode) { _, new in
             if new != .web, tab == .html { tab = .css }
             if new == .web, html.isEmpty { html = ChaiyueThemeEditor.templateHTML }
-        }
-        .fileImporter(isPresented: $picking,
-                      allowedContentTypes: [.image, .font, .data],
-                      allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { addAssets(urls) }
         }
     }
 
@@ -199,7 +193,7 @@ struct ReaderThemeEditorView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.sub)
                 Spacer()
-                Button { picking = true } label: {
+                Button { pickAssets() } label: {
                     Label("添加", systemImage: "plus")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Theme.accent)
@@ -297,6 +291,13 @@ struct ReaderThemeEditorView: View {
     }
 
     // MARK: - 素材
+
+    /// ⭐⭐⭐ 挑素材文件（走 UIKit 的文件选择器：.fileImporter 在真机 iPhone 上「点文件没反应」）⭐⭐⭐
+    private func pickAssets() {
+        FilePicker.present(types: [.image, .font, .data], allowsMultiple: true, onPick: { urls in
+            addAssets(urls)
+        })
+    }
 
     private func addAssets(_ urls: [URL]) {
         for url in urls {

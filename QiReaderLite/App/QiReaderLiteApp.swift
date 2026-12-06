@@ -72,15 +72,12 @@ struct QiReaderLiteApp: App {
                 .environmentObject(library)
                 // ⭐⭐⭐ **文件 / 分享进来的书源**（2026-10-26）
                 //   ⇒ 以前**没有这个入口** ⇒ 文件送进来了没人接 ⇒ 静默无反应（「选中打不开」）⭐⭐⭐
+                // ⭐⭐⭐ **按类型分流**（2026-12-06 用户：「文件管理的文件导不进去」）⭐⭐⭐
+                //   ⇒ 以前**不管什么文件都当书源 JSON 解析** ⇒ 主题包 / 图片送进来只报「不是合法书源」
+                //   ⇒ 现在：主题包 → 主题仓；图片 → 壁纸；其余 → 书源（见 Core/IncomingFileRouter.swift）⭐
                 .onOpenURL { url in
                     Task { @MainActor in
-                        do {
-                            let st = try SourceFileImport.importFile(url, into: sources)
-                            // ⭐⭐⭐ **说清「新增/更新/未变」**（旧版只报新增个数 ⇒ 更新时显示 0）⭐⭐⭐
-                            Toast.show("从文件导入完成：\(st.summary)")
-                        } catch {
-                            Toast.show("导入失败：\(error.localizedDescription)")
-                        }
+                        IncomingFileRouter.handle(url, sources: sources)
                     }
                 }
                 // 玻璃浓度注入 environment → 全站 25 处玻璃调用点自动跟随

@@ -3,7 +3,6 @@ import UniformTypeIdentifiers
 
 struct SourcesView: View {
     @EnvironmentObject private var store: SourceStore
-    @State private var showFileImporter = false
     @State private var showPaste = false
     @State private var showURLImport = false
     @State private var showDiag = false
@@ -69,7 +68,7 @@ struct SourcesView: View {
                     Button { showPaste = true } label: {
                         Label("粘贴 JSON 导入", systemImage: "doc.on.clipboard")
                     }
-                    Button { showFileImporter = true } label: {
+                    Button { pickSourceFiles() } label: {
                         Label("从文件导入", systemImage: "folder")
                     }
                     Button { showURLImport = true } label: {
@@ -112,11 +111,6 @@ struct SourcesView: View {
         .sheet(isPresented: Binding(get: { exportURL != nil },
                                     set: { if !$0 { exportURL = nil } })) {
             if let u = exportURL { ShareSheet(items: [u]) }
-        }
-        .fileImporter(isPresented: $showFileImporter,
-                      allowedContentTypes: [.json, .text, .data],
-                      allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { urls.forEach(load) }
         }
         .sheet(isPresented: $showPaste) {
             // ⭐⭐⭐ **不限长度的粘贴**（2026-10-27 用户要求：「不带上限」）
@@ -391,6 +385,16 @@ struct SourcesView: View {
         } catch {
             Toast.show("导出失败：\(error.localizedDescription)")
         }
+    }
+
+    /// ⭐⭐⭐⭐⭐ **从文件导入书源**（2026-12-06 用户：「点了没反应」）⭐⭐⭐⭐⭐
+    ///   ⇒ 走 UIKit 的 UIDocumentPickerViewController（SwiftUI 的 .fileImporter 在真机 iPhone 上
+    ///     「选择器弹得出来，但点文件没反应、回调不触发」—— 见 Core/FilePicker.swift 顶部的记录）⭐⭐⭐
+    private func pickSourceFiles() {
+        // ⚠️ 必须写 `onPick:` 标签 —— `onCancel` 是最后一个参数，尾随闭包会绑到它上面去
+        FilePicker.present(types: [.json, .text, .data], allowsMultiple: true, onPick: { urls in
+            urls.forEach { load($0) }
+        })
     }
 
     /// ⭐⭐⭐ 走共享的导入器（和「从别的 App 打开文件」同一条路 ⇒ 行为一致、错误提示一致）

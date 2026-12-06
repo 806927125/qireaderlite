@@ -496,7 +496,7 @@ struct ReaderThemesScreen: View {
                 }
                 .buttonStyle(.plain)
                 Rectangle().fill(Theme.ink.opacity(0.07)).frame(height: 1).padding(.leading, 36)
-                Button { importingTheme = true } label: {
+                Button { pickThemePackage() } label: {
                     SettingsRowLabel(icon: "square.and.arrow.down", title: "导入主题包", subtitle: ".chaiyuetheme / .css / .html", tint: Theme.tagBlue)
                 }
                 .buttonStyle(.plain)
@@ -536,15 +536,25 @@ struct ReaderThemesScreen: View {
                                                    set: { if !$0 { editingID = nil } })) {
             if let id = editingID { ReaderThemeEditorView(id: id) }
         }
-        .fileImporter(isPresented: $importingTheme,
-                      allowedContentTypes: Self.themeTypes,
-                      allowsMultipleSelection: false) { result in
-            if case .success(let urls) = result, let url = urls.first { importTheme(url) }
-        }
         .sheet(isPresented: Binding(get: { exportURL != nil },
                                     set: { if !$0 { exportURL = nil } })) {
             if let u = exportURL { ShareSheet(items: [u]) }
         }
+        // ⭐⭐⭐ 导入失败 ⇒ 弹窗说清是哪一步、什么原因 ⭐⭐⭐
+        .alert("导入失败", isPresented: Binding(get: { importError != nil },
+                                              set: { if !$0 { importError = nil } })) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text(importError ?? "")
+        }
+    }
+
+    /// ⭐⭐⭐ 挑主题包文件（走 UIKit 的文件选择器：.fileImporter 在真机 iPhone 上「点文件没反应」）⭐⭐⭐
+    private func pickThemePackage() {
+        FilePicker.present(types: Self.themeTypes, onPick: { urls in
+            guard let url = urls.first else { return }
+            importTheme(url)
+        })
     }
 
     /// 导入一个主题包（zip / 旧版 JSON / .css / .html）
@@ -556,7 +566,10 @@ struct ReaderThemesScreen: View {
             let theme = try ChaiyueThemeEditor.importData(data, fileName: url.lastPathComponent)
             themeMessage = "已导入「\(theme.name)」"
         } catch {
-            themeMessage = "导入失败：\(error.localizedDescription)"
+            // ⭐⭐⭐ 失败要**弹窗**说原因（2026-12-06 用户：「文件管理的文件导不进去」）
+            //   ⇒ 以前只写一行小字，用户根本看不到 ⇒ 不知道是格式问题还是权限问题 ⭐⭐⭐
+            importError = "「\(url.lastPathComponent)」导入失败：\(error.localizedDescription)"
+            themeMessage = "导入失败"
         }
     }
 
@@ -570,9 +583,10 @@ struct ReaderThemesScreen: View {
 
     // ⭐⭐⭐ **主题管理**（2026-12-05 用户：「编辑器 + 管理都要」）⭐⭐⭐
     @State private var editingID: String?
-    @State private var importingTheme = false
     @State private var exportURL: URL?
     @State private var themeMessage: String?
+    /// ⭐⭐⭐ 导入失败的**弹窗**（2026-12-06 用户：「文件管理的文件导不进去」⇒ 要看到原因）⭐⭐⭐
+    @State private var importError: String?
 
     /// 主题包能选的文件类型（`.chaiyuetheme` 是自定义扩展名 ⇒ 用 UTType(filenameExtension:)）
     private static var themeTypes: [UTType] {
