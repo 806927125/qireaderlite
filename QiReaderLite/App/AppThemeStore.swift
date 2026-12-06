@@ -33,9 +33,6 @@ final class AppThemeStore: ObservableObject {
     /// 改动版本号：RootView 用 `.id(revision)` 整棵重画
     @Published private(set) var revision = 0
     @Published private(set) var wallpaper: UIImage?
-    /// ⭐⭐⭐ **壁纸顶边的平均色**（2026-12-06：顶栏渐隐的起点色要跟壁纸顶部一致，
-    ///   否则浅色壁纸上会冒出一条不搭的色带）⭐⭐⭐
-    @Published private(set) var wallpaperTopColor: UIColor?
     @Published private(set) var accentHex: UInt32 = 0
 
     private static var wallpaperURL: URL {
@@ -46,21 +43,6 @@ final class AppThemeStore: ObservableObject {
     private init() {
         accentHex = UInt32(truncatingIfNeeded: UserDefaults.standard.integer(forKey: AppThemeKeys.accent))
         wallpaper = Self.loadWallpaper()
-        wallpaperTopColor = wallpaper.flatMap { Self.topEdgeColor(of: $0) }
-    }
-
-    /// 取图片**顶边一条窄带**的平均色（裁出顶上 1/12 再缩到 1×1 读回来）
-    private static func topEdgeColor(of image: UIImage) -> UIColor? {
-        guard let cg = image.cgImage else { return nil }
-        let h = max(1, cg.height / 12)
-        guard let strip = cg.cropping(to: CGRect(x: 0, y: 0, width: cg.width, height: h)) else { return nil }
-        guard let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                                  space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let raw = ctx.data else { return nil }
-        ctx.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        let p = raw.bindMemory(to: UInt8.self, capacity: 4)
-        return UIColor(red: CGFloat(p[0]) / 255, green: CGFloat(p[1]) / 255, blue: CGFloat(p[2]) / 255, alpha: 1)
     }
 
     var accentColor: Color {
@@ -92,7 +74,6 @@ final class AppThemeStore: ObservableObject {
             try? FileManager.default.removeItem(at: Self.wallpaperURL)
         }
         wallpaper = image == nil ? nil : Self.loadWallpaper()
-        wallpaperTopColor = wallpaper.flatMap { Self.topEdgeColor(of: $0) }
     }
 
     // MARK: - 强调色

@@ -12,13 +12,6 @@ struct RootView: View {
     /// 真正生效的那一套：设置写了就用设置，没写就跟随系统
     private var scheme: ColorScheme { ShellAppearance.scheme(shellAppearance) ?? systemScheme }
 
-    /// ⭐⭐⭐ **顶栏渐隐的起点色**：跟页面背景的【顶部】走
-    ///   ⇒ 有壁纸 = 壁纸顶边平均色；没有 = `Terminal.pageTop`（`TerminalBackdrop` 的顶色）⭐⭐⭐
-    private var topScrim: Color {
-        if let c = appTheme.wallpaperTopColor { return Color(uiColor: c) }
-        return Terminal.pageTop
-    }
-
     var body: some View {
         TabView(selection: $tab) {
             // ⭐⭐⭐⭐⭐ **「终端」首页**（2026-11-24 星澜终端换肤）⭐⭐⭐⭐⭐
@@ -62,21 +55,24 @@ struct RootView: View {
         //   ⚠️ 只在【离开主题设置页】时才 bump ⇒ 不会把用户正在拖的色盘重建掉
         .id(appTheme.revision)
         .preferredColorScheme(ShellAppearance.scheme(shellAppearance))
-        // ⭐⭐⭐⭐⭐ **导航栏：从上往下【渐隐】**（2026-12-06 用户：「顶部的这个能不能改成这种渐进的效果」）⭐⭐⭐⭐⭐
-        //   ⇒ 原来是 `.ultraThinMaterial` ⇒ 一条**硬边**的磨砂带，底边直接切到壁纸/内容（真机截图实证）
-        //   ⇒ 现在：上面是不透明的「页面顶部色」，**往下渐隐到透明** ⇒ 底边是虚的，内容从它底下穿过去
-        //   ⚠️ 起点色跟页面背景的【顶部】走：有壁纸就取壁纸顶边平均色（`wallpaperTopColor`），
-        //     否则浅色壁纸上会冒出一条不搭的色带 ⭐⭐⭐
-        //   ⚠️ 前 78% 保持不透明 ⇒ 标题/返回键仍然清楚；只在最底下那一小截淡出 ⭐
-        .toolbarBackground(
-            LinearGradient(
-                stops: [
-                    .init(color: topScrim.opacity(0.95), location: 0),
-                    .init(color: topScrim.opacity(0.95), location: 0.78),
-                    .init(color: topScrim.opacity(0), location: 1),
-                ],
-                startPoint: .top, endPoint: .bottom),
-            for: .navigationBar)
+        // ⭐⭐⭐⭐⭐ **顶栏边缘：从【硬边】改成【柔和模糊】**（2026-12-06 用户：「27 就变成这样了，说是要改个 api」）⭐⭐⭐⭐⭐
+        //
+        // ⚠️⚠️⚠️ **为什么上一版（自定义渐变 toolbarBackground）没用** ⭐⭐⭐
+        //   iOS 27 把「顶栏背景色带」**带回来了**，而且系统是在我们的 toolbarBackground **之上**再画
+        //   一层滚动边缘效果 ⇒ 自己画的渐变被盖掉 / 与它互相干扰（Apple 明确说自定义 bar 背景
+        //   「might overlay or interfere with Liquid Glass or other effects that the system provides,
+        //     such as the scroll edge effect」）⇒ 真机上「还是一样」⭐⭐⭐
+        //
+        // ✅ **正解 = 改系统那个 API**（Apple 开发者论坛 831168 的答案）：
+        //   `ScrollEdgeEffectStyle`（Apple 文档原文）：
+        //     · `.hard` = 「线性、**近乎不透明**的边界」  ← 就是你截图里那条硬边带子
+        //     · `.soft` = 「在固定控件和滚动内容之间形成一道**微妙的模糊边界**」← 你要的渐进
+        //   ⇒ `.scrollEdgeEffectStyle(.soft, for: .top)` ⭐⭐⭐
+        //
+        // ⚠️ `scrollEdgeEffectStyle(_:for:)` 是 **iOS 26+** 的 API（部署目标 26.0，CI 用 Xcode 26.2
+        //   / iOS 26 SDK ⇒ 编得到）⭐
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        // 顶栏自己的背景仍然要「可见」（否则标题后面什么都没有）
         .toolbarBackground(.visible, for: .navigationBar)
         // ⭐⭐⭐ `.toolbarColorScheme(scheme)` ⇒ 标题/按钮跟着外观走（深底浅字、浅底深字）⭐⭐⭐
         .toolbarColorScheme(scheme, for: .navigationBar)
