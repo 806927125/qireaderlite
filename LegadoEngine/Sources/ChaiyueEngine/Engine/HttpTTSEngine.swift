@@ -6,7 +6,11 @@ public struct TTSAudio: Sendable, Hashable {
     public enum Format: String, Sendable {
         case mp3, wav, aac, m4a, flac, caf, ogg, webm, unknown
 
-        /// `AVAudioPlayer` 能否直接播放（Ogg、WebM 需要另行解码）
+        /// 已知 `AVAudioPlayer` 能直接播的格式。
+        ///
+        /// ⚠️ **只是「已知能播」的提示，不是门禁**（2026-12-06）⭐⭐⭐
+        ///   以前 `SpeechController.play` 用它硬拦 ogg / webm ⇒ 系统连试都不试。
+        ///   现在改成「先让系统自己嗅，失败再退」⇒ 这个值只给别处做提示用。
         public var isNativelyPlayable: Bool {
             switch self {
             case .mp3, .wav, .aac, .m4a, .flac, .caf: true

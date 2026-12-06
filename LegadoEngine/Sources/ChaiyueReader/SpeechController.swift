@@ -239,10 +239,20 @@ final class SpeechController {
     }
 
     private func play(_ audio: TTSAudio, range: NSRange) throws {
-        guard audio.format.isNativelyPlayable || audio.format == .unknown else {
-            throw SpeechPlaybackError.unsupported(audio.format.rawValue)
+        // ⭐⭐⭐⭐⭐ **不再硬拦 ogg / webm**（2026-12-06 用户：「朗读 ogg/webm 不支持」）⭐⭐⭐⭐⭐
+        //   原来：`guard isNativelyPlayable` ⇒ ogg / webm **系统连试都不试**就抛 .unsupported
+        //   ⇒ 现在：**先让 AVFoundation 自己嗅**（这两个的 fileTypeHint 本来就是 nil）
+        //     · 系统其实认的容器（比如 Ogg-Opus）⇒ 直接能播 ⭐⭐⭐
+        //     · 系统真解不了的（Ogg-Vorbis / WebM）⇒ 初始化抛错 ⇒ 落到 fallBack 改用系统语音
+        //   ⚠️ 无论哪种都**不会卡住**：失败一律走 `playOnline` 的 catch → fallBack ⭐⭐⭐
+        //   ⚠️ iOS 原生（AVFoundation + WebKit AudioContext）**都不支持 Ogg Vorbis**，
+        //     真要播得自带解码器或让服务端转码 —— 那是另一件事，不在这里赌 ⭐
+        let player: AVAudioPlayer
+        do {
+            player = try AVAudioPlayer(data: audio.data, fileTypeHint: Self.fileTypeHint(audio.format))
+        } catch {
+            throw SpeechPlaybackError.unsupportedContainer(audio.format.rawValue)
         }
-        let player = try AVAudioPlayer(data: audio.data, fileTypeHint: Self.fileTypeHint(audio.format))
         player.delegate = playerProxy
         player.prepareToPlay()
         self.player = player
@@ -440,11 +450,16 @@ final class VoiceCatalog {
 
 enum SpeechPlaybackError: LocalizedError {
     case unsupported(String)
+    /// ⭐⭐⭐ **iOS 系统解码不了这个容器**（Ogg / WebM）—— 2026-12-06 ⭐⭐⭐
+    ///   ⇒ 文案要说清「为什么」+「怎么办」，不能只甩一句「暂不支持」⭐
+    case unsupportedContainer(String)
     case decode
 
     var errorDescription: String? {
         switch self {
         case .unsupported(let format): "暂不支持播放 \(format) 格式的朗读音频"
+        case .unsupportedContainer(let format):
+            "iOS 系统解码不了 \(format) 格式的朗读音频，已改用系统语音。建议换一个返回 mp3 / m4a 的朗读源。"
         case .decode: "朗读音频无法解码"
         }
     }

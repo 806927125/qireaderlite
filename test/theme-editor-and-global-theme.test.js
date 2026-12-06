@@ -64,6 +64,24 @@ console.log('\n── ③ 主题管理（新建 / 导入 / 编辑 / 复制 / 导
 {
   ok(/ChaiyueThemeEditor\.create\(\)\.id/.test(screens), '③ ⭐ 新建主题');
   // ⭐⭐⭐ 2026-12-06：SwiftUI 的 .fileImporter 在真机 iPhone 上「点文件没反应」⇒ 改走 UIKit 选择器
+  // ⭐⭐⭐ 2026-12-06 用户：「深浅色两套独立主题」⇒ 柴阅本来就有 lightTheme / darkTheme 两个槽，
+  //   原来 UI 只有一个「选用」动作、还把两个槽写成同一个 ⇒ 深浅永远同一个主题
+  ok(/@AppStorage\("appearance"\) private var appearance: String = "system"/.test(screens)
+     && /@State private var slot: String = "dark"/.test(screens)
+     && /private var slotIsLight: Bool \{ slot == "light" \}/.test(screens),
+     '③ ⭐⭐⭐ 主题页有「浅色档 / 深色档」两档状态');
+  ok(/Text\("浅色档"\)\.tag\("light"\)/.test(screens) && /Text\("深色档"\)\.tag\("dark"\)/.test(screens),
+     '③ ⭐⭐⭐ 分段选择器有浅色档 / 深色档');
+  ok(/return slotIsLight \? lightTheme : darkTheme/.test(screens),
+     '③ ⭐⭐⭐ currentId 按当前档取对应槽（原来恒取 darkTheme）');
+  ok(/if slotIsLight \{ lightTheme = t\.id \} else \{ darkTheme = t\.id \}/.test(screens),
+     '③ ⭐⭐⭐ select 只写**当前档**的槽（原来两个槽都写 ⇒ 深浅永远同一个）');
+  ok(!/onTapGesture \{\s*\n\s*customTheme = t\.id\s*\n\s*darkTheme = t\.id/.test(screens),
+     '③ ⭐⭐⭐ 自定义主题行不再顺手写 darkTheme（它盖过两个内置槽，spec 按深浅各出一套）');
+  const m7 = screens.split('if slotIsLight { lightTheme = t.id } else { darkTheme = t.id }')
+                    .join('darkTheme = t.id; lightTheme = t.id');
+  ok(!/if slotIsLight \{ lightTheme = t\.id \} else \{ darkTheme = t\.id \}/.test(m7),
+     '③ 变异：退回「两个槽都写」⇒ 会被上面那条抓住');
   ok(/private func pickThemePackage/.test(screens) && /private func importTheme/.test(screens)
      && /FilePicker\.present\(types: Self\.themeTypes/.test(screens),
      '③ ⭐ 导入主题包（走 UIKit 的 FilePicker，不是 .fileImporter）');

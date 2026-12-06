@@ -457,14 +457,42 @@ struct ReaderThemesScreen: View {
     /// ⭐⭐⭐ 柴阅的自定义主题槽（选了自定义主题就盖过内置主题）⭐⭐⭐
     @AppStorage("reader.customTheme") private var customTheme: String = ""
 
-    /// ⭐⭐⭐ **轻阅全局强制深色外观** ⇒ 阅读页里 `colorScheme` 恒为 `.dark`
-    ///   ⇒ 柴阅的 `settings.theme(for: .dark)` 取的是 **`darkTheme`** ⇒ 用户在这里选的主题要写进 `darkTheme` ⭐⭐⭐
-    ///   ⇒ 浅色主题同时写进 `lightTheme` ⇒ 万一以后不强制深色了，用户选的主题还在 ⭐⭐⭐
-    private var currentId: String { customTheme.isEmpty ? darkTheme : customTheme }
+    /// ⭐⭐⭐⭐⭐ **现在在编辑哪一档**（2026-12-06 用户：「深浅色两套独立主题」）⭐⭐⭐⭐⭐
+    ///   柴阅的 `ReaderSettings` **本来就有 `lightTheme` / `darkTheme` 两个槽**，
+    ///   `theme(for: scheme)` 按深浅取对应槽，`ReaderContainer` 也监听了两个槽的变化
+    ///   ⇒ **底层早就在了，只差 UI**（原来只有一个「选用」动作，还把两个槽写成同一个）⭐⭐⭐
+    ///   ⚠️ 默认档跟阅读器的外观走（`appearance`）：「日间」= 浅色档；「夜间 / 自动」= 深色档
+    @AppStorage("appearance") private var appearance: String = "system"
+    @State private var slot: String = "dark"
+
+    private var slotIsLight: Bool { slot == "light" }
+
+    /// 当前档位正在用的那个槽（自定义主题盖过两个内置槽 —— 柴阅语义）
+    private var currentId: String {
+        if !customTheme.isEmpty { return customTheme }
+        return slotIsLight ? lightTheme : darkTheme
+    }
 
     var body: some View {
         SettingsScreenScaffold(title: "阅读主题",
-                               subtitle: "柴阅的内置主题 —— 皮肤与配色都在这里") {
+                               subtitle: "浅色 / 深色各用一个主题 —— 切换日间夜间时自动换") {
+            // ⭐⭐⭐⭐⭐ **深浅两档各自选主题**（2026-12-06 用户：「深浅色两套独立主题」）⭐⭐⭐⭐⭐
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("", selection: $slot) {
+                    Text("浅色档").tag("light")
+                    Text("深色档").tag("dark")
+                }
+                .pickerStyle(.segmented)
+                Text(slotIsLight
+                     ? "这一档在阅读器「日间」时生效 —— 下面选的是浅色主题。"
+                     : "这一档在阅读器「夜间 / 自动」时生效 —— 下面选的是深色主题。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.sub)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .glassCard(cornerRadius: 16, strong: true)
+
             VStack(spacing: 0) {
                 ForEach(Array(ReaderThemeSpec.all.enumerated()), id: \.element.id) { index, t in
                     if index > 0 {
@@ -540,6 +568,7 @@ struct ReaderThemesScreen: View {
                                     set: { if !$0 { exportURL = nil } })) {
             if let u = exportURL { ShareSheet(items: [u]) }
         }
+        .onAppear { slot = appearance == "light" ? "light" : "dark" }
         // ⭐⭐⭐ 导入失败 ⇒ 弹窗说清是哪一步、什么原因 ⭐⭐⭐
         .alert("导入失败", isPresented: Binding(get: { importError != nil },
                                               set: { if !$0 { importError = nil } })) {
@@ -737,8 +766,9 @@ struct ReaderThemesScreen: View {
         .padding(.vertical, 10)
         .contentShape(Rectangle())
         .onTapGesture {
+            // ⭐⭐⭐ 自定义主题只写 `customTheme`（柴阅语义：它盖过两个内置槽，
+            //   它的 spec 会按深浅各出一套）⇒ 不再顺手写 darkTheme ⭐⭐⭐
             customTheme = t.id
-            darkTheme = t.id
         }
         // ⭐⭐⭐ **主题管理**：编辑 / 复制 / 导出 / 删除（2026-12-05）⭐⭐⭐
         .contextMenu {
@@ -804,8 +834,8 @@ struct ReaderThemesScreen: View {
 
     private func select(_ t: ReaderThemeSpec) {
         customTheme = ""
-        darkTheme = t.id
-        if !t.isDark { lightTheme = t.id }
+        // ⭐⭐⭐ **只写当前档的槽**（原来两个槽都写 ⇒ 深浅永远同一个主题）⭐⭐⭐
+        if slotIsLight { lightTheme = t.id } else { darkTheme = t.id }
     }
 }
 

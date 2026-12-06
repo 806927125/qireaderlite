@@ -98,6 +98,9 @@ declare -a GATES=(
   #   ⇒ iOS 26/27 转场把页面渲染成内缩圆角卡片，四周露出的是 UIWindow.backgroundColor
   #   ⇒ 浅色模式下系统默认是白 ⇒ 一圈白框；设成 Terminal.pageTop ★★★★★
   "window-backdrop:test/window-backdrop.test.js"
+  # ★★★★★ **朗读不许「连试都不试」就判死刑**（2026-12-06 用户：「朗读 ogg/webm 不支持」）★★★★★
+  #   ⇒ 原来 isNativelyPlayable 硬拦 ogg/webm；现在先让 AVFoundation 自己嗅，失败再退系统语音 ★★★★★
+  "tts-container-fallback:test/tts-container-fallback.test.js"
   # ★★★★★ **发现页：筛选要悬浮 + 分类页要有返回按钮与手势 + 分类按钮要液态玻璃**（2026-12-05）★★★★★
   "explore-floating-and-category-glass:test/explore-floating-and-category-glass.test.js"
   # ★★★★★ **批量选中导出 + 两套内置主题包（蜡笔小新/海贼王）+ 筛选条不再跳中间**（2026-12-05）★★★★★
