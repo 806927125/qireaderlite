@@ -34,6 +34,8 @@ const comic = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueComicScreen.swif
 // ⭐⭐⭐ 2026-12-06：上滑返回要读「窗口是否显示」⇒ 这两个文件也要扫
 const container = read('LegadoEngine/Sources/ChaiyueReader/ReaderContainer.swift');
 const appModel = read('LegadoEngine/Sources/ChaiyueReader/Shims/AppModel.swift');
+// ⭐⭐⭐ 2026-12-07：漫画页的菜单可见性也要同步给宿主（否则上滑返回一直生效）
+const comicScreen = read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicReaderScreen.swift');
 // ⭐⭐⭐ 2026-12-06：朗读条在场时上滑返回也要关掉 ⇒ 朗读条是在 ReaderChrome 里画的
 const chrome = read('LegadoEngine/Sources/ChaiyueReader/ReaderChrome.swift');
 
@@ -102,6 +104,14 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
      '③ 变异：退回修饰器自己判断 ⇒ 会被上面那条抓住');
   ok(/\.onChange\(of: model\?\.menuVisible\) \{ _, on in app\.readerMenuVisible = on \?\? false \}/.test(container),
      '③ ⭐⭐⭐ ReaderContainer 把「窗口是否显示」同步给宿主');
+  // ⭐⭐⭐⭐⭐ 2026-12-07 用户：「漫画阅读器里上滑返回手势也要改成在隐藏状态下生效，反之不生效」⭐⭐⭐⭐⭐
+  //   ⚠️ 漫画这条链以前**没有**同步 ⇒ app.readerMenuVisible 恒为 false ⇒ 手势一直生效（菜单开着也会滑走）
+  ok(/\.onChange\(of: model\?\.menuVisible\) \{ _, on in app\.readerMenuVisible = on \?\? false \}/.test(comicScreen),
+     '③ ⭐⭐⭐ 漫画页也把「菜单是否显示」同步给宿主（否则手势一直生效）');
+  const mNoComicSync = comicScreen
+    .split('.onChange(of: model?.menuVisible) { _, on in app.readerMenuVisible = on ?? false }').join('');
+  ok(!/\.onChange\(of: model\?\.menuVisible\) \{ _, on in app\.readerMenuVisible = on \?\? false \}/.test(mNoComicSync),
+     '③ 变异：摘掉漫画页的同步（= 改动前）⇒ 会被上面那条抓住（真机上就是菜单开着也能滑走）');
   // ⚠️⚠️⚠️ build422 CI 编译错的真凶：手势修饰器在**宿主 App**（另一个模块）读它 ⇒ 必须 public
   //   internal 会报 'readerMenuVisible' is inaccessible due to 'internal' protection level ⭐⭐⭐
   ok(/public var readerMenuVisible = false/.test(appModel),

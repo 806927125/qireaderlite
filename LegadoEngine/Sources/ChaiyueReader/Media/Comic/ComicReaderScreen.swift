@@ -61,6 +61,12 @@ public struct ComicReaderScreen: View {
         }
         .ignoresSafeArea()
         .onAppear(perform: start)
+        // ⭐⭐⭐⭐⭐ **【改造点】把「窗口（菜单）是否显示」透给宿主**（2026-12-07 用户：漫画阅读器里上滑返回手势也要改成在隐藏状态下生效，反之不生效）⭐⭐⭐⭐⭐
+        //   ⇒ 宿主侧的 readerSwipeUpBack 读 app.readerMenuVisible ⇒ 菜单显示时不挂热区
+        //   ⚠️⚠️⚠️ **文字阅读器在 ReaderContainer 里同步；漫画这条链以前没有同步**
+        //     ⇒ app.readerMenuVisible 恒为 false ⇒ 漫画页的上滑返回**一直生效**（菜单开着也会滑走）⭐⭐⭐
+        //   ⚠️ model 刚建出来时是 nil ⇒ 第一次 onChange 会把 nil → false 也同步一次（初值对齐）⭐⭐⭐
+        .onChange(of: model?.menuVisible) { _, on in app.readerMenuVisible = on ?? false }
     }
 
     private func validFrame(_ rect: CGRect?) -> CGRect? {
