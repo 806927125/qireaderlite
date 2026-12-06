@@ -76,6 +76,11 @@ struct QiReaderLiteApp: App {
                 //   ⇒ ⚠️ **阅读正文不受影响**：阅读器那层自己 `.preferredColorScheme`，纸色主题是写死的颜色 ⭐⭐⭐
                 .environmentObject(sources)
                 .environmentObject(library)
+                // ⭐⭐⭐⭐⭐ **把 window 底色钉成页面顶色**（2026-12-06 用户：「返回的时候周围有白框」）⭐⭐⭐⭐⭐
+                //   iOS 26/27 的 push/pop 转场会把页面渲染成「带圆角的内缩卡片」，页与页之间、
+                //   屏幕四周露出来的是 **window 的底色** ⇒ 浅色模式下系统默认是**白** ⇒ 真机一圈白框
+                //   ⇒ 这里把 window 底色设成 Terminal.pageTop（页面渐变的顶色）⇒ 露出来的是主题色 ⭐⭐⭐
+                .task { WindowBackdrop.apply() }
                 // ⭐⭐⭐⭐⭐ **开屏动画盖在最上面**（2026-12-06）⭐⭐⭐⭐⭐
                 //   ⇒ 播完 / 点一下跳过 / 减弱动态效果开着 ⇒ 撤掉这一层露出首页
                 //   ⇒ 配色读设置（默认青瓷）；设置页里改了 + 点「重播开屏」立刻能看
@@ -114,6 +119,26 @@ struct QiReaderLiteApp: App {
                 )) { item in
                     BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish)
                 }
+        }
+    }
+}
+
+/// ⭐⭐⭐⭐⭐ **window 底色**（2026-12-06 用户：「返回的时候周围有白框」）⭐⭐⭐⭐⭐
+///
+/// ⚠️ 为什么需要：iOS 26/27 的 push/pop 转场把页面渲染成「带圆角的内缩卡片」，
+///   页与页之间、屏幕四周露出来的是 **UIWindow 的 backgroundColor**
+///   ⇒ 浅色模式下系统默认是**白** ⇒ 真机上就是一圈白框 ⭐⭐⭐
+///   ⇒ 设成 `Terminal.pageTop`（页面渐变的顶色；它是动态色 ⇒ 深浅外观切换时自动跟着变）
+///
+/// ⚠️ 不影响正常显示：每个页面自己的 `PageBackdrop` 会把整个屏幕铺满，
+///   window 底色只在「转场露出的缝」里才看得见 ⭐
+enum WindowBackdrop {
+    @MainActor
+    static func apply() {
+        let color = UIColor(Terminal.pageTop)
+        for scene in UIApplication.shared.connectedScenes {
+            guard let ws = scene as? UIWindowScene else { continue }
+            for w in ws.windows { w.backgroundColor = color }
         }
     }
 }

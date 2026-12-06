@@ -94,6 +94,10 @@ declare -a GATES=(
   #   ⇒ iOS 27 把顶栏背景色带带回来了，系统在自定义 toolbarBackground 之上再画边缘效果
   #   ⇒ 正解 = .scrollEdgeEffectStyle(.soft, for: .top)（.hard = 线性近乎不透明 = 硬边）★★★★★
   "navbar-scroll-edge-soft:test/navbar-scroll-edge-soft.test.js"
+  # ★★★★★ **window 底色必须是主题色，不许是系统白**（2026-12-06 用户：「返回的时候周围有白框」）★★★★★
+  #   ⇒ iOS 26/27 转场把页面渲染成内缩圆角卡片，四周露出的是 UIWindow.backgroundColor
+  #   ⇒ 浅色模式下系统默认是白 ⇒ 一圈白框；设成 Terminal.pageTop ★★★★★
+  "window-backdrop:test/window-backdrop.test.js"
   # ★★★★★ **发现页：筛选要悬浮 + 分类页要有返回按钮与手势 + 分类按钮要液态玻璃**（2026-12-05）★★★★★
   "explore-floating-and-category-glass:test/explore-floating-and-category-glass.test.js"
   # ★★★★★ **批量选中导出 + 两套内置主题包（蜡笔小新/海贼王）+ 筛选条不再跳中间**（2026-12-05）★★★★★
