@@ -22,7 +22,12 @@ enum Motion {
 
     /// ⭐⭐⭐ 明显风格的弹性曲线（response 0.42 / damping 0.62 ⇒ 看得见回弹）
     static func spring(_ response: Double = 0.42, _ damping: Double = 0.62) -> Animation {
-        reduceMotion ? .default(duration: 0.01) : .spring(response: response, dampingFraction: damping)
+        // ⚠️⚠️⚠️ **必须写全 Animation.spring / Animation.default**（build408 CI 实证的编译错）⭐⭐⭐
+        //   这个静态方法**自己也叫 spring** ⇒ 隐式成员查找 `.spring(...)` 会先撞上**自己**
+        //   ⇒ 编译错：`cannot call value of non-function type 'Animation'`
+        //   （沙盒的 `swiftc -parse` 只查语法，**查不出这种类型错** ⇒ 只有 CI 能抓）⭐⭐⭐
+        reduceMotion ? Animation.default(duration: 0.01)
+                     : Animation.spring(response: response, dampingFraction: damping)
     }
 
     /// 错峰延迟：第 i 个晚 i * step 秒。

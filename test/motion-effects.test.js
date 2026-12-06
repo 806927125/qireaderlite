@@ -44,7 +44,16 @@ console.log('\n── ① 工具箱 + 两条铁律 ──');
      '① ⭐⭐⭐ 动效里不许用 .blur / drawingGroup（逐帧重画大面积内容 = 把性能吃回来）');
   ok(/static var reduceMotion: Bool \{ UIAccessibility\.isReduceMotionEnabled \}/.test(motion),
      '① ⭐⭐⭐ 读系统「减弱动态效果」');
-  ok(/reduceMotion \? \.default\(duration: 0\.01\)/.test(motion)
+  // ⚠️⚠️⚠️ build408 CI 真错：Motion 自己就叫 spring ⇒ `.spring(...)` 隐式成员查找会撞上自己
+  //   ⇒ 编译错 cannot call value of non-function type Animation（swiftc -parse 查不出，只有 CI 能抓）⭐⭐⭐
+  ok(/Animation\.spring\(response: response, dampingFraction: damping\)/.test(motion)
+     && /Animation\.default\(duration: 0\.01\)/.test(motion),
+     '① ⭐⭐⭐ spring 必须写全 Animation.spring（自己同名 ⇒ 隐式成员查找会撞上自己）');
+  const m0 = motion.split('Animation.spring(response: response, dampingFraction: damping)')
+                   .join('.spring(response: response, dampingFraction: damping)');
+  ok(!/Animation\.spring\(response: response, dampingFraction: damping\)/.test(m0),
+     '① 变异：退回隐式成员 .spring ⇒ 会被上面那条抓住（CI 上就是编译错）');
+  ok(/reduceMotion \? Animation\.default\(duration: 0\.01\)/.test(motion)
      && /guard !reduceMotion else \{ return 0 \}/.test(motion),
      '① ⭐⭐ spring / stagger 都要判 reduceMotion');
   ok(/guard !Motion\.reduceMotion else \{ return \}/.test(motion),
