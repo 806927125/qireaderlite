@@ -773,7 +773,7 @@ enum JSPrelude {
           util: __juProxy('java.util', {
             Arrays: Arrays, Base64: JBase64, UUID: UUID, Date: Date, HashMap: JHashMap, LinkedHashMap: JHashMap,
             // ⭐⭐⭐⭐⭐ **2026-12-04 真机缺的就是这几个**（`new Packages.java.util.ArrayList()`）⭐⭐⭐⭐⭐
-            LinkedList: JArrayList, Vector: JArrayList,
+            ArrayList: JArrayList, LinkedList: JArrayList, Vector: JArrayList,
             HashSet: JHashSet, LinkedHashSet: JHashSet, TreeSet: JHashSet,
             Hashtable: JHashMap, TreeMap: JHashMap,
             Collections: JCollections
