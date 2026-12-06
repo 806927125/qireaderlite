@@ -75,9 +75,13 @@ struct DiscoverView: View {
         ZStack {
             PageBackdrop()
 
-            VStack(spacing: 0) {
-                searchField
-                if usable.isEmpty {
+            // ⭐⭐⭐⭐⭐ **搜索栏不再固定**（2026-12-06 用户：「发现页的搜索栏不要固定住」）⭐⭐⭐⭐⭐
+            //   ⇒ 原来搜索栏在 **ScrollView 外面**（VStack 的第一项）⇒ 列表滚动时它钉在顶上不动
+            //   ⇒ 现在挪进 ScrollView 的第一项（见 `list`）⇒ 往上滑就跟着卡片一起滚走 ⭐⭐⭐
+            //   ⚠️ 空态没有滚动内容 ⇒ 那里仍然放在上面（不然会跟着空提示一起被推走）
+            if usable.isEmpty {
+                VStack(spacing: 0) {
+                    searchField
                     EmptyHint(icon: "safari",
                               title: search.isEmpty ? "还没有可用的书源" : "没匹配到书源",
                               subtitle: search.isEmpty
@@ -85,9 +89,9 @@ struct DiscoverView: View {
                                 : "")
                         .padding(.top, 60)
                     Spacer()
-                } else {
-                    list
                 }
+            } else {
+                list
             }
         }
         .navigationTitle("发现")
@@ -195,6 +199,9 @@ struct DiscoverView: View {
         // ⚠️⚠️⚠️ **左右留白放在【内容】上，不放 ScrollView 上**（2026-12-06 用户：「下拉的右边方块条不在边缘上」）
         //   ⇒ 放在 ScrollView 上 ⇒ 滚动条被内缩 14pt ⇒ 不贴屏幕边缘 ⭐⭐⭐
         ScrollView {
+            // ⭐⭐⭐⭐⭐ **搜索栏在 ScrollView 里面**（2026-12-06 用户：「发现页的搜索栏不要固定住」）⭐⭐⭐⭐⭐
+            //   ⇒ 它是滚动内容的**第一项** ⇒ 往上滑就跟着卡片一起滚走，不再钉在顶上 ⭐⭐⭐
+            searchField
             if grid {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
                                     GridItem(.flexible(), spacing: 12)], spacing: 12) {

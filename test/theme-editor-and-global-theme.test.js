@@ -149,8 +149,16 @@ console.log('\n── ⑤ 发现页改版（上排按钮 + 搜索框 + 卡片）
   ok(/\.glassCard\(cornerRadius: 24\)/.test(discover),
      '⑤ ⭐⭐⭐ 卡片圆角 24（照截图；原来 18）');
   // ⚠️ 窗口要够大：2026-12-06 加了 cardAppear / matchedTransitionSource 之后这个块变长了
-  const listBlock = (discover.match(/private var list: some View \{[\s\S]{0,2800}?\n    \}/) || [''])[0];
+  const listBlock = (discover.match(/private var list: some View \{[\s\S]{0,3600}?\n    \}/) || [''])[0];
   ok(listBlock.length > 0, '⑤ 能定位到列表块');
+  // ⭐⭐⭐ 2026-12-06 用户：「发现页的搜索栏不要固定住」
+  //   ⇒ 原来搜索栏在 ScrollView **外面**（VStack 第一项）⇒ 列表滚动时它钉在顶上不动
+  //   ⇒ 必须挪进 ScrollView 的第一项 ⭐⭐⭐
+  ok(/ScrollView \{[\s\S]{0,500}?searchField/.test(listBlock),
+     '⑤ ⭐⭐⭐ 搜索栏必须在 ScrollView 里面（跟着卡片一起滚走，不钉在顶上）');
+  const m6 = listBlock.split('searchField').join('placeholderOnly');
+  ok(!/ScrollView \{[\s\S]{0,500}?searchField/.test(m6),
+     '⑤ 变异：把搜索栏从 ScrollView 里拿掉 ⇒ 会被上面那条抓住');
   // ⚠️ ScrollView 自己的修饰器是 8 空格缩进；内容上的是 16 空格 ⇒ 按缩进区分
   ok(!/\n        \.padding\(\.horizontal/.test(listBlock),
      '⑤ ⭐⭐⭐ ScrollView 上不许加左右留白（滚动条要贴屏幕边缘）');
