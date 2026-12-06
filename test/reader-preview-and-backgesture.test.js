@@ -34,6 +34,8 @@ const comic = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueComicScreen.swif
 // ⭐⭐⭐ 2026-12-06：上滑返回要读「窗口是否显示」⇒ 这两个文件也要扫
 const container = read('LegadoEngine/Sources/ChaiyueReader/ReaderContainer.swift');
 const appModel = read('LegadoEngine/Sources/ChaiyueReader/Shims/AppModel.swift');
+// ⭐⭐⭐ 2026-12-06：朗读条在场时上滑返回也要关掉 ⇒ 朗读条是在 ReaderChrome 里画的
+const chrome = read('LegadoEngine/Sources/ChaiyueReader/ReaderChrome.swift');
 
 console.log('\n── ① 错位图标：三条带各显示页面对应的那一截 ──');
 {
@@ -84,15 +86,17 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   //     ⇒ 门禁一直绿、App 一直崩 ⇒ 现在反过来钉：**修饰器不许读环境，值由调用方传进来** ⭐⭐⭐
   ok(!/@Environment\(AppModel\.self\)/.test(mod),
      '③ ⭐⭐⭐ 修饰器【不许】自己读 AppModel（环境只往下传 ⇒ 修饰器在 .environment 外层 ⇒ 读不到 ⇒ 闪退）');
-  ok(/var isMenuVisible: Bool/.test(mod) && /if !isMenuVisible \{/.test(mod),
-     '③ ⭐⭐⭐ 「窗口是否显示」由调用方传进来（只在窗口隐藏时挂热区）');
-  const mEnv = mod.replace('var isMenuVisible: Bool',
-      '@Environment(AppModel.self) private var app\n    var isMenuVisible: Bool');
+  // ⭐⭐⭐ 2026-12-06 用户：「朗读窗口显示的话，上滑返回手势也不要生效」
+  //   ⇒ 修饰器只认一个【总开关】isEnabled；「菜单显示」「朗读条在场」都由调用方合成后传进来 ⭐⭐⭐
+  ok(/var isEnabled: Bool/.test(mod) && /if isEnabled \{/.test(mod),
+     '③ ⭐⭐⭐ 修饰器只认一个总开关 isEnabled（菜单显示 / 朗读条在场 ⇒ 调用方合成）');
+  const mEnv = mod.replace('var isEnabled: Bool',
+      '@Environment(AppModel.self) private var app\n    var isEnabled: Bool');
   ok(/@Environment\(AppModel\.self\)/.test(mEnv),
      '③ 变异：把 @Environment 读回来（build423 的闪退写法）⇒ 会被上面「不许读环境」那条抓住');
-  const mBack = mod.replace('if !isMenuVisible {', 'if !app.readerMenuVisible {');
-  ok(!/if !isMenuVisible \{/.test(mBack),
-     '③ 变异：退回 if !app.readerMenuVisible（build423）⇒ 会被上面那条抓住');
+  const mBack = mod.replace('if isEnabled {', 'if !app.readerMenuVisible {');
+  ok(!/if isEnabled \{/.test(mBack),
+     '③ 变异：退回修饰器自己判断 ⇒ 会被上面那条抓住');
   ok(/\.onChange\(of: model\?\.menuVisible\) \{ _, on in app\.readerMenuVisible = on \?\? false \}/.test(container),
      '③ ⭐⭐⭐ ReaderContainer 把「窗口是否显示」同步给宿主');
   // ⚠️⚠️⚠️ build422 CI 编译错的真凶：手势修饰器在**宿主 App**（另一个模块）读它 ⇒ 必须 public
@@ -102,12 +106,26 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   const mInternal = appModel.replace('public var readerMenuVisible = false', 'var readerMenuVisible = false');
   ok(!/public var readerMenuVisible = false/.test(mInternal),
      '③ 变异：退回 internal ⇒ 会被上面那条抓住（真机上就是 CI 编译错）');
+  // ⭐⭐⭐⭐⭐ 2026-12-06 用户：「朗读窗口显示的话，上滑返回手势也不要生效」⭐⭐⭐⭐⭐
+  //   朗读条 = ReaderChrome 里 speakingHere && !model.menuVisible 才画
+  //   ⇒ 标志由【朗读条自己】在 onAppear / onDisappear 时透出来（不自己再算一遍条件 ⇒ 不会跟它漂）⭐⭐⭐
+  ok(/public var readerSpeechVisible = false/.test(appModel),
+     '③ ⭐⭐⭐ AppModel 上有 readerSpeechVisible 标志，且**必须 public**（宿主侧要读）');
+  const mInternal2 = appModel.replace('public var readerSpeechVisible = false', 'var readerSpeechVisible = false');
+  ok(!/public var readerSpeechVisible = false/.test(mInternal2),
+     '③ 变异：退回 internal ⇒ 会被上面那条抓住（真机上就是 CI 编译错）');
+  ok(/SpeechBar\(model: model\)[\s\S]{0,900}?\.onAppear \{ app\.readerSpeechVisible = true \}[\s\S]{0,200}?\.onDisappear \{ app\.readerSpeechVisible = false \}/.test(chrome),
+     '③ ⭐⭐⭐ 朗读条自己在场 / 离场时把标志透给宿主（不重复算条件）');
+  const mNoSync = chrome.split('.onAppear { app.readerSpeechVisible = true }').join('')
+                        .split('.onDisappear { app.readerSpeechVisible = false }').join('');
+  ok(!/\.onAppear \{ app\.readerSpeechVisible = true \}/.test(mNoSync),
+     '③ 变异：摘掉透出 ⇒ 会被上面那条抓住（真机上朗读条在场时手势仍生效）');
   const mInset = mod.split('.padding(.bottom, bottomInset)').join('');
   ok(!/\.padding\(\.bottom, bottomInset\)/.test(mInset),
      '③ 变异：把热区挪回屏幕底 ⇒ 会被上面那条抓住（真机上就是朗读条按钮点不动）');
-  const mMenu = mod.split('if !isMenuVisible {').join('if true {');
-  ok(!/if !isMenuVisible \{/.test(mMenu),
-     '③ 变异：退回「窗口显示时也挂热区」⇒ 会被上面那条抓住');
+  const mMenu = mod.split('if isEnabled {').join('if true {');
+  ok(!/if isEnabled \{/.test(mMenu),
+     '③ 变异：退回「什么都挂热区」⇒ 会被上面那条抓住');
   ok(/DragGesture\(minimumDistance: 10\)/.test(mod),
      '③ ⭐ 拖动才触发（minimumDistance 10 ⇒ 不吃点击）');
   ok(/let up = -v\.translation\.height/.test(mod) && /guard up > 0 else \{ return \}/.test(mod),
@@ -124,17 +142,20 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   ok(!/\.overlay\(alignment: \.leading\)[\s\S]{0,200}?\.frame\(width: width\)/.test(mod),
      '③ ⭐⭐⭐ 不许用左缘热区（左缘是仿真/水波/错位翻页的起点 ⇒ 抢了上一页就翻不了）');
   // ⚠️ `if let host` 里 host 已经是非可选 ⇒ 写 `host?.` 会编译错（build397 CI 实锤）
-  ok(/func readerSwipeUpBack\(isMenuVisible: Bool,/.test(reader),
-     '③ ⭐⭐ 扩展方法收 isMenuVisible（不许靠环境）');
-  ok(/\.readerSwipeUpBack\(isMenuVisible: host\.app\.readerMenuVisible\) \{ host\.app\.reader = nil \}/.test(reader),
-     '③ ⭐⭐⭐ 文字阅读器：显式传「窗口是否显示」（走柴阅自己的关闭路径 ⇒ 进度照常回写）');
-  ok(/\.readerSwipeUpBack\(isMenuVisible: host\.app\.readerMenuVisible\) \{ host\.app\.closeMedia\(\) \}/.test(comic),
+  ok(/func readerSwipeUpBack\(isEnabled: Bool,/.test(reader),
+     '③ ⭐⭐ 扩展方法收总开关 isEnabled（不许靠环境）');
+  const callRe = /\.readerSwipeUpBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible\)/;
+  ok(callRe.test(reader),
+     '③ ⭐⭐⭐ 文字阅读器：菜单显示 **或** 朗读条在场 ⇒ 都不挂热区');
+  ok(callRe.test(comic),
      '③ ⭐⭐⭐ 漫画阅读页：同上');
   ok(!/readerSwipeUpBack[\s\S]{0,60}?host\?\./.test(reader) && !/readerSwipeUpBack[\s\S]{0,60}?host\?\./.test(comic),
      '③ ⭐⭐⭐ 不许写 host?.（if let 之后 host 非可选 ⇒ 编译错）');
-  const m3 = reader.replace('.readerSwipeUpBack(isMenuVisible: host.app.readerMenuVisible) { host.app.reader = nil }', '');
-  ok(!/\.readerSwipeUpBack\(isMenuVisible: host\.app\.readerMenuVisible\) \{ host\.app\.reader = nil \}/.test(m3),
-     '③ 变异：摘掉接线 ⇒ 会被上面那条抓住');
+  const m3 = reader.replace('.readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible)', '');
+  ok(!callRe.test(m3), '③ 变异：摘掉接线 ⇒ 会被上面那条抓住');
+  const m4 = reader.replace(' && !host.app.readerSpeechVisible', '');
+  ok(!callRe.test(m4),
+     '③ 变异：只按「菜单显示」判断（build425 的状态）⇒ 会被上面那条抓住（真机上朗读条在场时手势仍生效）');
 }
 
 console.log('\n── ④ 不许把别的翻页方式的预览改坏 ──');

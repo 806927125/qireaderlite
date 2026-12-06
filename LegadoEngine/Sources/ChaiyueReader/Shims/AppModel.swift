@@ -148,6 +148,11 @@ public final class AppModel {
     /// ⚠️ **必须 public**（build422 CI 编译错的真凶）：手势修饰器在**宿主 App**（另一个模块）读它
     ///   ⇒ internal 会报 'readerMenuVisible' is inaccessible due to 'internal' protection level ⭐⭐⭐
     public var readerMenuVisible = false
+    /// ⭐⭐⭐⭐⭐ **阅读器「朗读条」是否在场**（2026-12-06 用户：朗读窗口显示的话，上滑返回手势也不要生效）⭐⭐⭐⭐⭐
+    ///   ⇒ 由**朗读条自己**在 onAppear / onDisappear 时透出来（ReaderChrome 里那个 SpeechBar）
+    ///   ⇒ 不在别处再算一遍 speakingHere 条件 ⇒ 不会跟它漂移 ⭐⭐⭐
+    /// ⚠️ **必须 public**：宿主侧的 readerSwipeUpBack 要读（跨模块）⭐⭐⭐
+    public var readerSpeechVisible = false
     /// 书源要求阅读器重新加载当前章节（`java.refreshContent`）
     var contentSignal: SourceSignal?
     /// 书源要求刷新登录界面（`java.reLoginView` / `java.upLoginData`）

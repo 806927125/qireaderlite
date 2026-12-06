@@ -61,6 +61,11 @@ struct ReaderChrome: View {
                         .padding(.horizontal, 12)
                         .padding(.bottom, 26)
                         .transition(.offset(y: 30).combined(with: .opacity))
+                        // ⭐⭐⭐⭐⭐ **【改造点】把「朗读条在场」透给宿主**（2026-12-06 用户：朗读窗口显示时上滑返回也不要生效）⭐⭐⭐⭐⭐
+                        //   ⇒ 宿主侧的 readerSwipeUpBack 读 app.readerSpeechVisible ⇒ 朗读条在场就不挂热区
+                        //   ⚠️ 用 onAppear/onDisappear（**不自己再算一遍 speakingHere**）⇒ 不会跟上面的条件漂移 ⭐⭐⭐
+                        .onAppear { app.readerSpeechVisible = true }
+                        .onDisappear { app.readerSpeechVisible = false }
                 }
             }
         }
