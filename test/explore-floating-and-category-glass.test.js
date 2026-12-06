@@ -56,6 +56,15 @@ console.log('\n── ① 筛选胶囊行要【悬浮】在列表之上 ──')
   ok(/private static let filterBarTopInset: CGFloat = 32/.test(explore)
      && /filterBar\s*\n\s*\.padding\(\.top, Self\.filterBarTopInset\)/.test(explore),
      '① ⭐⭐⭐ 胶囊必须往下挪开软边缘的模糊带（否则上半截被模糊盖住）');
+  // ⚠️⚠️⚠️ build419 CI 编译错的真凶：把声明插在 @ViewBuilder 和它修饰的属性【之间】
+  //   ⇒ @ViewBuilder 挂到常量上 ⇒ result builder attribute 'ViewBuilder' can only be applied
+  //     to a property if it defines a getter（沙盒 swiftc -parse 查不出，只有 CI 能抓）⭐⭐⭐
+  ok(/@ViewBuilder\s*\n\s*private var filterBar: some View \{/.test(explore),
+     '① ⭐⭐⭐ @ViewBuilder 必须紧贴 filterBar（声明不许插在它们中间）');
+  const mVB = explore.replace('@ViewBuilder\n    private var filterBar: some View {',
+                              '@ViewBuilder\n    private static let boom: CGFloat = 1\n\n    private var filterBar: some View {');
+  ok(!/@ViewBuilder\s*\n\s*private var filterBar: some View \{/.test(mVB),
+     '① 变异：在 @ViewBuilder 和 filterBar 之间插一个声明 ⇒ 会被上面那条抓住');
   // ⚠️ 变量名别撞：下面已经有 m1 了
   const mFilter = explore.split('.padding(.top, Self.filterBarTopInset)').join('');
   ok(!/filterBar\s*\n\s*\.padding\(\.top, Self\.filterBarTopInset\)/.test(mFilter),

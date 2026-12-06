@@ -204,13 +204,19 @@ struct ExploreView: View {
     ///
     /// ⚠️ 这些是站方 exploreUrl 返回的 `type:"select"` 项
     ///    （**没有 url 字段** ⇒ 以前混在分类列表里、点不动 ⇒ 用户看到「平台」没有 api）
-    @ViewBuilder
     /// ⭐⭐⭐⭐⭐ **筛选胶囊离顶的距离**（2026-12-06 用户：「筛选按钮上半部分被这个渐变弄的有点模糊了」）⭐⭐⭐⭐⭐
     ///   iOS 27 的 .scrollEdgeEffectStyle(.soft, for: .top) 会在导航栏**下方**再画一段柔和模糊
     ///   ⇒ 胶囊贴着导航栏放 ⇒ 上半截被那层模糊盖住（真机截图实证）
     ///   ⇒ 往下挪开这段距离 ⇒ 胶囊整条都清楚；列表顶部留白同步加大，卡片不被多盖 ⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **这段声明必须放在 @ViewBuilder 的【上面】**（build419 CI 编译错的真凶）⭐⭐⭐
+    ///   我第一版把它插在了 @ViewBuilder 和 filterBar **之间**
+    ///   ⇒ @ViewBuilder 挂到了这个常量上 ⇒ 报
+    ///     「result builder attribute 'ViewBuilder' can only be applied to a property if it defines a getter」
+    ///   ⇒ 沙盒的 swiftc -parse 只查语法，**查不出这种错** ⇒ 只有 CI 能抓 ⭐⭐⭐
     private static let filterBarTopInset: CGFloat = 32
 
+    @ViewBuilder
     private var filterBar: some View {
         if !filters.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
