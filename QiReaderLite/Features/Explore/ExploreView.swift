@@ -38,6 +38,11 @@ struct ExploreView: View {
     /// 当前书源的 URL（闭包里要用 ⇒ 不能用局部变量）
     private var currentSourceUrl: String { current?.bookSourceUrl ?? "" }
 
+    /// ⭐⭐⭐ **整块入场的重播钥匙**（2026-12-06 用户：「书源进去，书本出来的动画呢」）⭐⭐⭐
+    ///   ⇒ 换书源 / 换分类 ⇒ 书本重新「出来」一遍
+    ///   ⚠️ **不要把 books.count 放进来**：「加载更多」会让它变 ⇒ 整块列表会闪一下 ⭐⭐⭐
+    private var listToken: String { "\(currentSourceUrl)#\(selected?.url ?? "")" }
+
     private var current: BookSource? {
         if let pid = pinnedSourceId, let s = sources.source(id: pid) { return s }
         guard let id = sourceId, let s = sources.source(id: id) else { return sources.enabled.first }
@@ -409,19 +414,24 @@ struct ExploreView: View {
             }
         } else if books.count <= 1 {
             VStack(spacing: 14) {
-                List(BookDedup.unique(books)) { b in
-                    // 用 Button + navigationDestination(item:) 而不是 NavigationLink：
-                    // List 行里的 NavigationLink 会被 SwiftUI 自动加上
-                    // disclosure indicator（">"），iOS 26/27 上外面套 HStack 也不管用。
-                    // 栖阅的书籍卡片右侧没有箭头，只能彻底不用 NavigationLink。
-                    Button { pickedBook = b } label: { BookRow(book: b) }
-                        .buttonStyle(.plain)
-                        // ⭐ 行底清掉（深色下默认行底是纯黑）
-                        .listRowBackground(Color.clear)
+                List {
+                    ForEach(Array(BookDedup.unique(books).enumerated()), id: \.element.id) { i, b in
+                        // 用 Button + navigationDestination(item:) 而不是 NavigationLink：
+                        // List 行里的 NavigationLink 会被 SwiftUI 自动加上
+                        // disclosure indicator（">"），iOS 26/27 上外面套 HStack 也不管用。
+                        // 栖阅的书籍卡片右侧没有箭头，只能彻底不用 NavigationLink。
+                        Button { pickedBook = b } label: { BookRow(book: b) }
+                            .buttonStyle(.plain)
+                            // ⭐⭐⭐ 卡片入场（这条分支以前**完全没接**）⭐⭐⭐
+                            .cardAppear(i, rise: 40, startScale: 0.90)
+                            // ⭐ 行底清掉（深色下默认行底是纯黑）
+                            .listRowBackground(Color.clear)
+                    }
                 }
                 .listStyle(.plain)
                 .disabled(true)
                 .opacity(0.75)
+                .blockAppear(listToken)
                 if let s = current, let k = selected {
                     Button {
                         diagBusy = true
@@ -443,8 +453,8 @@ struct ExploreView: View {
                     // 否则 List 会自动加行尾的 ">" 箭头。
                     Button { pickedBook = b } label: { BookRow(book: b) }
                         .buttonStyle(.plain)
-                        // ⭐⭐⭐ 卡片入场（淡入 + 上浮 + 轻微放大，错峰）⭐⭐⭐
-                        .cardAppear(i)
+                        // ⭐⭐⭐ 卡片入场：书本是这一页的主角 ⇒ 幅度给大（浮 40pt、从 0.90 放大）⭐⭐⭐
+                        .cardAppear(i, rise: 40, startScale: 0.90)
                         // BookRow 自己是玻璃卡片，List 的默认行背景会把它压住
                         .listRowSeparator(.hidden)
                         // ⭐⭐⭐ 行底也要清（深色下默认行底是纯黑 ⇒ 卡片边缘会露出黑边）⭐⭐⭐
@@ -500,6 +510,8 @@ struct ExploreView: View {
             .scrollContentBackground(.hidden)
             .background(Color.clear)
             .refreshable { await loadBooks() }
+            // ⭐⭐⭐ 整块入场：骨架 / 空态 → 列表 那一下整块淡入上浮；换分类重播 ⭐⭐⭐
+            .blockAppear(listToken)
         }
     }
 

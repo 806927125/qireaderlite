@@ -27,6 +27,10 @@ struct QiReaderLiteApp: App {
         //   ⇒ 现在日志第一行就有版本号 ⇒ 不用再靠猜
         let bv = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
         engineLog("[轻阅] 本机版本 = build \(bv)（\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")）")
+        // ⭐⭐⭐ **动效开关一眼可查**（2026-12-06 用户：「书源进去，书本出来的动画呢」）⭐⭐⭐
+        //   ⇒ 系统「设置 → 辅助功能 → 动态效果 → 减弱动态效果」开着的话，**全 App 动效都会关掉**
+        //   ⇒ 所以启动时把状态写进引擎日志 ⇒ 用户报「没动画」时不用猜，一行日志见分晓 ⭐⭐⭐
+        engineLog("[轻阅] 动效：减弱动态效果 = \(Motion.reduceMotion ? "开（动效全部关闭）" : "关（动效正常）")")
         UserDefaults.standard.removeObject(forKey: "qr.useNewEngine")
         UserDefaults.standard.removeObject(forKey: "qr.fallbackLegacy")
         UserDefaults.standard.removeObject(forKey: "qr.engine.legacy240")

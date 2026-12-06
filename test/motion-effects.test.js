@@ -33,6 +33,7 @@ const discover = read('QiReaderLite/Features/Explore/DiscoverView.swift');
 const explore = read('QiReaderLite/Features/Explore/ExploreView.swift');
 const shelf = read('QiReaderLite/Features/Bookshelf/BookshelfView.swift');
 const sources = read('QiReaderLite/Features/Sources/SourcesView.swift');
+const app = read('QiReaderLite/App/QiReaderLiteApp.swift');
 
 console.log('\n── ① 工具箱 + 两条铁律 ──');
 {
@@ -75,8 +76,8 @@ console.log('\n── ② 列表卡片入场（淡入 + 上浮 + 轻微放大 + 
 {
   ok(/private struct CardAppear: ViewModifier/.test(motion)
      && /\.opacity\(shown \? 1 : 0\)/.test(motion)
-     && /\.offset\(y: shown \? 0 : 26\)/.test(motion)
-     && /\.scaleEffect\(shown \? 1 : 0\.94\)/.test(motion),
+     && /\.offset\(y: shown \? 0 : rise\)/.test(motion)
+     && /\.scaleEffect\(shown \? 1 : startScale\)/.test(motion),
      '② ⭐⭐⭐ 入场是「淡入 + 上浮 + 放大」三件套');
   ok(/guard !shown else \{ return \}/.test(motion),
      '② ⭐⭐ 只播一次（滚回去不反复重播）');
@@ -86,10 +87,26 @@ console.log('\n── ② 列表卡片入场（淡入 + 上浮 + 轻微放大 + 
     ['书源列表', sources], ['发现子页（书籍列表）', explore],
   ];
   for (const [name, src] of spots) {
-    ok(/\.cardAppear\(i\)/.test(src), '② ⭐ ' + name + ' 接了 cardAppear');
+    ok(/\.cardAppear\(i/.test(src), '② ⭐ ' + name + ' 接了 cardAppear');
   }
-  const m2 = discover.split('.cardAppear(i)').join('');
-  ok(!/\.cardAppear\(i\)/.test(m2), '② 变异：发现页摘掉 cardAppear ⇒ 会被上面那条抓住');
+  const m2 = discover.split('.cardAppear(i').join('');
+  ok(!/\.cardAppear\(i/.test(m2), '② 变异：发现页摘掉 cardAppear ⇒ 会被上面那条抓住');
+
+  // ⭐⭐⭐ 2026-12-06 用户：「书源进去，书本出来的动画呢」⇒ 三处漏洞一起堵
+  ok(/private struct BlockAppear: ViewModifier/.test(motion) && /func blockAppear\(_ token: String\)/.test(motion),
+     '② ⭐⭐⭐ 有容器级入场 BlockAppear（List 里行级 onAppear 时序不可靠）');
+  ok(/\.onChange\(of: token\)/.test(motion) && /DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.02\)/.test(motion),
+     '② ⭐⭐⭐ 换书源 / 换分类要重播（行级 @State 留着 ⇒ 动画只播一次）');
+  const blocks = (explore.match(/\.blockAppear\(listToken\)/g) || []).length;
+  ok(blocks === 2, '② ⭐⭐⭐ 书本列表**两条分支**都接了 blockAppear（≤1 本那条以前完全没动画）', '只找到 ' + blocks + ' 处');
+  const rows = (explore.match(/\.cardAppear\(i, rise: 40, startScale: 0\.90\)/g) || []).length;
+  ok(rows === 2, '② ⭐⭐ 两条分支的书本卡片都用「主角幅度」（浮 40pt / 从 0.90 放大）', '只找到 ' + rows + ' 处');
+  ok(/private var listToken: String/.test(explore) && !/books\.count/.test(
+       (explore.match(/private var listToken: String \{[^}]*\}/) || [''])[0]),
+     '② ⭐⭐⭐ listToken 不许含 books.count（「加载更多」会让整块列表闪一下）');
+  ok(/Motion\.reduceMotion \? "开（动效全部关闭）" : "关（动效正常）"/.test(app)
+     && /engineLog\("\[轻阅\] 动效：/.test(app),
+     '② ⭐⭐⭐ 启动时把「减弱动态效果」写进引擎日志（用户报「没动画」时一行见分晓）');
 }
 
 console.log('\n── ③ 页面与标签切换转场 ──');

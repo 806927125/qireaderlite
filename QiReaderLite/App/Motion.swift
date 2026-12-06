@@ -53,13 +53,15 @@ enum Motion {
 /// ⚠️ 全部是图层变换（opacity / offset / scaleEffect）⇒ 不重光栅 ⭐⭐⭐
 private struct CardAppear: ViewModifier {
     let index: Int
+    let rise: CGFloat
+    let startScale: CGFloat
     @State private var shown = false
 
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 26)
-            .scaleEffect(shown ? 1 : 0.94)
+            .offset(y: shown ? 0 : rise)
+            .scaleEffect(shown ? 1 : startScale)
             .onAppear {
                 guard !shown else { return }
                 withAnimation(Motion.enter(index)) { shown = true }
@@ -69,8 +71,48 @@ private struct CardAppear: ViewModifier {
 
 extension View {
     /// 列表卡片入场动画（第 index 个会错峰；传 0 就是不带错峰）
-    func cardAppear(_ index: Int = 0) -> some View {
-        modifier(CardAppear(index: index))
+    /// - Parameters:
+    ///   - rise: 从下面多少 pt 浮上来（默认 26；主角卡片给 40 更明显）
+    ///   - startScale: 起始缩放（默认 0.94；主角卡片给 0.90）
+    func cardAppear(_ index: Int = 0, rise: CGFloat = 26, startScale: CGFloat = 0.94) -> some View {
+        modifier(CardAppear(index: index, rise: rise, startScale: startScale))
+    }
+}
+
+// MARK: - ①b 整块入场（列表从骨架 / 空态切过来时，整块淡入上浮）
+
+/// 整块内容入场。
+///
+/// ⚠️ **为什么光靠行级 cardAppear 不够**（2026-12-06 用户：「书源进去，书本出来的动画呢」）：
+///   · `List` 里行级 `onAppear` 在「整块刚被插进来」的那一帧里时序很不可靠
+///   · **换分类时同 id 的行 @State 还留着** ⇒ 动画只播一次，再切分类就没了 ⭐⭐⭐
+///   ⇒ 所以再套一层容器级入场，并且**用 token 驱动重播**（换书源/换分类 ⇒ 重来一遍）⭐⭐⭐
+private struct BlockAppear: ViewModifier {
+    let token: String
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 18)
+            .onAppear { play() }
+            .onChange(of: token) { _, _ in play() }
+    }
+
+    private func play() {
+        guard !Motion.reduceMotion else { shown = true; return }
+        shown = false
+        // ⚠️ 必须隔一帧再动：同一轮里「先设 false 再 withAnimation 设 true」SwiftUI 只看最后那个值
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+            withAnimation(Motion.spring(0.5, 0.72)) { shown = true }
+        }
+    }
+}
+
+extension View {
+    /// 整块入场（token 变了就重播；不要把「加载更多」那种会频繁变的值放进去）
+    func blockAppear(_ token: String) -> some View {
+        modifier(BlockAppear(token: token))
     }
 }
 
