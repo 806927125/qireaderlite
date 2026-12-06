@@ -47,7 +47,7 @@ struct ChaiyueComicScreen: View {
                 ComicReaderScreen(launch: launch)
                     .environment(host.app)
                     // ⭐⭐⭐⭐⭐ **上滑返回**（2026-12-05 用户：「我说的是上滑返回」）⭐⭐⭐⭐⭐
-                    .readerSwipeUpBack { host.app.closeMedia() }
+                    .readerSwipeUpBack(isMenuVisible: host.app.readerMenuVisible) { host.app.closeMedia() }
             } else if let errorText {
                 failure(errorText)
             } else {

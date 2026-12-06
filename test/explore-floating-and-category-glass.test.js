@@ -56,15 +56,20 @@ console.log('\n── ① 筛选胶囊行要【悬浮】在列表之上 ──')
   // ⭐⭐⭐ 2026-12-06 用户：「这筛选键太下了吧」⇒ build419 的 32 太下 ⇒ 挪到 16
   //   16 = 胶囊顶正好压在软边缘模糊带的底边（截图实测：模糊带底 ≈ 137.7pt）
   //   ⚠️ 不许回到 0（build419 之前就是 0 ⇒ 上半截被模糊）；也不许 > 20（用户嫌低）
-  ok(/private static let filterBarTopInset: CGFloat = 16\b/.test(explore)
+  // ⭐⭐⭐ 2026-12-06 用户：「筛选键在往上挪一点」⇒ 16 → 8
+  //   16 = 胶囊顶压在软边缘模糊带底边；用户要更贴 ⇒ 8（胶囊顶 129.7pt，导航栏底到胶囊顶只剩 24pt）
+  ok(/private static let filterBarTopInset: CGFloat = 8\b/.test(explore)
      && /filterBar\s*\n\s*\.padding\(\.top, Self\.filterBarTopInset\)/.test(explore),
-     '① ⭐⭐⭐ 胶囊离顶 16pt：正好压在软边缘模糊带底边（0 ⇒ 上半截被模糊；32 ⇒ 太下）');
-  const mZero = explore.replace('filterBarTopInset: CGFloat = 16', 'filterBarTopInset: CGFloat = 0');
-  ok(!/private static let filterBarTopInset: CGFloat = 16\b/.test(mZero),
-     '① 变异：挪回 0（贴着导航栏）⇒ 会被上面那条抓住（真机上半截被模糊）');
-  const mLow = explore.replace('filterBarTopInset: CGFloat = 16', 'filterBarTopInset: CGFloat = 32');
-  ok(!/private static let filterBarTopInset: CGFloat = 16\b/.test(mLow),
-     '① 变异：挪回 32（build419）⇒ 会被上面那条抓住（真机「太下了」）');
+     '① ⭐⭐⭐ 胶囊离顶 8pt（用户要求再往上；32 太下 / 16 还嫌低）');
+  for (const [name, val, why] of [
+    ['0', 0, '贴死导航栏（build419 之前 ⇒ 上半截被模糊）'],
+    ['16', 16, 'build424（用户：「在往上挪一点」）'],
+    ['32', 32, 'build419（用户：「这筛选键太下了吧」）'],
+  ]) {
+    const m = explore.replace('filterBarTopInset: CGFloat = 8', 'filterBarTopInset: CGFloat = ' + val);
+    ok(!/private static let filterBarTopInset: CGFloat = 8\b/.test(m),
+       '① 变异：挪回 ' + name + ' ⇒ 会被上面那条抓住（' + why + '）');
+  }
   // ⚠️⚠️⚠️ build419 CI 编译错的真凶：把声明插在 @ViewBuilder 和它修饰的属性【之间】
   //   ⇒ @ViewBuilder 挂到常量上 ⇒ result builder attribute 'ViewBuilder' can only be applied
   //     to a property if it defines a getter（沙盒 swiftc -parse 查不出，只有 CI 能抓）⭐⭐⭐

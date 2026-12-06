@@ -51,7 +51,7 @@ struct ChaiyueReaderScreen: View {
                     .environment(host.app)
                     // ⭐⭐⭐⭐⭐ **上滑返回**（2026-12-05 用户：「我说的是上滑返回」）⭐⭐⭐⭐⭐
                     //   ⇒ 从屏幕底部往上滑 ⇒ 退出阅读器（走柴阅自己的关闭路径 ⇒ 进度照常回写）⭐⭐⭐
-                    .readerSwipeUpBack { host.app.reader = nil }
+                    .readerSwipeUpBack(isMenuVisible: host.app.readerMenuVisible) { host.app.reader = nil }
             } else if let errorText {
                 failure(errorText)
             } else {
@@ -161,8 +161,12 @@ struct ChaiyueReaderScreen: View {
 //   · ⚠️⚠️⚠️ **不用左缘热区**：左缘是「仿真 / 水波 / 错位」翻页的起点
 //     ⇒ 抢了它，上一页就翻不了（2026-12-05 第一版就踩了这个坑）⭐⭐⭐
 struct ReaderSwipeUpBackModifier: ViewModifier {
-    /// ⭐⭐⭐ **读「窗口（菜单）是否显示」**（2026-12-06 用户：上滑返回手势只能在窗口隐藏时生效）⭐⭐⭐
-    @Environment(AppModel.self) private var app
+    /// ⭐⭐⭐⭐⭐ **「窗口（菜单）是否显示」由【调用方】传进来**（build425 修「点立即阅读就闪退」）⭐⭐⭐⭐⭐
+    ///   ⚠️⚠️⚠️ **这里绝不能再用环境读 AppModel**（@Environment 那个写法）：
+    ///     修饰器挂在 .environment(host.app) 的**外层** ⇒ SwiftUI 的环境**只往下传、不往上传**
+    ///     ⇒ 修饰器读不到 AppModel ⇒ 首次渲染直接 fatal error ⇒ **点「立即阅读」就闪退**（build423 实证）
+    ///   ⇒ 值由调用方传（调用方在环境**里面**，读得到）⭐⭐⭐
+    var isMenuVisible: Bool
     /// 底部热区高度（pt）
     var height: CGFloat = 36
     /// ⭐⭐⭐ **热区底边离屏幕底的距离**（2026-12-06 用户：「上滑返回手势区域给我挪上面点」）⭐⭐⭐
@@ -201,7 +205,7 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
                 // ⭐⭐⭐ **只在【窗口隐藏】时挂热区**（2026-12-06 用户：「只能在窗口隐藏的状态下生效」）⭐⭐⭐
                 //   ⇒ 窗口（菜单）显示时底栏有一排按钮 ⇒ 热区会把它们的点按吃掉 ⇒ 干脆不挂
                 //   ⇒ 窗口隐藏时挂，但**挪到朗读条上方**（bottomInset）⇒ 不再盖住朗读条 ⭐⭐⭐
-                if !app.readerMenuVisible {
+                if !isMenuVisible {
                 // ⭐ 底部热区（透明）
                 Color.clear
                     .frame(height: height)
@@ -235,8 +239,9 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
 
 extension View {
     /// ⭐⭐⭐ 阅读器「上滑返回」（从底部往上滑 ⇒ 退出阅读器）
-    func readerSwipeUpBack(height: CGFloat = 36, bottomInset: CGFloat = 96,
+    func readerSwipeUpBack(isMenuVisible: Bool, height: CGFloat = 36, bottomInset: CGFloat = 96,
                            onBack: @escaping () -> Void) -> some View {
-        modifier(ReaderSwipeUpBackModifier(height: height, bottomInset: bottomInset, onBack: onBack))
+        modifier(ReaderSwipeUpBackModifier(isMenuVisible: isMenuVisible, height: height,
+                                            bottomInset: bottomInset, onBack: onBack))
     }
 }

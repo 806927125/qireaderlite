@@ -77,10 +77,22 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   //   ⇒ 原来热区贴屏幕底（0~36pt）⇒ 朗读条（底边距屏底 26pt、高 66pt）被它盖住 ⇒ 按钮点不动
   ok(/var bottomInset: CGFloat = 96/.test(mod) && /\.padding\(\.bottom, bottomInset\)/.test(mod),
      '③ ⭐⭐⭐ 热区必须挪到朗读条上方（bottomInset = 96）⇒ 不再盖住朗读条按钮');
-  ok(/if !app\.readerMenuVisible \{/.test(mod),
-     '③ ⭐⭐⭐ 只在【窗口隐藏】时挂热区（窗口显示时底栏有一排按钮 ⇒ 热区会吃掉点按）');
-  ok(/@Environment\(AppModel\.self\) private var app/.test(mod),
-     '③ ⭐⭐ 修饰器读得到 AppModel（两个调用点都在 .environment(host.app) 之后）');
+  // ⭐⭐⭐⭐⭐ 2026-12-06 用户：「阅读器进不去了，点了闪退」（点「立即阅读」之后）⭐⭐⭐⭐⭐
+  //   根因：修饰器里写 @Environment(AppModel.self) ⇒ 修饰器是 .environment(host.app) 的【外层】
+  //     ⇒ SwiftUI 的环境**只往下传、不往上传** ⇒ 它读不到 AppModel ⇒ 首次渲染就 fatal error ⇒ 闪退
+  //   ⚠️⚠️⚠️ 上一版这条门禁**断言了错的东西**（把「调用点都在 .environment 之后」当成能读到）
+  //     ⇒ 门禁一直绿、App 一直崩 ⇒ 现在反过来钉：**修饰器不许读环境，值由调用方传进来** ⭐⭐⭐
+  ok(!/@Environment\(AppModel\.self\)/.test(mod),
+     '③ ⭐⭐⭐ 修饰器【不许】自己读 AppModel（环境只往下传 ⇒ 修饰器在 .environment 外层 ⇒ 读不到 ⇒ 闪退）');
+  ok(/var isMenuVisible: Bool/.test(mod) && /if !isMenuVisible \{/.test(mod),
+     '③ ⭐⭐⭐ 「窗口是否显示」由调用方传进来（只在窗口隐藏时挂热区）');
+  const mEnv = mod.replace('var isMenuVisible: Bool',
+      '@Environment(AppModel.self) private var app\n    var isMenuVisible: Bool');
+  ok(/@Environment\(AppModel\.self\)/.test(mEnv),
+     '③ 变异：把 @Environment 读回来（build423 的闪退写法）⇒ 会被上面「不许读环境」那条抓住');
+  const mBack = mod.replace('if !isMenuVisible {', 'if !app.readerMenuVisible {');
+  ok(!/if !isMenuVisible \{/.test(mBack),
+     '③ 变异：退回 if !app.readerMenuVisible（build423）⇒ 会被上面那条抓住');
   ok(/\.onChange\(of: model\?\.menuVisible\) \{ _, on in app\.readerMenuVisible = on \?\? false \}/.test(container),
      '③ ⭐⭐⭐ ReaderContainer 把「窗口是否显示」同步给宿主');
   // ⚠️⚠️⚠️ build422 CI 编译错的真凶：手势修饰器在**宿主 App**（另一个模块）读它 ⇒ 必须 public
@@ -93,8 +105,8 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   const mInset = mod.split('.padding(.bottom, bottomInset)').join('');
   ok(!/\.padding\(\.bottom, bottomInset\)/.test(mInset),
      '③ 变异：把热区挪回屏幕底 ⇒ 会被上面那条抓住（真机上就是朗读条按钮点不动）');
-  const mMenu = mod.split('if !app.readerMenuVisible {').join('if true {');
-  ok(!/if !app\.readerMenuVisible \{/.test(mMenu),
+  const mMenu = mod.split('if !isMenuVisible {').join('if true {');
+  ok(!/if !isMenuVisible \{/.test(mMenu),
      '③ 变异：退回「窗口显示时也挂热区」⇒ 会被上面那条抓住');
   ok(/DragGesture\(minimumDistance: 10\)/.test(mod),
      '③ ⭐ 拖动才触发（minimumDistance 10 ⇒ 不吃点击）');
@@ -112,14 +124,17 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   ok(!/\.overlay\(alignment: \.leading\)[\s\S]{0,200}?\.frame\(width: width\)/.test(mod),
      '③ ⭐⭐⭐ 不许用左缘热区（左缘是仿真/水波/错位翻页的起点 ⇒ 抢了上一页就翻不了）');
   // ⚠️ `if let host` 里 host 已经是非可选 ⇒ 写 `host?.` 会编译错（build397 CI 实锤）
-  ok(/\.readerSwipeUpBack \{ host\.app\.reader = nil \}/.test(reader),
-     '③ ⭐⭐ 文字阅读器接上（走柴阅自己的关闭路径 ⇒ 进度照常回写）');
-  ok(/\.readerSwipeUpBack \{ host\.app\.closeMedia\(\) \}/.test(comic),
-     '③ ⭐⭐ 漫画阅读页也接上');
-  ok(!/readerSwipeUpBack \{ host\?\./.test(reader) && !/readerSwipeUpBack \{ host\?\./.test(comic),
+  ok(/func readerSwipeUpBack\(isMenuVisible: Bool,/.test(reader),
+     '③ ⭐⭐ 扩展方法收 isMenuVisible（不许靠环境）');
+  ok(/\.readerSwipeUpBack\(isMenuVisible: host\.app\.readerMenuVisible\) \{ host\.app\.reader = nil \}/.test(reader),
+     '③ ⭐⭐⭐ 文字阅读器：显式传「窗口是否显示」（走柴阅自己的关闭路径 ⇒ 进度照常回写）');
+  ok(/\.readerSwipeUpBack\(isMenuVisible: host\.app\.readerMenuVisible\) \{ host\.app\.closeMedia\(\) \}/.test(comic),
+     '③ ⭐⭐⭐ 漫画阅读页：同上');
+  ok(!/readerSwipeUpBack[\s\S]{0,60}?host\?\./.test(reader) && !/readerSwipeUpBack[\s\S]{0,60}?host\?\./.test(comic),
      '③ ⭐⭐⭐ 不许写 host?.（if let 之后 host 非可选 ⇒ 编译错）');
-  const m3 = reader.replace('.readerSwipeUpBack { host.app.reader = nil }', '');
-  ok(!/\.readerSwipeUpBack \{ host\.app\.reader = nil \}/.test(m3), '③ 变异：摘掉接线 ⇒ 会被上面那条抓住');
+  const m3 = reader.replace('.readerSwipeUpBack(isMenuVisible: host.app.readerMenuVisible) { host.app.reader = nil }', '');
+  ok(!/\.readerSwipeUpBack\(isMenuVisible: host\.app\.readerMenuVisible\) \{ host\.app\.reader = nil \}/.test(m3),
+     '③ 变异：摘掉接线 ⇒ 会被上面那条抓住');
 }
 
 console.log('\n── ④ 不许把别的翻页方式的预览改坏 ──');
