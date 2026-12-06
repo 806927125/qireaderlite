@@ -204,17 +204,24 @@ struct ExploreView: View {
     ///
     /// ⚠️ 这些是站方 exploreUrl 返回的 `type:"select"` 项
     ///    （**没有 url 字段** ⇒ 以前混在分类列表里、点不动 ⇒ 用户看到「平台」没有 api）
-    /// ⭐⭐⭐⭐⭐ **筛选胶囊离顶的距离**（2026-12-06 用户：「筛选按钮上半部分被这个渐变弄的有点模糊了」）⭐⭐⭐⭐⭐
-    ///   iOS 27 的 .scrollEdgeEffectStyle(.soft, for: .top) 会在导航栏**下方**再画一段柔和模糊
-    ///   ⇒ 胶囊贴着导航栏放 ⇒ 上半截被那层模糊盖住（真机截图实证）
-    ///   ⇒ 往下挪开这段距离 ⇒ 胶囊整条都清楚；列表顶部留白同步加大，卡片不被多盖 ⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **筛选胶囊离顶的距离 = 16pt**（2026-12-06 用户：「这筛选键太下了吧」）⭐⭐⭐⭐⭐
+    ///   背景：build419 为了躲 iOS 27 软边缘的模糊带把它设成 **32** ⇒ 真机上「太下了」。
+    ///   ⚠️⚠️ **不能设回 0**：build419 之前就是 0 ⇒ 用户报「筛选按钮上半部分被这个渐变弄的有点模糊了」。
+    ///
+    ///   ⭐ **16 是量出来的，不是拍的**（iPhone 16 Pro Max · 1320×2868 · 3x · 截图实测）：
+    ///     · 导航栏底 = 105.7pt；内容区顶 = 115.7pt（iOS 27 在导航栏下还留 10pt）
+    ///     · 胶囊顶 = 内容区顶 + 本常量 + 6pt（HStack 的 .padding(.vertical, 6)）
+    ///     · 本常量 = 0  ⇒ 胶囊 121.7~153.7pt ⇒ 实测「上半截被模糊」⇒ **模糊带底 ≈ 137.7pt**
+    ///     · 本常量 = 32 ⇒ 胶囊 153.7~185.7pt ⇒ 清楚但**太下**（2026-12-06 用户截图）
+    ///     · 本常量 = 16 ⇒ 胶囊顶 137.7pt = **正好压在模糊带底边** ⇒ 清楚 + 贴顶 ⭐⭐⭐
+    ///   ⚠️ 再往上（<16）会重新被模糊；再往下（>20）用户会觉得低。
     ///
     /// ⚠️⚠️⚠️ **这段声明必须放在 @ViewBuilder 的【上面】**（build419 CI 编译错的真凶）⭐⭐⭐
     ///   我第一版把它插在了 @ViewBuilder 和 filterBar **之间**
     ///   ⇒ @ViewBuilder 挂到了这个常量上 ⇒ 报
     ///     「result builder attribute 'ViewBuilder' can only be applied to a property if it defines a getter」
     ///   ⇒ 沙盒的 swiftc -parse 只查语法，**查不出这种错** ⇒ 只有 CI 能抓 ⭐⭐⭐
-    private static let filterBarTopInset: CGFloat = 32
+    private static let filterBarTopInset: CGFloat = 16
 
     @ViewBuilder
     private var filterBar: some View {

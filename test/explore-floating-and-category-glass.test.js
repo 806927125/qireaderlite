@@ -53,9 +53,18 @@ console.log('\n── ① 筛选胶囊行要【悬浮】在列表之上 ──')
   //   ⇒ 胶囊往下挪开，列表顶部留白同步加大 ⭐⭐⭐
   ok(/\.contentMargins\(\.top, filters\.isEmpty \? 0 : 44 \+ Self\.filterBarTopInset,\s*\n\s*for: \.scrollContent\)/.test(explore),
      '① ⭐⭐ 列表【内容】顶部留白 = 44 + 胶囊下移量（第一本书从胶囊下面开始；没有筛选项时留 0）');
-  ok(/private static let filterBarTopInset: CGFloat = 32/.test(explore)
+  // ⭐⭐⭐ 2026-12-06 用户：「这筛选键太下了吧」⇒ build419 的 32 太下 ⇒ 挪到 16
+  //   16 = 胶囊顶正好压在软边缘模糊带的底边（截图实测：模糊带底 ≈ 137.7pt）
+  //   ⚠️ 不许回到 0（build419 之前就是 0 ⇒ 上半截被模糊）；也不许 > 20（用户嫌低）
+  ok(/private static let filterBarTopInset: CGFloat = 16\b/.test(explore)
      && /filterBar\s*\n\s*\.padding\(\.top, Self\.filterBarTopInset\)/.test(explore),
-     '① ⭐⭐⭐ 胶囊必须往下挪开软边缘的模糊带（否则上半截被模糊盖住）');
+     '① ⭐⭐⭐ 胶囊离顶 16pt：正好压在软边缘模糊带底边（0 ⇒ 上半截被模糊；32 ⇒ 太下）');
+  const mZero = explore.replace('filterBarTopInset: CGFloat = 16', 'filterBarTopInset: CGFloat = 0');
+  ok(!/private static let filterBarTopInset: CGFloat = 16\b/.test(mZero),
+     '① 变异：挪回 0（贴着导航栏）⇒ 会被上面那条抓住（真机上半截被模糊）');
+  const mLow = explore.replace('filterBarTopInset: CGFloat = 16', 'filterBarTopInset: CGFloat = 32');
+  ok(!/private static let filterBarTopInset: CGFloat = 16\b/.test(mLow),
+     '① 变异：挪回 32（build419）⇒ 会被上面那条抓住（真机「太下了」）');
   // ⚠️⚠️⚠️ build419 CI 编译错的真凶：把声明插在 @ViewBuilder 和它修饰的属性【之间】
   //   ⇒ @ViewBuilder 挂到常量上 ⇒ result builder attribute 'ViewBuilder' can only be applied
   //     to a property if it defines a getter（沙盒 swiftc -parse 查不出，只有 CI 能抓）⭐⭐⭐
