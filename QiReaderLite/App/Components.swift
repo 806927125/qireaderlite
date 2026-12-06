@@ -40,14 +40,27 @@ struct PageBackdrop: View {
         // ⭐⭐⭐⭐⭐ **全局主题：用户自定义了壁纸就用壁纸**（2026-12-05）⭐⭐⭐⭐⭐
         //   ⚠️ 壁纸上要盖一层很淡的纸色 ⇒ 玻璃卡片上的字才看得清 ⭐⭐⭐
         if let wp = appTheme.wallpaper {
+            // ⚠️⚠️⚠️ **2026-12-06 真机实证的大坑**（用户：「所有页面的顶栏都有显示 bug 了」）⭐⭐⭐⭐⭐
+            //   原来写的是 `Image(...).resizable().scaledToFill().ignoresSafeArea()`
+            //   ⇒ `scaledToFill` 会**比屏幕还大**（按比例铺满会溢出）
+            //   ⇒ 它的 frame 被父容器当成**布局尺寸** ⇒ **整页的安全区被吃掉**
+            //   ⇒ 页面内容顶到屏幕最上沿、导航栏被挤下去 ⇒ **所有页面**顶栏都被状态栏盖住 ⭐⭐⭐
+            //   ⇒ 正解：**GeometryReader 定尺寸 + clipped**（布局尺寸由 GeometryReader 决定，不由图片决定）⭐⭐⭐
             ZStack {
-                Image(uiImage: wp)
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
+                GeometryReader { geo in
+                    Image(uiImage: wp)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
+                .ignoresSafeArea()
+
+                // 壁纸上盖一层很淡的纸色 ⇒ 玻璃卡片上的字才看得清
                 Terminal.pageBottom.opacity(0.28)
                     .ignoresSafeArea()
             }
+            .allowsHitTesting(false)
         } else {
             // ⭐⭐⭐⭐⭐ **默认「星澜终端」深空背景**（2026-11-24）⭐⭐⭐⭐⭐
             //   ⇒ 深空底 + 星点 + 三个漂移光球（原型）⭐⭐⭐

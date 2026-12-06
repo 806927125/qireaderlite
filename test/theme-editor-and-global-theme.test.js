@@ -94,6 +94,11 @@ console.log('\n── ④ 全局主题（自定义壁纸 + 强调色）──');
   ok(/@ObservedObject private var appTheme = AppThemeStore\.shared/.test(components)
      && /if let wp = appTheme\.wallpaper/.test(components),
      '④ ⭐⭐⭐ PageBackdrop 盯住主题 ⇒ 换壁纸**立刻**生效（不用等离开设置页）');
+  // ⭐⭐⭐ 2026-12-06 真机实证：壁纸把整页安全区吃掉 ⇒ 所有页面顶栏被状态栏盖住
+  ok(/GeometryReader \{ geo in[\s\S]{0,300}?Image\(uiImage: wp\)[\s\S]{0,300}?\.frame\(width: geo\.size\.width, height: geo\.size\.height\)[\s\S]{0,80}?\.clipped\(\)/.test(components),
+     '④ ⭐⭐⭐ 壁纸必须 GeometryReader 定尺寸 + clipped（scaledToFill 会溢出 ⇒ 吃掉整页安全区）');
+  ok(!/Image\(uiImage: wp\)[\s\S]{0,200}?\.scaledToFill\(\)\s*\n\s*\.ignoresSafeArea\(\)/.test(components),
+     '④ ⭐⭐⭐ 不许「scaledToFill 之后直接 ignoresSafeArea」（图片 frame 会被当布局尺寸）');
   // ⭐⭐⭐ 2026-12-06 真机实证：SettingsRow 自己是 Button ⇒ 塞进 Picker/Button 的 label 会把点按吃掉
   ok(/struct SettingsRowLabel: View/.test(screens),
      '④ ⭐⭐⭐ 有【不可点】的 SettingsRowLabel（SettingsRow 自己是 Button）');
