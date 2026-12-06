@@ -135,9 +135,13 @@ ok(/let dot: Color = scheme == \.dark/.test(theme) && /Color\(red: 0\.42, green:
 ok(/toolbarColorScheme\(scheme, for: \.navigationBar\)/.test(rootView) &&
    /toolbarColorScheme\(scheme, for: \.tabBar\)/.test(rootView),
    '⭐⭐⭐⭐⭐ 导航栏 / 标签栏的配色跟着外观走（不再写死 .dark）');
-ok(/variant: light \? \.regular : variant/.test(components) &&
+// ⚠️ 2026-12-06 用户：「玻璃通透度不够」⇒ 浅色底**默认仍是 `.regular`**（真磨砂玻璃 + 一点白纱），
+//   但**通透度拉到底时换 `.clear`**（真通透）；白纱下限 0.16 本身也会被 LiquidGlass 按滑块再压一次 ⭐⭐⭐
+ok(/variant: light \? \(glassTint < 0\.08 \? \.clear : \.regular\) : variant/.test(components) &&
    /minVeil: light \? 0\.16 : 0/.test(components),
-   '⭐⭐⭐⭐⭐ 浅色底上卡片换档 `.clear` → `.regular`（真磨砂玻璃）+ 一点白纱（`.clear` 在浅底上只能靠白纱硬撑 = 平白板）');
+   '⭐⭐⭐⭐⭐ 浅色底：默认 `.regular`（真磨砂）+ 白纱；通透度拉到底 ⇒ `.clear`（真通透）');
+ok(!/variant: light \? \.regular : variant/.test(components),
+   '⭐⭐⭐ 不许退回「浅色永远 .regular」（那样滑块拉到底也不透）');
 ok(/Picker\("外观", selection: \$shellAppearance\)/.test(settingsView) &&
    /ShellAppearance\.title\(shellAppearance\)/.test(settingsView),
    '⭐⭐⭐⭐⭐ 设置页有「外观」这一项（跟随系统 / 浅色 / 深色）');
