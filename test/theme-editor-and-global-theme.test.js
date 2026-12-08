@@ -167,19 +167,30 @@ console.log('\n── ⑤ 发现页改版（上排按钮 + 搜索框 + 卡片）
   ok(/\.glassCard\(cornerRadius: 24\)/.test(discover),
      '⑤ ⭐⭐⭐ 卡片圆角 24（照截图；原来 18）');
   // ⚠️ 窗口要够大：2026-12-06 加了 cardAppear / matchedTransitionSource 之后这个块变长了
-  const listBlock = (discover.match(/private var list: some View \{[\s\S]{0,3600}?\n    \}/) || [''])[0];
+  // ⚠️⚠️ 2026-12-08：列表块改名成 content（搜索框被提到 body 的那个 ScrollView 里，
+  //   ⇒ 避免「空/非空」分支切换时 TextField 被销毁重建 ⇒ 真机录屏实证：打字会被打断）⭐⭐⭐
+  const listBlock = (discover.match(/private var content: some View \{[\s\S]{0,3600}?\n    \}/) || [''])[0];
   ok(listBlock.length > 0, '⑤ 能定位到列表块');
   // ⭐⭐⭐ 2026-12-06 用户：「发现页的搜索栏不要固定住」
   //   ⇒ 原来搜索栏在 ScrollView **外面**（VStack 第一项）⇒ 列表滚动时它钉在顶上不动
   //   ⇒ 必须挪进 ScrollView 的第一项 ⭐⭐⭐
-  ok(/ScrollView \{[\s\S]{0,500}?searchField/.test(listBlock),
+  // ⭐⭐⭐ 2026-12-08：而且**只能有一处**（两处 ⇒ 切分支时重建 ⇒ 键盘被关、字被清空）⭐⭐⭐
+  ok(/ScrollView \{\s*\n\s*searchField\s*\n\s*content\s*\n\s*\}/.test(discover),
      '⑤ ⭐⭐⭐ 搜索栏必须在 ScrollView 里面（跟着卡片一起滚走，不钉在顶上）');
-  const m6 = listBlock.split('searchField').join('placeholderOnly');
-  ok(!/ScrollView \{[\s\S]{0,500}?searchField/.test(m6),
+  const m6 = discover.split('searchField\n                content').join('placeholderOnly');
+  ok(!/ScrollView \{\s*\n\s*searchField\s*\n\s*content\s*\n\s*\}/.test(m6),
      '⑤ 变异：把搜索栏从 ScrollView 里拿掉 ⇒ 会被上面那条抓住');
-  // ⚠️ ScrollView 自己的修饰器是 8 空格缩进；内容上的是 16 空格 ⇒ 按缩进区分
-  ok(!/\n        \.padding\(\.horizontal/.test(listBlock),
+  // ⚠️ ScrollView 自己的修饰器是 12 空格缩进（body 里那个）；内容上的是 16 空格
+  //   ⇒ 按缩进区分（⚠️ 别扫整个文件：搜索框自己也有 .padding(.horizontal, 14)，那是它自己的内边距）⭐⭐⭐
+  const bodyBlock = (discover.match(/var body: some View \{[\s\S]{0,3000}?\n    \}/) || [''])[0];
+  ok(!/\n            \.padding\(\.horizontal/.test(bodyBlock),
      '⑤ ⭐⭐⭐ ScrollView 上不许加左右留白（滚动条要贴屏幕边缘）');
+  // ⚠️ 变异要打在【ScrollView 的那个右花括号】上（body 里前面还有别的同缩进花括号）
+  const m7 = bodyBlock.replace('                content\n            }',
+                              '                content\n            }\n            .padding(.horizontal, 14)');
+  // ⚠️ 这是**负向规则**（不许有留白）⇒ 变异检查要断言「变异后【违反了】规则」
+  ok(/\n            \.padding\(\.horizontal/.test(m7),
+     '⑤ 变异：给 ScrollView 加左右留白 ⇒ 会被上面那条抓住');
   ok(/LazyVStack\(spacing: 12\)/.test(discover) && /\.padding\(\.horizontal, 14\)\s*\n\s*\.padding\(\.bottom, 24\)/.test(discover),
      '⑤ ⭐⭐ 留白放在内容上（卡片间距 12）');
 }

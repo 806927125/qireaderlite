@@ -28,6 +28,14 @@ const ok = (c, m, extra) => {
 
 const glass = read('QiReaderLite/App/LiquidGlass.swift');
 const discover = read('QiReaderLite/Features/Explore/DiscoverView.swift');
+// ⚠️ 数「搜索框渲染了几处」必须**剥掉注释**（我的注释里就写着 searchField）⇒ 否则数出来是 3
+function codeOnly(src) {
+  return src.split('\n').map(line => {
+    const i = line.indexOf('//');
+    return i < 0 ? line : line.slice(0, i);
+  }).join('\n');
+}
+const discoverCode = codeOnly(discover);
 const detail = read('QiReaderLite/Features/BookDetail/BookDetailView.swift');
 const picker = read('QiReaderLite/Features/Explore/CategoryPickerView.swift');
 
@@ -96,6 +104,33 @@ console.log('\n── ③ 发现页：打字时别重排下面的卡片 ──')
   const mNoCancel = discover.split('task?.cancel()').join('');
   ok(!/task\?\.cancel\(\)/.test(mNoCancel),
      '③ 变异：不取消旧的待应用过滤 ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ④ 发现页：搜索框只渲染【一处】（分支切换会重建 TextField）──');
+{
+  // ⭐⭐⭐⭐⭐ 2026-12-08 用户真机录屏：「打字会自动断掉」⭐⭐⭐⭐⭐
+  //   根因：「有结果」时搜索框在 ScrollView 里、「没结果」时又在一个 VStack 里 ⇒ **两个分支各有一份**
+  //     ⇒ 过滤结果在「空/非空」之间切时 TextField 被**销毁重建** ⇒ 键盘被关、字被清空 ⭐⭐⭐
+  // ⚠️ 「声明」本身也算一次 ⇒ 真正要看的是**被渲染了几处**（用了几次）
+  const decls = (discoverCode.match(/var searchField: some View/g) || []).length;
+  const uses = (discoverCode.match(/\bsearchField\b/g) || []).length - decls;
+  ok(uses === 1,
+     '④ ⭐⭐⭐ 搜索框只被渲染【一处】（两处 ⇒ 切分支时重建 ⇒ 键盘被关、字被清空）',
+     '用了 ' + uses + ' 处（声明 ' + decls + ' 处）');
+  ok(/ScrollView \{\s*\n\s*searchField\s*\n\s*content\s*\n\s*\}/.test(discover),
+     '④ ⭐⭐⭐ 搜索框永远是同一个 ScrollView 的第一项（身份不变 ⇒ 永不重建）');
+  ok(!/if usable\.isEmpty \{[\s\S]{0,200}?searchField/.test(discover),
+     '④ ⭐⭐ 空态分支里不许再放一份搜索框');
+  const mDup = discover.replace('if usable.isEmpty {\n            EmptyHint',
+                                'if usable.isEmpty {\n            searchField\n            EmptyHint');
+  const mDecls = (codeOnly(mDup).match(/var searchField: some View/g) || []).length;
+  const mUses = (codeOnly(mDup).match(/\bsearchField\b/g) || []).length - mDecls;
+  ok(mUses === 2,
+     '④ 变异：空态分支再放一份搜索框 ⇒ 会被上面「只渲染一处」那条抓住', '变异后用了 ' + mUses + ' 处');
+  const mBody = discover.replace('ScrollView {\n                searchField\n                content',
+                                'ScrollView {\n                content');
+  ok(!/ScrollView \{\s*\n\s*searchField\s*\n\s*content\s*\n\s*\}/.test(mBody),
+     '④ 变异：把搜索框挪出 ScrollView ⇒ 会被上面那条抓住（它就得回到「分支里」的老坑）');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

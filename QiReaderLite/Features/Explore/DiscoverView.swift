@@ -101,24 +101,18 @@ struct DiscoverView: View {
         ZStack {
             PageBackdrop()
 
-            // ⭐⭐⭐⭐⭐ **搜索栏不再固定**（2026-12-06 用户：「发现页的搜索栏不要固定住」）⭐⭐⭐⭐⭐
-            //   ⇒ 原来搜索栏在 **ScrollView 外面**（VStack 的第一项）⇒ 列表滚动时它钉在顶上不动
-            //   ⇒ 现在挪进 ScrollView 的第一项（见 `list`）⇒ 往上滑就跟着卡片一起滚走 ⭐⭐⭐
-            //   ⚠️ 空态没有滚动内容 ⇒ 那里仍然放在上面（不然会跟着空提示一起被推走）
-            if usable.isEmpty {
-                VStack(spacing: 0) {
-                    searchField
-                    EmptyHint(icon: "safari",
-                              title: searchApplied.isEmpty ? "还没有可用的书源" : "没匹配到书源",
-                              subtitle: searchApplied.isEmpty
-                                ? "书源要先在「设置 → 书源」里导入并启用，还要带发现页"
-                                : "")
-                        .padding(.top, 60)
-                    Spacer()
-                }
-            } else {
-                list
+            // ⭐⭐⭐⭐⭐ **搜索框只渲染【一处】**（2026-12-08 用户真机录屏：「打字会自动断掉」）⭐⭐⭐⭐⭐
+            //   以前：「有结果」时搜索框在 ScrollView 里、「没结果」时又在一个 VStack 里 ⇒ **两个分支各有一份**
+            //     ⇒ 每当过滤结果在「空 / 非空」之间来回切（打字时必然发生），
+            //       SwiftUI 就把这个 TextField **销毁重建** ⇒ 键盘被关、字被清空、输入法组合被打断 ⭐⭐⭐
+            //   ⇒ 现在：**永远**只有这一个 ScrollView，搜索框永远是它的第一项
+            //     ⇒ 身份不变 ⇒ 永不重建 ⇒ 键盘不关、字不丢 ⭐⭐⭐
+            //   ⚠️ 搜索栏仍然跟着内容一起滚走（2026-12-06 用户要的）⭐⭐⭐
+            ScrollView {
+                searchField
+                content
             }
+            // ⚠️ 这里【不再】加 .padding(.horizontal) ⇒ 滚动条贴屏幕边缘 ⭐⭐⭐
         }
         .navigationTitle("发现")
         .navigationBarTitleDisplayMode(.inline)
@@ -229,41 +223,48 @@ struct DiscoverView: View {
 
     // MARK: - 列表
 
-    private var list: some View {
+    /// 搜索框下面的内容（列表 / 空态）—— **和搜索框在同一个 ScrollView 里**
+    ///
+    /// ⚠️⚠️⚠️ **这里绝对不许再放第二个 searchField**（2026-12-08 真机录屏实证）：
+    ///   两个分支各有一份搜索框 ⇒ 结果在「空 / 非空」之间切时 TextField 被**销毁重建**
+    ///   ⇒ 键盘被关、字被清空、输入法组合被打断（用户原话：「打字会自动断掉」）⭐⭐⭐
+    @ViewBuilder
+    private var content: some View {
         // ⚠️⚠️⚠️ **左右留白放在【内容】上，不放 ScrollView 上**（2026-12-06 用户：「下拉的右边方块条不在边缘上」）
         //   ⇒ 放在 ScrollView 上 ⇒ 滚动条被内缩 14pt ⇒ 不贴屏幕边缘 ⭐⭐⭐
-        ScrollView {
-            // ⭐⭐⭐⭐⭐ **搜索栏在 ScrollView 里面**（2026-12-06 用户：「发现页的搜索栏不要固定住」）⭐⭐⭐⭐⭐
-            //   ⇒ 它是滚动内容的**第一项** ⇒ 往上滑就跟着卡片一起滚走，不再钉在顶上 ⭐⭐⭐
-            searchField
-            if grid {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
-                                    GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach(Array(usable.enumerated()), id: \.element.id) { i, s in
-                        NavigationLink { zoomDestination(s) } label: { gridCard(s) }
-                            .buttonStyle(.plain)
-                            .matchedTransitionSource(id: s.id, in: zoomNS)
-                            .contextMenu { pinMenu(s) }
-                            .cardAppear(i)
-                    }
+        if usable.isEmpty {
+            EmptyHint(icon: "safari",
+                      title: searchApplied.isEmpty ? "还没有可用的书源" : "没匹配到书源",
+                      subtitle: searchApplied.isEmpty
+                        ? "书源要先在「设置 → 书源」里导入并启用，还要带发现页"
+                        : "")
+                .padding(.top, 60)
+        } else if grid {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                ForEach(Array(usable.enumerated()), id: \.element.id) { i, s in
+                    NavigationLink { zoomDestination(s) } label: { gridCard(s) }
+                        .buttonStyle(.plain)
+                        .matchedTransitionSource(id: s.id, in: zoomNS)
+                        .contextMenu { pinMenu(s) }
+                        .cardAppear(i)
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 24)
-            } else {
-                LazyVStack(spacing: 12) {
-                    ForEach(Array(usable.enumerated()), id: \.element.id) { i, s in
-                        NavigationLink { zoomDestination(s) } label: { card(s) }
-                            .buttonStyle(.plain)
-                            .matchedTransitionSource(id: s.id, in: zoomNS)
-                            .contextMenu { pinMenu(s) }
-                            .cardAppear(i)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 24)
             }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 24)
+        } else {
+            LazyVStack(spacing: 12) {
+                ForEach(Array(usable.enumerated()), id: \.element.id) { i, s in
+                    NavigationLink { zoomDestination(s) } label: { card(s) }
+                        .buttonStyle(.plain)
+                        .matchedTransitionSource(id: s.id, in: zoomNS)
+                        .contextMenu { pinMenu(s) }
+                        .cardAppear(i)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 24)
         }
-        // ⚠️ 这里【不再】加 .padding(.horizontal) ⇒ 滚动条贴屏幕边缘 ⭐⭐⭐
     }
 
     @ViewBuilder
