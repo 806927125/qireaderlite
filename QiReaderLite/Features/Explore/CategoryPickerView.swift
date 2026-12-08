@@ -80,7 +80,8 @@ struct CategoryPickerView: View {
                     }
                     .padding(.horizontal, 14)
                     .frame(height: 44)
-                    .liquidGlass(cornerRadius: 999)
+                    // ⭐⭐⭐⭐⭐ **无 Material 版**（2026-12-07 用户：「搜索框有bug，打字会自动断掉」）⭐⭐⭐⭐⭐
+                    .liquidGlass(cornerRadius: 999, noMaterial: true)
 
                     if shown.isEmpty {
                         EmptyHint(icon: "line.3.horizontal.decrease.circle",

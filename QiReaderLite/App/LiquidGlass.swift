@@ -56,10 +56,20 @@ private struct GlassFill: View {
     var strength: Double
     /// 白纱层浓度（0 最透）—— 跟系统玻璃一个语义
     var veil: Double = 0
+    /// ⭐⭐⭐⭐⭐ **不要 Material**（2026-12-07 用户：「搜索框有bug，打字会自动断掉」）⭐⭐⭐⭐⭐
+    ///   Material 会对**一直在动的背景**反复重采样（我们背景有 3 个持续动的光球）
+    ///   ⇒ 文字输入那一层被反复重建 ⇒ **输入法的「组合中」被打断** ⇒ 字打一半被清掉 ⭐⭐⭐
+    ///   ⇒ 放文字输入的玻璃用它：换成一层普通半透明底（少了磨砂，观感几乎一样）⭐⭐⭐
+    var noMaterial: Bool = false
 
     var body: some View {
         ZStack {
-            Rectangle().fill(.ultraThinMaterial)
+            // ⚠️⚠️⚠️ **Material 绝不能出现在文字输入框底下**（2026-12-07 真机：打字会断）⭐⭐⭐
+            if noMaterial {
+                Rectangle().fill(Color.black.opacity(0.12))
+            } else {
+                Rectangle().fill(.ultraThinMaterial)
+            }
             LinearGradient(colors: [.white.opacity(0.26 * strength),
                                     .white.opacity(0.05 * strength),
                                     .black.opacity(0.05 * strength)],
@@ -211,6 +221,10 @@ struct LiquidGlass: ViewModifier {
     ///   · 顶栏胶囊/返回键太小，太透就没轮廓了
     ///   · 大面积卡片不需要下限（它就是想透出底下的插画）
     var minVeil: Double = 0
+    /// ⭐⭐⭐⭐⭐ **这一层不许有 Material**（2026-12-07 用户：「搜索框有bug，打字会自动断掉」）⭐⭐⭐⭐⭐
+    ///   ⇒ 文字输入框（搜索框）所在的玻璃必须传 true ⇒ 手搓版改成普通半透明底
+    ///   ⇒ iOS 26 的系统玻璃不受影响（它本来就没有 Material）⭐⭐⭐
+    var noMaterial: Bool = false
     /// ⭐⭐⭐⭐⭐ **异形玻璃（上窄 / 下宽）** —— 柴阅的阅读页底栏就是这个形状 ⭐⭐⭐⭐⭐
     ///   （`UnevenRoundedRectangle`：上左右 32 / 下左右 45 ⇒ 视觉上「托住」内容）⭐⭐⭐
     ///   ⇒ 不给就是普通圆角矩形（**老行为不变**）⭐⭐⭐
@@ -315,7 +329,7 @@ struct LiquidGlass: ViewModifier {
         let s = variant == .clear ? strength * 0.45 : strength
         // ⭐ 同上：下限跟着滑块走（手搓版也要一致）
         let floor = min(minVeil, max(0.02, glassTint))
-        let fill = GlassFill(tint: tint, strength: s, veil: max(glassTint, floor))
+        let fill = GlassFill(tint: tint, strength: s, veil: max(glassTint, floor), noMaterial: noMaterial)
         // ⭐⭐⭐ 异形玻璃（柴阅底栏）⇒ 两层都用同一个形状，否则描边会跟外形错位 ⭐⭐⭐
         // ⚠️ `AnyShape` **没有 `strokeBorder`** ⇒ 描边那一层必须用**具体形状**（下面的 GlassInnerStroke）⭐⭐⭐
         let shape: AnyShape
@@ -368,10 +382,11 @@ extension View {
                      strength: Double = 1.0,
                      variant: GlassVariant = .regular,
                      minVeil: Double = 0.10,
-                     bleedBottom: Bool = false) -> some View {
+                     bleedBottom: Bool = false,
+                     noMaterial: Bool = false) -> some View {
         modifier(LiquidGlass(cornerRadius: cornerRadius, tint: tint,
                              strength: strength, variant: variant, minVeil: minVeil,
-                             bleedBottom: bleedBottom))
+                             bleedBottom: bleedBottom, noMaterial: noMaterial))
     }
 
     /// 玻璃圆按钮（顶栏那个返回键）
@@ -396,11 +411,14 @@ extension View {
     }
 
     func glassCapsule(strength: Double = 1.1,
-                      tint: [Color] = [.white.opacity(0.26), .white.opacity(0.08)]) -> some View {
+                      tint: [Color] = [.white.opacity(0.26), .white.opacity(0.08)],
+                      noMaterial: Bool = false) -> some View {
         // ⚠️ iOS 26 上必须走 LiquidGlass 修饰器（它内部有 @Environment 能拿到
         //    用户可调的玻璃浓度）；这里直接 glassEffect(.clear) 就**调不动了**。
+        // ⚠️⚠️ **放文字输入框的玻璃要传 noMaterial: true**（Material 会打断输入法）⭐⭐⭐
         return AnyView(modifier(LiquidGlass(cornerRadius: 999, tint: tint,
-                                           strength: strength, minVeil: 0.10)))
+                                           strength: strength, minVeil: 0.10,
+                                           noMaterial: noMaterial)))
     }
 
     /// 只设玻璃的**形状**，不碰别的修饰链。

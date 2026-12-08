@@ -817,7 +817,8 @@ struct CatalogSheet: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 40)
-        .glassCapsule()
+        // ⭐⭐⭐⭐⭐ **无 Material 版**（2026-12-07 用户：「搜索框有bug，打字会自动断掉」）⭐⭐⭐⭐⭐
+        .glassCapsule(noMaterial: true)
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
     }

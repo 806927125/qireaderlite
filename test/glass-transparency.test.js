@@ -41,8 +41,8 @@ console.log('\n── ① 系统玻璃那条路：白纱下限要跟滑块走 �
 
 console.log('\n── ② 手搓那条路：同样要一致 ──');
 {
-  ok(/GlassFill\(tint: tint, strength: s, veil: max\(glassTint, floor\)\)/.test(glass),
-     '② ⭐ 手搓版也用 floor（两条路观感一致）');
+  ok(/GlassFill\(tint: tint, strength: s, veil: max\(glassTint, floor\), noMaterial: noMaterial\)/.test(glass),
+     '② ⭐ 手搓版也用 floor（两条路观感一致）；noMaterial 一路传到填充层');
 }
 
 console.log('\n── ③ 浅色底：通透度拉到底时换 .clear ──');

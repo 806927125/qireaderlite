@@ -10,6 +10,14 @@ import SwiftUI
 struct DiscoverView: View {
     @EnvironmentObject private var store: SourceStore
     @State private var search = ""
+    /// ⭐⭐⭐⭐⭐ **真正拿去过滤的关键词**（2026-12-07 用户：「搜索框有bug，打字会自动断掉」）⭐⭐⭐⭐⭐
+    ///   ⇒ 搜索框就压在卡片列表**上面** ⇒ 每敲一个字，下面整列卡片就重新过滤 + 重新入场动画
+    ///     ⇒ 输入法的「组合中」被这轮重排打断 ⇒ **字打一半被清掉**（真机实证）⭐⭐⭐
+    ///   ⇒ 改成：停手 200ms 之后才过滤 ⇒ 打字期间下面**纹丝不动** ⇒ 输入法不被打断 ⭐⭐⭐
+    ///   ⚠️ 搜索框本身仍然实时显示（它绑的是 search）⇒ 手感不变 ⭐⭐⭐
+    @State private var searchApplied = ""
+    /// 防抖任务句柄（放普通类里 ⇒ 不用 @State 存 Task ⇒ 也避开「Accessing State outside of being installed」那个警告）⭐⭐⭐
+    @State private var searchDebounce = SearchDebouncer()
     /// 分组筛选（「全部 ▾」）
     @State private var group = DiscoverView.all
     /// 列表 / 网格
@@ -23,6 +31,22 @@ struct DiscoverView: View {
 
     static let all = "全部"
     static let ungrouped = "未分组"
+
+    /// ⭐⭐⭐ **打字防抖器**（2026-12-07 用户：「搜索框有bug，打字会自动断掉」）⭐⭐⭐
+    ///   ⇒ 用普通类存 Task ⇒ 不把 Task 塞进 @State（@State 是给值类型用的）
+    ///   ⇒ 新的输入会把上一次还没应用的过滤**取消掉** ⇒ 最后只应用一次 ⭐⭐⭐
+    private final class SearchDebouncer {
+        var task: Task<Void, Never>?
+        func schedule(_ value: String, apply: @escaping (String) -> Void) {
+            task?.cancel()
+            task = Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled else { return }
+                apply(value)
+            }
+        }
+        deinit { task?.cancel() }
+    }
 
     private var pinned: Set<String> {
         Set(pinnedRaw.split(separator: "\n").map(String.init))
@@ -54,8 +78,10 @@ struct DiscoverView: View {
         if group != Self.all {
             list = list.filter { groupOf($0) == group }
         }
-        if !search.isEmpty {
-            let kw = search.lowercased()
+        // ⚠️ 用 searchApplied（停手 200ms 后的那个），**不是** search ⭐⭐⭐
+        //   ⇒ 打字期间下面的卡片不动 ⇒ 输入法的「组合中」不被重排打断 ⭐⭐⭐
+        if !searchApplied.isEmpty {
+            let kw = searchApplied.lowercased()
             list = list.filter {
                 $0.bookSourceName.lowercased().contains(kw)
                     || $0.bookSourceGroup.lowercased().contains(kw)
@@ -83,8 +109,8 @@ struct DiscoverView: View {
                 VStack(spacing: 0) {
                     searchField
                     EmptyHint(icon: "safari",
-                              title: search.isEmpty ? "还没有可用的书源" : "没匹配到书源",
-                              subtitle: search.isEmpty
+                              title: searchApplied.isEmpty ? "还没有可用的书源" : "没匹配到书源",
+                              subtitle: searchApplied.isEmpty
                                 ? "书源要先在「设置 → 书源」里导入并启用，还要带发现页"
                                 : "")
                         .padding(.top, 60)
@@ -105,6 +131,12 @@ struct DiscoverView: View {
             ToolbarItem(placement: .topBarTrailing) { trailingCapsule }
         }
         .navigationDestination(isPresented: $showSources) { SourcesView() }
+        // ⭐⭐⭐⭐⭐ **打字时先别重排下面的卡片**（2026-12-07 用户：「搜索框有bug，打字会自动断掉」）⭐⭐⭐⭐⭐
+        //   ⇒ 停手 200ms 再过滤 ⇒ 打字期间下面纹丝不动 ⇒ 输入法的「组合中」不被重排打断 ⭐⭐⭐
+        //   ⚠️ 新的输入会把上一次待应用的过滤取消掉 ⇒ 不会闪一下旧结果 ⭐⭐⭐
+        .onChange(of: search) { _, newValue in
+            searchDebounce.schedule(newValue) { searchApplied = $0 }
+        }
     }
 
     /// ⭐⭐⭐ 进入书源榜单的**放大转场**（卡片自己放大成页面，2026-12-06 用户：「多加一些动画效果」）⭐⭐⭐
@@ -187,7 +219,9 @@ struct DiscoverView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
-        .glassCapsule()
+        // ⭐⭐⭐⭐⭐ **无 Material 版**（2026-12-07 用户：「搜索框有bug，打字会自动断掉」）⭐⭐⭐⭐⭐
+        //   ⇒ Material 会跟着动画背景反复重采样 ⇒ 输入法的「组合中」被打断 ⇒ 字打一半被清掉 ⭐⭐⭐
+        .glassCapsule(noMaterial: true)
         .padding(.horizontal, 14)
         .padding(.top, 8)
         .padding(.bottom, 10)

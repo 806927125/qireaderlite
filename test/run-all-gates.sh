@@ -292,6 +292,8 @@ declare -a GATES=(
   "reader-open-close-flight:test/reader-open-close-flight.test.js"
   # ⭐⭐⭐ 2026-12-06 用户：「页面进出动画也要有」（全部 push 页面）· 发现页那套【不许动】
   "page-zoom-transitions:test/page-zoom-transitions.test.js"
+  # ⭐⭐⭐ 2026-12-06 用户：「搜索框有bug，打字会自动断掉」（发现页那个搜索框）· Material 打断输入法 + 打字时别重排卡片
+  "glass-text-input:test/glass-text-input.test.js"
   # ⚠️⚠️ **reader-native-paging / paging-algorithm 已删**（2026-11-25）⭐⭐⭐
   #   ⇒ 它们钉的是**我们自己那套**分页器（`ReaderPaginator` / `PagedChapterPager`）⭐⭐⭐
   #   ⇒ 那套实现整套删掉了 ⇒ 门禁的前提消失 ⇒ 删（不是放宽）⭐⭐⭐
