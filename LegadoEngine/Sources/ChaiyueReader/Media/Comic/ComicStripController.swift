@@ -310,7 +310,10 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         }
         var order = visible
         var ahead = 0
-        while index < rows.count, ahead < 6 {
+        // ⭐⭐⭐ **往前多看 12 页**（2026-12-08 用户：「漫画滑动一顿一顿的」）
+        //   ⇒ 版面比例与图片都更早到位 ⇒ 滑动中少改 contentSize、少碰到占位图 ⭐⭐⭐
+        //   ⚠️ **并发的下载数不变（还是 3 张）** ⇒ 不给站方加压力，只是队列排得更远 ⭐⭐⭐
+        while index < rows.count, ahead < 12 {
             if case .image = rows[index] { order.append(index); ahead += 1 }
             index += 1
         }

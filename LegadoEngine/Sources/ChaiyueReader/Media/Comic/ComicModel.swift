@@ -229,6 +229,8 @@ final class ComicImageStore {
     private var failures: Set<ComicPage> = []
     private var tasks: [ComicPage: Task<Void, Never>] = [:]
     private var queue: [(ComicPage, String)] = []
+    /// ⭐⭐⭐ 上一次的请求（用来判断「要不要重建队列」）（2026-12-08）⭐⭐⭐
+    private var lastRequest: [(ComicPage, String)] = []
     private let limit = 3
 
     /// 解码目标宽度（像素）
@@ -249,6 +251,9 @@ final class ComicImageStore {
 
     /// 替换等待队列：按传入顺序取，已在进行的不受影响
     func want(_ list: [(ComicPage, String)]) {
+        // ⚠️⚠️ **条漫每帧都会调 want** ⇒ 请求没变就**别重建队列**（省掉每帧的数组分配与队列替换）⭐⭐⭐
+        if list == lastRequest { pump(); return }
+        lastRequest = list
         queue = list.filter { page, _ in tasks[page] == nil && !failures.contains(page) && image(page) == nil }
         pump()
     }
@@ -292,10 +297,27 @@ final class ComicImageStore {
             var image: UIImage?
             do {
                 let data = try await session.imageData(src, chapter: page.chapter)
+                // ⭐⭐⭐⭐⭐ **先把长宽比定下来**（只读图片头，不解码）（2026-12-08 用户：「漫画滑动一顿一顿的」）⭐⭐⭐⭐⭐
+                //   条漫的版面高度就是按图片比例算的 ⇒ 比例晚一点才知道 ⇒ 滑动中就得改内容高度
+                //   ⇒ UIScrollView 的 contentSize 在手指底下变 ⇒ **一顿一顿** ⭐⭐⭐
+                //   ⇒ 现在：字节一到就报比例（解码还没完）⇒ 滑到那儿之前版面已经对了 ⭐⭐⭐
+                let ratio = await Task.detached(priority: .userInitiated) { ComicDecoder.aspect(of: data) }.value
+                if let ratio {
+                    await MainActor.run { self?.aspectKnown(page, ratio) }
+                }
                 image = await Task.detached(priority: .userInitiated) { ComicDecoder.decode(data, pixelWidth: width) }.value
             } catch {}
-            self?.finish(page, image: image, cancelled: Task.isCancelled)
+            // ⚠️⚠️⚠️ **UIKit 只能在主线程动** ⇒ 控制器那边收到回调会设 imageView.image
+            //   ⇒ 以前这个回调跑在【后台线程】⇒ 不顺、还可能崩 ⇒ 现在回主线程 ⭐⭐⭐
+            await MainActor.run { self?.finish(page, image: image, cancelled: Task.isCancelled) }
         }
+    }
+
+    /// ⭐⭐⭐ **比例先到了**（图还没解码完）⇒ 记下来并通知版面重排（主线程）
+    private func aspectKnown(_ page: ComicPage, _ ratio: CGFloat) {
+        if let old = aspects[page], abs(old - ratio) < 0.001 { return }
+        aspects[page] = ratio
+        onUpdate?(page)
     }
 
     private func finish(_ page: ComicPage, image: UIImage?, cancelled: Bool) {
@@ -322,6 +344,17 @@ final class ComicImageStore {
 }
 
 nonisolated enum ComicDecoder {
+    /// ⭐⭐⭐⭐⭐ **只读图片头拿长宽比（不解码）**（2026-12-08 用户：「漫画滑动一顿一顿的」）⭐⭐⭐⭐⭐
+    ///   ⇒ 条漫的版面高度按比例算 ⇒ 比例越早知道，滑动中越少改 contentSize ⇒ 不再一顿一顿 ⭐⭐⭐
+    static func aspect(of data: Data) -> CGFloat? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+              width > 0, height > 0 else { return nil }
+        return CGFloat(height / width)
+    }
+
     /// 缩到目标宽度并立即解码；超长条图再按总像素限一次，避免单张图占用几百兆内存
     static func decode(_ data: Data, pixelWidth: CGFloat) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
