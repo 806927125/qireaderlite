@@ -88,5 +88,37 @@ console.log('\n── ③ 每帧别重建取图队列 + 预取看得更远 ─�
      '③ 变异：预取窗口退回 6 ⇒ 会被上面那条抓住');
 }
 
+console.log('\n── ④ 掉帧元凶：全屏遮罩 + 大图上屏 ──');
+{
+  const clipRadius = read('LegadoEngine/Sources/ChaiyueReader/ClipRadius.swift');
+  const readerContainer = read('LegadoEngine/Sources/ChaiyueReader/ReaderContainer.swift');
+  const comicScreen = read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicReaderScreen.swift');
+  // ⚠️⚠️⚠️ clipShape 会在视图上建**遮罩层** ⇒ 内容每变一次就要全屏离屏渲染一遍
+  //   ⇒ 遮的是整个阅读视图 ⇒ 滑动时每帧两次全屏离屏渲染 ⇒ 真机必掉帧 ⭐⭐⭐
+  ok(/struct ClipRadius: ViewModifier/.test(clipRadius), '④ ⭐⭐⭐ 有「按半径决定要不要遮罩」的修饰器');
+  ok(/if radius > 0\.5 \{[\s\S]{0,200}?clipShape\(RoundedRectangle/.test(clipRadius)
+     && /\} else \{[\s\S]{0,120}?content\s*\n\s*\}/.test(clipRadius),
+     '④ ⭐⭐⭐ 半径为 0 时**完全不加遮罩**（观感一样、成本归零）');
+  ok(/\.modifier\(ClipRadius\(radius: 44 \* min\(1, drag \/ 60\)\)\)/.test(comicScreen),
+     '④ ⭐⭐⭐ 漫画外层那层全屏遮罩改成按需');
+  ok(/\.modifier\(ClipRadius\(radius: radius\)\)/.test(comicScreen),
+     '④ ⭐⭐⭐ 漫画开书动画那层遮罩改成按需');
+  ok(/\.modifier\(ClipRadius\(radius: origin == nil \? 0 : 40 \* \(1 - p\) \/ max\(scale, 0\.01\)\)\)/.test(readerContainer),
+     '④ ⭐⭐ 文字阅读器那层也一样改（滑动同样受益）');
+  // ⭐⭐⭐ 大图：Apple 的 prepareForDisplay 把「解码 + GPU 上传」搬离主线程
+  ok(/byPreparingForDisplay\(\)/.test(model), '④ ⭐⭐⭐ 大图上屏前先 prepareForDisplay（Apple 专门治这个掉帧）');
+  ok(/let prepared = await decoded\.byPreparingForDisplay\(\)\s*\n\s*image = prepared \?\? decoded/.test(model),
+     '④ ⭐⭐ 解不了就回退原图（别把图弄丢）');
+  const mMask = clipRadius.replace('if radius > 0.5 {', 'if true {');
+  ok(!/if radius > 0\.5 \{/.test(mMask), '④ 变异：半径为 0 也加遮罩 ⇒ 会被上面那条抓住（真机上就是每帧全屏离屏渲染）');
+  const mNoPrepare = model.replace('byPreparingForDisplay()', 'self');
+  ok(!/byPreparingForDisplay\(\)/.test(mNoPrepare),
+     '④ 变异：不提前准备大图 ⇒ 会被上面那条抓住（滑到新图那一下掉帧）');
+  const mBackClip = comicScreen.replace('.modifier(ClipRadius(radius: radius))',
+                                         '.clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))');
+  ok(!/\.modifier\(ClipRadius\(radius: radius\)\)/.test(mBackClip),
+     '④ 变异：退回全屏遮罩 ⇒ 会被上面那条抓住');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

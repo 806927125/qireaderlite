@@ -51,7 +51,10 @@ public struct ComicReaderScreen: View {
                                  onEdgeEnd: { dx, velocity in edgeEnded(dx, velocity, width: size.width) },
                                  setBrightness: setBrightness)
                         .frame(width: size.width, height: size.height)
-                        .clipShape(RoundedRectangle(cornerRadius: 44 * min(1, drag / 60), style: .continuous))
+                        // ⭐⭐⭐⭐⭐ **半径为 0 时不加遮罩**（2026-12-08 用户：「漫画滑动掉帧」）
+                        //   ⇒ 全屏遮罩 = 每帧一次全屏离屏渲染 ⇒ 滑动必掉帧
+                        //   ⇒ 只在真的拖边（圆角出现）时才付这个成本 ⭐⭐⭐
+                        .modifier(ClipRadius(radius: 44 * min(1, drag / 60)))
                         .scaleEffect(1 - 0.08 * pulled)
                         .offset(x: drag)
                         .modifier(ComicFlight(progress: progress, origin: flight, size: size, book: launch.book))
@@ -156,7 +159,8 @@ private struct ComicFlight: ViewModifier, Animatable {
                             .allowsHitTesting(false)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                // ⭐⭐⭐⭐⭐ 动画播完（p >= 1 ⇒ radius = 0）时**不加遮罩** ⇒ 少一次全屏离屏渲染 ⇒ 滑动不卡 ⭐⭐⭐
+                .modifier(ClipRadius(radius: radius))
                 .position(x: rect.midX, y: rect.midY)
         } else {
             content

@@ -216,7 +216,9 @@ private struct PageFlight: ViewModifier, Animatable {
                     .opacity(origin == nil ? 0 : Double(1 - p))
                     .allowsHitTesting(false)
             }
-            .clipShape(RoundedRectangle(cornerRadius: origin == nil ? 0 : 40 * (1 - p) / max(scale, 0.01), style: .continuous))
+            // ⭐⭐⭐⭐⭐ **半径为 0 时不加遮罩**（2026-12-08）⇒ 少一次全屏离屏渲染 ⇒ 滑动不卡 ⭐⭐⭐
+            //   ⇒ 动画播完（p = 1）或没有起点时，本来就是 0 圆角 ⇒ 观感不变 ⭐⭐⭐
+            .modifier(ClipRadius(radius: origin == nil ? 0 : 40 * (1 - p) / max(scale, 0.01)))
             .scaleEffect(scale, anchor: origin == nil ? .center : .topLeading)
             .offset(offset)
             .opacity(opacity)

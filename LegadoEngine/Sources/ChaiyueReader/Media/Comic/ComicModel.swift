@@ -317,6 +317,14 @@ final class ComicImageStore {
                     await MainActor.run { self?.aspectKnown(page, ratio) }
                 }
                 image = await Task.detached(priority: .userInitiated) { ComicDecoder.decode(data, pixelWidth: width) }.value
+                // ⭐⭐⭐⭐⭐ **提前把图「准备好」**（2026-12-08 用户：「漫画滑动掉帧」）⭐⭐⭐⭐⭐
+                //   Apple 的 prepareForDisplay：把「解码 + GPU 上传」搬离主线程
+                //   ⇒ 大图第一次上屏不用现场上传 ⇒ 滑到新图那一下不再掉帧 ⭐⭐⭐
+                //   ⚠️ 万一系统解不了（返回 nil）⇒ 用原图兜底 ⭐⭐⭐
+                if let decoded = image {
+                    let prepared = await decoded.byPreparingForDisplay()
+                    image = prepared ?? decoded
+                }
             } catch {}
             // ⚠️⚠️⚠️ **UIKit 只能在主线程动** ⇒ 控制器那边收到回调会设 imageView.image
             //   ⇒ 以前这个回调跑在【后台线程】⇒ 不顺、还可能崩 ⇒ 现在回主线程 ⭐⭐⭐
