@@ -96,6 +96,15 @@ console.log('\n── ④ 掉帧元凶：全屏遮罩 + 大图上屏 ──');
   // ⚠️⚠️⚠️ clipShape 会在视图上建**遮罩层** ⇒ 内容每变一次就要全屏离屏渲染一遍
   //   ⇒ 遮的是整个阅读视图 ⇒ 滑动时每帧两次全屏离屏渲染 ⇒ 真机必掉帧 ⭐⭐⭐
   ok(/struct ClipRadius: ViewModifier/.test(clipRadius), '④ ⭐⭐⭐ 有「按半径决定要不要遮罩」的修饰器');
+  // ⚠️⚠️ 2026-12-08 CI 实锤：这个文件漏了 import SwiftUI ⇒ 一串「cannot find type 'ViewModifier' in scope」
+  //   ⇒ 沙盒 swiftc -parse 查不出来（类型错）⇒ 门禁钉住 ⭐⭐⭐
+  // ⚠️ 按「整行就是 import SwiftUI」判（注释里也提到这句话 ⇒ 不能用 contains 判）
+  ok(/^import SwiftUI$/m.test(clipRadius), '④ ⭐⭐⭐ 新文件必须 import SwiftUI（漏了 CI 编译错）');
+  ok(/^#if os\(iOS\)/m.test(clipRadius) && /#endif/.test(clipRadius),
+     '④ ⭐⭐⭐ 新文件必须包在 #if os(iOS) 里（SwiftUI 在 Linux 编不到 ⇒ linux-compile 会红）');
+  const mNoImport = clipRadius.replace(/^import SwiftUI$/m, '');
+  ok(!/^import SwiftUI$/m.test(mNoImport),
+     '④ 变异：去掉 import SwiftUI ⇒ 会被上面那条抓住（真机上就是 CI 编译错）');
   ok(/if radius > 0\.5 \{[\s\S]{0,200}?clipShape\(RoundedRectangle/.test(clipRadius)
      && /\} else \{[\s\S]{0,120}?content\s*\n\s*\}/.test(clipRadius),
      '④ ⭐⭐⭐ 半径为 0 时**完全不加遮罩**（观感一样、成本归零）');

@@ -13,6 +13,11 @@
 //
 // ⚠️ **必须包在 #if os(iOS) 里**（2026-12-06 实锤）：SwiftUI 在 Linux/macOS 编不到
 //   ⇒ 不包的话 linux-compile 门禁直接红 ⭐⭐⭐
+//
+// ⚠️⚠️ **必须有 import SwiftUI**（2026-12-08 CI 实锤过：漏了就是
+//   「cannot find type 'ViewModifier' in scope」—— 沙盒 swiftc -parse 查不出来）⭐⭐⭐
+import SwiftUI
+
 struct ClipRadius: ViewModifier {
     let radius: CGFloat
 
