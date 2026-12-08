@@ -231,6 +231,15 @@ final class ComicImageStore {
     private var queue: [(ComicPage, String)] = []
     /// ⭐⭐⭐ 上一次的请求（用来判断「要不要重建队列」）（2026-12-08）⭐⭐⭐
     private var lastRequest: [(ComicPage, String)] = []
+
+    /// ⭐⭐⭐ **请求列表是否一样**（⚠️ 元组不是 Equatable ⇒ 只能逐项比）
+    private func sameRequest(_ a: [(ComicPage, String)], _ b: [(ComicPage, String)]) -> Bool {
+        guard a.count == b.count else { return false }
+        for i in a.indices {
+            if a[i].0 != b[i].0 || a[i].1 != b[i].1 { return false }
+        }
+        return true
+    }
     private let limit = 3
 
     /// 解码目标宽度（像素）
@@ -252,7 +261,9 @@ final class ComicImageStore {
     /// 替换等待队列：按传入顺序取，已在进行的不受影响
     func want(_ list: [(ComicPage, String)]) {
         // ⚠️⚠️ **条漫每帧都会调 want** ⇒ 请求没变就**别重建队列**（省掉每帧的数组分配与队列替换）⭐⭐⭐
-        if list == lastRequest { pump(); return }
+        //   ⚠️⚠️⚠️ **元组不是 Equatable** ⇒ 不能写 list == lastRequest（CI 实锤：binary operator '==' cannot be applied）
+        //   ⇒ 自己逐项比 ⭐⭐⭐
+        if sameRequest(list, lastRequest) { pump(); return }
         lastRequest = list
         queue = list.filter { page, _ in tasks[page] == nil && !failures.contains(page) && image(page) == nil }
         pump()
@@ -349,8 +360,9 @@ nonisolated enum ComicDecoder {
     static func aspect(of data: Data) -> CGFloat? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
-              let height = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+              // ⚠️⚠️ properties 在 guard 里**已经是非可选** ⇒ 不能用可选链（CI 实锤过这个错）
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
               width > 0, height > 0 else { return nil }
         return CGFloat(height / width)
     }

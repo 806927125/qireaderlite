@@ -67,10 +67,15 @@ console.log('\n── ② UIKit 只能在主线程动 ──');
 
 console.log('\n── ③ 每帧别重建取图队列 + 预取看得更远 ──');
 {
-  ok(/if list == lastRequest \{ pump\(\); return \}/.test(model),
+  ok(/if sameRequest\(list, lastRequest\) \{ pump\(\); return \}/.test(model),
      '③ ⭐⭐⭐ 请求没变就不重建队列（条漫每帧都调 want）');
   ok(/private var lastRequest: \[\(ComicPage, String\)\] = \[\]/.test(model),
      '③ ⭐⭐ 有「上一次请求」的记录');
+  // ⚠️⚠️⚠️ **元组不是 Equatable** ⇒ 直接写 list == lastRequest 编不过（CI 实锤过）
+  ok(!/if list == lastRequest/.test(model),
+     '③ ⭐⭐⭐ 不许直接比较元组数组（Swift 不给元组实现 Equatable ⇒ CI 编译错）');
+  ok(/private func sameRequest\(_ a: \[\(ComicPage, String\)\], _ b: \[\(ComicPage, String\)\]\) -> Bool \{[\s\S]{0,600}?a\[i\]\.0 != b\[i\]\.0 \|\| a\[i\]\.1 != b\[i\]\.1/.test(model),
+     '③ ⭐⭐ 自己逐项比较（沙盒 swiftc -typecheck 实测可用）');
   ok(/while index < rows\.count, ahead < 12 \{/.test(strip),
      '③ ⭐⭐⭐ 预取窗口 6 → 12（版面比例与图片都更早到位）');
   ok(/private let limit = 3/.test(model),
