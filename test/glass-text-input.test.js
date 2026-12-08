@@ -45,6 +45,22 @@ console.log('\n── ① 玻璃：放文字输入的那层不许有 Material �
      '① ⭐⭐ 两个公开入口都能要「无 Material 版」');
   const mDead = glass.replace('if noMaterial {', 'if false {');
   ok(!/if noMaterial \{/.test(mDead), '① 变异：让 noMaterial 失效 ⇒ 会被上面那条抓住');
+  // ⚠️⚠️⚠️ **参数顺序**：LiquidGlass 的 memberwise init 按【声明顺序】⇒ 调用点顺序也必须一致
+  //   （2026-12-08 CI 实锤：写反了报「argument 'noMaterial' must precede argument 'bleedBottom」）
+  //   ⚠️ 沙盒的 swiftc -parse **查不出这种错**（它不是语法错）⇒ 只能靠门禁 + CI 抓 ⭐⭐⭐
+  {
+    // ⚠️ 窗口要够大（函数上面还有一长段注释 ⇒ 800 不够，本项目已栽过两次）⇒ 2400
+    const liq = glass.slice(glass.indexOf('func liquidGlass('), glass.indexOf('func liquidGlass(') + 2400);
+    const iNoMat = liq.indexOf('noMaterial: noMaterial');
+    const iBleed = liq.indexOf('bleedBottom: bleedBottom');
+    ok(iNoMat > -1 && iBleed > -1 && iNoMat < iBleed,
+       '① ⭐⭐⭐ 调用参数顺序：noMaterial 必须排在 bleedBottom 前面（CI 实锤过这个错）');
+    const mSwap = glass.replace('noMaterial: noMaterial,\n                             bleedBottom: bleedBottom',
+                                 'bleedBottom: bleedBottom,\n                             noMaterial: noMaterial');
+    ok(!/noMaterial: noMaterial,\n\s*bleedBottom: bleedBottom/.test(mSwap),
+       '① 变异：把两个参数写反 ⇒ 会被上面那条抓住（真机上就是 CI 编译错）');
+  }
+
   // ⚠️ 变异要打在【填充层那一句】上（上面那条断言认的就是它）
   const mDrop = glass.replace('veil: max(glassTint, floor), noMaterial: noMaterial)',
                              'veil: max(glassTint, floor))');

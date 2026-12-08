@@ -384,9 +384,12 @@ extension View {
                      minVeil: Double = 0.10,
                      bleedBottom: Bool = false,
                      noMaterial: Bool = false) -> some View {
+        // ⚠️⚠️⚠️ **参数顺序必须跟 LiquidGlass 的【声明顺序】一致**（2026-12-08 CI 编译错实锤）：
+        //   LiquidGlass 里 noMaterial 声明在 bleedBottom **之前** ⇒ 调用也必须 noMaterial 在前
+        //   ⇒ 写反了报「argument 'noMaterial' must precede argument 'bleedBottom'」⭐⭐⭐
         modifier(LiquidGlass(cornerRadius: cornerRadius, tint: tint,
                              strength: strength, variant: variant, minVeil: minVeil,
-                             bleedBottom: bleedBottom, noMaterial: noMaterial))
+                             noMaterial: noMaterial, bleedBottom: bleedBottom))
     }
 
     /// 玻璃圆按钮（顶栏那个返回键）
