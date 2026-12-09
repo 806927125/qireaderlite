@@ -180,7 +180,7 @@ struct SourcesView: View {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                             row(s)
                                 // ⭐⭐⭐ 卡片入场（淡入 + 上浮 + 轻微放大，错峰）⭐⭐⭐
-                                .cardAppear(i, rise: 14, startScale: 0.985, soft: true)
+                                .cardAppear(i)
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
                                 .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))

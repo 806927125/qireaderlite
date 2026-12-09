@@ -247,7 +247,7 @@ struct DiscoverView: View {
                         .buttonStyle(.plain)
                         .matchedTransitionSource(id: s.id, in: zoomNS)
                         .contextMenu { pinMenu(s) }
-                        .cardAppear(i, rise: 14, startScale: 0.985, soft: true)
+                        .cardAppear(i)
                 }
             }
             .padding(.horizontal, 14)
@@ -259,7 +259,7 @@ struct DiscoverView: View {
                         .buttonStyle(.plain)
                         .matchedTransitionSource(id: s.id, in: zoomNS)
                         .contextMenu { pinMenu(s) }
-                        .cardAppear(i, rise: 14, startScale: 0.985, soft: true)
+                        .cardAppear(i)
                 }
             }
             .padding(.horizontal, 14)
