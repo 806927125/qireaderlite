@@ -134,21 +134,6 @@ struct ExploreView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentMargins(.top, filters.isEmpty ? 0 : 44 + Self.filterBarTopInset,
                                         for: .scrollContent)
-                        .overlay(alignment: .top) {
-                            // ⭐⭐⭐⭐⭐ **切换平台/分类时的提示**（2026-12-09）⭐⭐⭐⭐⭐
-                            //   旧列表留在屏幕上（不清空）⇒ 不闪空 ⇒ 体感快很多
-                            //   ⇒ 这里补一条细提示，让用户知道正在换新平台的内容 ⭐⭐⭐
-                            if busy && !books.isEmpty {
-                                HStack(spacing: 6) {
-                                    ProgressView().controlSize(.mini)
-                                    Text("正在加载新分类…").font(.caption)
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(.thinMaterial, in: Capsule())
-                                .padding(.top, 52)
-                            }
-                        }
                     filterBar
                         .padding(.top, Self.filterBarTopInset)
                 }
@@ -396,6 +381,19 @@ struct ExploreView: View {
                 SourcePicker(selection: $sourceId)
                     .fixedSize()
                 Spacer()
+                // ⭐⭐⭐⭐⭐ **切换平台/分类时的提示**（2026-12-09）⭐⭐⭐⭐⭐
+                //   旧列表留在屏幕上（不清空）⇒ 不闪空 ⇒ 体感快很多
+                //   ⇒ 这里补一条细提示，让用户知道正在换新平台的内容 ⭐⭐⭐
+                //   ⚠️ 放【顶栏这一行】而不是列表上：列表的 ZStack 结构被门禁钉着，别动 ⭐⭐⭐
+                if busy && !books.isEmpty {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text("正在加载新分类…").font(.caption)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(.thinMaterial, in: Capsule())
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
