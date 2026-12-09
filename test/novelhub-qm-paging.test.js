@@ -79,7 +79,7 @@ console.log('\n── ② 动态分类：空 cache_ver 会让签名对不上（4
 console.log('\n── ③ 菜单那个「解锁章节」按钮不能点了没反应 ──');
 {
   ok(/function showFeiliaoTip\(/.test(lib),
-     '③ ⭐⭐⭐ showFeiliaoTip 有实现（菜单在调它，缺了就是 ReferenceError）');
+     '③ ⭐⭐⭐ showFeiliaoTip 有实现（菜单在调它，缺了就是未定义错误）');
   ok(/showFeiliaoTip\(\)/.test(lib) && /function showFeiliaoTip\(/.test(lib),
      '③ ⭐⭐ 有定义也有调用点');
   const mNoFn = lib.replace(/function showFeiliaoTip\(/, 'function showFeiliaoTipX(');
