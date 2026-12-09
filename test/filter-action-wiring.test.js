@@ -51,10 +51,17 @@ ok(/web\.exploreKinds\(refresh:\s*true\)/.test(host),
    '★ 宿主 exploreKinds 用 refresh: true（柴阅默认 false ⇒ 命中旧缓存）');
 ok(!/web\.exploreKinds\(\)/.test(host), '没有「不 refresh」的调用残留');
 
-console.log('\n=== 3. ③ 分类缓存必须随筛选失效 ===');
-ok(/Self\.invalidateKindsCache\(source:\s*source\)/.test(svc),
-   '★ 筛选成功后调用 invalidateKindsCache');
-ok(/static func invalidateKindsCache/.test(svc), '有 invalidateKindsCache 实现');
+console.log('\n=== 3. ③ 分类缓存必须随筛选失效（改为【缓存键自动失效】，不再整源清） ===');
+// ⚠️ 2026-12-09 改法：以前筛选成功 ⇒ 按源 URL 把【所有】平台的分类缓存删光
+//   ⇒ 切回访问过的平台也白等 20 秒（用户：「平台之间切换太慢」）
+//   ⇒ 现在改成：缓存键里带上【用户当前所有筛选选择】⇒ 筛选一变键就变 ⇒ 自动失效 ⇒ 别的平台缓存留着 ⭐⭐⭐
+ok(svc.indexOf('let choices = SourceVariables.filterChoiceSignature') !== -1,
+   '★ 缓存键拼上「用户当前所有筛选选择」⇒ 筛选一变键就变 ⇒ 自动失效');
+ok(svc.indexOf('filterChoiceSignature(for: source.bookSourceUrl)') !== -1,
+   '★ 键里确实用了筛选签名');
+ok(svc.indexOf('Self.invalidateKindsCache(source: source)') === -1,
+   '★ 不再整源清缓存（会把别的平台的缓存也删光 ⇒ 切平台白等 20 秒）');
+ok(/static func invalidateKindsCache/.test(svc), '有 invalidateKindsCache 实现（换源/刷新仍可用）');
 ok(/key\.hasPrefix\(prefix\)/.test(svc), '按「源 URL|」前缀删缓存');
 // 缓存键要同时读两个槽（站方 action 写的是站方变量整串）
 ok(/SourceVariables\.effectiveVars\(for: source\.bookSourceUrl\)/.test(svc), '缓存键读书源变量槽');
@@ -108,9 +115,16 @@ console.log('\n=== 6. 变异对照（改坏 ⇒ 必须红） ===');
   ok(!/web\.exploreKinds\(refresh:\s*true\)/.test(m2)
      && /web\.exploreKinds\(\)/.test(m2), '★ 变异②（不 refresh）⇒ 被抓住');
 
-  // ③ 不清缓存
-  const m3 = svc.replace(/Self\.invalidateKindsCache\(source:\s*source\)/, '// 变异：不清缓存');
-  ok(!/Self\.invalidateKindsCache\(source:\s*source\)/.test(m3), '★ 变异③（不清缓存）⇒ 被抓住');
+  // ③ 键里去掉筛选签名 ⇒ 筛选后可能拿到旧分类 ⇒ 必须红
+  const m3 = svc.replace('filterChoiceSignature(for: source.bookSourceUrl)', '""');
+  ok(m3.indexOf('filterChoiceSignature(for: source.bookSourceUrl)') === -1,
+     '★ 变异③（键里去掉筛选签名）⇒ 被抓住');
+  // ③′ 又把整源清缓存加回来 ⇒ 切平台会白等 20 秒 ⇒ 必须红
+  const m3b = svc.replace('return dict[' + String.fromCharCode(34) + 'ok' + String.fromCharCode(34) + '] as? Bool ?? false',
+    'if dict[' + String.fromCharCode(34) + 'ok' + String.fromCharCode(34) + '] as? Bool == true { Self.invalidateKindsCache(source: source) } return dict[' + String.fromCharCode(34) + 'ok' + String.fromCharCode(34) + '] as? Bool ?? false');
+  ok(m3b.indexOf('Self.invalidateKindsCache(source: source)') !== -1
+     && svc.indexOf('Self.invalidateKindsCache(source: source)') === -1,
+     '★ 变异③′（整源清缓存加回来）⇒ 被抓住');
 
   // ④ 缓存键不读站方变量槽
   // ⚠️ 2026-12-05：原来这条变异是「替换文件里第一处 variable(for:)」
