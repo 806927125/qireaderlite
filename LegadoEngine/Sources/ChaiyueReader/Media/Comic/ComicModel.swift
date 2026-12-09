@@ -316,15 +316,18 @@ final class ComicImageStore {
                 if let ratio {
                     await MainActor.run { self?.aspectKnown(page, ratio) }
                 }
-                image = await Task.detached(priority: .userInitiated) { ComicDecoder.decode(data, pixelWidth: width) }.value
-                // ⭐⭐⭐⭐⭐ **提前把图「准备好」**（2026-12-08 用户：「漫画滑动掉帧」）⭐⭐⭐⭐⭐
-                //   Apple 的 prepareForDisplay：把「解码 + GPU 上传」搬离主线程
-                //   ⇒ 大图第一次上屏不用现场上传 ⇒ 滑到新图那一下不再掉帧 ⭐⭐⭐
-                //   ⚠️ 万一系统解不了（返回 nil）⇒ 用原图兜底 ⭐⭐⭐
-                if let decoded = image {
-                    let prepared = await decoded.byPreparingForDisplay()
-                    image = prepared ?? decoded
-                }
+                // ⭐⭐⭐⭐⭐ **解码 + 准备【一起】在后台线程做完**（2026-12-09 用户：「漫画下滑有掉帧」）⭐⭐⭐⭐⭐
+                //   ⚠️⚠️⚠️ build433 那版把 prepare 写在【主线程继承下来的 Task】里：
+                //     `await decoded.byPreparingForDisplay()` —— byPreparingForDisplay() 是【同步】方法，
+                //     外面那个 await 对它**完全无效** ⇒ 它其实在【主线程】同步准备一张大图 ⭐⭐⭐
+                //   ⇒ 每翻过一页就卡一次（真机录屏实测：55fps 录屏里 22% 的帧画面没变，
+                //     每 ~0.5s 停一次、每次 55~145ms —— 与「每翻一页」的节奏完全对上）⭐⭐⭐
+                //   ⇒ 现在解码与准备都放进 detached ⇒ 全部离开主线程 ⭐⭐⭐
+                image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                    guard let decoded = ComicDecoder.decode(data, pixelWidth: width) else { return nil }
+                    // ⚠️ 万一系统解不了（返回 nil）⇒ 用原图兜底 ⭐⭐⭐
+                    return decoded.preparingForDisplay() ?? decoded
+                }.value
             } catch {}
             // ⚠️⚠️⚠️ **UIKit 只能在主线程动** ⇒ 控制器那边收到回调会设 imageView.image
             //   ⇒ 以前这个回调跑在【后台线程】⇒ 不顺、还可能崩 ⇒ 现在回主线程 ⭐⭐⭐

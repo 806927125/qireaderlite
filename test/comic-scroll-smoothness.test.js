@@ -38,7 +38,8 @@ console.log('\n── ① 比例要【早知道】：字节一到就只读图片
      '① ⭐⭐⭐ ComicDecoder 有「只读图片头拿比例」的函数');
   ok(/CGImageSourceCopyPropertiesAtIndex\(source, 0, nil\)/.test(model),
      '① ⭐⭐ 只读图片头（kCGImageSourceShouldCache: false ⇒ 不解码）');
-  const startBlock = (model.match(/private func start\(_ page: ComicPage, src: String\) \{[\s\S]{0,1600}?\n    \}/) || [''])[0];
+  // ⚠️⚠️ 窗口不能太小：这段里现在有长注释（说明为什么 prepare 必须在后台）⇒ 小窗口会假红 ⭐⭐⭐
+  const startBlock = (model.match(/private func start\(_ page: ComicPage, src: String\) \{[\s\S]{0,3200}?\n    \}/) || [''])[0];
   ok(startBlock.length > 0, '① 能定位到取图那段');
   const iAspect = startBlock.indexOf('ComicDecoder.aspect(of: data)');
   const iDecode = startBlock.indexOf('ComicDecoder.decode(data, pixelWidth: width)');
@@ -114,15 +115,28 @@ console.log('\n── ④ 掉帧元凶：全屏遮罩 + 大图上屏 ──');
      '④ ⭐⭐⭐ 漫画开书动画那层遮罩改成按需');
   ok(/\.modifier\(ClipRadius\(radius: origin == nil \? 0 : 40 \* \(1 - p\) \/ max\(scale, 0\.01\)\)\)/.test(readerContainer),
      '④ ⭐⭐ 文字阅读器那层也一样改（滑动同样受益）');
-  // ⭐⭐⭐ 大图：Apple 的 prepareForDisplay 把「解码 + GPU 上传」搬离主线程
-  ok(/byPreparingForDisplay\(\)/.test(model), '④ ⭐⭐⭐ 大图上屏前先 prepareForDisplay（Apple 专门治这个掉帧）');
-  ok(/let prepared = await decoded\.byPreparingForDisplay\(\)\s*\n\s*image = prepared \?\? decoded/.test(model),
+  // ⭐⭐⭐ 大图：解码 + 准备都必须【离开主线程】
+  //   ⚠️⚠️⚠️ build433 那版写的是 `await decoded.byPreparingForDisplay()` ——
+  //   byPreparingForDisplay() 是【同步】方法 ⇒ 外面那个 await 对它**完全无效** ⇒ 它其实跑在主线程
+  //   ⇒ 每翻过一页在主线程同步准备一张大图 ⇒ 一顿一顿（真机录屏实测：55fps 里 22% 的帧没变）
+  ok(/Task\.detached\(priority: \.userInitiated\) \{ \(\) -> UIImage\? in[\s\S]{0,600}?preparingForDisplay\(\) \?\? decoded[\s\S]{0,120}?\}\.value/.test(model),
+     '④ ⭐⭐⭐ 大图的解码 + 准备都在【后台任务】里做完');
+  // ⚠️⚠️ 按【代码】判、不看注释：注释里为了说明问题会写出这句原文 ⇒ 不能用 contains 判 ⭐⭐⭐
+  const modelCode = model.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  ok(!/await decoded\.byPreparingForDisplay\(\)/.test(modelCode),
+     '④ ⭐⭐⭐ 不许在主线程路径上 prepare（await 对同步方法无效 ⇒ 实际跑主线程）');
+  ok(/preparingForDisplay\(\) \?\? decoded/.test(model),
      '④ ⭐⭐ 解不了就回退原图（别把图弄丢）');
   const mMask = clipRadius.replace('if radius > 0.5 {', 'if true {');
   ok(!/if radius > 0\.5 \{/.test(mMask), '④ 变异：半径为 0 也加遮罩 ⇒ 会被上面那条抓住（真机上就是每帧全屏离屏渲染）');
-  const mNoPrepare = model.replace('byPreparingForDisplay()', 'self');
-  ok(!/byPreparingForDisplay\(\)/.test(mNoPrepare),
+  const mNoPrepare = model.replace('preparingForDisplay() ?? decoded', 'decoded');
+  ok(!/preparingForDisplay\(\) \?\? decoded/.test(mNoPrepare),
      '④ 变异：不提前准备大图 ⇒ 会被上面那条抓住（滑到新图那一下掉帧）');
+  const mMainThread = model.replace(
+    /image = await Task\.detached\(priority: \.userInitiated\) \{ \(\) -> UIImage\? in[\s\S]{0,600}?\}\.value/,
+    'image = ComicDecoder.decode(data, pixelWidth: width)');
+  ok(!/Task\.detached\(priority: \.userInitiated\) \{ \(\) -> UIImage\? in/.test(mMainThread),
+     '④ 变异：把准备挪回主线程 ⇒ 会被上面两条抓住（真机上就是每翻一页卡一下）');
   const mBackClip = comicScreen.replace('.modifier(ClipRadius(radius: radius))',
                                          '.clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))');
   ok(!/\.modifier\(ClipRadius\(radius: radius\)\)/.test(mBackClip),
