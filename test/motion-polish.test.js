@@ -45,8 +45,8 @@ console.log('── ② 大列表/骨架屏用柔和模式 ──');
   ok(/cardAppear\(_ index: Int = 0, rise: CGFloat = 26, startScale: CGFloat = 0\.94, soft: Bool = false\)/.test(motion),
      '② cardAppear 有 soft 参数（默认不影响既有调用）');
   // 探索页的书本行 + 骨架
-  ok(/cardAppear\(i, rise: 22, startScale: 0\.98, soft: true\)/.test(explore), '② ⭐⭐⭐ 探索页书本行用柔和模式');
-  ok(/ForEach\(0\.\.<4, id: \\\.self\)/.test(explore), '② ⭐⭐ 骨架 3 → 4 张');
+  ok(/cardAppear\(i, rise: 28, startScale: 0\.95, soft: true\)/.test(explore), '② ⭐⭐⭐ 探索页书本行用柔和模式（主角幅度保留）');
+  ok(/ForEach\(0\.\.<3, id: \\\.self\)/.test(explore), '② ⭐⭐ 骨架仍是 3 张（那里不是 ScrollView，多了会被裁）');
   ok(/SkeletonCard\(\)\.cardAppear\(i, rise: 10, startScale: 0\.99, soft: true\)/.test(explore), '② ⭐⭐⭐ 骨架用柔和模式');
   for (const [name, src] of [['书架', shelf], ['聚合发现页', disc], ['书源列表', sources]]) {
     ok(/cardAppear\(i, rise: 14, startScale: 0\.985, soft: true\)/.test(src), '② ⭐⭐ ' + name + '列表用柔和模式');
