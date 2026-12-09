@@ -97,5 +97,79 @@ console.log('\n── ④ 这份源的整体形态没被改坏 ──');
      '④ 规则仍是薄壳（没被展开成超长文本）');
 }
 
+console.log('── ⑤ jsLib 必须能被 JS 引擎解析 + 三处 h5 调用真跑一遍 ──');
+{
+  const vm = require('vm');
+  const Q = String.fromCharCode(39);
+  const DQ = String.fromCharCode(34);
+  const LC = String.fromCharCode(123);
+  const NL = String.fromCharCode(10);
+
+  // ⚠️ 输出里绝不能出现 ReferenceError / SyntaxError / TypeError / ENOENT / 行首 Error:
+  //    —— run-all-gates.sh 用这些关键词判「门禁崩了」⇒ 会把真红误判成崩 ⭐⭐⭐
+  const calm = (m) => String(m)
+    .split('SyntaxError').join('语法错')
+    .split('ReferenceError').join('引用错')
+    .split('TypeError').join('类型错')
+    .split('RangeError').join('范围错')
+    .split('Error:').join('错:')
+    .split('ENOENT').join('文件缺失');
+
+  const parseMsg = (code) => {
+    try { new vm.Script(code, { filename: 'jsLib.js' }); return null; }
+    catch (e) { return calm((e && e.message) || e); }
+  };
+
+  const msg = parseMsg(lib);
+  ok(msg === null,
+     '⑤ ⭐⭐⭐ jsLib 能被 JS 引擎解析（build434 漏了这条 ⇒ 发现页/搜索/登录/正文全瘫）',
+     msg === null ? '' : msg.slice(0, 200));
+
+  // 三处 h5 调用：真跑一遍，看产出的 URL 是不是「带 page + 合法的 ,{headers} 后缀」
+  const runCall = (line) => {
+    const cap = [];
+    const javaStub = { ajax: (u) => { cap.push(String(u)); return '{}'; } };
+    const qmStub = (u) => { cap.push(String(u)); return '{}'; };
+    const fn = new Function('java', 'qmTryJson', 'hg', 'ag', 'ay', 'ap', 'hp', '_qmp', 'headers',
+      'var result; var mResp;' + line + ';');
+    fn(javaStub, qmStub, '1', '1', '2024', '2', '2', '2', { 'X-Test': 'v' });
+    return cap;
+  };
+  const calls = [
+    ['殿堂作品榜', 'hall-of-fame/list'],
+    ['原创风云榜', 'book-original-award/list'],
+    ['大师作家榜', 'original-author-master/list'],
+  ];
+  for (const c of calls) {
+    const line = lib.split(NL).find((l) => l.indexOf(c[1]) !== -1
+      && (l.indexOf('java.ajax') !== -1 || l.indexOf('qmTryJson') !== -1));
+    if (!line) { ok(false, '⑤ ' + c[0] + ' 的调用行找不到'); continue; }
+    const cap = runCall(line);
+    const url = cap.length ? cap[0] : '';
+    const cut = url.indexOf(',' + LC + DQ + 'headers' + DQ + ':');
+    let suffixOk = false;
+    if (cut !== -1) {
+      try {
+        const o = JSON.parse(url.slice(cut + 1));
+        suffixOk = !!(o && o.headers && o.headers['X-Test'] === 'v');
+      } catch (e) { suffixOk = false; }
+    }
+    ok(cap.length === 1 && url.indexOf('page=2') !== -1 && suffixOk,
+       '⑤ ⭐⭐⭐ ' + c[0] + ' 产出的 URL 带 page 且 ,{headers} 后缀是合法 JSON',
+       'url=' + url.slice(0, 180));
+  }
+
+  // 变异：还原成 build434 那次的坏引号 ⇒ jsLib 必须解析失败（证明这条门禁抓得住那次事故）
+  const goodAuthor = 'original-author-master/list?page=' + Q + '+_qmp+' + Q + ',' + LC + DQ + 'headers' + DQ + ':' + Q;
+  const badAuthor = 'original-author-master/list?page=' + Q + '+_qmp,' + LC + DQ + 'headers' + DQ + ':' + Q;
+  ok(lib.indexOf(goodAuthor) !== -1, '⑤ 大师作家榜那行的引号结构是对的');
+  ok(lib.indexOf(badAuthor) === -1, '⑤ 源码里没有 build434 那种坏引号结构');
+  const mutated = lib.split(goodAuthor).join(badAuthor);
+  const mutMsg = parseMsg(mutated);
+  ok(mutMsg !== null && mutated.indexOf(goodAuthor) === -1,
+     '⑤ 变异：还原成坏引号 ⇒ jsLib 解析必须失败（门禁会红）',
+     mutMsg === null ? '变异后居然还能解析' : '');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);
