@@ -129,7 +129,7 @@ struct BookshelfView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .matchedTransitionSource(id: "rail-" + item.id, in: zoomNS)
-                                    .cardAppear(i)
+                                    .cardAppear(i, rise: 14, startScale: 0.985, soft: true)
                                 }
                             }
                             .padding(.horizontal, 2)
@@ -171,7 +171,7 @@ struct BookshelfView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .matchedTransitionSource(id: "lib-" + item.id, in: zoomNS)
-                                .cardAppear(i)
+                                .cardAppear(i, rise: 14, startScale: 0.985, soft: true)
                                 // List 换成 ScrollView 后没有 swipeActions，
                                 // 长按菜单是唯一入口 —— 空出来就是"能看不能删"，不可接受
                                 .contextMenu {

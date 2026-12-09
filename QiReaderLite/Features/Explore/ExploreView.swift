@@ -276,6 +276,10 @@ struct ExploreView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Terminal.cyan)
                     .lineLimit(1)
+                    // ⭐⭐⭐⭐⭐ 切换平台/分类时当前值【淡入淡出】（2026-12-10「细腻一点」）⭐⭐⭐⭐⭐
+                    //   ⇒ 原来文字硬切 ⇒ 平台一变数值「啪」地跳 ⇒ 生硬 ⭐⭐⭐
+                    .contentTransition(.opacity)
+                    .animation(Motion.soft(0.35, 0.9), value: cur)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
             }
@@ -416,8 +420,10 @@ struct ExploreView: View {
                 //     每张上面有一条高光横着扫 ⇒ 一眼看出「在加载，不是坏了」⭐
                 // ⚠️ 只放 3 张：这里不是 ScrollView，卡多了小屏会被裁掉半张
                 VStack(spacing: 12) {
-                    ForEach(0..<3, id: \.self) { i in
-                        SkeletonCard().cardAppear(i)
+                    // ⭐⭐⭐⭐⭐ 骨架 3 → 4 张 + 柔和曲线（2026-12-10「细腻一点」）⭐⭐⭐⭐⭐
+                    //   ⇒ 加载时是一排「轻轻浮起」的光条，不是三张卡弹出来 ⭐⭐⭐
+                    ForEach(0..<4, id: \.self) { i in
+                        SkeletonCard().cardAppear(i, rise: 10, startScale: 0.99, soft: true)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -454,7 +460,7 @@ struct ExploreView: View {
                         Button { pickedBook = b } label: { BookRow(book: b) }
                             .buttonStyle(.plain)
                             // ⭐⭐⭐ 卡片入场（这条分支以前**完全没接**）⭐⭐⭐
-                            .cardAppear(i, rise: 40, startScale: 0.90)
+                            .cardAppear(i, rise: 22, startScale: 0.98, soft: true)
                             .pageZoomSource(b.id, in: zoomNS)
                             // ⭐ 行底清掉（深色下默认行底是纯黑）
                             .listRowBackground(Color.clear)
@@ -486,7 +492,7 @@ struct ExploreView: View {
                     Button { pickedBook = b } label: { BookRow(book: b) }
                         .buttonStyle(.plain)
                         // ⭐⭐⭐ 卡片入场：书本是这一页的主角 ⇒ 幅度给大（浮 40pt、从 0.90 放大）⭐⭐⭐
-                        .cardAppear(i, rise: 40, startScale: 0.90)
+                        .cardAppear(i, rise: 22, startScale: 0.98, soft: true)
                         .pageZoomSource(b.id, in: zoomNS)
                         // BookRow 自己是玻璃卡片，List 的默认行背景会把它压住
                         .listRowSeparator(.hidden)

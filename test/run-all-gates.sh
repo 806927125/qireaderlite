@@ -306,6 +306,10 @@ declare -a GATES=(
   #   ⇒ 缓存本来就按平台分键 ⇒ 整源清空 ⇒ 切回访问过的平台也白等 20 秒
   #   ⇒ 这条门禁钉住：键含筛选签名 / 不整源清 / 不 force / 不清空列表 / 失败要清空
   "explore-platform-switch-speed:test/explore-platform-switch-speed.test.js"
+  # ⭐⭐⭐⭐⭐ **动效要细腻**（2026-12-10 用户：「把动画效果好好优化一下，细腻一点」）⭐⭐⭐⭐⭐
+  #   ⇒ 大列表/骨架屏不许用回弹曲线（几十本书依次弹起来太闹）⇒ 柔和曲线 + 更小位移
+  #   ⇒ 胶囊当前值要淡入淡出；错峰步长调密；不许用 .blur（动效不许吃回性能）
+  "motion-polish:test/motion-polish.test.js"
   # ⭐⭐⭐⭐⭐ **URL 后缀明确给了鉴权头 ⇒ 凭据记忆不许覆盖**（build435 真机「连发现页都没了」的回归）⭐⭐⭐⭐⭐
   #   ⇒ 后缀的空 AUTHORIZATION 被登录头槽的 token 顶掉 ⇒ 七猫验签必失败 ⇒ 发现页/目录/正文全空
   "credential-memory-upstream-parity:test/credential-memory-upstream-parity.test.js"

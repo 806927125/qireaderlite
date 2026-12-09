@@ -32,16 +32,32 @@ enum Motion {
                      : Animation.spring(response: response, dampingFraction: damping)
     }
 
+    /// ⭐⭐⭐⭐⭐ **柔和曲线**（2026-12-10 用户：「动画效果好好优化一下，细腻一点」）⭐⭐⭐⭐⭐
+    ///
+    ///   · 大列表用它：**几乎不弹**（damping 0.88）⇒ 一列卡片「轻轻浮现」而不是「依次弹跳」⭐⭐⭐
+    ///   · 主角卡 / 标签弹跳继续用 `spring`（回弹明显 ⇒ 有主角感）⭐⭐⭐
+    ///   · 同样只做图层变换 ⇒ 不吃回性能 ⭐⭐⭐
+    static func soft(_ response: Double = 0.5, _ damping: Double = 0.88) -> Animation {
+        reduceMotion ? Animation.timingCurve(0.4, 0, 0.6, 1, duration: 0.01)
+                     : Animation.spring(response: response, dampingFraction: damping)
+    }
+
     /// 错峰延迟：第 i 个晚 i * step 秒。
     /// ⚠️ **必须封顶**：列表一长，后面那些会「等半天」才出现 ⇒ 比不动画还糟 ⭐⭐⭐
-    static func stagger(_ index: Int, step: Double = 0.045, cap: Int = 14) -> Double {
+    /// ⭐⭐⭐ 步长 0.045 → 0.038（2026-12-10「细腻一点」）：一列卡片连绵浮起，不是「一格一格跳」⭐⭐⭐
+    static func stagger(_ index: Int, step: Double = 0.038, cap: Int = 14) -> Double {
         guard !reduceMotion else { return 0 }
         return Double(min(max(index, 0), cap)) * step
     }
 
-    /// 入场用的那条（带错峰）
+    /// 入场用的那条（带错峰）—— 回弹版：给主角卡 / 少量元素用
     static func enter(_ index: Int) -> Animation {
         spring().delay(stagger(index))
+    }
+
+    /// ⭐⭐⭐⭐⭐ **柔和版入场**（大列表 / 骨架屏用）：几乎不弹 + 错峰更密 ⭐⭐⭐⭐⭐
+    static func enterSoft(_ index: Int) -> Animation {
+        soft().delay(stagger(index))
     }
 }
 
@@ -55,6 +71,8 @@ private struct CardAppear: ViewModifier {
     let index: Int
     let rise: CGFloat
     let startScale: CGFloat
+    /// ⭐⭐⭐⭐⭐ 柔和模式（2026-12-10「大列表别弹，轻轻浮现」）⭐⭐⭐⭐⭐
+    let soft: Bool
     @State private var shown = false
 
     func body(content: Content) -> some View {
@@ -64,7 +82,7 @@ private struct CardAppear: ViewModifier {
             .scaleEffect(shown ? 1 : startScale)
             .onAppear {
                 guard !shown else { return }
-                withAnimation(Motion.enter(index)) { shown = true }
+                withAnimation(soft ? Motion.enterSoft(index) : Motion.enter(index)) { shown = true }
             }
     }
 }
@@ -74,8 +92,9 @@ extension View {
     /// - Parameters:
     ///   - rise: 从下面多少 pt 浮上来（默认 26；主角卡片给 40 更明显）
     ///   - startScale: 起始缩放（默认 0.94；主角卡片给 0.90）
-    func cardAppear(_ index: Int = 0, rise: CGFloat = 26, startScale: CGFloat = 0.94) -> some View {
-        modifier(CardAppear(index: index, rise: rise, startScale: startScale))
+    ///   - soft: ⭐⭐⭐⭐⭐ 柔和模式（2026-12-10）：大列表用它 ⇒ 几乎不弹、轻轻浮现 ⭐⭐⭐⭐⭐
+    func cardAppear(_ index: Int = 0, rise: CGFloat = 26, startScale: CGFloat = 0.94, soft: Bool = false) -> some View {
+        modifier(CardAppear(index: index, rise: rise, startScale: startScale, soft: soft))
     }
 }
 
@@ -104,7 +123,8 @@ private struct BlockAppear: ViewModifier {
         shown = false
         // ⚠️ 必须隔一帧再动：同一轮里「先设 false 再 withAnimation 设 true」SwiftUI 只看最后那个值
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-            withAnimation(Motion.spring(0.5, 0.72)) { shown = true }
+            // ⭐⭐⭐⭐⭐ 曲线调柔（2026-12-10「细腻一点」）：0.5/0.72 ⇒ 0.5/0.82 ⭐⭐⭐⭐⭐
+            withAnimation(Motion.soft(0.5, 0.82)) { shown = true }
         }
     }
 }
