@@ -67,14 +67,16 @@ console.log('── ③ 切换时不 force、不清空 ──');
   ok(applyFn.length > 0, '③ 能定位到 applyFilter');
   ok(!/loadKinds\(force: true\)/.test(applyFn), '③ ⭐⭐⭐ 切换平台不用 force（键已能区分 ⇒ 命中缓存）');
   ok(/await loadKinds\(\)/.test(applyFn), '③ 用不带 force 的 loadKinds()');
-  ok(!/books = \[\]/.test(applyFn), '③ ⭐⭐⭐ 切换时不清空当前列表（不清空 ⇒ 不闪空 ⇒ 体感快很多）');
+  ok(/books = \[\]/.test(applyFn) && /selected = nil/.test(applyFn),
+     '③ ⭐⭐⭐ 切换时【清空列表 + 清掉选中】⇒ 恢复原来的整页加载态（骨架屏）');
   const mForce = applyFn.replace(/loadKinds\(\)/g, 'loadKinds(force: true)');
   ok(/loadKinds\(force: true\)/.test(mForce), '③ 变异：退回 force ⇒ 上面那条会红');
-  const mAddClear = applyFn.replace('await loadKinds()', 'books = []' + String.fromCharCode(10) + '                await loadKinds()');
-  ok(/books = \[\]/.test(mAddClear) && !/books = \[\]/.test(applyFn),
-     '③ 变异：把「切换时清空列表」加回去 ⇒ 上面那条会红');
-  ok(/正在加载新分类/.test(view), '③ ⭐⭐ 切换时给一条「正在加载新分类…」提示');
-  ok(/busy && !books\.isEmpty/.test(view), '③ ⭐⭐ 提示只在「旧列表还在」时出现');
+  // ⚠️ 两处分支都有 books = [] ⇒ 要【全部】删掉才算变异
+  const mNoClear = applyFn.split('books = []').join('');
+  ok(mNoClear !== applyFn && !/books = \[\]/.test(mNoClear),
+     '③ 变异：把「切换时清空列表」删掉 ⇒ 上面那条会红');
+  ok(view.indexOf('正在加载新分类') === -1,
+     '③ ⭐⭐ 顶栏不再有「正在加载新分类…」提示（加载态恢复成原来的整页骨架屏）');
 }
 
 console.log('── ④ 失败时要清空列表（否则错误提示被吞）──');
