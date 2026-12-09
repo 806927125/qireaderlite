@@ -50,7 +50,7 @@ final class AnalyzeUrl {
         self.ruleData = ruleData
         self.chapter = chapter
         var headers = try headerMapF ?? session.headerMap(hasLoginHeader: hasLoginHeader)
-        headers.removeValue(forKey: "proxy")
+        headers.removeHeader("proxy")
         headerMap = headers
         try initUrl()
         domain = URLUtils.subDomain(session.source.key.isEmpty ? url : session.source.key)
@@ -143,9 +143,9 @@ final class AnalyzeUrl {
         if let m = option["method"] as? String, m.caseInsensitiveCompare("POST") == .orderedSame { method = "POST" }
         switch option["headers"] {
         case let dict as [String: Any]:
-            for (k, v) in dict { headerMap[k] = RuleValue.jsString(v) ?? "" }
+            for (k, v) in dict { headerMap.setHeader(k, RuleValue.jsString(v) ?? "") }
         case let text as String:
-            for (k, v) in LenientJSON.stringMap(text) ?? [:] { headerMap[k] = v }
+            for (k, v) in LenientJSON.stringMap(text) ?? [:] { headerMap.setHeader(k, v) }
         default:
             break
         }

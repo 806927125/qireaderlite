@@ -224,13 +224,13 @@ final class RuleSession {
                 defer { evaluatingHeader = false }
                 text = AnalyzeUrl.stringify(try evalSourceJS(script))
             }
-            for (k, v) in LenientJSON.stringMap(text) ?? [:] { map[k] = v }
+            for (k, v) in LenientJSON.stringMap(text) ?? [:] { map.setHeader(k, v) }
         }
         if !map.keys.contains(where: { $0.caseInsensitiveCompare("User-Agent") == .orderedSame }) {
             map["User-Agent"] = env.userAgent
         }
         if hasLoginHeader, let login = state.loginHeader, let loginMap = LenientJSON.stringMap(login) {
-            for (k, v) in loginMap { map[k] = v }
+            for (k, v) in loginMap { map.setHeader(k, v) }
         }
         return map
     }

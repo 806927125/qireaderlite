@@ -25,6 +25,33 @@ public struct HTTPRequest: Sendable {
     }
 }
 
+
+// MARK: - 请求头：按大小写不敏感合并
+// ⭐⭐⭐⭐⭐ 2026-12-09 真机实证：七猫正文常年「接口无响应」的真凶 ⭐⭐⭐⭐⭐
+//   HTTP 头名**大小写不敏感**，但 Swift 字典不是。登录头槽里的 `authorization`
+//   与 URL 后缀 `,{headers}` 里的 `AUTHORIZATION` 会**同时**留在同一个 map 里，
+//   而 `URLRequest.setValue(_:forHTTPHeaderField:)` 也是大小写不敏感的
+//   ⇒ 谁真正上线取决于**字典遍历顺序（每个进程随机）**
+//   ⇒ 七猫的签名把 `AUTHORIZATION=`（空）算进去 ⇒ 带上登录 token 就「验签失败」
+//   ⇒ 症状：目录 / 正文 / 榜单**随机**拿不到内容，重启后可能又好了。
+//   修法：**所有合并点都按大小写不敏感覆盖**，保证一个头名只有一个键。
+public extension Dictionary where Key == String, Value == String {
+    /// 写入请求头：先删掉同名（忽略大小写）的旧键
+    mutating func setHeader(_ name: String, _ value: String) {
+        if let old = keys.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }), old != name {
+            removeValue(forKey: old)
+        }
+        self[name] = value
+    }
+
+    /// 删除请求头（忽略大小写）
+    mutating func removeHeader(_ name: String) {
+        for key in keys.filter({ $0.caseInsensitiveCompare(name) == .orderedSame }) {
+            removeValue(forKey: key)
+        }
+    }
+}
+
 public struct HTTPResponse: Sendable {
     /// 重定向后的最终地址
     public var url: String
@@ -84,10 +111,16 @@ public final class URLSessionTransport: NSObject, HTTPTransport, URLSessionTaskD
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: request.timeout)
         req.httpMethod = request.method
         req.httpShouldHandleCookies = false
+        // ⚠️ 头名大小写不敏感：先归一（一个头名一个键），再交给 URLRequest
+        //    （它的 setValue 也是大小写不敏感的 ⇒ 重复键谁上线看字典遍历顺序）⭐⭐⭐
+        var normalized: [String: String] = [:]
         for (key, value) in request.headers {
             // 由系统处理压缩；CookieJar 是 Legado 内部标记
             if key.caseInsensitiveCompare("Accept-Encoding") == .orderedSame { continue }
             if key.caseInsensitiveCompare("CookieJar") == .orderedSame { continue }
+            normalized.setHeader(key, value)
+        }
+        for (key, value) in normalized {
             req.setValue(value, forHTTPHeaderField: key)
         }
         req.httpBody = request.body
