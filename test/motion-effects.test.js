@@ -99,9 +99,8 @@ console.log('\n── ② 列表卡片入场（淡入 + 上浮 + 轻微放大 + 
      '② ⭐⭐⭐ 换书源 / 换分类要重播（行级 @State 留着 ⇒ 动画只播一次）');
   const blocks = (explore.match(/\.blockAppear\(listToken\)/g) || []).length;
   ok(blocks === 2, '② ⭐⭐⭐ 书本列表**两条分支**都接了 blockAppear（≤1 本那条以前完全没动画）', '只找到 ' + blocks + ' 处');
-  // ⭐⭐⭐ 2026-12-10 用户：「动画细腻一点」⇒ 主角幅度保留（比别的列表大）但曲线改【柔和】、幅度收敛
-  const rows = (explore.match(/\.cardAppear\(i, rise: 28, startScale: 0\.95, soft: true\)/g) || []).length;
-  ok(rows === 2, '② ⭐⭐ 两条分支的书本卡片都用「主角幅度 + 柔和曲线」（浮 28pt / 从 0.95 放大）', '只找到 ' + rows + ' 处');
+  const rows = (explore.match(/\.cardAppear\(i, rise: 40, startScale: 0\.90\)/g) || []).length;
+  ok(rows === 2, '② ⭐⭐ 两条分支的书本卡片都用「主角幅度」（浮 40pt / 从 0.90 放大）', '只找到 ' + rows + ' 处');
   ok(/private var listToken: String/.test(explore) && !/books\.count/.test(
        (explore.match(/private var listToken: String \{[^}]*\}/) || [''])[0]),
      '② ⭐⭐⭐ listToken 不许含 books.count（「加载更多」会让整块列表闪一下）');
@@ -161,7 +160,7 @@ console.log('\n── ④ 微交互 + 数字滚动 + 加载占位 ──');
      '④ ⭐⭐⭐ 数字滚动（藏书数量）');
   ok(/struct ShimmerBlock: View/.test(motion) && /repeatForever\(autoreverses: false\)/.test(motion),
      '④ ⭐⭐⭐ 加载占位高光（只动位移 ⇒ 不重光栅）');
-  ok(/struct SkeletonCard: View/.test(motion) && /SkeletonCard\(\)\.cardAppear\(i[^)]*\)/.test(explore),
+  ok(/struct SkeletonCard: View/.test(motion) && /SkeletonCard\(\)\.cardAppear\(i\)/.test(explore),
      '④ ⭐⭐ 发现子页加载时出骨架卡');
   ok(/ForEach\(0\.\.<3, id: \\\.self\)/.test(explore),
      '④ ⭐ 骨架只放 3 张（那里不是 ScrollView，多了会被裁）');
