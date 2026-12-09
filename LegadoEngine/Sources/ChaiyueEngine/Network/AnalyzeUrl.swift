@@ -24,8 +24,6 @@ final class AnalyzeUrl {
     private var encodedQuery: String?
     private var charset: String?
     private var method = "GET"
-    /// ⭐⭐⭐ URL 后缀 ,{headers} 里【明确】给了鉴权头（哪怕是空值）⇒ 宿主的「凭据记忆」不许覆盖 ⭐⭐⭐
-    private var optionAuthExplicit = false
     /// ⭐⭐⭐ **是不是 GET**（`RuleSession.ajax` 只对 GET 的失败重试 ⇒ POST 不重复副作用）⭐⭐⭐
     var isGET: Bool { method.caseInsensitiveCompare("GET") == .orderedSame }
     private var retry = 0
@@ -147,12 +145,10 @@ final class AnalyzeUrl {
         case let dict as [String: Any]:
             for (k, v) in dict {
                 headerMap.setHeader(k, RuleValue.jsString(v) ?? "")
-                if k.caseInsensitiveCompare("authorization") == .orderedSame { optionAuthExplicit = true }
             }
         case let text as String:
             for (k, v) in LenientJSON.stringMap(text) ?? [:] {
                 headerMap.setHeader(k, v)
-                if k.caseInsensitiveCompare("authorization") == .orderedSame { optionAuthExplicit = true }
             }
         default:
             break
@@ -330,32 +326,7 @@ final class AnalyzeUrl {
 
     private func perform() throws -> HTTPResponse {
         if session.isCancelled { throw RuleError.cancelled }
-        let request0 = buildRequest()
-        // ⭐⭐⭐⭐⭐⭐⭐ **凭据记忆通则（AnalyzeUrl 这条路）**（2026-12-04 · 真机日志实证）⭐⭐⭐⭐⭐⭐⭐
-        //   ⚠️ **为什么这里也要加**：站方的请求多数走这条（java.ajax / java.connect）⇒
-        //     上一版只加在 rawRequest ⇒ **真机日志里 authorization(len=135) 那次根本没被记住** ⭐⭐⭐
-        //   ① 站方真发出去的鉴权头非空 ⇒ 记住（落 loginHeader 槽 ⇒ 重启后还在）
-        //   ② 站方给的是空/缺（"Bearer " 那种 ≤ 8）⇒ 用记住的补上 ⭐⭐⭐
-        var req = request0
-        let authKey = req.headers.keys.first { $0.caseInsensitiveCompare("authorization") == .orderedSame } ?? "authorization"
-        let given = req.headers[authKey] ?? ""
-        let trimmed = given.trimmingCharacters(in: .whitespaces)
-        if optionAuthExplicit {
-            // ⭐⭐⭐ 站方在 URL 后缀里【明确】给了鉴权头（哪怕是空值）⇒ 宿主不许覆盖、也不许记住 ⭐⭐⭐
-            //   七猫的签名把 AUTHORIZATION=（空）算进去 ⇒ 塞回登录 token 就「验签失败」
-            //   ⇒ 发现页七猫入口 / 目录 / 正文全部拿不到内容（build435 回归的真凶）
-        } else if trimmed.isEmpty || given.count <= 8 {
-            if let saved = session.state.loginHeader.flatMap({ LenientJSON.stringMap($0) })?.first(where: {
-                $0.key.caseInsensitiveCompare("authorization") == .orderedSame
-            })?.value, !saved.isEmpty {
-                req.headers[authKey] = saved
-            }
-        } else {
-            var map = session.state.loginHeader.flatMap { LenientJSON.stringMap($0) } ?? [:]
-            map[authKey] = given
-            session.state.loginHeader = LenientJSON.serialize(map)
-        }
-        let request = req
+        let request = buildRequest()
         logOutgoingHeaders(request)
         var attempt = 0
         while true {

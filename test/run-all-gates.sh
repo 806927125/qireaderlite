@@ -304,7 +304,7 @@ declare -a GATES=(
   "header-case-collision:test/header-case-collision.test.js"
   # ⭐⭐⭐⭐⭐ **URL 后缀明确给了鉴权头 ⇒ 凭据记忆不许覆盖**（build435 真机「连发现页都没了」的回归）⭐⭐⭐⭐⭐
   #   ⇒ 后缀的空 AUTHORIZATION 被登录头槽的 token 顶掉 ⇒ 七猫验签必失败 ⇒ 发现页/目录/正文全空
-  "option-auth-no-inject:test/option-auth-no-inject.test.js"
+  "credential-memory-upstream-parity:test/credential-memory-upstream-parity.test.js"
   # ⚠️⚠️ **reader-native-paging / paging-algorithm 已删**（2026-11-25）⭐⭐⭐
   #   ⇒ 它们钉的是**我们自己那套**分页器（`ReaderPaginator` / `PagedChapterPager`）⭐⭐⭐
   #   ⇒ 那套实现整套删掉了 ⇒ 门禁的前提消失 ⇒ 删（不是放宽）⭐⭐⭐
