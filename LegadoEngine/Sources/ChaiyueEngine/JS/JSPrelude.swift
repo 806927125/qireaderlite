@@ -461,7 +461,71 @@ enum JSPrelude {
           var t = String(s), q = String(p);
           return t.length >= q.length && t.lastIndexOf(q) === t.length - q.length;
         },
-        join: function (sep, arr) { return Array.prototype.slice.call(arr).join(sep); }
+        join: function (sep, arr) { return Array.prototype.slice.call(arr).join(sep); },
+        // ⭐⭐⭐⭐⭐ 2026-12-09 真机「番茄四合一」首页推荐等 4 个分类报 JSON Parse error: Unexpected EOF ⭐⭐⭐⭐⭐
+        //   xGorgon 算签名要 StrUtil.reverse ⇒ 垫片没有 ⇒ 落 __hStub 返回空串 ⇒ parseInt(空,16)=NaN
+        //   ⇒ X-Gorgon 全是垃圾 ⇒ 服务器回空体 ⇒ JSON.parse(空) 报 Unexpected EOF
+        reverse: function (s) { return String(s == null ? '' : s).split('').reverse().join(''); },
+        equals: function (a, b) { return String(a) === String(b); },
+        equalsIgnoreCase: function (a, b) { return String(a).toLowerCase() === String(b).toLowerCase(); },
+        contains: function (s, f) { return String(s).indexOf(String(f)) >= 0; },
+        containsAny: function (s, arr) {
+          var t = String(s);
+          return Array.prototype.slice.call(arr).some(function (x) { return t.indexOf(String(x)) >= 0; });
+        },
+        sub: function (s, from, to) {
+          var t = String(s);
+          var a = from < 0 ? Math.max(t.length + from, 0) : from;
+          var b = to == null ? t.length : (to < 0 ? Math.max(t.length + to, 0) : to);
+          return t.substring(a, b);
+        },
+        subPre: function (s, n) { return HutoolStrUtil.sub(s, 0, n); },
+        subSuf: function (s, n) { return n <= 0 ? '' : HutoolStrUtil.sub(s, String(s).length - n, String(s).length); },
+        subAfter: function (s, sep) {
+          var t = String(s), q = String(sep), i = t.indexOf(q);
+          return i < 0 ? '' : t.substring(i + q.length);
+        },
+        subBefore: function (s, sep) {
+          var t = String(s), i = t.indexOf(String(sep));
+          return i < 0 ? t : t.substring(0, i);
+        },
+        replace: function (s, a, b) { return String(s).split(String(a)).join(String(b)); },
+        split: function (s, sep) { return String(s).split(String(sep)); },
+        splitTrim: function (s, sep) {
+          return String(s).split(String(sep)).map(function (x) { return HutoolStrUtil.trim(x); })
+            .filter(function (x) { return String(x).length > 0; });
+        },
+        upperFirst: function (s) { var t = String(s); return t.charAt(0).toUpperCase() + t.substring(1); },
+        lowerFirst: function (s) { var t = String(s); return t.charAt(0).toLowerCase() + t.substring(1); },
+        removePrefix: function (s, p) {
+          var t = String(s), q = String(p);
+          return t.indexOf(q) === 0 ? t.substring(q.length) : t;
+        },
+        removeSuffix: function (s, p) {
+          var t = String(s), q = String(p);
+          return t.length >= q.length && t.lastIndexOf(q) === t.length - q.length ? t.substring(0, t.length - q.length) : t;
+        },
+        repeat: function (s, n) { var out = ''; for (var i = 0; i < (Number(n) || 0); i++) out += String(s); return out; },
+        padPre: function (s, len, pad) {
+          var t = String(s), p = String(pad == null ? ' ' : pad);
+          while (t.length < len) t = p + t;
+          return t;
+        },
+        padAfter: function (s, len, pad) {
+          var t = String(s), p = String(pad == null ? ' ' : pad);
+          while (t.length < len) t = t + p;
+          return t;
+        },
+        count: function (s, sub) {
+          var t = String(s), q = String(sub);
+          if (!q) return 0;
+          var n = 0, i = 0;
+          while ((i = t.indexOf(q, i)) >= 0) { n++; i += q.length; }
+          return n;
+        },
+        nullToEmpty: function (s) { return s == null ? '' : String(s); },
+        emptyToNull: function (s) { return HutoolStrUtil.isEmpty(s) ? null : s; },
+        toString: function (o) { return o == null ? '' : String(o); }
       };
       var HutoolURLUtil = {
         encode: function (s) { return N.urlEncode(String(s), 'UTF-8'); },

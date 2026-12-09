@@ -310,6 +310,10 @@ declare -a GATES=(
   #   ⇒ 跳过 for-in ⇒ Base64 / Arrays / String 全丢 ⇒ with 作用域里引用错 ⇒ 解密失败
   #   ⇒ 这条门禁**真跑**：抽 packages 段在 Node 里真导入 + 真做一次 AES-128-CBC 往返
   "java-importer-with-scope:test/java-importer-with-scope.test.js"
+  # ⭐⭐⭐⭐⭐ **Hutool StrUtil 必须够用**（2026-12-09 真机「番茄四合一」4 个分类 JSON Parse error: Unexpected EOF）⭐⭐⭐⭐⭐
+  #   ⇒ xGorgon 算签名要 StrUtil.reverse ⇒ 垫片没有 ⇒ 落桩返回空串 ⇒ 签名变垃圾 ⇒ 服务器回空体
+  #   ⇒ 这条门禁**真跑**：抽 packages 段真导入 + 真算 X-Gorgon + 与 node crypto 参考实现逐字比对 + 真变异
+  "hutool-strutil-xgorgon:test/hutool-strutil-xgorgon.test.js"
   # ⚠️⚠️ **reader-native-paging / paging-algorithm 已删**（2026-11-25）⭐⭐⭐
   #   ⇒ 它们钉的是**我们自己那套**分页器（`ReaderPaginator` / `PagedChapterPager`）⭐⭐⭐
   #   ⇒ 那套实现整套删掉了 ⇒ 门禁的前提消失 ⇒ 删（不是放宽）⭐⭐⭐
