@@ -331,7 +331,12 @@ final class AnalyzeUrl {
         var attempt = 0
         while true {
             do {
-                return try session.env.http.send(request)
+                let res = try session.env.http.send(request)
+                // ===== 响应诊断（2026-12-10 · 真机「漫客栈图片出不来」）=====
+                //   之前只有「→ 请求」没有「← 响应」⇒ 卡住与失败分不开
+                //   有了状态码 + 字节数 ⇒ 一眼分清「请求挂住」还是「拿到了但解不开」
+                session.env.log(session.source.key, "← " + String(res.statusCode) + " " + String(res.url.prefix(120)) + " 字节=" + String(res.body.count))
+                return res
             } catch {
                 attempt += 1
                 if attempt > retry || session.isCancelled { throw error }

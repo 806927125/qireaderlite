@@ -307,7 +307,10 @@ final class ComicImageStore {
         tasks[page] = Task { [weak self] in
             var image: UIImage?
             do {
-                let data = try await session.imageData(src, chapter: page.chapter)
+                // ===== 取图超时（2026-12-10 · 真机「漫画一直转圈出不来」）=====
+                //   引擎的 HTTP 超时是 30 秒 ⇒ 站方图床真卡住时，页面要空转 30 秒才报错
+                //   ⇒ 这里自己加一道 25 秒 ⇒ 超时即算失败 ⇒ 格子里出现【重试】按钮，不再无限转圈
+                let data = try await withTimeout(.seconds(25)) { try await session.imageData(src, chapter: page.chapter) }
                 // ⭐⭐⭐⭐⭐ **先把长宽比定下来**（只读图片头，不解码）（2026-12-08 用户：「漫画滑动一顿一顿的」）⭐⭐⭐⭐⭐
                 //   条漫的版面高度就是按图片比例算的 ⇒ 比例晚一点才知道 ⇒ 滑动中就得改内容高度
                 //   ⇒ UIScrollView 的 contentSize 在手指底下变 ⇒ **一顿一顿** ⭐⭐⭐

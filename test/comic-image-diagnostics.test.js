@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+/**
+ * ===== 门禁：漫画取图必须【看得见】+ 【不会无限转圈】 =====
+ *
+ * 起因（2026-12-10 真机）：用户报「漫客栈图片出不来」⇒ 截图 = 白页 + 一直转圈 + 页码 1/8。
+ *   ⇒ 章节正文已解析出 8 个 <img>（页码能显示）⇒ 失败点在【图片字节下载】这一步
+ *   ⇒ 但这一步原本一点反馈都没有：既不报原因，也没有超时 ⇒ 卡住与失败分不开
+ *
+ * 三条铁律：
+ *   ① 取图必须进日志（请求 / 字节数 / 失败原因）⇒ 真机一次实测就能定案
+ *   ② 响应必须打状态码 + 字节数 ⇒ 「只有 → 没有 ←」＝请求挂住；「← 200」＝拿到了但解不开
+ *   ③ 取图必须有比引擎 30 秒更短的超时 ⇒ 站方图床卡住时出现【重试】按钮，不再无限转圈
+ *
+ * 跑法：node test/comic-image-diagnostics.test.js
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (p) => (fs.existsSync(path.join(ROOT, p)) ? fs.readFileSync(path.join(ROOT, p), 'utf8') : '');
+
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => {
+  if (c) { pass++; console.log('  ✓', m); }
+  else { fail++; console.log('  ✗', m, extra === undefined ? '' : '→ ' + extra); }
+};
+
+/**
+ * 去掉行注释再断言。
+ * ⚠️ 为什么必须去：**注释里出现代码原文 ⇒ 断言命中注释 ⇒ 门禁假绿**
+ *   （已踩过：注释里写「← 响应」⇒ 变异把代码里的那行删了，门禁照样绿）
+ */
+const stripComments = (s) => s.split('\n').map((line) => {
+  const i = line.indexOf('//');
+  return i >= 0 ? line.slice(0, i) : line;
+}).join('\n');
+
+const webBook = read('LegadoEngine/Sources/ChaiyueEngine/Engine/WebBook.swift');
+const analyze = read('LegadoEngine/Sources/ChaiyueEngine/Network/AnalyzeUrl.swift');
+const model = read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicModel.swift');
+const env = read('LegadoEngine/Sources/ChaiyueEngine/Engine/SourceEnvironment.swift');
+
+console.log('\n── ① 取图要有诊断（请求 / 成功 / 失败）──');
+{
+  const fetchImage = stripComments(webBook.split('public func fetchImage')[1] || '');
+  ok(/\[图片\] 请求/.test(fetchImage), '① 取图请求进日志');
+  ok(/\[图片\] 成功/.test(fetchImage), '① 取图成功（字节数）进日志');
+  ok(/\[图片\] 失败/.test(fetchImage), '① 取图失败（原因）进日志');
+  ok(/catch \{[\s\S]{0,400}?\[图片\] 失败[\s\S]{0,200}?throw error/.test(fetchImage),
+     '① 失败时先记日志再抛（不能悄悄吞掉）');
+}
+
+console.log('\n── ② 响应要打状态码 + 字节数 ──');
+{
+  const perform = stripComments(analyze.split('private func perform()')[1] || '');
+  ok(/← /.test(perform), '② 请求后有「← 响应」这一行');
+  ok(/statusCode/.test(perform) && /body\.count/.test(perform), '② 响应行带状态码与字节数');
+}
+
+console.log('\n── ③ 取图超时必须比引擎的 30 秒更短 ──');
+{
+  ok(/withTimeout\(\.seconds\((\d+)\)\)/.test(model), '③ 取图有 withTimeout 包裹');
+  const m = model.match(/withTimeout\(\.seconds\((\d+)\)\)/);
+  const sec = m ? parseInt(m[1], 10) : 999;
+  const eng = env.match(/requestTimeout: TimeInterval = ([0-9.]+)/);
+  const engSec = eng ? parseFloat(eng[1]) : 0;
+  ok(engSec > 0 && sec < engSec, '③ 取图超时(' + sec + 's) < 引擎超时(' + engSec + 's) ⇒ 先于引擎报错');
+  ok(/failures\.insert\(page\)/.test(model), '③ 取图失败要记成失败（格子出现重试按钮，而不是一直转圈）');
+}
+
+console.log('\n通过 ' + pass + ' / 失败 ' + fail);
+process.exit(fail === 0 ? 0 : 1);

@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# ============================================================
+# ===== 变异测试：漫画取图门禁必须抓得住「把诊断/超时改回去」 =====
+#
+# 跑法：bash test/mutation-comic-image-diagnostics.sh
+#
+# 每个变异 = 一种「把这次修复改回去」的方式：
+#   ① 取图不套超时      ⇒ 站方图床卡住时页面无限转圈
+#   ② 响应不打日志      ⇒ 分不清「请求挂住」还是「拿到了但解不开」
+#   ③ 取图失败不记原因  ⇒ 真机无从定案
+#   ④ 失败不记成失败    ⇒ 格子一直转圈、没有重试按钮
+# ============================================================
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+GATE="test/comic-image-diagnostics.test.js"
+MODEL="LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicModel.swift"
+ANALYZE="LegadoEngine/Sources/ChaiyueEngine/Network/AnalyzeUrl.swift"
+WEBBOOK="LegadoEngine/Sources/ChaiyueEngine/Engine/WebBook.swift"
+
+TMP="$(mktemp -d)"
+cp "$MODEL" "$TMP/model.bak"
+cp "$ANALYZE" "$TMP/analyze.bak"
+cp "$WEBBOOK" "$TMP/webbook.bak"
+restore() { cp "$TMP/model.bak" "$MODEL"; cp "$TMP/analyze.bak" "$ANALYZE"; cp "$TMP/webbook.bak" "$WEBBOOK"; }
+trap 'restore; rm -rf "$TMP"' EXIT
+
+pass=0; fail=0
+ok() { if [ "$1" = "0" ]; then pass=$((pass+1)); echo "  ✓ $2"; else fail=$((fail+1)); echo "  ✗ $2"; fi; }
+
+run_mutation() {  # $1=名字 $2=说明 $3=python 脚本文件
+  python3 "$3" || { ok 1 "$1：变异脚本自己跑挂了（代码与脚本不同步）"; return; }
+  if node "$GATE" > "$TMP/out.txt" 2>&1; then
+    ok 1 "**$1 后门禁还是绿的 ⇒ 门禁没牙齿（假绿）**"
+  else
+    ok 0 "$1 后门禁红了 ⇒ $2 被钉住"
+    grep -E "✗" "$TMP/out.txt" | head -3 | sed 's/^/     /'
+  fi
+  restore
+}
+
+echo "=== 变异测试：漫画取图门禁必须抓得住「把诊断/超时改回去」 ==="
+
+echo "▶ [①] 基线（未变异）"
+if node "$GATE" > "$TMP/base.txt" 2>&1; then
+  ok 0 "基线：门禁通过"
+else
+  ok 1 "基线：门禁本来就不绿（先修好再来做变异）"
+  tail -30 "$TMP/base.txt" | sed 's/^/     /'
+  echo "通过 $pass / 失败 $fail"; exit 1
+fi
+
+cat > "$TMP/mA.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicModel.swift"
+s = open(p, encoding="utf-8").read()
+old = "let data = try await withTimeout(.seconds(25)) { try await session.imageData(src, chapter: page.chapter) }"
+assert old in s, "没找到取图超时"
+new = "let data = try await session.imageData(src, chapter: page.chapter)"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     （取图不套超时 ⇒ 图床卡住时页面无限转圈）")
+PY
+echo "▶ [②] 变异 A：取图不套超时"
+run_mutation "变异 A" "「取图必须有比引擎更短的超时」" "$TMP/mA.py"
+
+cat > "$TMP/mB.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueEngine/Network/AnalyzeUrl.swift"
+s = open(p, encoding="utf-8").read()
+old = 'session.env.log(session.source.key, "← " + String(res.statusCode)'
+assert old in s, "没找到响应日志"
+open(p, "w", encoding="utf-8").write(s.replace(old, "let _ = String(res.statusCode)", 1))
+print("     （响应不打日志 ⇒ 分不清请求挂住还是解不开）")
+PY
+echo "▶ [③] 变异 B：响应不打日志"
+run_mutation "变异 B" "「响应必须打状态码 + 字节数」" "$TMP/mB.py"
+
+cat > "$TMP/mC.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueEngine/Engine/WebBook.swift"
+s = open(p, encoding="utf-8").read()
+old = 'session.env.log(session.source.key, "[图片] 失败 " + String(describing: error).prefix(160))'
+assert old in s, "没找到取图失败日志"
+open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
+print("     （取图失败不记原因 ⇒ 真机无从定案）")
+PY
+echo "▶ [④] 变异 C：取图失败不记原因"
+run_mutation "变异 C" "「取图失败必须进日志」" "$TMP/mC.py"
+
+cat > "$TMP/mD.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicModel.swift"
+s = open(p, encoding="utf-8").read()
+old = "failures.insert(page)"
+assert old in s, "没找到失败记录"
+open(p, "w", encoding="utf-8").write(s.replace(old, "_ = page", 1))
+print("     （失败不记成失败 ⇒ 格子一直转圈、没有重试按钮）")
+PY
+echo "▶ [⑤] 变异 D：失败不记成失败"
+run_mutation "变异 D" "「取图失败要记成失败（出重试按钮）」" "$TMP/mD.py"
+
+echo "▶ [⑥] 复原后必须恢复绿"
+restore
+if node "$GATE" > "$TMP/after.txt" 2>&1; then
+  ok 0 "复原后门禁恢复绿"
+else
+  ok 1 "复原后门禁仍红 ⇒ 变异没复原干净"
+  tail -30 "$TMP/after.txt" | sed 's/^/     /'
+fi
+
+echo
+echo "通过 $pass / 失败 $fail"
+[ "$fail" -eq 0 ] || exit 1
+exit 0

@@ -296,6 +296,8 @@ declare -a GATES=(
   "glass-text-input:test/glass-text-input.test.js"
   # ⭐⭐⭐ 2026-12-08 用户：「漫画阅读，滑动感觉有点不顺畅」· 条漫 + 一顿一顿（掉帧）
   "comic-scroll-smoothness:test/comic-scroll-smoothness.test.js"
+  # ⭐⭐⭐⭐⭐ 2026-12-10 用户：「漫客栈图片出不来」⇒ 取图必须看得见 + 不会无限转圈（诊断 + 超时）
+  "comic-image-diagnostics:test/comic-image-diagnostics.test.js"
   # ⭐⭐⭐ 2026-12-07 用户：「七猫平台正文没有了…发现页翻页也没了」⇒ 七猫接口被站方改了（源侧修）
   "novelhub-qm-paging:test/novelhub-qm-paging.test.js"
   # ⭐⭐⭐⭐⭐ **请求头合并必须大小写不敏感**（2026-12-09 真机「七猫正文常年接口无响应」真凶）⭐⭐⭐⭐⭐
@@ -554,7 +556,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "发现页图标:mutation-explore-login-badge.sh" "存储统一:mutation-source-storage-unify.sh" "Cookie写回:mutation-cookie-jar-writeback.sh" "站方静默:mutation-station-silence-visibility.sh" "网页登录:mutation-web-login-without-ui.sh" "java.util容器:mutation-java-util-collections.sh" "站方标量:mutation-station-variable-scalar.sh" "单层玻璃:mutation-glass-single-layer.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "取图诊断:mutation-comic-image-diagnostics.sh" "发现页图标:mutation-explore-login-badge.sh" "存储统一:mutation-source-storage-unify.sh" "Cookie写回:mutation-cookie-jar-writeback.sh" "站方静默:mutation-station-silence-visibility.sh" "网页登录:mutation-web-login-without-ui.sh" "java.util容器:mutation-java-util-collections.sh" "站方标量:mutation-station-variable-scalar.sh" "单层玻璃:mutation-glass-single-layer.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

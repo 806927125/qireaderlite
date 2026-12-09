@@ -240,7 +240,19 @@ public final class WebBook: Sendable {
         if isContent, InlineImage.isAction(url) { throw RuleError.message("点按动作图片不加载") }
         return try await run { session in
             let analyzeUrl = try AnalyzeUrl(url, baseUrl: session.source.key, session: session, ruleData: RuleData())
-            let data = try analyzeUrl.getByteArray()
+            // ===== 取图诊断（2026-12-10 · 真机「漫客栈图片出不来」排查）=====
+            //   为什么要有：取图这一步原本一点反馈都没有 =>
+            //   站方图床卡住时，页面一直转圈、无法区分「网络不行」还是「解码失败」=>
+            //   现在取图的请求、字节数、失败原因都进日志（日志面板里直接能看到）=> 一次真机实测就能定案
+            session.env.log(session.source.key, "[图片] 请求 " + String(url.prefix(120)))
+            let data: Data
+            do {
+                data = try analyzeUrl.getByteArray()
+            } catch {
+                session.env.log(session.source.key, "[图片] 失败 " + String(describing: error).prefix(160))
+                throw error
+            }
+            session.env.log(session.source.key, "[图片] 成功 " + String(data.count) + " 字节")
             let bookSource = session.source.bookSource
             let script = isContent ? bookSource?.ruleContent?.imageDecode : bookSource?.coverDecodeJs
             guard let js = script, !js.isBlank else { return data }
