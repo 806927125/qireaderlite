@@ -1449,7 +1449,11 @@ final class SourceService {
             if platform.isEmpty { platform = (obj["find_source"] as? String) ?? "" }
             if tab.isEmpty { tab = (obj["find_tab"] as? String) ?? "" }
         }
-        return "\(source.bookSourceUrl)|\(platform)|\(tab)"
+        // ⭐⭐⭐⭐⭐ **再拼上【用户当前所有筛选选择】**（2026-12-09 用户：「平台之间切换太慢」）⭐⭐⭐⭐⭐
+        //   有些筛选（NovelHub 的「📚类型」）**会改变分类列表** ⇒ 键里必须有它们，否则会拿到旧分类 ⭐⭐⭐
+        //   ⇒ 只取宿主自己记的筛选选择（不含站方 jsLib 每次写的临时变量 ⇒ 键稳定）⭐⭐⭐
+        let choices = SourceVariables.filterChoiceSignature(for: source.bookSourceUrl)
+        return "\(source.bookSourceUrl)|\(platform)|\(tab)|\(choices)"
     }
 
     /// 拿发现页的**分类 + 筛选栏**
@@ -1547,9 +1551,10 @@ final class SourceService {
         //   ⇒ 而 `kindsCacheKey` 只读【**书源变量槽**】（`effectiveVars`）⇒ **缓存键不变** ⭐⭐⭐
         //   ⇒ ⇒ 缓存不失效 ⇒ 下次进发现页仍拿到**旧平台的分类 URL** ⇒ 筛选「又白点了」⭐⭐⭐
         //   ⇒ 正解：筛选成功 ⇒ **按源 URL 清掉缓存**（确定性的失效，不依赖缓存键猜对）⭐⭐⭐
-        if dict["ok"] as? Bool == true {
-            Self.invalidateKindsCache(source: source)
-        }
+        // ⭐⭐⭐⭐⭐ **不再整源清掉分类缓存**（2026-12-09 用户：「平台之间切换太慢」）⭐⭐⭐⭐⭐
+        //   以前这里按源 URL 把**所有**平台的分类缓存删光 ⇒ 每次切平台都从零开始 ⇒ 白等 20 秒 ⭐⭐⭐
+        //   现在 `kindsCacheKey` 已带【平台 + 标签 + 用户当前所有筛选选择】⇒ 变量一变键就变 ⇒ 自动失效 ⭐⭐⭐
+        //   ⇒ 切回访问过的平台 = **命中缓存、秒开** ⭐⭐⭐
         return dict["ok"] as? Bool ?? false
     }
 

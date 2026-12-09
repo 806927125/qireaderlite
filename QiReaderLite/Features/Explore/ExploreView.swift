@@ -134,6 +134,21 @@ struct ExploreView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentMargins(.top, filters.isEmpty ? 0 : 44 + Self.filterBarTopInset,
                                         for: .scrollContent)
+                        .overlay(alignment: .top) {
+                            // ⭐⭐⭐⭐⭐ **切换平台/分类时的提示**（2026-12-09）⭐⭐⭐⭐⭐
+                            //   旧列表留在屏幕上（不清空）⇒ 不闪空 ⇒ 体感快很多
+                            //   ⇒ 这里补一条细提示，让用户知道正在换新平台的内容 ⭐⭐⭐
+                            if busy && !books.isEmpty {
+                                HStack(spacing: 6) {
+                                    ProgressView().controlSize(.mini)
+                                    Text("正在加载新分类…").font(.caption)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(.thinMaterial, in: Capsule())
+                                .padding(.top, 52)
+                            }
+                        }
                     filterBar
                         .padding(.top, Self.filterBarTopInset)
                 }
@@ -324,9 +339,11 @@ struct ExploreView: View {
                 // 站方写完变量 ⇒ 分类/筛选栏都要重跑
                 //（胶囊上的当前值来自站方重跑后给的 default）
                 kindsLoaded = false
-                selected = nil
-                books = []
-                await loadKinds(force: true)
+                // ⭐⭐⭐⭐⭐ **不清空当前列表**（2026-12-09 用户：「平台之间切换太慢」）⭐⭐⭐⭐⭐
+                //   ⇒ 旧内容留在屏幕上，新分类到了再替换 ⇒ 体感快很多（原来整页闪空）⭐⭐⭐
+                //   ⚠️ 失败时 loadKinds 的 catch 会清空 books ⇒ 错误提示才能正常显示 ⭐⭐⭐
+                // ⭐ 不 force：缓存键已含平台/标签/筛选选择 ⇒ 切回访问过的平台【秒开】⭐⭐⭐
+                await loadKinds()
             }
             return
         }
@@ -334,9 +351,8 @@ struct ExploreView: View {
         writeHostVars(f, value)
         // 站方的 exploreUrl 要重跑才看得到新平台（discoverySource 是在里面读的）
         kindsLoaded = false
-        selected = nil
-        books = []
-        Task { await loadKinds(force: true) }
+        // ⭐⭐⭐⭐⭐ 同上：不清空 + 不 force ⇒ 切回访问过的平台秒开 ⭐⭐⭐⭐⭐
+        Task { await loadKinds() }
     }
 
     /// ⭐⭐⭐⭐⭐ **兜底：轻阅自己写站方变量**（键名从站方 action 里**解析** ⇒ 通用）⭐⭐⭐
@@ -608,6 +624,8 @@ struct ExploreView: View {
         } catch {
             statusText = error.localizedDescription
             kinds = []
+            // ⚠️ 失败时把旧列表也清掉：否则 statusText 只在「列表为空」时显示 ⇒ 错误被吞了 ⭐⭐⭐
+            books = []
         }
         busy = false
     }

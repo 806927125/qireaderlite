@@ -302,6 +302,10 @@ declare -a GATES=(
   #   ⇒ 登录头槽的 authorization 与 URL 后缀的 AUTHORIZATION 并存 ⇒ 谁上线看字典遍历顺序（随机）
   #   ⇒ 七猫签名把 AUTHORIZATION=（空）算进去 ⇒ 带上登录 token 就「验签失败」⇒ 正文拿不到 content
   "header-case-collision:test/header-case-collision.test.js"
+  # ⭐⭐⭐⭐⭐ **切平台不许把分类缓存清光**（2026-12-09 真机「平台之间切换太慢」）⭐⭐⭐⭐⭐
+  #   ⇒ 缓存本来就按平台分键 ⇒ 整源清空 ⇒ 切回访问过的平台也白等 20 秒
+  #   ⇒ 这条门禁钉住：键含筛选签名 / 不整源清 / 不 force / 不清空列表 / 失败要清空
+  "explore-platform-switch-speed:test/explore-platform-switch-speed.test.js"
   # ⭐⭐⭐⭐⭐ **URL 后缀明确给了鉴权头 ⇒ 凭据记忆不许覆盖**（build435 真机「连发现页都没了」的回归）⭐⭐⭐⭐⭐
   #   ⇒ 后缀的空 AUTHORIZATION 被登录头槽的 token 顶掉 ⇒ 七猫验签必失败 ⇒ 发现页/目录/正文全空
   "credential-memory-upstream-parity:test/credential-memory-upstream-parity.test.js"

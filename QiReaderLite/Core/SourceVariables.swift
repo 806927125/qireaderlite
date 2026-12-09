@@ -926,6 +926,22 @@ enum SourceVariables {
         UserDefaults.standard.set(value, forKey: filterChoicePrefix + sourceUrl + "|" + title)
     }
 
+    /// ⭐⭐⭐⭐⭐ **这个源当前所有【筛选选择】的稳定签名**（2026-12-09）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ **为什么只要「筛选选择」、不要整个站方变量串**：
+    ///   站方 jsLib 每次运行都会往站方变量槽写临时变量（`nhAswHost` / `nhQmAgent` / `nhBxPage` …）
+    ///   ⇒ 整个变量串**每次都在变** ⇒ 拿它当缓存键 ⇒ **缓存永远不命中** ⭐⭐⭐
+    ///   ⇒ 只取【宿主自己记的筛选选择】⇒ 稳定，且正好覆盖「哪些筛选会改变分类列表」⭐⭐⭐
+    static func filterChoiceSignature(for sourceUrl: String) -> String {
+        guard !sourceUrl.isEmpty else { return "" }
+        let prefix = filterChoicePrefix + sourceUrl + "|"
+        let items = UserDefaults.standard.dictionaryRepresentation()
+            .filter { $0.key.hasPrefix(prefix) }
+            .map { "\($0.key.dropFirst(prefix.count))=\($0.value)" }
+            .sorted()
+        return items.joined(separator: ";")
+    }
+
     // MARK: 登录信息
 
     /// 读某个源的登录信息（map）
