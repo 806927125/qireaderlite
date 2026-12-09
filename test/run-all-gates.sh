@@ -296,6 +296,8 @@ declare -a GATES=(
   "glass-text-input:test/glass-text-input.test.js"
   # ⭐⭐⭐ 2026-12-08 用户：「漫画阅读，滑动感觉有点不顺畅」· 条漫 + 一顿一顿（掉帧）
   "comic-scroll-smoothness:test/comic-scroll-smoothness.test.js"
+  # ⭐⭐⭐ 2026-12-07 用户：「七猫平台正文没有了…发现页翻页也没了」⇒ 七猫接口被站方改了（源侧修）
+  "novelhub-qm-paging:test/novelhub-qm-paging.test.js"
   # ⚠️⚠️ **reader-native-paging / paging-algorithm 已删**（2026-11-25）⭐⭐⭐
   #   ⇒ 它们钉的是**我们自己那套**分页器（`ReaderPaginator` / `PagedChapterPager`）⭐⭐⭐
   #   ⇒ 那套实现整套删掉了 ⇒ 门禁的前提消失 ⇒ 删（不是放宽）⭐⭐⭐
