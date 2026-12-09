@@ -305,6 +305,11 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **URL 后缀明确给了鉴权头 ⇒ 凭据记忆不许覆盖**（build435 真机「连发现页都没了」的回归）⭐⭐⭐⭐⭐
   #   ⇒ 后缀的空 AUTHORIZATION 被登录头槽的 token 顶掉 ⇒ 七猫验签必失败 ⇒ 发现页/目录/正文全空
   "credential-memory-upstream-parity:test/credential-memory-upstream-parity.test.js"
+  # ⭐⭐⭐⭐⭐ **JavaImporter 导进 with 作用域的类必须真的齐**（2026-12-09 真机「七猫正文解密失败」真凶）⭐⭐⭐⭐⭐
+  #   ⇒ 我们给 java/java.lang/java.util 套了 __juProxy ⇒ importInto 的 `if (c.__javaName)` 命中桩函数
+  #   ⇒ 跳过 for-in ⇒ Base64 / Arrays / String 全丢 ⇒ with 作用域里引用错 ⇒ 解密失败
+  #   ⇒ 这条门禁**真跑**：抽 packages 段在 Node 里真导入 + 真做一次 AES-128-CBC 往返
+  "java-importer-with-scope:test/java-importer-with-scope.test.js"
   # ⚠️⚠️ **reader-native-paging / paging-algorithm 已删**（2026-11-25）⭐⭐⭐
   #   ⇒ 它们钉的是**我们自己那套**分页器（`ReaderPaginator` / `PagedChapterPager`）⭐⭐⭐
   #   ⇒ 那套实现整套删掉了 ⇒ 门禁的前提消失 ⇒ 删（不是放宽）⭐⭐⭐

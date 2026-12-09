@@ -808,7 +808,12 @@ enum JSPrelude {
         for (var i = 0; i < args.length; i++) {
           var c = args[i];
           if (c == null) continue;
-          if (c.__javaName) { target[c.__javaName] = c; continue; }
+          // ⭐⭐⭐⭐⭐ 2026-12-09 真机「七猫正文解密失败」的真凶 ⭐⭐⭐⭐⭐
+        //   我们给 java / java.lang / java.util 套了 __juProxy（为修 Packages.java.util.ArrayList），
+        //   Proxy 对未知属性返回【桩函数】⇒ c.__javaName 是 truthy 的函数 ⇒ 走这条就跳过了下面的 for-in
+        //   ⇒ Base64 / Arrays / String 一个都没导入 ⇒ with(_javaImport) 里 ReferenceError ⇒ 解密失败。
+        //   ⇒ 只认【字符串】的 __javaName，桩函数不算。
+        if (typeof c.__javaName === 'string') { target[c.__javaName] = c; continue; }
           for (var k in c) target[k] = c[k];
         }
       }
