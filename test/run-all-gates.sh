@@ -302,6 +302,9 @@ declare -a GATES=(
   #   ⇒ 登录头槽的 authorization 与 URL 后缀的 AUTHORIZATION 并存 ⇒ 谁上线看字典遍历顺序（随机）
   #   ⇒ 七猫签名把 AUTHORIZATION=（空）算进去 ⇒ 带上登录 token 就「验签失败」⇒ 正文拿不到 content
   "header-case-collision:test/header-case-collision.test.js"
+  # ⭐⭐⭐⭐⭐ **URL 后缀明确给了鉴权头 ⇒ 凭据记忆不许覆盖**（build435 真机「连发现页都没了」的回归）⭐⭐⭐⭐⭐
+  #   ⇒ 后缀的空 AUTHORIZATION 被登录头槽的 token 顶掉 ⇒ 七猫验签必失败 ⇒ 发现页/目录/正文全空
+  "option-auth-no-inject:test/option-auth-no-inject.test.js"
   # ⚠️⚠️ **reader-native-paging / paging-algorithm 已删**（2026-11-25）⭐⭐⭐
   #   ⇒ 它们钉的是**我们自己那套**分页器（`ReaderPaginator` / `PagedChapterPager`）⭐⭐⭐
   #   ⇒ 那套实现整套删掉了 ⇒ 门禁的前提消失 ⇒ 删（不是放宽）⭐⭐⭐

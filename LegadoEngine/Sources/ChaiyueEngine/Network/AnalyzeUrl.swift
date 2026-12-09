@@ -24,6 +24,8 @@ final class AnalyzeUrl {
     private var encodedQuery: String?
     private var charset: String?
     private var method = "GET"
+    /// ⭐⭐⭐ URL 后缀 ,{headers} 里【明确】给了鉴权头（哪怕是空值）⇒ 宿主的「凭据记忆」不许覆盖 ⭐⭐⭐
+    private var optionAuthExplicit = false
     /// ⭐⭐⭐ **是不是 GET**（`RuleSession.ajax` 只对 GET 的失败重试 ⇒ POST 不重复副作用）⭐⭐⭐
     var isGET: Bool { method.caseInsensitiveCompare("GET") == .orderedSame }
     private var retry = 0
@@ -143,9 +145,15 @@ final class AnalyzeUrl {
         if let m = option["method"] as? String, m.caseInsensitiveCompare("POST") == .orderedSame { method = "POST" }
         switch option["headers"] {
         case let dict as [String: Any]:
-            for (k, v) in dict { headerMap.setHeader(k, RuleValue.jsString(v) ?? "") }
+            for (k, v) in dict {
+                headerMap.setHeader(k, RuleValue.jsString(v) ?? "")
+                if k.caseInsensitiveCompare("authorization") == .orderedSame { optionAuthExplicit = true }
+            }
         case let text as String:
-            for (k, v) in LenientJSON.stringMap(text) ?? [:] { headerMap.setHeader(k, v) }
+            for (k, v) in LenientJSON.stringMap(text) ?? [:] {
+                headerMap.setHeader(k, v)
+                if k.caseInsensitiveCompare("authorization") == .orderedSame { optionAuthExplicit = true }
+            }
         default:
             break
         }
@@ -332,7 +340,11 @@ final class AnalyzeUrl {
         let authKey = req.headers.keys.first { $0.caseInsensitiveCompare("authorization") == .orderedSame } ?? "authorization"
         let given = req.headers[authKey] ?? ""
         let trimmed = given.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty || given.count <= 8 {
+        if optionAuthExplicit {
+            // ⭐⭐⭐ 站方在 URL 后缀里【明确】给了鉴权头（哪怕是空值）⇒ 宿主不许覆盖、也不许记住 ⭐⭐⭐
+            //   七猫的签名把 AUTHORIZATION=（空）算进去 ⇒ 塞回登录 token 就「验签失败」
+            //   ⇒ 发现页七猫入口 / 目录 / 正文全部拿不到内容（build435 回归的真凶）
+        } else if trimmed.isEmpty || given.count <= 8 {
             if let saved = session.state.loginHeader.flatMap({ LenientJSON.stringMap($0) })?.first(where: {
                 $0.key.caseInsensitiveCompare("authorization") == .orderedSame
             })?.value, !saved.isEmpty {
