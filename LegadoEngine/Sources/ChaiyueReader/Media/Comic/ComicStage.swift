@@ -105,6 +105,9 @@ final class ComicTileView: UIView {
     let imageView = UIImageView()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let retryButton = UIButton(type: .system)
+    /// ⭐⭐⭐⭐⭐ **失败原因直接显示在格子里**（2026-12-10 · 真机「漫画一直转圈」）⭐⭐⭐⭐⭐
+    ///   ⇒ 原来只有一枚重试图标 ⇒ 用户只看到「转圈」不知道出了什么事
+    private let messageLabel = UILabel()
     var onRetry: (() -> Void)?
     private(set) var page: ComicPage?
 
@@ -132,9 +135,11 @@ final class ComicTileView: UIView {
         let y = min(bounds.midY, 180)
         spinner.center = CGPoint(x: bounds.midX, y: y)
         retryButton.frame = CGRect(x: bounds.midX - 30, y: y - 30, width: 60, height: 60)
+        let mw = min(bounds.width - 24, 320)
+        messageLabel.frame = CGRect(x: (bounds.width - mw) / 2, y: retryButton.frame.maxY + 6, width: mw, height: 52)
     }
 
-    func show(_ page: ComicPage, image: UIImage?, failed: Bool) {
+    func show(_ page: ComicPage, image: UIImage?, failed: Bool, message: String = "") {
         let fresh = self.page == page && imageView.image == nil && image != nil
         self.page = page
         if fresh {
@@ -147,6 +152,9 @@ final class ComicTileView: UIView {
         backgroundColor = image == nil ? .comicHolder : .clear
         retryButton.isHidden = image != nil || !failed
         if image == nil && !failed { spinner.startAnimating() } else { spinner.stopAnimating() }
+        // ⭐⭐⭐⭐⭐ 失败原因直接写在格子里（原来只有一枚重试图标）
+        messageLabel.text = message
+        messageLabel.isHidden = image != nil || message.isEmpty
     }
 }
 

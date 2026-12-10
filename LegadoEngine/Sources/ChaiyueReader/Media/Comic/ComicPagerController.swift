@@ -113,7 +113,7 @@ final class ComicPagerController: ComicStageController {
     private func configure(_ view: ComicPageView, _ slot: Slot) {
         switch slot {
         case .page(let page):
-            view.showPage(page, image: model.images.image(page), aspect: model.images.aspect(page), failed: model.images.failed(page))
+            view.showPage(page, image: model.images.image(page), aspect: model.images.aspect(page), failed: model.images.failed(page), message: model.images.failureMessage(page))
         case .status(let chapter, _):
             view.showStatus(chapter, state: model.chapters[chapter])
         }
@@ -181,7 +181,7 @@ final class ComicPagerController: ComicStageController {
 
     private func imageUpdated(_ page: ComicPage) {
         for view in [currentView, neighborView] where view.slot == .page(page) {
-            view.showPage(page, image: model.images.image(page), aspect: model.images.aspect(page), failed: model.images.failed(page))
+            view.showPage(page, image: model.images.image(page), aspect: model.images.aspect(page), failed: model.images.failed(page), message: model.images.failureMessage(page))
         }
     }
 
@@ -354,6 +354,8 @@ private final class ComicPageView: UIView, UIScrollViewDelegate {
     private let imageView = UIImageView()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let retryButton = UIButton(type: .system)
+    /// ⭐⭐⭐⭐⭐ **失败原因直接显示**（2026-12-10 · 真机「漫画一直转圈」）
+    private let messageLabel = UILabel()
     private let status = ComicStatusView()
     private var aspect: CGFloat = 4.0 / 3.0
     private var fittedSize: CGSize = .zero
@@ -388,6 +390,12 @@ private final class ComicPageView: UIView, UIScrollViewDelegate {
         retryButton.tintColor = .comicInk
         retryButton.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .touchUpInside)
         addSubview(retryButton)
+        messageLabel.font = .systemFont(ofSize: 12)
+        messageLabel.textColor = .comicInk
+        messageLabel.numberOfLines = 3
+        messageLabel.textAlignment = .center
+        messageLabel.isHidden = true
+        addSubview(messageLabel)
         status.onRetry = { [weak self] in self?.onRetry?() }
         addSubview(status)
 
@@ -405,6 +413,8 @@ private final class ComicPageView: UIView, UIScrollViewDelegate {
         super.layoutSubviews()
         spinner.center = CGPoint(x: bounds.midX, y: bounds.midY)
         retryButton.frame = CGRect(x: bounds.midX - 30, y: bounds.midY - 30, width: 60, height: 60)
+        let mw = min(bounds.width - 24, 320)
+        messageLabel.frame = CGRect(x: (bounds.width - mw) / 2, y: retryButton.frame.maxY + 6, width: mw, height: 52)
         status.frame = bounds
         if bounds.size != lastBounds {
             lastBounds = bounds.size
@@ -413,7 +423,7 @@ private final class ComicPageView: UIView, UIScrollViewDelegate {
         updateShadowPath()
     }
 
-    func showPage(_ page: ComicPage, image: UIImage?, aspect: CGFloat?, failed: Bool) {
+    func showPage(_ page: ComicPage, image: UIImage?, aspect: CGFloat?, failed: Bool, message: String = "") {
         let fresh = slot == .page(page) && imageView.image == nil && image != nil
         let newAspect = aspect ?? 4.0 / 3.0
         let reshape = abs(newAspect - self.aspect) > 0.001 || slot != .page(page)
@@ -430,6 +440,8 @@ private final class ComicPageView: UIView, UIScrollViewDelegate {
         imageView.backgroundColor = image == nil ? .comicHolder : .clear
         retryButton.isHidden = image != nil || !failed
         if image == nil && !failed { spinner.startAnimating() } else { spinner.stopAnimating() }
+        messageLabel.text = message
+        messageLabel.isHidden = image != nil || message.isEmpty
         if reshape {
             UIView.animate(withDuration: fresh ? 0.25 : 0, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 self.fit()

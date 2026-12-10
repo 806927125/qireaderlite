@@ -10,6 +10,7 @@
 //   ② 整文件包进 `#if os(iOS)`（漫画阅读器用满 UIKit ⇒ macOS/Linux 编不到 ⇒ 与本仓库其它 iOS 界面件一致）⭐⭐⭐
 //   ③ `MediaKindStyle.swift` 里 `BookMediaKind` 的三个成员升 public（宿主要用「漫画」角标与「开始看漫画」文案）⭐⭐⭐
 import SwiftUI
+import UIKit
 
 /// 漫画菜单：顶部书名与章节、底部页码滑杆与工具；菜单收起时显示页码小标
 struct ComicChrome: View {
@@ -125,6 +126,12 @@ struct ComicChrome: View {
                     } label: { Label("加入书架", icon: "plus") }
                 }
                 Button { model.refreshCurrent() } label: { Label("刷新本章", icon: "arrow.clockwise") }
+                // ⭐⭐⭐⭐⭐ **复制取图诊断**（2026-12-10 · 真机「漫客栈图片出不来」）⭐⭐⭐⭐⭐
+                //   ⇒ 图片出不来时，用户一键复制「URL + 结果 + 耗时 + 原因」粘给我们
+                //   ⇒ 不用再去翻「引擎日志」面板 ⇒ 排查从「来回猜」变成「一次定位」
+                Button {
+                    UIPasteboard.general.string = model.images.diagnosticsText
+                } label: { Label("复制取图诊断", icon: "doc.on.doc") }
             } label: {
                 Image(icon: "ellipsis")
                     .font(.system(size: 16, weight: .bold))

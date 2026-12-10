@@ -68,5 +68,20 @@ console.log('\n── ③ 取图超时必须比引擎的 30 秒更短 ──');
   ok(/failures\.insert\(page\)/.test(model), '③ 取图失败要记成失败（格子出现重试按钮，而不是一直转圈）');
 }
 
+console.log('\n── ④ 失败要看得见（格子写原因 + 一键复制诊断）──');
+{
+  ok(/diagnosticsText/.test(model), '④ 有可复制的取图诊断文本');
+  ok(/failureMessage/.test(model), '④ 有按页的失败原因');
+  ok(/note\(/.test(model), '④ 每张图都记一条诊断（成功/失败都记）');
+  // ⚠️ 菜单/格子两处都要先剥注释：注释里写着「复制取图诊断」⇒ 删掉菜单项也测不出来
+  const chrome = stripComments(read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicChrome.swift'));
+  ok(/复制取图诊断/.test(chrome) && /UIPasteboard/.test(chrome),
+     '④ 漫画「…」菜单里有一键复制取图诊断（用户不用翻日志面板）');
+  const stage = stripComments(read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStage.swift'));
+  ok(/messageLabel/.test(stage), '④ 格子里有失败原因标签（不只一枚重试图标）');
+  ok(/diagLines\.append\(line\)/.test(stripComments(model)),
+     '④ 诊断真的 append 进数组（不是有个空壳函数）');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail === 0 ? 0 : 1);

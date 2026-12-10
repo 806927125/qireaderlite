@@ -22,7 +22,11 @@ TMP="$(mktemp -d)"
 cp "$MODEL" "$TMP/model.bak"
 cp "$ANALYZE" "$TMP/analyze.bak"
 cp "$WEBBOOK" "$TMP/webbook.bak"
-restore() { cp "$TMP/model.bak" "$MODEL"; cp "$TMP/analyze.bak" "$ANALYZE"; cp "$TMP/webbook.bak" "$WEBBOOK"; }
+# ⚠️⚠️⚠️ **备份列表必须覆盖【每一个会被变异改到的文件】**（2026-12-10 实测踩坑）
+#   ⇒ 漏了 ComicChrome.swift ⇒ 变异 F 改完没还原 ⇒ **源码被留在变异态**（门禁基线当场变红）
+CHROME="LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicChrome.swift"
+cp "$CHROME" "$TMP/chrome.bak"
+restore() { cp "$TMP/model.bak" "$MODEL"; cp "$TMP/analyze.bak" "$ANALYZE"; cp "$TMP/webbook.bak" "$WEBBOOK"; cp "$TMP/chrome.bak" "$CHROME"; }
 trap 'restore; rm -rf "$TMP"' EXIT
 
 pass=0; fail=0
@@ -95,7 +99,29 @@ PY
 echo "▶ [⑤] 变异 D：失败不记成失败"
 run_mutation "变异 D" "「取图失败要记成失败（出重试按钮）」" "$TMP/mD.py"
 
-echo "▶ [⑥] 复原后必须恢复绿"
+cat > "$TMP/mE.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicModel.swift"
+s = open(p, encoding="utf-8").read()
+old = "diagLines.append(line)"
+assert old in s, "没找到诊断写入"
+open(p, "w", encoding="utf-8").write(s.replace(old, "_ = line // 变异：不再记录", 1))
+print("     （不再记录取图诊断 ⇒ 用户没法一键复制排查信息）")
+PY
+echo "▶ [⑥] 变异 E：不再记录取图诊断"
+run_mutation "变异 E" "「每张图都要记诊断」" "$TMP/mE.py"
+
+cat > "$TMP/mF.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicChrome.swift"
+s = open(p, encoding="utf-8").read()
+old = 'Label("复制取图诊断", icon: "doc.on.doc")'
+assert old in s, "没找到复制诊断菜单项"
+open(p, "w", encoding="utf-8").write(s.replace(old, 'Label("刷新本章", icon: "arrow.clockwise")', 1))
+print("     （菜单里没有一键复制诊断 ⇒ 用户还是得自己翻日志）")
+PY
+echo "▶ [⑦] 变异 F：删掉「复制取图诊断」菜单项"
+run_mutation "变异 F" "「漫画里必须能一键复制取图诊断」" "$TMP/mF.py"
+
+echo "▶ [⑧] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
   ok 0 "复原后门禁恢复绿"

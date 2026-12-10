@@ -224,7 +224,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
             guard let self, let src = model.source(page) else { return }
             model.images.retry(page, src: src)
         }
-        tile.show(page, image: model.images.image(page), failed: model.images.failed(page))
+        tile.show(page, image: model.images.image(page), failed: model.images.failed(page), message: model.images.failureMessage(page))
         canvas.addSubview(tile)
         tiles[page] = tile
         return tile
@@ -265,7 +265,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     private func imageUpdated(_ page: ComicPage) {
         guard let index = rows.firstIndex(of: .image(page)) else { return }
         let height = (width * (model.images.aspect(page) ?? Self.placeholderAspect)).rounded()
-        tiles[page]?.show(page, image: model.images.image(page), failed: model.images.failed(page))
+        tiles[page]?.show(page, image: model.images.image(page), failed: model.images.failed(page), message: model.images.failureMessage(page))
         if abs(height - heights[index]) > 0.5 { reload() }
     }
 

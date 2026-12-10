@@ -269,8 +269,52 @@ final class ComicImageStore {
         pump()
     }
 
+    // MARK: - 取图诊断
+
+    /// ⭐⭐⭐⭐⭐ **取图诊断**（2026-12-10 · 真机「漫客栈图片出不来」）⭐⭐⭐⭐⭐
+    ///   ⇒ 记下每张图的「URL + 结果 + 耗时 + 失败原因」
+    ///   ⇒ 漫画右上角「…」里一键复制 ⇒ 用户不用翻日志面板 ⇒ 粘过来就能定案
+    private let diagLock = NSLock()
+    private var diagLines: [String] = []
+    private var failureText: [ComicPage: String] = [:]
+
+    /// 最近 30 条取图诊断（可直接复制给人看）
+    var diagnosticsText: String {
+        let lines = diagLock.withLock { diagLines }
+        return lines.isEmpty ? "（还没有取图记录）" : lines.joined(separator: "\n")
+    }
+
+    /// 某页取图失败的说明（空 = 没失败）
+    func failureMessage(_ page: ComicPage) -> String {
+        diagLock.withLock { failureText[page] ?? "" }
+    }
+
+    private func note(_ line: String) {
+        diagLock.withLock {
+            diagLines.append(line)
+            if diagLines.count > 30 { diagLines.removeFirst(diagLines.count - 30) }
+        }
+    }
+
+    private static func stamp() -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f.string(from: Date())
+    }
+
+    private static func elapsed(_ began: Date) -> String {
+        String(format: "%.1fs", Date().timeIntervalSince(began))
+    }
+
+    /// 地址里的 `,{选项}`（请求头）去掉，只留可读的部分
+    private static func shortURL(_ raw: String) -> String {
+        let head = raw.components(separatedBy: ",{").first ?? raw
+        return head.count > 88 ? String(head.prefix(88)) + "…" : head
+    }
+
     func retry(_ page: ComicPage, src: String) {
         failures.remove(page)
+        diagLock.withLock { failureText[page] = nil }
         queue.removeAll { $0.0 == page }
         queue.insert((page, src), at: 0)
         onUpdate?(page)
@@ -282,6 +326,9 @@ final class ComicImageStore {
         cachedKeys = cachedKeys.filter { $0.chapter != chapter }
         aspects = aspects.filter { $0.key.chapter != chapter }
         failures = failures.filter { $0.chapter != chapter }
+        diagLock.withLock {
+            for key in failureText.keys where key.chapter == chapter { failureText.removeValue(forKey: key) }
+        }
         for (page, task) in tasks where page.chapter == chapter { task.cancel() }
         queue.removeAll { $0.0.chapter == chapter }
     }
@@ -306,11 +353,17 @@ final class ComicImageStore {
         let session = session
         tasks[page] = Task { [weak self] in
             var image: UIImage?
+            let began = Date()
             do {
                 // ===== 取图超时（2026-12-10 · 真机「漫画一直转圈出不来」）=====
                 //   引擎的 HTTP 超时是 30 秒 ⇒ 站方图床真卡住时，页面要空转 30 秒才报错
                 //   ⇒ 这里自己加一道 25 秒 ⇒ 超时即算失败 ⇒ 格子里出现【重试】按钮，不再无限转圈
                 let data = try await withTimeout(.seconds(25)) { try await session.imageData(src, chapter: page.chapter) }
+                // ⭐⭐⭐⭐⭐ **取图诊断**（2026-12-10 · 真机「漫客栈图片出不来」）⭐⭐⭐⭐⭐
+                //   ⇒ 每张图都记下「URL + 结果 + 耗时 + 失败原因」⇒ 右上角「…」一键复制
+                //   ⇒ 用户不用翻日志面板 ⇒ 粘过来就能定案（之前只能靠猜）
+                self?.note(Self.stamp() + " ✓ 成功 " + String(data.count) + " 字节 "
+                           + Self.elapsed(began) + " " + Self.shortURL(src))
                 // ⭐⭐⭐⭐⭐ **先把长宽比定下来**（只读图片头，不解码）（2026-12-08 用户：「漫画滑动一顿一顿的」）⭐⭐⭐⭐⭐
                 //   条漫的版面高度就是按图片比例算的 ⇒ 比例晚一点才知道 ⇒ 滑动中就得改内容高度
                 //   ⇒ UIScrollView 的 contentSize 在手指底下变 ⇒ **一顿一顿** ⭐⭐⭐
@@ -331,7 +384,15 @@ final class ComicImageStore {
                     // ⚠️ 万一系统解不了（返回 nil）⇒ 用原图兜底 ⭐⭐⭐
                     return decoded.preparingForDisplay() ?? decoded
                 }.value
-            } catch {}
+            } catch {
+                // ⭐⭐⭐⭐⭐ **失败也要记原因**（不然只有「转圈」没有「为什么」）⭐⭐⭐⭐⭐
+                let reason = error.localizedDescription
+                if let self {
+                    self.note(Self.stamp() + " ✗ 失败 " + Self.elapsed(began) + " " + reason
+                              + " " + Self.shortURL(src))
+                    self.diagLock.withLock { self.failureText[page] = reason }
+                }
+            }
             // ⚠️⚠️⚠️ **UIKit 只能在主线程动** ⇒ 控制器那边收到回调会设 imageView.image
             //   ⇒ 以前这个回调跑在【后台线程】⇒ 不顺、还可能崩 ⇒ 现在回主线程 ⭐⭐⭐
             await MainActor.run { self?.finish(page, image: image, cancelled: Task.isCancelled) }
