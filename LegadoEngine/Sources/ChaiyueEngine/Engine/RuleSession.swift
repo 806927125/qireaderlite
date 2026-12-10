@@ -208,9 +208,25 @@ final class RuleSession {
 
     // MARK: - 请求头
 
-    /// 书源请求头：支持 JS 生成，缺省补充 UA，按需合并登录头（仅 JSON 形式）
+    /// 书源请求头：支持 JS 生成，缺省补充 UA，按需合并登录头
+    ///
+    /// ⭐⭐⭐⭐⭐ **合并优先级（2026-12-11 真机「登录还是有 bug」根因）** ⭐⭐⭐⭐⭐
+    ///   **URL 后缀（`AnalyzeUrl` 后合，最明确）＞ 源级 header（源方自己算的，权威）＞ 登录头槽（宿主兜底）＞ UA 缺省**
+    ///   ⇒ 以前登录头槽【**最后**合】⇒ 槽里的**旧值**盖掉源方刚取到的**新 token**
+    ///     ⇒ 请求带着旧 token ⇒ 站方回 **403**
+    ///     ⇒ 而源方自己的面板仍显示「**Token:已就绪**」⇒ 看着像登录成功却读不到数据 ⭐⭐⭐
+    ///   ⇒ 与 build435 已确立的规则一致：「URL 后缀明确给了鉴权头 ⇒ 凭据不许覆盖」⭐⭐⭐
+    ///   ⇒ ⚠️ **登录头槽不再是「什么都吃」**：裸凭据形态**不注入**（没有头名 ⇒ 乱猜会把凭据发到错域名）
+    ///     ⇒ 站方自己的 header JS 用 `source.getLoginHeader()` 取（那是唯一知道站方要什么头的地方）⭐⭐⭐
     func headerMap(hasLoginHeader: Bool) throws -> [String: String] {
         var map: [String: String] = [:]
+        // ① 登录头槽【**先**】合 ⇒ 宿主的兜底底座（JSON 头表 / 头部行才变成请求头；裸凭据不注入）
+        var slotNames: [String] = []
+        if hasLoginHeader, let login = state.loginHeader {
+            for (k, v) in LoginHeaderShape.headerMap(login) { map.setHeader(k, v); slotNames.append(k) }
+        }
+        // ② 源级 header【**后**】合 ⇒ 源方自己算出来的值【优先】（同名头以源方为准，大小写不敏感）
+        var sourceNames: [String] = []
         if let header = source.header, !header.isBlank, !evaluatingHeader {
             var text = header
             if header.startsWith("@js:", ignoreCase: true) || header.startsWith("<js>", ignoreCase: true) {
@@ -222,13 +238,21 @@ final class RuleSession {
                 defer { evaluatingHeader = false }
                 text = AnalyzeUrl.stringify(try evalSourceJS(script))
             }
-            for (k, v) in LenientJSON.stringMap(text) ?? [:] { map.setHeader(k, v) }
+            for (k, v) in LenientJSON.stringMap(text) ?? [:] { map.setHeader(k, v); sourceNames.append(k) }
         }
+        // ③ UA 缺省（源方没给、槽也没给 ⇒ 用宿主的默认 UA）
         if !map.keys.contains(where: { $0.caseInsensitiveCompare("User-Agent") == .orderedSame }) {
             map["User-Agent"] = env.userAgent
         }
-        if hasLoginHeader, let login = state.loginHeader, let loginMap = LenientJSON.stringMap(login) {
-            for (k, v) in loginMap { map.setHeader(k, v) }
+        // ⭐⭐⭐ **碰撞告警**：槽里的同名头被源方盖掉了 ⇒ 若站方回 403 ⇒ 先怀疑「槽里是旧值」⭐⭐⭐
+        if !slotNames.isEmpty, !sourceNames.isEmpty {
+            if let hit = slotNames.first(where: { s in
+                sourceNames.contains { $0.caseInsensitiveCompare(s) == .orderedSame }
+            }) {
+                env.log(source.key,
+                        "⚠️ [登录头] 登录头槽里的「\(hit)」被源级 header 盖掉了（源方的值优先）"
+                        + "⇒ 若站方回 403 ⇒ 多半是槽里存着**旧值** ⇒ 重新登录 / 换 token 后再看")
+            }
         }
         return map
     }

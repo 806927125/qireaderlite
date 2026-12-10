@@ -30,10 +30,17 @@ ok(!TokenFingerprint.isBase64(quoted), "⭐ 带引号的 token 不是 base64（�
 ok(TokenFingerprint.describe(quoted).contains("带引号"), "describe 要点出「带引号」")
 ok(TokenFingerprint.verdict(quoted).contains("Token 格式错误"), "verdict 要点出站方会回「Token 格式错误」")
 
-// ── ③ JSON 化的 token（存进去时就被 JSON 编码过）───────────────
+// ── ③ ⭐⭐⭐ **JSON 对象 ≠ 带引号的 token**（2026-12-11 纠正）⭐⭐⭐⭐⭐
+//   · `{"token":"…"}` 是**头表**（引擎会把它当请求头注入）⇒ base64 判据**不适用**⭐⭐⭐
+//   · 真正「坏掉」的是**带引号的字符串**（`"…"`，见 ②）⇒ 那个才回「Token 格式错误」⭐⭐⭐
+//   ⇒ 以前这条门禁把两者混为一谈 ⇒ 宿主对**头表**误报「不是合法 base64」⇒ 误导排查 ⭐⭐⭐
 let jsonWrapped = "{\"token\":\"\(token)\"}"
-ok(!TokenFingerprint.isBase64(jsonWrapped), "⭐ JSON 包着的 token 不是 base64")
-ok(TokenFingerprint.verdict(jsonWrapped).contains("Token 格式错误"), "verdict 对 JSON 形态也说「Token 格式错误」")
+ok(!TokenFingerprint.isBase64(jsonWrapped), "⭐ JSON 包着的 token 不是 base64（字符串层面）")
+ok(TokenFingerprint.verdict(jsonWrapped).contains("不适用"), "⭐⭐⭐ JSON 形态 ⇒ verdict 不该说「Token 格式错误」（它是头表，会被注入）")
+ok(TokenFingerprint.verdict(quoted).contains("Token 格式错误"), "⭐ 带引号的 token ⇒ 才是「Token 格式错误」")
+// ⭐⭐⭐ 头部行形态（`Cookie: sessionid=…`）⇒ 也是头 ⇒ 同样不适用 base64 判据 ⭐⭐⭐
+ok(TokenFingerprint.verdict("Cookie: sessionid=abc").contains("不适用"), "⭐⭐⭐ 头部行形态 ⇒ 同样不该说「Token 格式错误」")
+ok(TokenFingerprint.verdict("Cookie: sessionid=abc").contains("请求头"), "⭐⭐⭐ 头部行形态 ⇒ verdict 说清「这是请求头」")
 
 // ── ④ 空 / 站方的 'none' 兜底 ─────────────────────────────────
 ok(!TokenFingerprint.isBase64(""), "空串不是 base64")

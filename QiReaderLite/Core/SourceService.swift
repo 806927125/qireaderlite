@@ -369,10 +369,22 @@ final class SourceService {
         //   ⇒ 站方对 token 的判定：非 base64 ⇒ **必然**回「Token 格式错误」⭐⭐⭐
         //   ⇒ **只在异常时打**（否则日志会被淹）⇒ 但真机一次就能定位 ⭐⭐⭐
         let lhNow = SourceVariables.loginHeader(for: source.bookSourceUrl)
-        if !lhNow.isEmpty, !TokenFingerprint.isBase64(lhNow) {
-            EngineLogPanel.shared.appendLog(
-                "⚠️ [\(op)] 登录头不是合法 base64（\(TokenFingerprint.describe(lhNow))）"
-                + "⇒ 站方会回「Token 格式错误」⭐⭐⭐")
+        if !lhNow.isEmpty {
+            // ⭐⭐⭐⭐⭐ **形态化**（2026-12-11 真机「登录还是有 bug」根因）⭐⭐⭐⭐⭐
+            //   登录头槽有**三种形态**（JSON 头表 / 头部行 / 裸凭据）⇒ **只有裸凭据**才谈 base64 ⭐⭐⭐
+            //   ⇒ 以前对头表也打「不是合法 base64 ⇒ 站方会回 Token 格式错误」⇒ **误导**
+            //     （站方回的是 **403** ⇒ 那句提示把人带偏 ⇒ 一直以为是 token 过期）⭐⭐⭐
+            if LoginHeaderShape.classify(lhNow) == .token {
+                if !TokenFingerprint.isBase64(lhNow) {
+                    EngineLogPanel.shared.appendLog(
+                        "⚠️ [\(op)] 登录头不是合法 base64（\(TokenFingerprint.describe(lhNow))）"
+                        + "⇒ 站方会回「Token 格式错误」⭐⭐⭐")
+                }
+            } else {
+                EngineLogPanel.shared.appendLog(
+                    "ℹ️ [\(op)] 登录头形态：\(LoginHeaderShape.describe(lhNow))"
+                    + "⇒ 头值会注入每个请求 ⇒ 若站方回 403 ⇒ 先查「头里的值是不是旧的」⭐⭐⭐")
+            }
         }
         // ⭐⭐⭐ **新引擎（自研 Swift 引擎）优先** —— 老引擎已被完全替换
         let raw = try await Self.invokeEngine(op, p, source: source)

@@ -45,7 +45,9 @@ console.log('── ① 引擎里有大小写不敏感的 setHeader / removeHead
 console.log('── ② 三个合并点都必须走 setHeader ──');
 {
   ok(rs.indexOf('map.setHeader(k, v)') !== -1, '② 源级 header 走 setHeader');
-  ok(rs.indexOf('for (k, v) in loginMap { map.setHeader(k, v) }') !== -1,
+  // ⚠️ 2026-12-11：登录头槽改走共享形态规则（LoginHeaderShape.headerMap）⇒ 槽的注入形态更多了
+  //   ⇒ 判据跟着改（**还是必须走 setHeader** ⇒ 大小写不敏感）⭐⭐⭐
+  ok(/for \(k, v\) in LoginHeaderShape\.headerMap\(login\).*map\.setHeader\(k, v\)/.test(rs),
      '② ⭐⭐⭐ 登录头槽走 setHeader（真凶就在这条）');
   ok(rs.indexOf('map[k] = v') === -1, '② RuleSession 里不再有大小写敏感的 map[k] = v');
   const suffixDict = 'headerMap.setHeader(k, RuleValue.jsString(v) ?? ' + DQ + DQ + ')';
@@ -69,9 +71,9 @@ console.log('── ④ 变异：把实现改坏 ⇒ 上面必须红 ──');
   const mNoRemove = http.split('removeValue(forKey: old)').join('()');
   ok(mNoRemove.indexOf('removeValue(forKey: old)') === -1,
      '④ 变异：setHeader 不删旧键 ⇒ ① 那条会红');
-  const mLogin = rs.split('for (k, v) in loginMap { map.setHeader(k, v) }')
-                    .join('for (k, v) in loginMap { map[k] = v }');
-  ok(mLogin.indexOf('for (k, v) in loginMap { map.setHeader(k, v) }') === -1
+  const mLogin = rs.split('for (k, v) in LoginHeaderShape.headerMap(login) { map.setHeader(k, v); slotNames.append(k) }')
+                    .join('for (k, v) in LoginHeaderShape.headerMap(login) { map[k] = v }');
+  ok(mLogin.indexOf('LoginHeaderShape.headerMap(login) { map.setHeader(k, v)') === -1
      && mLogin.indexOf('map[k] = v') !== -1,
      '④ 变异：登录头退回大小写敏感 ⇒ ② 那两条会红');
   const suffixDict = 'headerMap.setHeader(k, RuleValue.jsString(v) ?? ' + DQ + DQ + ')';

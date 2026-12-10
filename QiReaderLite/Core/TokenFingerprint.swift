@@ -39,18 +39,33 @@ enum TokenFingerprint {
     /// ⭐⭐⭐ **一行指纹**（**不含 token 内容**）⭐⭐⭐
     static func describe(_ raw: String?) -> String {
         guard let raw, !raw.isEmpty else { return "长度=0 （空 ⇒ 站方会回「请先登录」）" }
-        let quoted = raw.hasPrefix("\"") && raw.hasSuffix("\"")
-        let b64 = isBase64(raw)
-        var s = "长度=\(raw.count) base64=\(b64 ? "是" : "否")"
-        if quoted { s += " ⚠️**带引号**（站方会回「Token 格式错误」）" }
-        if !b64 && !quoted { s += " ⚠️**不是合法 base64**（站方会回「Token 格式错误」）" }
-        return s
+        switch LoginHeaderShape.classify(raw) {
+        case .jsonMap, .headerLines:
+            // ⇒ 不是裸 token ⇒ base64 / 「Token 格式错误」那套判据**不适用** ⭐⭐⭐
+            return LoginHeaderShape.describe(raw) + " ⇒ 不是裸 token ⇒ base64 判据不适用"
+        case .empty:
+            return "长度=0 （空 ⇒ 站方会回「请先登录」）"
+        case .token:
+            let quoted = raw.hasPrefix("\"") && raw.hasSuffix("\"")
+            let b64 = isBase64(raw)
+            var s = "长度=\(raw.count) base64=\(b64 ? "是" : "否")"
+            if quoted { s += " ⚠️**带引号**（站方会回「Token 格式错误」）" }
+            if !b64 && !quoted { s += " ⚠️**不是合法 base64**（站方会回「Token 格式错误」）" }
+            return s
+        }
     }
 
     /// ⭐⭐⭐ **一句话结论**（给日志用：直接说站方会怎么回）⭐⭐⭐
     static func verdict(_ raw: String?) -> String {
         guard let raw, !raw.isEmpty else { return "无 token ⇒ 站方会回「非法请求，请先登录」" }
-        if isBase64(raw) { return "token 形态正常 ⇒ 若站方仍报错 ⇒ 是 token 本身失效/签名不符" }
-        return "token 不是合法 base64 ⇒ 站方必然回「Token 格式错误」⭐⭐⭐"
+        switch LoginHeaderShape.classify(raw) {
+        case .jsonMap, .headerLines:
+            return "这是【请求头】（不是裸 token）⇒ 会注入每个请求 ⇒ base64 判据**不适用** ⇒ 站方 403 要查「头里的值对不对」"
+        case .token:
+            if isBase64(raw) { return "token 形态正常 ⇒ 若站方仍报错 ⇒ 是 token 本身失效/签名不符" }
+            return "token 不是合法 base64 ⇒ 站方必然回「Token 格式错误」⭐⭐⭐"
+        case .empty:
+            return "无 token ⇒ 站方会回「非法请求，请先登录」"
+        }
     }
 }

@@ -336,6 +336,13 @@ declare -a GATES=(
   # ⭐⭐⭐ **主线程门禁**（2026-10-25 真机闪退）：非 @MainActor 的函数碰 UIKit ⇒ 后台线程调到就崩
   "mainactor-ui-guard:test/mainactor-ui-guard.test.js"
   "real-timeout-guard:test/real-timeout-guard.test.js"
+  # ⭐⭐⭐⭐⭐ **登录头槽：形态 + 合并优先级**（2026-12-11 真机「登录还是有 bug」根因）⭐⭐⭐⭐⭐
+  #   症状：卷云漫记·书影篇 发现页 **403**，而源方面板显示「Token:已就绪 (245)」⇒ 看着像登录成功却读不到数据
+  #   根因三条叠加：① 登录头槽【最后】合 ⇒ 槽里**旧值**盖掉源方刚取到的**新 token**
+  #             ② 同一个槽**三套语义**（引擎只认 JSON 头表 / 宿主探针只认「名称: 值」行 / 诊断只认裸 token）
+  #             ③ 诊断不分形态 ⇒ 对头表误报「不是合法 base64」⇒ 把人带偏
+  #   这条门禁钉死：**源级 header 压过登录头槽** + 两份形态判定都在 + 探针与引擎同规则 + 诊断分形态
+  "login-header-merge-order:test/login-header-merge-order.test.js"
   # ⭐⭐⭐⭐⭐ **Linux 编译门禁**（改了 Core/ 沙盒却全绿 ⇒ 因为它**根本没被编过**）
   #   ⇒ 现在 swiftc 真编 + **链真引擎** ⇒ 3 秒抓到 ⇒ 不用等 5 分钟 CI
   "linux-compile:test/linux-compile-gate.test.js"
@@ -525,6 +532,25 @@ if git diff --quiet -- LegadoEngine/Sources/ LegadoEngine/Package.swift 2>/dev/n
 else
   printf "%-24s %-22s %s\n" "变异(引擎编译)" "⚠️ 跳过" "LegadoEngine/Sources/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
   SKIPPED+=("变异(引擎编译)")
+fi
+
+# ── 变异测试（shell 层）：⭐⭐⭐⭐⭐ **登录头槽：形态 + 合并优先级**（2026-12-11 真机「登录还是有 bug」）──
+#   ⇒ 四个变异 = 四种「把这次修复改回去」：槽挪回最后合 / 裸凭据也注入 / 探针自己解析 / 诊断不分形态
+#   ⇒ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
+if git diff --quiet -- LegadoEngine/ QiReaderLite/ test/ 2>/dev/null; then
+  if bash test/mutation-login-header-merge-order.sh > /tmp/mutation-lh.out 2>&1; then
+    printf "%-24s %-22s %s\n" "变异(登录头形态)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-lh.out | tail -1)"
+    MP="$(grep -oE '通过 [0-9]+' /tmp/mutation-lh.out | tail -1 | grep -oE '[0-9]+')"
+    TOTAL_PASS=$((TOTAL_PASS + ${MP:-0}))
+  else
+    printf "%-24s %-22s %s\n" "变异(登录头形态)" "❌ 有失败" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-lh.out | tail -1)"
+    grep -E "✗" /tmp/mutation-lh.out | head -5
+    TOTAL_FAIL=$((TOTAL_FAIL+1))
+    FAILED+=("变异(登录头形态)")
+  fi
+else
+  printf "%-24s %-22s %s\n" "变异(登录头形态)" "⚠️ 跳过" "LegadoEngine/ QiReaderLite/ test/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
+  SKIPPED+=("变异(登录头形态)")
 fi
 
 # ── Swift 原生层：swiftc 真编真跑（Core/ 是纯 Foundation → 沙盒里能跑）──

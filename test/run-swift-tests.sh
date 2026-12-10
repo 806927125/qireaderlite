@@ -273,7 +273,7 @@ echo
 echo "=== 编译 Core/TokenFingerprint.swift（swiftc 真编）==="
 mkdir -p "$TMP/tokenfp"
 cp test/token-fingerprint-test.swift "$TMP/tokenfp/main.swift"
-if ! "$SWIFTC" -O "$TMP/tokenfp/main.swift" QiReaderLite/Core/TokenFingerprint.swift -o "$TMP/tokenfp-test" 2>"$TMP/err4e.txt"; then
+if ! "$SWIFTC" -O "$TMP/tokenfp/main.swift" QiReaderLite/Core/TokenFingerprint.swift QiReaderLite/Core/LoginHeaderShape.swift -o "$TMP/tokenfp-test" 2>"$TMP/err4e.txt"; then
   echo "❌ 编译失败："
   cat "$TMP/err4e.txt" | head -30
   exit 1
@@ -391,6 +391,48 @@ if [ -f "$LEGADO_MODULES/LegadoCore.swiftmodule" ]; then
 else
   echo
   echo "⚠️  没找到 LegadoCore 模块 ⇒ 跳过「解锁态 ⇒ 分类」的门禁"
+fi
+
+# ── 第四组之七：**登录头槽的形态判定（引擎侧 ⇄ 宿主侧等价）**（2026-12-11 真机「登录还是有 bug」）────
+# ⭐⭐⭐⭐⭐ 同一个槽（cache_loginHeader_<源URL>）曾被**三套语义**解读 ⭐⭐⭐：
+#   引擎只认 JSON 头表 / 宿主探针只认「名称: 值」行 / 宿主诊断只认裸 token
+#   ⇒ 探针发的头 ≠ 真机请求的头 ⇒ 「自检说已登录、真机 403」⇒ 用户白折腾 ⭐⭐⭐
+# ⇒ 这组门禁把**两份实现同时编译、跑同一份语料、逐字比对** ⇒ 不会各改各的 ⭐⭐⭐
+echo
+echo "=== 登录头槽形态：引擎侧 ⇄ 宿主侧等价（swiftc 真编）==="
+mkdir -p "$TMP/shape"
+cp test/login-header-shape-test.swift "$TMP/shape/main.swift"
+if ! "$SWIFTC" -O "$TMP/shape/main.swift" \
+      LegadoEngine/Sources/ChaiyueEngine/Support/LoginHeaderShape.swift \
+      LegadoEngine/Sources/ChaiyueEngine/Support/LenientJSON.swift \
+      LegadoEngine/Sources/ChaiyueEngine/Support/Strings.swift \
+      -o "$TMP/shape-engine" 2>"$TMP/err_shape_engine.txt"; then
+  echo "❌ 引擎侧编译失败："
+  cat "$TMP/err_shape_engine.txt" | head -30
+  exit 1
+fi
+if ! "$SWIFTC" -O "$TMP/shape/main.swift" \
+      QiReaderLite/Core/LoginHeaderShape.swift \
+      -o "$TMP/shape-host" 2>"$TMP/err_shape_host.txt"; then
+  echo "❌ 宿主侧编译失败："
+  cat "$TMP/err_shape_host.txt" | head -30
+  exit 1
+fi
+"$TMP/shape-engine" | tee "$TMP/out_shape_engine.txt"
+rcS=${PIPESTATUS[0]}
+[ $rcS -ne 0 ] && rc=$rcS
+_sum "$TMP/out_shape_engine.txt"
+"$TMP/shape-host" > "$TMP/out_shape_host.txt"
+rcS2=$?
+[ $rcS2 -ne 0 ] && rc=$rcS2
+if diff -q "$TMP/out_shape_engine.txt" "$TMP/out_shape_host.txt" >/dev/null 2>&1; then
+  echo "  ✓ ⭐⭐⭐⭐⭐ 引擎侧与宿主侧的两份形态判定【逐字相同】⇒ 探针与真机用同一套规则"
+  SP=$((SP + 1))
+else
+  echo "  ✗ ⭐⭐⭐⭐⭐ 引擎侧与宿主侧的两份形态判定【不一致】⇒ 探针与真机会算出不同的头"
+  echo "--- 差异（前 20 行）---"
+  diff "$TMP/out_shape_engine.txt" "$TMP/out_shape_host.txt" | head -20
+  SF=$((SF + 1))
 fi
 
 # ⚠️ 汇总行必须**只有一行**、且是**合并后的总数** ——

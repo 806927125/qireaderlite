@@ -220,9 +220,14 @@ enum LoginStatus {
         // ⭐⭐⭐⭐⭐ **站方的 token 走【loginHeader 槽】**（栖阅机制：自动注入每次请求）⭐⭐⭐⭐⭐
         //   ⇒ 不带 ⇒ 服务器不认 ⇒ 假「未登录」⇒ 2026-12-05 实锤的又一处 ⭐⭐⭐⭐⭐
         // ⚠️ `loginHeader(for:)` 返回的是**非可选** String ⇒ 不能写 `if let`（CI 编译错）
+        // ⭐⭐⭐⭐⭐ **注入规则必须与引擎一致**（2026-12-11 真机「登录还是有 bug」根因）⭐⭐⭐⭐⭐
+        //   以前这里**自己**解析（`LegadoCompat.parseLoginHeader` ⇒ 只认「名称: 值」行）
+        //   ⇒ 而引擎只认 **JSON 头表** ⇒ **探针发的头 ≠ 真机请求的头** ⭐⭐⭐
+        //   ⇒ ⇒ 探针说「已登录」而真机 403 ⇒ 用户只会怀疑自己的 token 过期 ⇒ 白折腾 ⭐⭐⭐
+        //   ⇒ 现在两边都走 `LoginHeaderShape.headerMap`（**同一套规则**）⭐⭐⭐
         let lh = SourceVariables.loginHeader(for: source.bookSourceUrl)
         if !lh.isEmpty {
-            for (name, value) in LegadoCompat.parseLoginHeader(lh) {
+            for (name, value) in LoginHeaderShape.headerMap(lh) {
                 if name.lowercased() == "cookie" {
                     // ⭐⭐⭐ Cookie 头要**合并**（站方 token 可能就是一条 Cookie）⭐⭐⭐
                     let merged = cookie.isEmpty ? value : (cookie + "; " + value)

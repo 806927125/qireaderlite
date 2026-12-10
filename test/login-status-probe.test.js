@@ -95,8 +95,12 @@ console.log('\n── ④ 404/405 ⇒ 不适用（不许谎报）──');
      '④ ⭐ 面板认这个分支（跳过独立验证，不报「未登录」）');
   ok(/SourceVariables\.loginHeader\(for: source\.bookSourceUrl\)/.test(status),
      '④ ⭐ 独立验证带站方 loginHeader（不然服务器不认 ⇒ 假「未登录」）');
-  ok(/LegadoCompat\.parseLoginHeader\(lh\)/.test(status),
-     '④ ⭐ 解析成头名/头值（Cookie 头要合并）');
+  // ⭐⭐⭐ 2026-12-11：探针的注入规则必须与**引擎**一致（否则「自检说 OK、真机 403」）⭐⭐⭐
+  //   以前探针自己解析（只认「名称: 值」行）⇒ 与引擎（只认 JSON 头表）**不是同一套头** ⭐⭐⭐
+  ok(/LoginHeaderShape\.headerMap\(lh\)/.test(status),
+     '④ ⭐⭐⭐ 探针用与引擎同一套注入规则（LoginHeaderShape.headerMap）');
+  ok(!/LegadoCompat\.parseLoginHeader\(lh\)/.test(status),
+     '④ ⭐⭐⭐ 探针不许再自己解析（那会与引擎算出不同的头 ⇒ 假「已登录」）');
 }
 
 console.log('\n── ⑤ 拿不到服务器地址 ⇒ 结论退回站方自检 ──');
