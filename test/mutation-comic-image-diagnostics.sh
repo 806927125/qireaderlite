@@ -145,7 +145,19 @@ PY
 echo "▶ [⑨] 变异 H：非图片响应不打正文"
 run_mutation "变异 H" "「非图片响应必须打正文」" "$TMP/mH.py"
 
-echo "▶ [⑩] 复原后必须恢复绿"
+cat > "$TMP/mI.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueEngine/Engine/WebBook.swift"
+s = open(p, encoding="utf-8").read()
+old = "if let bare = try? Self.fetchBareImage(url, session: session), Self.looksLikeImage(bare) {"
+assert old in s, "没找到裸请求兜底"
+new = "if let bare: Data = nil, Self.looksLikeImage(bare) {"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     （不兜底 ⇒ 站方图床拒了带头的请求时，图片就一直出不来）")
+PY
+echo "▶ [⑩] 变异 I：不兜底裸请求"
+run_mutation "变异 I" "「不是图必须换裸请求再试」" "$TMP/mI.py"
+
+echo "▶ [⑪] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
   ok 0 "复原后门禁恢复绿"

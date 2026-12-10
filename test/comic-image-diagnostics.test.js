@@ -97,5 +97,15 @@ console.log('\n── ⑤ Cookie 不许跨站串 + 非图片响应要打日志 �
      '⑤ 响应不是图片时进分支（把正文打进日志 ⇒ 云存储报错里能看到它实际要的路径）');
 }
 
+console.log('\n── ⑥ 不是图 ⇒ 裸请求兜底 ──');
+{
+  const web = stripComments(read('LegadoEngine/Sources/ChaiyueEngine/Engine/WebBook.swift'));
+  ok(/fetchBareImage/.test(web), '⑥ 有「裸请求取图」（不带书源头/Cookie/登录头）');
+  ok(/headerMapF: \["User-Agent": session\.env\.userAgent\], hasLoginHeader: false/.test(web),
+     '⑥ 裸请求只带 UA（不要书源请求头、不要登录头）');
+  ok(/if let bare = try\? Self\.fetchBareImage\(url, session: session\), Self\.looksLikeImage\(bare\)/.test(web),
+     '⑥ 第一次拿回的不是图 ⇒ 自动换裸请求再试一次（真机 449 字节就是这么来的）');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail === 0 ? 0 : 1);

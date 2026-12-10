@@ -245,7 +245,7 @@ public final class WebBook: Sendable {
             //   站方图床卡住时，页面一直转圈、无法区分「网络不行」还是「解码失败」=>
             //   现在取图的请求、字节数、失败原因都进日志（日志面板里直接能看到）=> 一次真机实测就能定案
             session.env.log(session.source.key, "[图片] 请求 " + String(url.prefix(120)))
-            let data: Data
+            var data: Data
             do {
                 data = try analyzeUrl.getByteArray()
             } catch {
@@ -258,12 +258,30 @@ public final class WebBook: Sendable {
             if !Self.looksLikeImage(data) {
                 let head = String(decoding: data.prefix(240), as: UTF8.self)
                 session.env.log(session.source.key, "[图片] 响应不是图片 ⇒ 正文头 = " + head)
+                // ⭐⭐⭐⭐⭐ **裸请求兜底**（2026-12-10 真机 449 字节 ⇒ 换一次不带任何头的请求）⭐⭐⭐⭐⭐
+                //   公共图床（oss.mkzcdn.com 这类）不需要书源的任何头 ⇒ 带头的请求被拒时，裸请求反而能出图
+                //   ⇒ 只在【第一次拿回来的不是图】时才重试 ⇒ 正常情况零额外流量
+                if let bare = try? Self.fetchBareImage(url, session: session), Self.looksLikeImage(bare) {
+                    session.env.log(session.source.key, "[图片] 裸请求兜底成功 " + String(bare.count) + " 字节")
+                    data = bare
+                } else {
+                    session.env.log(session.source.key, "[图片] 裸请求兜底也没拿到图")
+                }
             }
             let bookSource = session.source.bookSource
             let script = isContent ? bookSource?.ruleContent?.imageDecode : bookSource?.coverDecodeJs
             guard let js = script, !js.isBlank else { return data }
             return Self.bytes(from: try session.evalSourceJS(js, extra: ["src": url], result: data)) ?? data
         }
+    }
+
+    /// ⭐⭐⭐⭐⭐ **裸请求取图**（2026-12-10 真机「漫客栈图片出不来」兜底）⭐⭐⭐⭐⭐
+    ///   只带 UA：不要书源的请求头、不要 CookieJar 的 cookie、不要登录头槽
+    ///   ⇒ 公共图床不需要任何自定义头 ⇒ 带头的请求被图床拒（真机 449 字节）时，它反而能出图
+    private static func fetchBareImage(_ url: String, session: RuleSession) throws -> Data {
+        let analyze = try AnalyzeUrl(url, baseUrl: session.source.key, session: session, ruleData: RuleData(),
+                                     headerMapF: ["User-Agent": session.env.userAgent], hasLoginHeader: false)
+        return try analyze.getByteArray()
     }
 
     /// 判断字节是不是常见图片格式（JPEG / PNG / GIF / BMP / WEBP）
