@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// 搜索页：与发现页/书源页**同一套玻璃设计**（2026-12-10 用户：「搜索页面的 ui 没适配」）
+///
+/// ⭐⭐⭐⭐⭐ **结构照抄发现页（DiscoverView）** ⭐⭐⭐⭐⭐
+///   · `PageBackdrop()` 壁纸打底
+///   · **只有一个 ScrollView**，搜索框是它的第一项 ⇒ 搜索框**只渲染一处**
+///     （发现页踩过的坑：两处各放一份 ⇒ 打字时 TextField 被销毁重建 ⇒ 键盘被关、字被清空）
+///   · 放输入框的玻璃必须 `noMaterial: true`（Material 会打断输入法组合）
+///   · 左右留白加在**内容**上，不加在 ScrollView 上 ⇒ 滚动条贴屏幕边缘
+///   · 结果用 `LazyVStack` + 玻璃卡片（`BookRow` 自带 `glassCard`）
+///     ⇒ 不用 `List` 了（以前得靠 `listRowBackground(Color.clear)` 硬压玻璃卡片）
+///   · 书源选择做成**带文字的玻璃胶囊**（不再是裸图标）
+///
+/// ⚠️ **搜索逻辑一字未动**：并发搜全部书源、`BookDedup` 去重、按书源顺序排序、错误文案都原样保留。
 struct SearchView: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var library: LibraryStore
@@ -18,10 +31,14 @@ struct SearchView: View {
     @Namespace private var zoomNS
 
     var body: some View {
-        VStack(spacing: 0) {
-            bar
-            Divider()
-            content
+        ZStack {
+            PageBackdrop()
+
+            // ⚠️ 这里【不加】.padding(.horizontal) ⇒ 滚动条贴屏幕边缘（发现页的教训）
+            ScrollView {
+                searchBar
+                content
+            }
         }
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
@@ -32,63 +49,167 @@ struct SearchView: View {
         }
     }
 
-    private var bar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.sub)
-                TextField("书名或作者", text: $keyword)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                if !keyword.isEmpty {
-                    Button { keyword = ""; results = []; searched = false } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.sub.opacity(0.5))
+    // MARK: - 搜索栏
+
+    private var searchBar: some View {
+        VStack(spacing: 10) {
+            searchField
+            HStack(spacing: 10) {
+                sourceCapsule
+                Spacer(minLength: 0)
+                searchButton
+            }
+            .padding(.horizontal, 14)
+            progressLine
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+    }
+
+    /// ⭐⭐⭐⭐⭐ **大搜索框**（玻璃胶囊，**不许带 Material**）⭐⭐⭐⭐⭐
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.sub)
+            TextField("书名或作者", text: $keyword)
+                .font(.system(size: 15))
+                .foregroundStyle(Theme.ink)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !keyword.isEmpty {
+                Button {
+                    keyword = ""
+                    results = []
+                    searched = false
+                    statusText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.sub.opacity(0.6))
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        // ⭐⭐⭐⭐⭐ **无 Material 版**（发现页同款：Material 会跟着动画背景重采样 ⇒ 打断输入法组合）⭐⭐⭐⭐⭐
+        .glassCapsule(noMaterial: true)
+        .padding(.horizontal, 14)
+    }
+
+    /// ⭐⭐⭐⭐⭐ **书源选择：带文字的玻璃胶囊**（原来是裸图标 ⇒ 跟别的页不像）⭐⭐⭐⭐⭐
+    private var sourceCapsule: some View {
+        Menu {
+            Button("全部书源") { sourceId = nil }
+            ForEach(sources.enabled) { s in
+                Button {
+                    sourceId = s.bookSourceUrl
+                } label: {
+                    if sourceId == s.bookSourceUrl {
+                        Label(s.name, systemImage: "checkmark")
+                    } else {
+                        Text(s.name)
                     }
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(Theme.sub.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-
-            SourcePicker(selection: $sourceId, allowAll: true)
-
-            Button {
-                Task { await run() }
-            } label: {
-                if busy { ProgressView().scaleEffect(0.7).frame(width: 34) }
-                else { Text("搜").font(.headline).frame(width: 34) }
+        } label: {
+            HStack(spacing: 4) {
+                Text(currentSourceName)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
             }
-            .disabled(busy || keyword.trimmingCharacters(in: .whitespaces).isEmpty)
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .glassCapsule()
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Theme.card)
     }
 
+    /// 当前选中的书源名（没选 = 全部书源）
+    private var currentSourceName: String {
+        guard let id = sourceId, let s = sources.source(id: id) else { return "全部书源" }
+        return s.name
+    }
+
+    /// 搜索按钮（回车也能搜 ⇒ 这个只是给习惯点按钮的人）
+    private var searchButton: some View {
+        Button {
+            Task { await run() }
+        } label: {
+            HStack(spacing: 5) {
+                if busy {
+                    ProgressView().scaleEffect(0.55).frame(width: 13, height: 13)
+                } else {
+                    Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold))
+                }
+                Text("搜索").font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .glassCapsule()
+        }
+        .buttonStyle(Pressable())
+        .disabled(busy || keyword.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
+    /// 已有结果时的「还在搜」提示（**不遮挡结果**）
+    @ViewBuilder
+    private var progressLine: some View {
+        if busy, !results.isEmpty {
+            HStack(spacing: 6) {
+                ProgressView().scaleEffect(0.5).frame(width: 12, height: 12)
+                Text("搜索中…").font(.system(size: 12)).foregroundStyle(Theme.sub)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+        }
+    }
+
+    // MARK: - 内容
+
+    /// ⚠️ 左右留白加在**内容**上（不加在 ScrollView 上 ⇒ 滚动条贴边）
     @ViewBuilder
     private var content: some View {
         if busy && results.isEmpty {
-            Spacer().overlay(ProgressView("搜索中…"))
+            VStack(spacing: 10) {
+                ProgressView()
+                Text("搜索中…").font(.system(size: 13)).foregroundStyle(Theme.sub)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 60)
         } else if !statusText.isEmpty && results.isEmpty {
             ErrorHint(message: statusText)
+                .padding(.horizontal, 14)
+                .padding(.top, 40)
         } else if !searched {
             EmptyHint(icon: "magnifyingglass", title: "搜点什么",
                       subtitle: "单个书源搜得快；选「全部书源」会并发搜所有启用的源并去重")
+                .padding(.top, 40)
         } else if results.isEmpty {
             EmptyHint(icon: "questionmark.folder", title: "没搜到书",
                       subtitle: "换个关键词，或者换个书源试试")
+                .padding(.top, 40)
         } else {
-            List(BookDedup.unique(results)) { b in
-                Button { pickedBook = b } label: { BookRow(book: b) }
-                    .buttonStyle(.plain)
-                    .pageZoomSource(b.id, in: zoomNS)
-                    // BookRow 是玻璃卡片，List 默认行背景会压住它
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
+            LazyVStack(spacing: 12) {
+                ForEach(Array(BookDedup.unique(results).enumerated()), id: \.element.id) { i, b in
+                    Button { pickedBook = b } label: { BookRow(book: b) }
+                        .buttonStyle(.plain)
+                        .pageZoomSource(b.id, in: zoomNS)
+                        // ⭐ 卡片逐个入场（发现页同一套动效，不新增语言）
+                        .cardAppear(i)
+                }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(Color.clear)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 24)
         }
     }
+
+    // MARK: - 搜索
 
     private func run() async {
         let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
