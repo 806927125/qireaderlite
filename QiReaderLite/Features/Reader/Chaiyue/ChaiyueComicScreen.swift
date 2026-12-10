@@ -41,6 +41,9 @@ struct ChaiyueComicScreen: View {
     ///   柴阅的 `ComicImageStore` 是 `catch {}` ⇒ **取图失败连原因都被吞掉** ⇒ 用户只能看转圈 ⭐⭐⭐
     ///   ⇒ 这里用 `ChaiyueComicProbe`（**与漫画页同一条链**）自检一次 ⇒ 把原因说成人话 ⭐⭐⭐
     @State private var imageDiagnostic: String?
+    /// ⭐⭐⭐⭐⭐ **退出时问一句「是否加入书架」**（2026-12-10 用户：「退出阅读要弹出是否加入书架」）⭐⭐⭐⭐⭐
+    ///   ⇒ 已经在书架上的不打扰；没在架上的才问 ⇒ 选「加入」后继续退出并写回进度 ⭐⭐⭐
+    @State private var pendingAddToShelf = false
 
     var body: some View {
         ZStack {
@@ -85,6 +88,16 @@ struct ChaiyueComicScreen: View {
         .onChange(of: host?.app.media) { _, newValue in
             if newValue == nil, host != nil { close() }
         }
+        // ⭐⭐⭐⭐⭐ **退出时问「是否加入书架」**（2026-12-10 用户要求）⭐⭐⭐⭐⭐
+        .alert("加入书架", isPresented: $pendingAddToShelf) {
+            Button("加入书架") {
+                library.add(book)   // ⭐ 先入架 ⇒ 下面的进度回写才有地方落
+                finishClose()
+            }
+            Button("暂不") { finishClose() }
+        } message: {
+            Text("《\(book.name)》还不在书架里，要加进去吗？（会一并记住你读到哪一页）")
+        }
         // ⭐⭐⭐⭐⭐ **取图自检的提示条**（一句话说清「为什么图出不来」）⭐⭐⭐⭐⭐
         .overlay(alignment: .top) {
             if let imageDiagnostic {
@@ -108,10 +121,10 @@ struct ChaiyueComicScreen: View {
     private func prepare() {
         guard host == nil, errorText == nil else { return }
         // ⭐⭐⭐⭐⭐ **准备阶段日志**（2026-11-28 · 真机「点开始阅读闪退」取证）⭐⭐⭐⭐⭐
-        engineLog("[柴阅阅读器] 漫画 prepare 开始 · 书=\(book.name) · 目录=\(chapters.count) 章")
+        engineLog("[流光阅读器] 漫画 prepare 开始 · 书=\(book.name) · 目录=\(chapters.count) 章")
         let source = sources.source(id: book.origin)
         let progress = library.item(for: book.id)?.lastChapterIndex ?? 0
-        engineLog("[柴阅阅读器] 取到源=\(source?.bookSourceName ?? "(无)") · 轻阅进度章=\(progress)")
+        engineLog("[流光阅读器] 取到源=\(source?.bookSourceName ?? "(无)") · 轻阅进度章=\(progress)")
         let h = ChaiyueReaderHost(book: book,
                                   chapters: chapters,
                                   start: start,
@@ -148,6 +161,17 @@ struct ChaiyueComicScreen: View {
 
     @MainActor
     private func close() {
+        // ⭐⭐⭐⭐⭐ **退出时问一句「是否加入书架」**（2026-12-10 用户要求）⭐⭐⭐⭐⭐
+        if !library.contains(book) {
+            pendingAddToShelf = true
+            return
+        }
+        finishClose()
+    }
+
+    /// ⭐⭐⭐ 真正退出（进度回写 + 收起）
+    @MainActor
+    private func finishClose() {
         // ⭐⭐⭐ 进度回写：柴阅的 `MediaSession` 已经把进度写进柴阅的书架仓
         //   ⇒ 这里把它搬回轻阅的书库（轻阅的书库才是主数据）⭐⭐⭐
         host?.writeBackProgress(to: library)

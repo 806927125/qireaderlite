@@ -159,7 +159,7 @@ final class ChaiyueHostLibrary: ChaiyueReaderLibrary {
     /// ⚠️ 柴阅里只有开了 `eventListener` 的源才会走到这里；
     ///   轻阅没有这条通道 ⇒ **只记一条日志**（不假装支持）⭐⭐⭐
     func callBack(_ event: SourceCallBackEvent, book: LegadoEngineHost.BookModel, chapter: LegadoEngineHost.ChapterModel?) {
-        engineLog("[柴阅阅读器] 书源事件 \(event.rawValue) · 《\(book.name)》")
+        engineLog("[流光阅读器] 书源事件 \(event.rawValue) · 《\(book.name)》")
     }
 }
 
@@ -225,11 +225,11 @@ final class ChaiyueReaderHost {
         //   ⇒ 包内（柴阅阅读器）打的日志 ⇒ 落到宿主的「引擎日志」面板 ⇒ **App 内就能看**
         //     ⇒ 不需要用户去导 .ips ⇒ 下一轮就能定位到崩在哪一步 ⭐⭐⭐
         ChaiyueLogBridge.sink = { message in
-            engineLog("[柴阅阅读器] \(message)")
+            engineLog("[流光阅读器] \(message)")
         }
-        engineLog("[柴阅阅读器] 准备 host · 书=\(book.name) · 目录=\(chapters.count) 章 · 模式=\(mode) · 轻阅进度=\(progressIndex)")
+        engineLog("[流光阅读器] 准备 host · 书=\(book.name) · 目录=\(chapters.count) 章 · 模式=\(mode) · 轻阅进度=\(progressIndex)")
         self.library = ChaiyueHostLibrary()
-        engineLog("[柴阅阅读器] host 的仓已建（书架/书源/章节缓存/图片缓存）")
+        engineLog("[流光阅读器] host 的仓已建（书架/书源/章节缓存/图片缓存）")
 
         // ── ① 书源：轻阅的源 → 柴阅的源（写进柴阅的书源仓）─────────────
         //    ⚠️ 必须先写进去 ⇒ 阅读页的「登录」按钮（`sources.source(for:)`）才认得这个源 ⭐⭐⭐
@@ -307,7 +307,7 @@ final class ChaiyueReaderHost {
         }
         // ⚠️ 最后一道夹紧：起始章号必须在合法范围内（2026-11-28）
         if !chapters.indices.contains(startIndex) { startIndex = chapters.isEmpty ? -1 : 0 }
-        engineLog("[柴阅阅读器] 起始章号 = \(startIndex)（整表口径，共 \(chapters.count) 章）")
+        engineLog("[流光阅读器] 起始章号 = \(startIndex)（整表口径，共 \(chapters.count) 章）")
 
         // ── ⑤ 书：轻阅的书 → 柴阅的书（带上进度）──────────────────────
         //    ⚠️ **必须是 `var`**：下面还要写 `totalChapterNum` / `durChapterTitle`（CI28 实锤）⭐⭐⭐
@@ -328,9 +328,9 @@ final class ChaiyueReaderHost {
         //   会构造 `LocalVoiceStore()` ⇒ 语音包下载器 ⇒ 它的后台队列上的隔离擦除 thunk 炸 ⭐⭐⭐
         // ⇒ **build337 已把它改成懒加载**（`app.voiceStore` 第一次用到才造）⭐⭐⭐
         // ⇒ 这两条日志是为了**万一还崩**，能一眼看出崩在不在 AppModel 构造里 ⭐⭐⭐
-        engineLog("[柴阅阅读器] 造 AppModel（默认参数里已不含语音包下载器）…")
+        engineLog("[流光阅读器] 造 AppModel（默认参数里已不含语音包下载器）…")
         app = AppModel(library: library)
-        engineLog("[柴阅阅读器] AppModel 已建")
+        engineLog("[流光阅读器] AppModel 已建")
         self.chaiyueBook = chaiyueBook
         // ⚠️ 用柴阅的 `openReader` 而不是自己造 `ReaderLaunch`：
         //   · 它会按**书架里的最新记录**取书（带进度）⇒ 不会丢掉「读到哪了」⭐⭐⭐

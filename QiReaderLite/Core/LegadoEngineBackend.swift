@@ -178,16 +178,16 @@ final class LegadoEngineBackend {
             let rawFilterCount = nSelect + nToggle + nButton
             var diag: [String: String] = [:]
             diag["分类总数"] = "\(kinds.count)"
-            diag["筛选项总数(柴阅原始)"] = "\(rawFilterCount)"
+            diag["筛选项总数(引擎原始)"] = "\(rawFilterCount)"
             diag["类型分布"] = byType.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " ")
             diag["适配后分类数"] = "\(norm.kinds.count)"
             diag["适配后筛选数"] = "\(norm.filters.count)"
             if norm.filters.count > 0 {
                 diag["判定"] = "正常（有筛选栏）"
             } else if rawFilterCount > 0 {
-                diag["判定"] = "★ 柴阅返回了筛选项，但适配层丢了 ⇒ 宿主/引擎侧"
+                diag["判定"] = "★ 引擎返回了筛选项，但适配层丢了 ⇒ 宿主/引擎侧"
             } else {
-                diag["判定"] = "★ 柴阅没返回任何筛选项 ⇒ 站方（书源侧）没输出筛选栏"
+                diag["判定"] = "★ 引擎没返回任何筛选项 ⇒ 站方（书源侧）没输出筛选栏"
             }
             out["__diag"] = diag
             let summary = diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
@@ -442,7 +442,7 @@ final class LegadoEngineBackend {
             do {
                 let info = try await LegadoEngineHost.Diagnostics.probe(url: ruleUrl, source: parsed, environment: env)
                 var out: [String: Any] = info
-                out["说明"] = "诊断走柴阅引擎（2026-11-21 换装）"
+                out["说明"] = "诊断走流光引擎"
                 return out
             } catch {
                 return ["请求URL": ruleUrl, "错误": String(describing: error)]

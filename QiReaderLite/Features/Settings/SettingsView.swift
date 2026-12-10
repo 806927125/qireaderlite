@@ -285,5 +285,5 @@ struct SettingsView: View {
 
 /// 引擎版本号（2026-11-19：引擎整个换成 `LegadoEngine`）
 enum EngineInfo {
-    static let version = "LegadoEngine · Legado 3.0 语义（六阅 iOS 逆向重建）"
+    static let version = "流光引擎 · 标准书源语义（iOS 重建）"
 }

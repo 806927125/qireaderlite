@@ -83,7 +83,7 @@ struct SourceVariablesSheet: View {
             Text("站方变量（线路 / 服务器 / token）")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.field)
-            Text("⭐ Legado 的「源变量」：**一整串**。聚合源把服务器地址存这儿（默认线路不通时详情页会逐条试 8 条，很慢 ⇒ 把 server 改成一条通的线路）；token / 凭据也放这儿。")
+            Text("⭐ 流光引擎的「源变量」：**一整串**。聚合源把服务器地址存这儿（默认线路不通时详情页会逐条试 8 条，很慢 ⇒ 把 server 改成一条通的线路）；token / 凭据也放这儿。")
                 .font(.caption2).foregroundStyle(palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // ⭐⭐⭐ **用 LimitedTextEditor**（不是 TextEditor）
@@ -103,7 +103,7 @@ struct SourceVariablesSheet: View {
                     .stroke(palette.separator, lineWidth: 0.5))
             // ⚠️ 空的时候**说清为什么空**（2026-10-24 真机：空框让人以为是 App 坏了）
             if variableText.isEmpty {
-                Text("现在是空的 ⇒ 站方走它自己的默认表（Legado 语义）。点下面的「**测速并选最快线路**」会跑一次站方 jsLib，把默认变量和线路一起拉回来。")
+                Text("现在是空的 ⇒ 站方走它自己的默认表（流光引擎语义）。点下面的「**测速并选最快线路**」会跑一次站方 jsLib，把默认变量和线路一起拉回来。")
                     .font(.caption2)
                     .foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)

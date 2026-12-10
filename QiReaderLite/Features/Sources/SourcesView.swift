@@ -168,7 +168,7 @@ struct SourcesView: View {
         if store.sources.isEmpty {
             EmptyHint(icon: "slider.horizontal.3",
                       title: "还没有书源",
-                      subtitle: "点右上角导入 Legado 书源 JSON，或者从别的 App 分享过来")
+                      subtitle: "点右上角导入标准书源 JSON，或者从别的 App 分享过来")
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
         } else if shown.isEmpty {

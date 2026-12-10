@@ -205,7 +205,7 @@ struct ReadingSettingsScreen: View {
 
     var body: some View {
         SettingsScreenScaffold(title: "阅读设置",
-                               subtitle: "这些就是柴阅阅读器真正认的项 —— 改完立刻生效") {
+                               subtitle: "这些就是流光引擎真正认的项 —— 改完立刻生效") {
             VStack(spacing: 0) {
                 sectionTitle("排版")
                 fontSizeRow
@@ -639,7 +639,7 @@ struct ReaderThemesScreen: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.sub)
                 Spacer()
-                Text("柴阅自带 \(availablePresetCount) 套")
+                Text("内置 \(availablePresetCount) 套")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.sub)
             }
@@ -985,9 +985,9 @@ struct AboutScreen: View {
             .glassCard(cornerRadius: 16, strong: true)
 
             VStack(spacing: 0) {
-                aboutRow("开源许可", "阅读界面参考柴阅（GPL-3.0）", "只读当规格，未拷贝其代码与资源")
+                aboutRow("开源许可", "阅读界面基于柴阅（GPL-3.0）改造", "已按 GPL-3.0 公开完整源码")
                 divider
-                aboutRow("书源", "兼容 Legado 书源 JSON", nil)
+                aboutRow("书源", "兼容标准书源 JSON", nil)
             }
             .padding(.horizontal, 14)
             .glassCard(cornerRadius: 16, strong: true)

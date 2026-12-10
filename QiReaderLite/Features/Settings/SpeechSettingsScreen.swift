@@ -55,7 +55,7 @@ struct SpeechSettingsScreen: View {
                 Rectangle().fill(Theme.ink.opacity(0.07)).frame(height: 1).padding(.leading, 36)
                 Button { showImport = true } label: {
                     SettingsRowLabel(icon: "doc.on.clipboard", title: "粘贴 JSON 导入",
-                                     subtitle: "Legado / 柴阅格式的朗读源数组或单对象",
+                                     subtitle: "流光引擎格式的朗读源数组或单对象",
                                      tint: Theme.tagBlue)
                 }
                 .buttonStyle(.plain)

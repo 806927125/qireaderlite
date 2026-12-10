@@ -499,7 +499,7 @@ enum BookSourceParser {
         var errorDescription: String? {
             switch self {
             case .empty: return "文件是空的"
-            case .unparsable: return "没解析出书源，请确认是 Legado 书源 JSON"
+            case .unparsable: return "没解析出书源，请确认是标准书源 JSON"
             case .diagnose(let m): return m
             }
         }

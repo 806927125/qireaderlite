@@ -133,7 +133,7 @@ final class EngineLogPanel: NSObject, ObservableObject {
         //   ⇒ 引擎代码 = **柴阅/Chaiyue** 的 `ReaderModels` + `RuleEngine` + `ReaderPlatform`（vendor 进本仓库）⭐⭐⭐
         //   ⇒ 显示仍写「LegadoEngine（Legado 3.0 语义）」⇒ **过时且误导**（引擎早就换了）⭐⭐⭐
         //   ⇒ 模块名/类型名**故意保留** `LegadoEngine`（宿主 import 不变 ⇒ UI 零改动）⭐⭐⭐
-        lines.append("引擎：柴阅 Chaiyue（Legado 语义 · 模块名 LegadoEngine）")
+        lines.append("引擎：流光引擎")
         // ⭐⭐⭐ **把 revision 接上**（此前 `EngineRevision.generated` **没有任何引用** ⇒ 被 Release 优化剥掉
         //   ⇒ 面板只有硬编码名、没有 sha ⇒ **不可追溯** ⇒ 已知缺口这轮补上）⭐⭐⭐
         let rev = EngineRevision.generated
@@ -169,7 +169,7 @@ final class EngineLogPanel: NSObject, ObservableObject {
         var lines: [String] = []
         lines.append("======== 轻阅 引擎日志 ========")
         lines.append("时间：\(DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .medium))")
-        lines.append("App 版本：\(AppPaths.appVersionLine)　引擎：LegadoEngine")
+        lines.append("App 版本：\(AppPaths.appVersionLine)　引擎：流光引擎")
         if let e = EngineBackend.lastError { lines.append("错误：\(e)") }
         lines.append("")
         lines.append("======== 引擎日志（\(recentLogs.count) 条）========")

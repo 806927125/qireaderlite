@@ -42,19 +42,31 @@ final class AppearanceStore {
     /// `origin` 为窗口坐标中的触点
     func set(_ newMode: AppearanceMode, origin: CGPoint? = nil) {
         guard newMode != mode else { return }
+        let oldMode = mode
         mode = newMode
         // ⚠️ 写盘挪到 `apply()`（见下）⇒ 这样 CircularReveal 的快照拍到的是**切换前**的样子 ⇒ 转场动画还在 ⭐⭐⭐
         guard let window = Self.keyWindow else {
             apply()
             return
         }
-        let before = window.traitCollection.userInterfaceStyle
-        let after = newMode == .system ? (window.windowScene?.traitCollection.userInterfaceStyle ?? before) : newMode.style
+        // ⭐⭐⭐⭐⭐ **before/after 按【阅读器自己】的外观算，不再读窗口的 trait**（2026-12-10 用户：「夜间切日间没动画」）⭐⭐⭐⭐⭐
+        //   原来读 `window.traitCollection.userInterfaceStyle` ⇒ 而阅读器的深浅是 SwiftUI 的
+        //   `.preferredColorScheme` 施加在**阅读器那一层**（宿主 ChaiyueReaderScreen.swift）
+        //   ⇒ **窗口的 trait 永远不变** ⇒ 有一个方向 before == after ⇒ 直接跳过动画 ⭐⭐⭐
+        //   ⇒ 现在按「阅读器这一层实际会变成什么样」来比 ⇒ 两个方向都有动画 ⭐⭐⭐
+        let before = Self.readerStyle(oldMode)
+        let after = Self.readerStyle(newMode)
         if before == after || UIAccessibility.isReduceMotionEnabled {
             apply()
             return
         }
         CircularReveal.perform(in: window, origin: origin) { self.apply() }
+    }
+
+    /// 阅读器这一层实际渲染成什么样（★ 与宿主 `.preferredColorScheme(appearance == "light" ? .light : .dark)` 同一口径）
+    ///   ⇒ 「自动」在轻阅里按**深色**处理（轻阅全局强制深色 ⇒ 跟随系统会打回原形）
+    private static func readerStyle(_ mode: AppearanceMode) -> UIUserInterfaceStyle {
+        mode == .light ? .light : .dark
     }
 
     /// 恢复备份后重新读取

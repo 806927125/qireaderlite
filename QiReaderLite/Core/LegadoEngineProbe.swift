@@ -18,12 +18,12 @@ enum LegadoEngineProbe {
         let json = #"{"bookSourceUrl":"https://probe.invalid","bookSourceName":"探针","ruleBookInfo":{"name":"$.name","intro":"$.intro"}}"#
         guard let data = json.data(using: .utf8),
               let src = try? JSONDecoder().decode(LegadoEngineHost.Source.self, from: data) else {
-            return "柴阅引擎（书源解码失败）"
+            return "流光引擎（书源解码失败）"
         }
         // 规则字段确实被解出来了 ⇒ 证明柴阅的模型层在跑
         let nameRule = src.ruleBookInfo?.name ?? ""
         let introRule = src.ruleBookInfo?.intro ?? ""
         let ok = nameRule == "$.name" && introRule == "$.intro" && src.bookSourceName == "探针"
-        return "柴阅引擎/Chaiyue \(ok ? "✅" : "❌")（书源解码探针 → \(nameRule.isEmpty ? "空" : nameRule)）"
+        return "流光引擎 \(ok ? "✅" : "❌")（书源解码探针 → \(nameRule.isEmpty ? "空" : nameRule)）"
     }
 }

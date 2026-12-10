@@ -17,7 +17,7 @@ public enum EngineBackend {
     public enum Kind: String {
         // ⭐⭐⭐ **显示真话**（2026-11-22）：引擎代码是**柴阅/Chaiyue**的（vendor 进本仓库）⭐⭐⭐
         //   ⇒ 模块名/类型名保留 `LegadoEngine`（宿主 import 不变 ⇒ UI 零改动）⭐⭐⭐
-        case legado = "柴阅 Chaiyue（Legado 语义）"
+        case legado = "流光引擎"
     }
 
     /// 当前后端

@@ -215,28 +215,28 @@ enum SourceVariables {
             UserDefaults.standard.removeObject(forKey: key)
         }
         if !legacyKeys.isEmpty {
-            NSLog("[变量] 已迁移到柴阅键空间：\(sourceUrl)（\(legacyKeys.count) 项）")
+            NSLog("[变量] 已迁移到流光引擎键空间：\(sourceUrl)（\(legacyKeys.count) 项）")
         }
         // ③ 站方变量（老键 sourcevariable.<url> ⇒ 柴阅的 cache_sourceVariable_）⭐⭐⭐
         let legacyVarKey = legacyVariablePrefix + sourceUrl
         if let v = UserDefaults.standard.string(forKey: legacyVarKey), !v.isEmpty {
             UserDefaults.standard.set(v, forKey: variablePrefix + sourceUrl)
             UserDefaults.standard.removeObject(forKey: legacyVarKey)
-            NSLog("[变量] 站方变量已迁移到柴阅键空间：\(sourceUrl)")
+            NSLog("[变量] 站方变量已迁移到流光引擎键空间：\(sourceUrl)")
         }
         // ④ 登录信息（老键 sourcelogin.<url> 是**明文** ⇒ 加密后进柴阅的 cache_userInfo_）⭐⭐⭐
         let legacyLoginKey = legacyLoginPrefix + sourceUrl
         if let v = UserDefaults.standard.string(forKey: legacyLoginKey), !v.isEmpty {
             UserDefaults.standard.set(loginInfoEncrypt(v), forKey: loginPrefix + sourceUrl)
             UserDefaults.standard.removeObject(forKey: legacyLoginKey)
-            NSLog("[变量] 登录信息已迁移到柴阅键空间（密文）：\(sourceUrl)")
+            NSLog("[变量] 登录信息已迁移到流光引擎键空间（密文）：\(sourceUrl)")
         }
         // ⑤ 登录头（老键 sourceheader.<url> ⇒ 柴阅的 cache_loginHeader_）⭐⭐⭐
         let legacyHeaderKey = legacyHeaderPrefix + sourceUrl
         if let v = UserDefaults.standard.string(forKey: legacyHeaderKey), !v.isEmpty {
             UserDefaults.standard.set(v, forKey: headerPrefix + sourceUrl)
             UserDefaults.standard.removeObject(forKey: legacyHeaderKey)
-            NSLog("[变量] 登录头已迁移到柴阅键空间：\(sourceUrl)")
+            NSLog("[变量] 登录头已迁移到流光引擎键空间：\(sourceUrl)")
         }
         registerSource(sourceUrl)
         invalidateKeyCache()

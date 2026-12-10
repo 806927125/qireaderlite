@@ -47,6 +47,10 @@ struct ChaiyueReaderScreen: View {
     @State private var launch: ReaderLaunch?
     /// 起不来时的兜底提示（柴阅的阅读器是全屏的 ⇒ 我们自己给一个能退出来的界面）⭐⭐⭐
     @State private var errorText: String?
+    /// ⭐⭐⭐⭐⭐ **退出时问一句「是否加入书架」**（2026-12-10 用户：「退出阅读要弹出是否加入书架」）⭐⭐⭐⭐⭐
+    ///   ⇒ 已经在书架上的不打扰；没在架上的才问
+    ///   ⇒ 选「加入」后【继续退出】，进度一并写回轻阅的书库 ⭐⭐⭐
+    @State private var pendingAddToShelf = false
 
     var body: some View {
         ZStack {
@@ -106,6 +110,16 @@ struct ChaiyueReaderScreen: View {
         //     纸面换成 `lightTheme` 槽、玻璃面板变浅 ⭐⭐⭐
         //   · 「自动」档在轻阅里**按深色处理**（轻阅全局强制深色 ⇒ 跟随系统会打回原形）⭐⭐⭐
         .preferredColorScheme(appearance == "light" ? .light : .dark)
+        // ⭐⭐⭐⭐⭐ **退出时问「是否加入书架」**（2026-12-10 用户要求）⭐⭐⭐⭐⭐
+        .alert("加入书架", isPresented: $pendingAddToShelf) {
+            Button("加入书架") {
+                library.add(book)   // ⭐ 先入架 ⇒ 下面的进度回写才有地方落
+                finishClose()
+            }
+            Button("暂不") { finishClose() }
+        } message: {
+            Text("《\(book.name)》还不在书架里，要加进去吗？（会一并记住你读到哪一页）")
+        }
     }
 
     // MARK: - 准备
@@ -115,10 +129,10 @@ struct ChaiyueReaderScreen: View {
         guard host == nil, errorText == nil else { return }
         // ⭐⭐⭐⭐⭐ **准备阶段日志**（2026-11-28 · 真机「点开始阅读闪退」取证）⭐⭐⭐⭐⭐
         //   ⇒ 日志最后一条 = 崩在哪一步 ⇒ 宿主写进「引擎日志」面板 ⇒ App 内可见 ⭐⭐⭐
-        engineLog("[柴阅阅读器] prepare 开始 · 书=\(book.name) · 目录=\(chapters.count) 章")
+        engineLog("[流光阅读器] prepare 开始 · 书=\(book.name) · 目录=\(chapters.count) 章")
         let source = sources.source(id: book.origin)
         let progress = library.item(for: book.id)?.lastChapterIndex ?? 0
-        engineLog("[柴阅阅读器] 取到源=\(source?.bookSourceName ?? "(无)") · 轻阅进度章=\(progress)")
+        engineLog("[流光阅读器] 取到源=\(source?.bookSourceName ?? "(无)") · 轻阅进度章=\(progress)")
         let h = ChaiyueReaderHost(book: book,
                                   chapters: chapters,
                                   start: start,
@@ -134,13 +148,26 @@ struct ChaiyueReaderScreen: View {
         }
         host = h
         launch = h.launch
-        engineLog("[柴阅阅读器] prepare 完成 · launch=\(h.launch == nil ? "nil(漫画)" : "有")")
+        engineLog("[流光阅读器] prepare 完成 · launch=\(h.launch == nil ? "nil(漫画)" : "有")")
     }
 
     // MARK: - 关闭
 
     @MainActor
     private func close() {
+        // ⭐⭐⭐⭐⭐ **退出时问一句「是否加入书架」**（2026-12-10 用户要求）⭐⭐⭐⭐⭐
+        //   ⇒ 已经在书架上的不打扰（别每次退出都弹）
+        //   ⇒ 选「加入」⇒ 加进书架 ⇒ 再走 finishClose()（进度照常写回）⭐⭐⭐
+        if !library.contains(book) {
+            pendingAddToShelf = true
+            return
+        }
+        finishClose()
+    }
+
+    /// ⭐⭐⭐ 真正退出（进度回写 + 关掉这次 dismiss 的动画）
+    @MainActor
+    private func finishClose() {
         // ⭐⭐⭐ 进度回写：柴阅写的是它自己的书架仓 ⇒ 轻阅的书库要手动搬回来 ⭐⭐⭐
         host?.writeBackProgress(to: library)
         // ⭐⭐⭐⭐⭐ **收摊不要再滑下去**（2026-12-06 用户：「上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
