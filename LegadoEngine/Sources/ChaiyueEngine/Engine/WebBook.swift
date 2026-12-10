@@ -253,11 +253,30 @@ public final class WebBook: Sendable {
                 throw error
             }
             session.env.log(session.source.key, "[图片] 成功 " + String(data.count) + " 字节")
+            // ⭐⭐⭐⭐⭐ **不是图片 ⇒ 把正文打出来**（2026-12-10 真机「图片出不来」定案用）⭐⭐⭐⭐⭐
+            //   真机那次拿回来的是 449 字节（云存储报错 JSON，不是图）⇒ 只有看到正文才知道它到底要了什么
+            if !Self.looksLikeImage(data) {
+                let head = String(decoding: data.prefix(240), as: UTF8.self)
+                session.env.log(session.source.key, "[图片] 响应不是图片 ⇒ 正文头 = " + head)
+            }
             let bookSource = session.source.bookSource
             let script = isContent ? bookSource?.ruleContent?.imageDecode : bookSource?.coverDecodeJs
             guard let js = script, !js.isBlank else { return data }
             return Self.bytes(from: try session.evalSourceJS(js, extra: ["src": url], result: data)) ?? data
         }
+    }
+
+    /// 判断字节是不是常见图片格式（JPEG / PNG / GIF / BMP / WEBP）
+    /// ⇒ 取图回来却不是图片 ⇒ 说明站方回了错误页（云存储报错 JSON 之类）⇒ 值得打出来看
+    static func looksLikeImage(_ data: Data) -> Bool {
+        guard data.count >= 4 else { return false }
+        let b = [UInt8](data.prefix(4))
+        if b[0] == 0xFF && b[1] == 0xD8 { return true }                                  // JPEG
+        if b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 { return true }      // PNG
+        if b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46 { return true }                     // GIF
+        if b[0] == 0x42 && b[1] == 0x4D { return true }                                     // BMP
+        if b[0] == 0x52 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x46 { return true }     // WEBP
+        return false
     }
 
     /// 音频、视频直链：解析 `,{选项}`，带上书源请求头与 Cookie，供系统播放器直接请求

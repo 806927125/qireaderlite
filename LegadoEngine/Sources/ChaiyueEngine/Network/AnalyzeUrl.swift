@@ -53,7 +53,12 @@ final class AnalyzeUrl {
         headers.removeHeader("proxy")
         headerMap = headers
         try initUrl()
-        domain = URLUtils.subDomain(session.source.key.isEmpty ? url : session.source.key)
+        // ⭐⭐⭐⭐⭐ **Cookie 按【本次请求的域名】取，不再按源站域名**（2026-12-10 真机「漫客栈图片出不来」真凶）⭐⭐⭐⭐⭐
+        //   原来用 `session.source.key` ⇒ 无论请求的是谁，都把**站方的 Cookie** 塞进去
+        //   ⇒ 取图请求打的是【第三方图床】（oss.mkzcdn.com）⇒ 站方 Cookie 跨站串过去
+        //   ⇒ 图床返回 449 字节的云存储报错（不是图）⇒ 漫画页一直转圈/白页
+        //   ⇒ 站方自己的注释也写着「cookie 绝不跨站串」⇒ 这里按 RFC 6265 修：谁家的 cookie 只发给谁
+        domain = URLUtils.subDomain(url)
     }
 
     private func initUrl() throws {

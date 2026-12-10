@@ -121,7 +121,31 @@ PY
 echo "▶ [⑦] 变异 F：删掉「复制取图诊断」菜单项"
 run_mutation "变异 F" "「漫画里必须能一键复制取图诊断」" "$TMP/mF.py"
 
-echo "▶ [⑧] 复原后必须恢复绿"
+cat > "$TMP/mG.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueEngine/Network/AnalyzeUrl.swift"
+s = open(p, encoding="utf-8").read()
+old = "domain = URLUtils.subDomain(url)"
+assert old in s, "没找到 cookie 域名判定"
+new = "domain = URLUtils.subDomain(session.source.key.isEmpty ? url : session.source.key)"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     （又按源站域名取 cookie ⇒ 站方 cookie 串到第三方图床 ⇒ 图床回 449 字节报错）")
+PY
+echo "▶ [⑧] 变异 G：cookie 又按源站域名取"
+run_mutation "变异 G" "「cookie 不许跨站串」" "$TMP/mG.py"
+
+cat > "$TMP/mH.py" <<'PY'
+p = "LegadoEngine/Sources/ChaiyueEngine/Engine/WebBook.swift"
+s = open(p, encoding="utf-8").read()
+old = "if !Self.looksLikeImage(data) {"
+assert old in s, "没找到非图片判定"
+new = "if false {"
+open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))
+print("     （不是图片也不打正文 ⇒ 拿回来是啥永远不知道）")
+PY
+echo "▶ [⑨] 变异 H：非图片响应不打正文"
+run_mutation "变异 H" "「非图片响应必须打正文」" "$TMP/mH.py"
+
+echo "▶ [⑩] 复原后必须恢复绿"
 restore
 if node "$GATE" > "$TMP/after.txt" 2>&1; then
   ok 0 "复原后门禁恢复绿"

@@ -83,5 +83,19 @@ console.log('\n── ④ 失败要看得见（格子写原因 + 一键复制诊
      '④ 诊断真的 append 进数组（不是有个空壳函数）');
 }
 
+console.log('\n── ⑤ Cookie 不许跨站串 + 非图片响应要打日志 ──');
+{
+  const analyze = stripComments(read('LegadoEngine/Sources/ChaiyueEngine/Network/AnalyzeUrl.swift'));
+  ok(/domain = URLUtils\.subDomain\(url\)/.test(analyze),
+     '⑤ Cookie 按【本次请求的域名】取（不是源站域名 ⇒ 站方 cookie 不会串到图床）');
+  ok(!/domain = URLUtils\.subDomain\(session\.source\.key/.test(analyze),
+     '⑤ 不许再按源站域名取 cookie（那会把站方 cookie 发给第三方图床）');
+  const web = stripComments(read('LegadoEngine/Sources/ChaiyueEngine/Engine/WebBook.swift'));
+  ok(/looksLikeImage/.test(web), '⑤ 有「是不是图片」的判定');
+  // ⚠️ 判据要落在【条件】上：只看日志文字的话，把 if 改成 false 也照样命中（假绿）
+  ok(/if !Self\.looksLikeImage\(data\)/.test(web),
+     '⑤ 响应不是图片时进分支（把正文打进日志 ⇒ 云存储报错里能看到它实际要的路径）');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail === 0 ? 0 : 1);
