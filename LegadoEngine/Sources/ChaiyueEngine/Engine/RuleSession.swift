@@ -136,6 +136,8 @@ final class RuleSession {
     private let cancelFlag: CancellationFlag?
     private var runtime: JSRuntime?
     private var evaluatingHeader = false
+    // ⭐⭐⭐ **碰撞告警只说一次**（2026-12-11）⇒ 一个 op 可能发多个请求 ⇒ 别刷屏⭐⭐⭐
+    private var didLogSlotCollision = false
     private var derivingLoginInfo = false
     /// 最近一次 `java.webSocket` 得到的音频与错误。JS 异常只保留文字，朗读流程据此还原原始结果
     var webSocketAudio: TTSAudio?
@@ -245,10 +247,11 @@ final class RuleSession {
             map["User-Agent"] = env.userAgent
         }
         // ⭐⭐⭐ **碰撞告警**：槽里的同名头被源方盖掉了 ⇒ 若站方回 403 ⇒ 先怀疑「槽里是旧值」⭐⭐⭐
-        if !slotNames.isEmpty, !sourceNames.isEmpty {
+        if !slotNames.isEmpty, !sourceNames.isEmpty, !didLogSlotCollision {
             if let hit = slotNames.first(where: { s in
                 sourceNames.contains { $0.caseInsensitiveCompare(s) == .orderedSame }
             }) {
+                didLogSlotCollision = true   // ⭐⭐⭐ **每次 op 只说一次**（一个 op 可能发多个请求 ⇒ 别刷屏）⭐⭐⭐
                 env.log(source.key,
                         "⚠️ [登录头] 登录头槽里的「\(hit)」被源级 header 盖掉了（源方的值优先）"
                         + "⇒ 若站方回 403 ⇒ 多半是槽里存着**旧值** ⇒ 重新登录 / 换 token 后再看")
