@@ -30,8 +30,17 @@ enum ExploreDiagnostics {
     ///
     /// ⚠️ 这段话是**用户的唯一指引** ⇒ 必须含三样东西：⭐⭐⭐
     ///   ① **去哪儿**（该源的登录面板）② **做什么**（获取/粘贴 token）③ **多久失效**（3 天）⭐⭐⭐
-    static func authHint(statusCode: Int) -> String {
-        "（站方返回 HTTP \(statusCode) ⇒ **该源接口要鉴权** ⇒ "
+    static func authHint(statusCode: Int, tokenAgeDays: Int? = nil) -> String {
+        // ⭐⭐⭐⭐⭐ **token 存了多久**（2026-12-11 真机「登录还是有 bug」）⭐⭐⭐⭐⭐
+        //   症状：面板显示「Token:已就绪」却 **403** ⇒ 用户只会反复重试 ⇒ 不知道是**过期**了
+        //   ⇒ 我们知道 token 是**什么时候写进去的** ⇒ 一句话点破「存了 N 天 ⇒ 多半过期」⭐⭐⭐
+        //   ⚠️ 只有 ≥2 天才说（1 天以内多半还在有效期内 ⇒ 别制造焦虑）⭐⭐⭐
+        if let days = tokenAgeDays, days >= 2 {
+            return "（站方返回 HTTP \(statusCode) ⇒ **该源接口要鉴权** ⇒ "
+                + "⚠️ **你这个 token 是 \(days) 天前存的** ⇒ 聚合源令牌常见 3 天有效期 ⇒ **多半已过期**；"
+                + "去【该源的登录面板】点「取游客 Token」/「获取Token」**刷新**后再试）"
+        }
+        return "（站方返回 HTTP \(statusCode) ⇒ **该源接口要鉴权** ⇒ "
             + "去【该源的登录面板】获取/粘贴 token（点「获取Token」→「查询Token」）后再试；"
             + "很多聚合源的 token 有效期只有 3 天 ⇒ 过期了也会这样）"
     }
@@ -50,11 +59,12 @@ enum ExploreDiagnostics {
                        bytes: String,
                        stationMsg: String,
                        stationCode: String,
-                       ruleJS: String) -> String {
+                       ruleJS: String,
+                       tokenAgeDays: Int? = nil) -> String {
         let why = "书单 0 本"
         // ⭐⭐⭐ 要鉴权 ⇒ 先说「下一步做什么」（401/403 单独分支）⭐⭐⭐
         if isAuthRequired(statusCode: statusCode), let code = statusCode {
-            return why + authHint(statusCode: code)
+            return why + authHint(statusCode: code, tokenAgeDays: tokenAgeDays)
         }
         if let c = statusCode, c >= 400 {
             return why + "（站方返回 HTTP \(c) ⇒ 站方接口问题）"

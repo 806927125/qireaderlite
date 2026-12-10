@@ -982,13 +982,36 @@ enum SourceVariables {
         return UserDefaults.standard.string(forKey: headerPrefix + sourceUrl) ?? ""
     }
 
+    /// ⭐⭐⭐ **登录头「值变了」的时刻**（2026-12-11）⇒ 403 时能直接说「这个 token 存了 N 天」⭐⭐⭐
+    private static let headerAtPrefix = "cache_loginHeaderAt_"
+
     static func setLoginHeader(_ value: String, for sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
         if value.isEmpty {
             UserDefaults.standard.removeObject(forKey: headerPrefix + sourceUrl)
+            UserDefaults.standard.removeObject(forKey: headerAtPrefix + sourceUrl)
         } else {
+            // ⚠️⚠️ **只有值【真的变了】才刷新时刻** ⭐⭐⭐
+            //   否则每次 op 把同一个值回写一遍 ⇒ 时刻被刷成「刚刚」⇒ 年龄永远是 0 ⇒ 这条提示就成了摆设⭐⭐⭐
+            let cur = UserDefaults.standard.string(forKey: headerPrefix + sourceUrl)
             UserDefaults.standard.set(value, forKey: headerPrefix + sourceUrl)
+            if cur != value {
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: headerAtPrefix + sourceUrl)
+            }
         }
+    }
+
+    /// ⭐⭐⭐ **登录头（token）是多久以前写进去的**（秒；nil = 不知道 / 老版本没记）⭐⭐⭐
+    ///
+    /// ⚠️ 真机症状：面板显示「Token:已就绪」却 403 ⇒ 用户只会反复重试 ⇒ 不知道是**过期**了
+    ///   ⇒ 聚合源令牌常见 **3 天**有效期 ⇒ 知道年龄就能一句话点破 ⭐⭐⭐
+    static func loginHeaderAge(for sourceUrl: String) -> TimeInterval? {
+        guard !sourceUrl.isEmpty else { return nil }
+        guard let ts = UserDefaults.standard.object(forKey: headerAtPrefix + sourceUrl) as? Double, ts > 0 else {
+            return nil
+        }
+        let age = Date().timeIntervalSince1970 - ts
+        return age > 0 ? age : nil
     }
 
     // MARK: - ⭐⭐⭐⭐⭐ **宿主旧格式登录头的清理**（2026-11-24 真机「Token 格式错误」真凶）⭐⭐⭐⭐⭐

@@ -58,6 +58,16 @@ check("规则未匹配 ⇒ 归因是书源规则过时", rRule.contains("规则�
 // ── ⑥ 开头永远是「书单 0 本」⇒ 用户第一眼就知道症状 ──
 check("所有归因都以「书单 0 本」开头", r401.hasPrefix("书单 0 本") && rEmpty.hasPrefix("书单 0 本"), r401)
 
+// ── ⑥之二 ⭐⭐⭐ **token 存了多久 ⇒ 提示要点破「多半过期」**（2026-12-11 真机）⭐⭐⭐
+//   症状：面板显示「Token:已就绪」却 403 ⇒ 用户只会反复重试 ⇒ 不知道是过期了
+let rOld = ExploreDiagnostics.reason(statusCode: 403, verdict: "", bytes: "0", stationMsg: "", stationCode: "?", ruleJS: "?", tokenAgeDays: 5)
+check("403 + token 存了 5 天 ⇒ 提示说「多半已过期」", rOld.contains("5 天前存") && rOld.contains("多半已过期"), rOld)
+check("403 + token 存了 5 天 ⇒ 仍要说出「下一步做什么」", rOld.contains("取游客 Token"), rOld)
+let rFresh = ExploreDiagnostics.reason(statusCode: 403, verdict: "", bytes: "0", stationMsg: "", stationCode: "?", ruleJS: "?", tokenAgeDays: 1)
+check("token 只存了 1 天 ⇒ 不说「过期」（免得制造焦虑）", !rFresh.contains("多半已过期"), rFresh)
+let rNoAge = ExploreDiagnostics.reason(statusCode: 403, verdict: "", bytes: "0", stationMsg: "", stationCode: "?", ruleJS: "?")
+check("不知道 token 年龄 ⇒ 退回老文案（带 3 天有效期说明）", rNoAge.contains("3 天") && !rNoAge.contains("多半已过期"), rNoAge)
+
 // ── ⑦ isAuthRequired 的判定边界 ──
 check("isAuthRequired(401) = true", ExploreDiagnostics.isAuthRequired(statusCode: 401))
 check("isAuthRequired(403) = true", ExploreDiagnostics.isAuthRequired(statusCode: 403))

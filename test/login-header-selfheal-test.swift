@@ -48,5 +48,24 @@ ok(SourceVariables.loginHeader(for: url).isEmpty, "空值就是空")
 // ── ⑤ ⭐ 清理后，源 URL 为空时也不能崩 ──────────────────────────
 ok(!SourceVariables.clearLegacyCookieLoginHeader(for: ""), "空 sourceUrl 不崩、也不报告清理")
 
+// ── ⑥ ⭐⭐⭐ **token 存了多久**（2026-12-11 真机「面板说已就绪却 403」）────
+//   ⇒ 症状：面板显示「Token:已就绪」但站方回 **403** ⇒ 用户只会反复重试 ⇒ 不知道是**过期**了
+//   ⇒ 聚合源令牌常见 **3 天**有效期 ⇒ 槽里必须记下「**值变了**的时刻」⇒ 提示才能说「存了 N 天」⭐⭐⭐
+SourceVariables.setLoginHeader("tok-new", for: url)
+ok(SourceVariables.loginHeaderAge(for: url) != nil, "⭐ 写进槽 ⇒ 记下了时刻（年龄可查）")
+// ⚠️⚠️ **同一个值再写一遍 ⇒ 时刻不许被刷新** ⭐⭐⭐
+//   否则每个 op 把同一个值回写一遍 ⇒ 时刻永远是「刚刚」⇒ 年龄永远是 0 ⇒ 这条提示就成了摆设⭐⭐⭐
+let atKey = "cache_loginHeaderAt_" + url
+UserDefaults.standard.set(Date().timeIntervalSince1970 - 5 * 86400, forKey: atKey)
+SourceVariables.setLoginHeader("tok-new", for: url)          // 同值回写
+let ageAfter = SourceVariables.loginHeaderAge(for: url) ?? 0
+ok(ageAfter > 4 * 86400, "⭐⭐⭐ 同值回写 ⇒ 时刻不被刷新（年龄仍是 5 天，不是 0）")
+// 值变了 ⇒ 时刻刷新（= token 刚刷新过）
+SourceVariables.setLoginHeader("tok-newer", for: url)
+ok((SourceVariables.loginHeaderAge(for: url) ?? 999) < 60, "⭐⭐⭐ 值变了 ⇒ 时刻刷新（年龄归零 ⇒ token 刚拿到）")
+// 清空 ⇒ 时刻也清掉（不许留个旧年龄骗人）
+SourceVariables.setLoginHeader("", for: url)
+ok(SourceVariables.loginHeaderAge(for: url) == nil, "⭐ 清空槽 ⇒ 时刻也清掉")
+
 print(pass > 0 && fail == 0 ? "ALL PASS" : "HAS FAILURE")
 exit(fail == 0 ? 0 : 1)
