@@ -60,12 +60,12 @@ console.log('\n=== 5. ★ 筛选栏为 0 时必须能【分辨：站方没给 vs
 {
   const adapter = strip(read('QiReaderLite/Core/ChaiyueKindsAdapter.swift'));
   ok(/byType\["select"\]/.test(host) && /byType\["toggle"\]/.test(host) && /byType\["button"\]/.test(host),
-     '★ 统计柴阅原始 kinds 的 type 分布（select/toggle/button）');
-  ok(/筛选项总数\(柴阅原始\)/.test(host), '诊断含「柴阅原始筛选项数」');
-  ok(/柴阅没返回任何筛选项 ⇒ 站方（书源侧）没输出筛选栏/.test(host),
-     '★ 判定文案：柴阅没给 ⇒ 书源侧');
-  ok(/柴阅返回了筛选项，但适配层丢了 ⇒ 宿主\/引擎侧/.test(host),
-     '★ 判定文案：柴阅给了但丢了 ⇒ 宿主/引擎侧');
+     '★ 统计引擎原始 kinds 的 type 分布（select/toggle/button）');
+  ok(/筛选项总数\(引擎原始\)/.test(host), '诊断含「引擎原始筛选项数」');
+  ok(/引擎没返回任何筛选项 ⇒ 站方（书源侧）没输出筛选栏/.test(host),
+     '★ 判定文案：引擎没给 ⇒ 书源侧');
+  ok(/引擎返回了筛选项，但适配层丢了 ⇒ 宿主\/引擎侧/.test(host),
+     '★ 判定文案：引擎给了但丢了 ⇒ 宿主/引擎侧');
   ok(/类型分布/.test(host), '诊断含类型分布（便于核对站方返回的形态）');
 
   // ⭐⭐⭐ **适配层的判定顺序**：必须【先看 type】再判组标题 ⭐⭐⭐

@@ -90,8 +90,8 @@ console.log('\n── ⑥ 阅读器启动链必须有分段日志（取证）─
   ok(bridge.length > 0, '⑥ 包内有日志出口 PublicLogBridge');
   ok(/public static func log/.test(bridge), '⑥ 日志出口有 public log()');
   ok(/ChaiyueLogBridge\.sink = \{/.test(host), '⑥ 宿主注入了日志出口（落到引擎日志面板）');
-  ok(/engineLog\("\[柴阅阅读器\] prepare 开始/.test(screen), '⑥ 文字阅读器有 prepare 阶段日志');
-  ok(/engineLog\("\[柴阅阅读器\] 漫画 prepare 开始/.test(comic), '⑥ 漫画页有 prepare 阶段日志');
+  ok(/engineLog\("\[流光阅读器\] prepare 开始/.test(screen), '⑥ 文字阅读器有 prepare 阶段日志');
+  ok(/engineLog\("\[流光阅读器\] 漫画 prepare 开始/.test(comic), '⑥ 漫画页有 prepare 阶段日志');
   ok(/ChaiyueLogBridge\.log\("① 阅读器开始启动/.test(container), '⑥ 柴阅文字阅读器有启动分段日志');
   ok(/ChaiyueLogBridge\.log\("① 漫画页开始启动/.test(comicScreen), '⑥ 柴阅漫画屏有启动分段日志');
 }
