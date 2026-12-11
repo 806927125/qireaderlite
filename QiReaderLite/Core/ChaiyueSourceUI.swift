@@ -220,9 +220,15 @@ struct VerificationCodeSheet: View {
                 }
                 .frame(minHeight: 140)
 
+                // ⚠️⚠️ **不能用 `.numberPad`**（旧弹窗就是这么写的）⭐⭐⭐
+                //   ⇒ 验证码常常是**数字 + 字母**（用户实证：「弹出的是数字键盘不能切换」）
+                //   ⇒ `.asciiCapable` = 字母数字键盘（带 123 键，能切数字）⭐⭐⭐
+                //   ⚠️ 关掉自动大写 / 自动纠正：验证码**区分大小写** ⇒ 自动纠正会把它改坏 ⭐⭐⭐
                 TextField("验证码", text: $code)
-                    .keyboardType(.numberPad)
+                    .keyboardType(.asciiCapable)
                     .textContentType(.oneTimeCode)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 20, weight: .medium, design: .monospaced))
 

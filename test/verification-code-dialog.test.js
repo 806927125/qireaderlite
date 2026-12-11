@@ -51,6 +51,18 @@ console.log('── ② 真的把图画出来 ──');
   ok(ui.includes('换一张'), '② 有「换一张」（站方给的是一次性图片 ⇒ 过期能重来）');
 }
 
+// ── ②之二 ⭐⭐⭐ **键盘必须是字母数字**（2026-12-12 用户实证）──────────
+console.log('── ②之二 键盘必须是字母数字 ──');
+{
+  ok(!/\.keyboardType\(\.numberPad\)/.test(ui),
+     '② ⭐⭐⭐ 验证码输入框**不许锁数字键盘**（验证码常常是数字 + 字母）');
+  ok(ui.includes('.keyboardType(.asciiCapable)'),
+     '② ⭐⭐⭐ 用字母数字键盘（带 123 键 ⇒ 能切数字）');
+  ok(ui.includes('.autocorrectionDisabled(true)'),
+     '② 验证码区分大小写 ⇒ 关自动纠正（否则会被改坏）');
+  ok(ui.includes('.textInputAutocapitalization(.never)'), '② 关自动大写');
+}
+
 // ── ③ data: / http(s) 两条路都要有 ─────────────────────────────
 console.log('── ③ 两条路都要有 ──');
 {
