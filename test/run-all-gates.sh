@@ -343,6 +343,10 @@ declare -a GATES=(
   #             ③ 诊断不分形态 ⇒ 对头表误报「不是合法 base64」⇒ 把人带偏
   #   这条门禁钉死：**源级 header 压过登录头槽** + 两份形态判定都在 + 探针与引擎同规则 + 诊断分形态
   "login-header-merge-order:test/login-header-merge-order.test.js"
+  # ⭐⭐⭐⭐⭐ **登录框架五件套**（2026-12-11 · 对照 Leaflow）⭐⭐⭐⭐⭐
+  #   ① 协议化登录服务层 ② 登录头可视化（可看/可删）③ 网页登录观察 Cookie
+  #   ④ 独立登录 WebView（每次新建）⑤ 日志脱敏（唯一出口）
+  "login-framework-parity:test/login-framework-parity.test.js"
   # ⭐⭐⭐⭐⭐ **Linux 编译门禁**（改了 Core/ 沙盒却全绿 ⇒ 因为它**根本没被编过**）
   #   ⇒ 现在 swiftc 真编 + **链真引擎** ⇒ 3 秒抓到 ⇒ 不用等 5 分钟 CI
   "linux-compile:test/linux-compile-gate.test.js"
@@ -551,6 +555,25 @@ if git diff --quiet -- LegadoEngine/ QiReaderLite/ test/ 2>/dev/null; then
 else
   printf "%-24s %-22s %s\n" "变异(登录头形态)" "⚠️ 跳过" "LegadoEngine/ QiReaderLite/ test/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
   SKIPPED+=("变异(登录头形态)")
+fi
+
+# ── 变异测试（shell 层）：⭐⭐⭐⭐⭐ **登录框架五件套**（2026-12-11 · 对照 Leaflow）──
+#   ⇒ 五个变异 = 五种「把这次接的东西改回去」：直连 SourceService / 删掉登录头删除 /
+#     浏览器不回报 Cookie / WebView 改共享 / appendLog 不脱敏 ⇒ 必须全红 ⭐⭐⭐
+if git diff --quiet -- QiReaderLite/ test/ 2>/dev/null; then
+  if bash test/mutation-login-framework-parity.sh > /tmp/mutation-lfp.out 2>&1; then
+    printf "%-24s %-22s %s\n" "变异(登录框架)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-lfp.out | tail -1)"
+    MP="$(grep -oE '通过 [0-9]+' /tmp/mutation-lfp.out | tail -1 | grep -oE '[0-9]+')"
+    TOTAL_PASS=$((TOTAL_PASS + ${MP:-0}))
+  else
+    printf "%-24s %-22s %s\n" "变异(登录框架)" "❌ 有失败" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-lfp.out | tail -1)"
+    grep -E "✗" /tmp/mutation-lfp.out | head -5
+    TOTAL_FAIL=$((TOTAL_FAIL+1))
+    FAILED+=("变异(登录框架)")
+  fi
+else
+  printf "%-24s %-22s %s\n" "变异(登录框架)" "⚠️ 跳过" "QiReaderLite/ test/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
+  SKIPPED+=("变异(登录框架)")
 fi
 
 # ── Swift 原生层：swiftc 真编真跑（Core/ 是纯 Foundation → 沙盒里能跑）──

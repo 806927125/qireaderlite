@@ -117,7 +117,8 @@ struct QiReaderLiteApp: App {
                     get: { browserPresenter.item?.onReader == false ? browserPresenter.item : nil },
                     set: { browserPresenter.item = $0 }
                 )) { item in
-                    BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish)
+                    BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish,
+                                      onCookieObserved: item.onCookieObserved)
                 }
         }
     }

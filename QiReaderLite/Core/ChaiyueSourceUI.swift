@@ -41,9 +41,12 @@ final class BrowserPresenter: ObservableObject {
     @Published var readerPresented = false
 
     /// ⭐⭐⭐ 呈现一个浏览器页面；关闭时把 (html, url, cookie) 交回去 ⭐⭐⭐
-    func present(url: String, title: String, onFinish: @escaping (String, String, String) -> Void) {
+    func present(url: String, title: String,
+                 onFinish: @escaping (String, String, String) -> Void,
+                 onCookieObserved: @escaping (String) -> Void = { _ in }) {
         // ⚠️ **阅读器在场 ⇒ 由阅读器承载**（否则会被阅读器盖住 ⇒ 看不见）⭐⭐⭐
-        item = BrowserItem(url: url, title: title, onReader: readerPresented, onFinish: onFinish)
+        item = BrowserItem(url: url, title: title, onReader: readerPresented,
+                           onFinish: onFinish, onCookieObserved: onCookieObserved)
     }
 
     /// ⭐⭐⭐ **阅读器消失时**（用户直接关阅读器，浏览器还开着）⇒ 把浏览器收掉并**回调 nil** ⭐⭐⭐
@@ -66,6 +69,8 @@ struct BrowserItem: Identifiable {
     let onReader: Bool
     /// 关闭时回传：页面 HTML / 当前 URL / cookie 串
     let onFinish: (String, String, String) -> Void
+    /// ⭐⭐⭐ **每观察到一次 Cookie 变化就回传 Cookie 头**（2026-12-11 · 照抄 Leaflow）⭐⭐⭐
+    let onCookieObserved: (String) -> Void
 }
 
 // MARK: - 柴阅的 `SourceInteractionPresenter` 实现

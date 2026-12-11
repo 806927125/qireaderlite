@@ -285,6 +285,24 @@ rc4e=${PIPESTATUS[0]}
 [ $rc4e -ne 0 ] && rc=$rc4e
 _sum "$TMP/out4e.txt"
 
+# ── 第四组之五之二：**日志脱敏**（2026-12-11 · 照抄 Leaflow）────
+# ⭐⭐⭐ 两条同等重要：凭据必须被抹掉 + 我们自己的诊断行不许被误伤 ⭐⭐⭐
+echo
+echo "=== 编译 Core/LogRedactor.swift（swiftc 真编）==="
+mkdir -p "$TMP/redact"
+cp test/log-redactor-test.swift "$TMP/redact/main.swift"
+if ! "$SWIFTC" -O "$TMP/redact/main.swift" QiReaderLite/Core/LogRedactor.swift -o "$TMP/redact-test" 2>"$TMP/err4e2.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err4e2.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/redact-test" | tee "$TMP/out4e2.txt"
+rc4e2=${PIPESTATUS[0]}
+[ $rc4e2 -ne 0 ] && rc=$rc4e2
+_sum "$TMP/out4e2.txt"
+
 # ── 第四组之六：**loginHeader 槽的自愈**（2026-11-24 真机「Token 格式错误」真凶）────
 # ⭐⭐⭐ 站方的 token 与宿主的「Cookie: …」抢同一个槽 ⇒ 番茄那次写把 token 冲掉
 #   ⇒ 站方解不出 base64 ⇒ 「Token 格式错误」

@@ -24,6 +24,15 @@ import LegadoEngine
 ///    现在引擎把原文收回来（`messages`），这里原样显示。
 struct SourceLoginSheet: View {
     let source: BookSource
+    /// ⭐⭐⭐⭐⭐ **登录服务层**（2026-12-11 · 照抄 Leaflow 的 `LoginServiceProtocol`）⭐⭐⭐⭐⭐
+    ///   ⇒ 面板不再直接调 `SourceService.shared` ⇒ **可注入 ⇒ 可测** ⭐⭐⭐
+    private let loginService: LoginServicing
+
+    init(source: BookSource, loginService: LoginServicing = LoginService()) {
+        self.source = source
+        self.loginService = loginService
+    }
+
     @Environment(\.dismiss) private var dismiss
 
     // ⭐⭐⭐⭐⭐ **书源事件总线**（引擎 → 宿主 UI）⭐⭐⭐⭐⭐
@@ -58,6 +67,13 @@ struct SourceLoginSheet: View {
     @State private var stationStatusKey: String = ""
     /// 番茄 sessionid（手动兜底）
     @State private var fqToken = ""
+    /// ⭐⭐⭐⭐⭐ **登录头「查看原文」**（2026-12-11 · 照抄 Leaflow：登录头可看/可改/可删）⭐⭐⭐⭐⭐
+    ///   ⚠️ 原文**只进 UI**，绝不进日志（日志走 `LogRedactor` 脱敏）⭐⭐⭐
+    @State private var showLoginHeaderRaw = false
+    /// ⭐⭐⭐⭐⭐ **浏览器里观察到的 Cookie 头**（Leaflow 的 `_latestObservedCookieHeader`）⭐⭐⭐⭐⭐
+    ///   ⇒ 每加载完一页就更新 ⇒ 登录过程中就能看到「到底拿到了什么」⭐⭐⭐
+    ///   ⚠️ **只观察 + 展示**，**不写登录头槽**（那个槽归站方管）⭐⭐⭐
+    @State private var observedCookieHeader = ""
     /// ⭐⭐⭐ 番茄 token 有没有保存过
     /// ⚠️ **站方变量 / 书源变量（线路 / token）已经搬去【书源详情面板 → 变量设置】**（2026-12-01）
     ///   ⇒ 登录页**不再**放书源级的东西（层级归位 ⇒ 与参考 App 一致）⭐⭐⭐
@@ -169,7 +185,7 @@ struct SourceLoginSheet: View {
                     //   大灰狼的站方 jsLib 里有 **8 条线路** ⇒ 站方 catch 循环会挨个试
                     //   ⇒ 死线路每条等超时 ⇒ **每个 op 十几秒** ⇒ 面板一开就卡 ⭐⭐⭐
                     //   ⇒ 挑一条通的写进 `server` ⇒ 之后所有 op 只打那一条 ⇒ 秒回
-                    await SourceService.shared.ensureFastLine(source: source)
+                    await loginService.ensureFastLine(for: source)
                     // ⚠️⚠️ **别在这儿拉站方默认变量**（2026-10-24 真机「打开登录把 app 卡死」）
                     //   那个调用要**跑站方 jsLib + 发网络请求**（大灰狼的服务器经常 502）
                     //   ⇒ 卡在引擎队列里 ⇒ 面板一直转 ⇒ 用户以为 App 死了 ⭐⭐⭐
@@ -258,6 +274,52 @@ struct SourceLoginSheet: View {
     ///   ⇒ 网格里混着轻阅的按钮 ⇒ **一眼就不是柴阅那套** ⇒ 用户一眼看出来 ⇒ 不行 ⭐⭐⭐
     private var loginActions: [ChaiyueLoginAction] { [] }
 
+    /// ⭐⭐⭐⭐⭐ **登录头卡**（2026-12-11 · 照抄 Leaflow：登录头**可看 / 可删**）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **为什么要有这张卡**（真机症状）⭐⭐⭐：
+    ///   面板显示「Token:已就绪 (245)」但站方回 **403** ⇒ 用户**完全不知道实际发出去的是什么**
+    ///   ⇒ 这里把【形态 + 头名 + 长度 + 存了几天】摆出来 ⇒ 一眼看出「槽里是旧的 / 裸凭据 / 头表」⭐⭐⭐
+    ///   ⇒ ⚠️ 原文**只进这个弹窗**，绝不进日志（日志走 `LogRedactor` 脱敏）⭐⭐⭐
+    private var loginHeaderCard: some View {
+        let snap = loginService.loginHeaderSnapshot(for: source)
+        return chaiyueCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("登录头（每个请求都会带）")
+                    .font(.caption)
+                    .foregroundStyle(palette.field)
+                Text(snap.summary)
+                    .font(.caption2)
+                    .foregroundStyle(palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !snap.isEmpty {
+                    Text(snap.verdict)
+                        .font(.caption2)
+                        .foregroundStyle((snap.ageDays ?? 0) >= 2 ? Color.orange : palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        chaiyueAction(title: "查看原文", icon: "eye") { showLoginHeaderRaw = true }
+                        chaiyueAction(title: "删除", icon: "trash") {
+                            loginService.clearLoginHeader(for: source)
+                            message = "已删除登录头（每个请求都不再带它）"
+                            failed = false
+                        }
+                    }
+                }
+                if !observedCookieHeader.isEmpty {
+                    Text("浏览器里观察到的 Cookie：\(observedCookieHeader.count) 字（已同步进引擎 cookie 罐）")
+                        .font(.caption2)
+                        .foregroundStyle(palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .alert("登录头原文", isPresented: $showLoginHeaderRaw) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(loginService.loginHeaderRaw(for: source))
+        }
+    }
+
     /// ⭐⭐⭐⭐⭐ **自有卡片区**（结构 + **配色**都照搬柴阅）⭐⭐⭐⭐⭐
     ///
     /// ⚠️ **配色必须用柴阅的**（`ChaiyueLoginPalette.chaiyue`）⇒ 否则登录页就是「柴阅表单 + 轻阅深色卡片」
@@ -315,6 +377,9 @@ struct SourceLoginSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+
+            // ── ⭐⭐⭐⭐⭐ **登录头卡**（2026-12-11 · 照抄 Leaflow）⭐⭐⭐⭐⭐
+            loginHeaderCard
 
             // ── ⭐⭐⭐⭐⭐ **诊断行**：build 号 + 玻璃状态（2026-12-01）⭐⭐⭐⭐⭐
             //   ⇒ 用户一眼就能确认「装的是哪一版」+「玻璃到底开没开」⭐⭐⭐
@@ -784,7 +849,7 @@ struct SourceLoginSheet: View {
         var stationHasLogout = false
         var stationError: String? = nil
         do {
-            let rows = try await SourceService.shared.loginRows(source: source)
+            let rows = try await loginService.rows(for: source)
             stationFields = rows.compactMap { r in
                 guard !r.name.isEmpty else { return nil }
                 // ⭐⭐⭐ **技术名进 `name`（表单键）**、人话名进 `displayName`（显示）⭐⭐⭐
@@ -826,7 +891,7 @@ struct SourceLoginSheet: View {
         //     ⇒ **表单值会用「人话」当键** ⇒ 站方脚本读 `result['jmModeN']` 读不到 ⇒ **登录参数全错** ⭐⭐⭐
         //   ⚠️ **只对静态行求值**（站方求值出来的行，`displayName` 引擎已经算好了）⭐⭐⭐
         if usedStatic, !viewExprs.isEmpty, viewExprs.contains(where: { !$0.isEmpty }) {
-            if let names = try? await SourceService.shared.loginViewNames(source: source, expressions: viewExprs),
+            if let names = try? await loginService.viewNames(for: source, expressions: viewExprs),
                names.count == fields.count {
                 fields = fields.enumerated().map { idx, f in
                     let d = names[idx]
@@ -871,16 +936,24 @@ struct SourceLoginSheet: View {
         if let url = webLoginURL {
             Task { @MainActor in
                 await ChaiyueBrowserOverlayBridge.prepareCookies(url: url, environment: ChaiyueRuntime.environment)
-                BrowserPresenter.shared.present(url: url, title: "\(s.name) 登录") { _, finalURL, _ in
-                    Task { @MainActor in
-                        await ChaiyueBrowserOverlayBridge.collectCookies(
-                            url: finalURL.isEmpty ? url : finalURL,
-                            environment: ChaiyueRuntime.environment,
-                            sourceKey: s.bookSourceUrl)
-                        self.message = "已关闭登录网页 ⇒ cookie 已同步回引擎；可点「检测登录状态」确认"
-                        self.failed = false
-                    }
-                }
+                BrowserPresenter.shared.present(
+                    url: url,
+                    title: "\(s.name) 登录",
+                    onFinish: { _, finalURL, _ in
+                        Task { @MainActor in
+                            await ChaiyueBrowserOverlayBridge.collectCookies(
+                                url: finalURL.isEmpty ? url : finalURL,
+                                environment: ChaiyueRuntime.environment,
+                                sourceKey: s.bookSourceUrl)
+                            self.message = "已关闭登录网页 ⇒ cookie 已同步回引擎；可点「检测登录状态」确认"
+                            self.failed = false
+                        }
+                    },
+                    // ⭐⭐⭐⭐⭐ **观察到的 Cookie 头实时接回来**（Leaflow 的 onCookieObserved）⭐⭐⭐⭐⭐
+                    onCookieObserved: { header in
+                        self.observedCookieHeader = header
+                    })
+
             }
             return
         }
@@ -890,7 +963,7 @@ struct SourceLoginSheet: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                try await SourceService.shared.loginRun(source: s)
+                try await loginService.runLoginScript(for: s)
                 self.message = "✅ 已执行站方登录脚本（登录网页可能已在内置浏览器打开）"
                 self.failed = false
             } catch {
@@ -914,7 +987,7 @@ struct SourceLoginSheet: View {
             defer { busy = false }
             do {
                 let values = self.values
-                try await SourceService.shared.loginSubmit(source: s, formValues: values)
+                try await loginService.submit(formValues: values, for: s)
                 self.message = "✅ 已执行站方登录流程（登录网站可能已在 App 内置浏览器打开）"
                 SourceVariables.setLoginFormValues(values, for: s.bookSourceUrl)
             } catch {
@@ -932,7 +1005,7 @@ struct SourceLoginSheet: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                try await SourceService.shared.loginLogout(source: s)
+                try await loginService.logout(for: s)
                 self.message = "✅ 已执行站方退出流程"
             } catch {
                 self.message = "❌ 退出失败：\(error.localizedDescription)"
@@ -964,8 +1037,7 @@ struct SourceLoginSheet: View {
             }
             do {
                 let r = try await withTimeout(seconds: Self.actionTimeout) {
-                    try await SourceService.shared.login(
-                        source: source, action: action, formValues: values)
+                    try await loginService.run(action: action, formValues: values, for: source)
                 }
                 stationMessages = r.messages
                 if r.ok {

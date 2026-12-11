@@ -92,7 +92,8 @@ struct ChaiyueReaderScreen: View {
             get: { BrowserPresenter.shared.item?.onReader == true ? BrowserPresenter.shared.item : nil },
             set: { BrowserPresenter.shared.item = $0 }
         )) { item in
-            BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish)
+            BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish,
+                                      onCookieObserved: item.onCookieObserved)
         }
         .onAppear { BrowserPresenter.shared.readerPresented = true }
         .onDisappear {

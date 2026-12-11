@@ -33,8 +33,12 @@ final class EngineLogPanel: NSObject, ObservableObject {
     ///
     /// ⭐ **格式：`[时间戳] [步骤] 内容`**（对齐栖阅的诊断体系）
     func appendLog(_ line: String) {
+        // ⭐⭐⭐⭐⭐ **先脱敏再落盘**（2026-12-11 · 照抄 Leaflow）⭐⭐⭐⭐⭐
+        //   ⇒ 引擎日志 / 宿主日志 / 站方 `java.log` 全走这一条 ⇒ 凭据永远不进内存日志、NSLog、磁盘 ⭐⭐⭐
+        //   ⚠️ 只抹**值**、不改**结构** ⇒ 日志仍然可读（「有个 token」看得见，原文看不见）⭐⭐⭐
+        let safe = LogRedactor.redact(line)
         let stamped = "[\(Self.logTimeFormatter.string(from: Date()))] "
-            + "[\(Self.stepFor(line, fallback: currentStep))] " + line
+            + "[\(Self.stepFor(safe, fallback: currentStep))] " + safe
         recentLogs.append(stamped)
         if recentLogs.count > 300 { recentLogs.removeFirst(recentLogs.count - 300) }
         NSLog("%@", stamped)

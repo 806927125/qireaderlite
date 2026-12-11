@@ -25,6 +25,10 @@ struct BrowserSheet: View {
     let title: String
     /// 关闭时把当前页面交回去（HTML / URL / Cookie 串）
     var onFinish: (String, String, String) -> Void
+    /// ⭐⭐⭐⭐⭐ **每观察到一次 Cookie 变化就把 Cookie 头交回去**（2026-12-11 · 照抄 Leaflow 的 `onCookieObserved`）⭐⭐⭐⭐⭐
+    ///   ⇒ 以前只有「关闭时」才交 ⇒ 登录面板**看不到**浏览器里到底拿到了什么 ⭐⭐⭐
+    ///   ⇒ 现在：**每加载完一页就报一次** ⇒ 登录面板能实时显示「浏览器里观察到的 Cookie」⭐⭐⭐
+    var onCookieObserved: (String) -> Void = { _ in }
 
     @Environment(\.dismiss) private var dismiss
     @State private var webView: WKWebView?
@@ -141,7 +145,11 @@ struct BrowserSheet: View {
     private func refreshCookies() {
         guard let wv = webView else { return }
         Task { @MainActor in
-            cookieNames = await Self.cookieNames(of: wv)
+            let (cookie, names) = await Self.syncCookies(from: wv)
+            cookieNames = names
+            // ⭐⭐⭐⭐⭐ **观察到的 Cookie 头交回宿主**（Leaflow 的 `_latestObservedCookieHeader`）⭐⭐⭐⭐⭐
+            //   ⚠️ 只**观察 + 展示**，**不写登录头槽**（那个槽归站方管 ⇒ 宿主写它就是历史那个坑）⭐⭐⭐
+            onCookieObserved(cookie)
         }
     }
 
