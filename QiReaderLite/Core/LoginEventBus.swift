@@ -58,9 +58,12 @@ final class LoginEventBus: ObservableObject {
             }
         case .refreshExplore(let key):
             // ⭐⭐⭐⭐⭐ **站方让刷新发现页** ⇒ 发现页自己监听 `exploreRefreshTick` ⭐⭐⭐⭐⭐
+            //   ⚠️⚠️ **必须用独立计数**（不能复用 `nextTick()`）⭐⭐⭐
+            //   ⇒ 共用一个计数器 ⇒ 登录重画的 tick 会被「发现页刷新」偷偷吃掉一个
+            //     ⇒ 登录页 `onChange(reloadTick)` 之外的计数语义全乱（门禁 probe 实测抓到）⭐⭐⭐
             publish { bus in
                 bus.exploreRefreshKey = key
-                bus.exploreRefreshTick = bus.nextTick()
+                bus.exploreRefreshTick = bus.nextExploreTick()
             }
         default:
             // 其它事件（加书架 / 打开链接 …）不由登录页处理
@@ -78,6 +81,15 @@ final class LoginEventBus: ObservableObject {
         defer { lock.unlock() }
         tick += 1
         return tick
+    }
+
+    /// ⭐⭐⭐ **发现页刷新的独立计数**（2026-12-12）⇒ 不跟登录重画抢同一个计数器 ⭐⭐⭐
+    private var exploreTick = 0
+    private func nextExploreTick() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        exploreTick += 1
+        return exploreTick
     }
 
     /// ⭐⭐⭐ **在主线程上发布**（`@Published` 必须在主线程改 ⇒ 否则 SwiftUI 偶发不刷新）⭐⭐⭐

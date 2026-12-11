@@ -23,6 +23,8 @@ const BUS = 'QiReaderLite/Core/LoginEventBus.swift';
 const EXPLORE = 'QiReaderLite/Features/Explore/ExploreView.swift';
 const SHEET = 'QiReaderLite/Features/Sources/SourceLoginSheet.swift';
 const SVC = 'QiReaderLite/Core/LoginServicing.swift';
+// ⚠️ 2026-12-12：编辑器搬去独立文件（登录面板文件里不许有第二个 NavigationStack/标题 ⇒ reader-login-ui 门禁）
+const EDITOR = 'QiReaderLite/Features/Sources/LoginHeaderEditorSheet.swift';
 const UI = 'QiReaderLite/Core/ChaiyueSourceUI.swift';
 
 let pass = 0, fail = 0;
@@ -32,7 +34,7 @@ const ok = (c, m, extra) => {
 };
 
 const bus = strip(read(BUS)), explore = strip(read(EXPLORE)), sheet = strip(read(SHEET));
-const svc = strip(read(SVC)), ui = strip(read(UI));
+const svc = strip(read(SVC)), ui = strip(read(UI)), editor = strip(read(EDITOR));
 
 // ── ① 站方 refreshExplore 必须真的刷发现页 ─────────────────────
 console.log('── ① refreshExplore ⇒ 发现页自动刷新 ──');
@@ -48,10 +50,10 @@ console.log('── ① refreshExplore ⇒ 发现页自动刷新 ──');
 console.log('── ② 登录头可编辑 ──');
 {
   ok(svc.includes('func setLoginHeader(_ value: String, for source: BookSource)'), '② 服务层有 setLoginHeader');
-  ok(sheet.includes('struct LoginHeaderEditorSheet'), '② 有编辑器');
+  ok(editor.includes('struct LoginHeaderEditorSheet'), '② 有编辑器（独立文件）');
   ok(sheet.includes('loginService.setLoginHeader(text, for: source)'), '② ⭐⭐⭐ 编辑保存真的写回槽');
-  ok(sheet.includes('LoginHeaderShape.describe(text)'), '② 编辑器实时显示形态（写之前就知道会怎么注入）');
-  ok(sheet.includes('宿主旧格式') && sheet.includes('JSON 头表'), '② ⭐⭐⭐ 粘「Cookie: …」要警告（它会被自愈清掉）');
+  ok(editor.includes('LoginHeaderShape.describe(text)'), '② 编辑器实时显示形态（写之前就知道会怎么注入）');
+  ok(editor.includes('宿主旧格式') && editor.includes('JSON 头表'), '② ⭐⭐⭐ 粘「Cookie: …」要警告（它会被自愈清掉）');
   ok(!/appendLog\(.*text\)/.test(svc), '② ⚠️ 保存时日志不许打原文（只打形态）');
 }
 
