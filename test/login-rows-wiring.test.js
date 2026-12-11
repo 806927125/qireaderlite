@@ -48,7 +48,8 @@ ok(/struct LoginRowDTO/.test(svc) && /var name: String = ""/.test(svc), '有 Log
 
 console.log('\n=== 3. 登录面板：用它取行（静态只是兜底） ===');
 ok(/await load\(\)/.test(sheet), '.task 里 await load()（load 是 async）');
-ok(/SourceService\.shared\.loginRows\(source: source\)/.test(sheet),
+// ⚠️ 2026-12-11：面板改走**登录服务层** ⇒ 断言跟着改（意图不变：面板要调 loginRows）⭐⭐⭐
+ok(/loginService\.rows\(for: source\)/.test(sheet),
    '★ 面板调 loginRows（★ @js: 的 loginUi 才有行）');
 // ⚠️⭐⭐⭐ **2026-12-01：这条断言跟着 `loadRows(preferStation:)` 重构改了写法**⭐⭐⭐
 //   旧写法是 `if fields.isEmpty, !mapped.isEmpty { fields = mapped }`；
@@ -91,7 +92,7 @@ console.log('\n=== 6. ★ 禁漫天堂：显示名在 `viewName` ⇒ 必须能�
   ok(/case "loginViewNames"/.test(host), '宿主有 loginViewNames op');
   ok(/web\.evalJS\(js\)/.test(host), '★ 批量求值用引擎 evalJS（真求值，不是猜）');
   ok(/viewExprs/.test(sheet), '★ 面板静态路径也收集 viewName');
-  ok(/loginViewNames\(source: source, expressions: viewExprs\)/.test(sheet),
+  ok(/loginService\.viewNames\(for: source, expressions: viewExprs\)/.test(sheet),
      '★ 面板静态路径也调 loginViewNames（静态源也能显示人话名）');
   ok(/r\.displayName\.isEmpty \? r\.name : r\.displayName/.test(sheet),
      '★ 柴阅路径优先用 displayName');

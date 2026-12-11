@@ -65,11 +65,13 @@ ok(/private var webLoginURL: String\?/.test(sheet) && /private var loginUrlIsJS:
    '⑤ 区分纯 URL 与 JS 两种形态');
 ok(/private func openWebLogin\(\)/.test(sheet), '⑤ 有 openWebLogin()');
 ok(/打开登录网页/.test(sheet), '⑤ ⭐ 面板上有「打开登录网页」按钮');
-ok(/BrowserPresenter\.shared\.present\(url: url/.test(sheet), '⑤ 纯 URL 走内置浏览器');
+// ⚠️ 2026-12-11：调用点改成带标签的多行形式（多了 onCookieObserved）⇒ 断言跟着放宽 ⭐⭐⭐
+ok(/BrowserPresenter\.shared\.present\(\s*url: url/.test(sheet), '⑤ 纯 URL 走内置浏览器');
 ok(/ChaiyueBrowserOverlayBridge\.prepareCookies/.test(sheet)
    && /ChaiyueBrowserOverlayBridge\.collectCookies/.test(sheet),
    '⑤ ⭐ 打开前推 cookie、关闭后拉 cookie（登录态回引擎）');
-ok(/SourceService\.shared\.loginRun\(source: s\)/.test(sheet), '⑤ JS 版走 loginRun');
+// ⚠️ 2026-12-11：面板改走**登录服务层**（LoginServicing）⇒ 断言跟着改（意图不变：JS 版走 loginRun op）⭐⭐⭐
+ok(/loginService\.runLoginScript\(for: s\)/.test(sheet), '⑤ JS 版走 loginRun（经服务层）');
 // ⚠️ 窗口要够大（这个函数有二十来行；第一版写 500 字符 ⇒ 匹配不到 ⇒ 假红）⭐⭐⭐
 const submit = /private func submitLogin\(\) \{[\s\S]{0,1600}?\n    \}/.exec(sheet);
 ok(!!submit && /hasWebLogin[\s\S]{0,120}?openWebLogin\(\)/.test(submit[0]),
