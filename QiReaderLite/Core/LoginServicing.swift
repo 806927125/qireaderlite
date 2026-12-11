@@ -67,6 +67,10 @@ protocol LoginServicing {
     func loginHeaderRaw(for source: BookSource) -> String
     /// 删除登录头（用户点「删除」）
     func clearLoginHeader(for source: BookSource)
+    /// ⭐⭐⭐ **用户手写登录头**（2026-12-12 · 补 Leaflow 的「登录头可改」）⭐⭐⭐
+    ///   ⚠️ 不限形态（站方 token / JSON 头表 / 头部行都行），但「Cookie: …」这种**宿主旧格式**
+    ///     会被每个 op 的自愈清掉 ⇒ **UI 上必须提前说清**（编辑器里有警告）⭐⭐⭐
+    func setLoginHeader(_ value: String, for source: BookSource)
 }
 
 /// ⭐⭐⭐ **默认实现**（把 `SourceService` 的登录能力收口到一处）⭐⭐⭐
@@ -120,6 +124,14 @@ struct LoginService: LoginServicing {
 
     func loginHeaderRaw(for source: BookSource) -> String {
         SourceVariables.loginHeader(for: source.bookSourceUrl)
+    }
+
+    func setLoginHeader(_ value: String, for source: BookSource) {
+        SourceVariables.setLoginHeader(value, for: source.bookSourceUrl)
+        // ⚠️ 日志只打**形态**（describe 不含凭据内容）⭐⭐⭐
+        Task { @MainActor in
+            EngineLogPanel.shared.appendLog("[登录] 登录头已手动更新（\(LoginHeaderShape.describe(value))）")
+        }
     }
 
     func clearLoginHeader(for source: BookSource) {

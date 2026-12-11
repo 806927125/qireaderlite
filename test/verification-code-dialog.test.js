@@ -68,7 +68,8 @@ console.log('── ③ 两条路都要有 ──');
 {
   ok(ui.includes('VerificationImage.isDataURL(raw)'), '③ ⭐ data: 走纯函数解析');
   ok(ui.includes('VerificationImage.dataURLPayload(raw)'), '③ ⭐⭐⭐ data: 解出载荷再画');
-  ok(/URLSession\.shared\.data\(from: url\)/.test(ui), '③ http(s) 异步拉');
+  // ⚠️ 2026-12-12：改成带 UA/Referer 的 request ⇒ 断言跟着改（意图不变：http(s) 异步拉）⭐⭐⭐
+  ok(/URLSession\.shared\.data\(for: req\)/.test(ui), '③ http(s) 异步拉（带 UA/Referer 的 request）');
   ok(ui.includes('failed = true'), '③ 失败要显式标记（UI 显示「加载失败」而不是空白）');
   ok(helper.includes('ignoreUnknownCharacters'), '③ 载荷夹换行/空格也能解');
   ok(helper.includes('removingPercentEncoding'), '③ percent-encode 的载荷也还原');

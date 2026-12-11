@@ -2,6 +2,9 @@ import SwiftUI
 
 struct ExploreView: View {
     @EnvironmentObject private var sources: SourceStore
+    /// ⭐⭐⭐⭐⭐ **站方 `java.refreshExplore()`**（2026-12-12 补：以前是空操作）⭐⭐⭐⭐⭐
+    ///   ⇒ 登录完 / 切平台后，发现页**自动**重来（分类 + 书）⇒ 不用手动下拉 ⭐⭐⭐
+    @ObservedObject private var loginBus = LoginEventBus.shared
 
     @State private var sourceId: String?
     @State private var kinds: [SourceService.KindDTO] = []
@@ -191,6 +194,16 @@ struct ExploreView: View {
             Button("知道了", role: .cancel) {}
         } message: {
             Text(diagText ?? "")
+        }
+        .onChange(of: loginBus.exploreRefreshTick) { _, _ in
+            // ⚠️ 只刷**这个源**（别的源让刷新，别把我们正在看的也刷了）⭐⭐⭐
+            let key = loginBus.exploreRefreshKey
+            guard key.isEmpty || key == currentSourceUrl else { return }
+            Task {
+                kindsLoaded = false
+                await loadKinds(force: true)
+                await loadBooks()
+            }
         }
         .onChange(of: sourceId) { _, _ in
             guard pinnedSourceId == nil else { return }

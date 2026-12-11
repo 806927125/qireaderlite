@@ -32,6 +32,11 @@ final class LoginEventBus: ObservableObject {
     @Published private(set) var data: [String: String] = [:]
     /// ⭐⭐⭐ **这批值属于哪个书源**⭐⭐⭐
     @Published private(set) var dataKey: String = ""
+    /// ⭐⭐⭐⭐⭐ **发现页要刷新**（站方 `java.refreshExplore()`）⭐⭐⭐⭐⭐
+    ///   ⚠️⚠️ 以前这个事件落进 `default` ⇒ **空操作** ⇒ 站方登录完 / 切平台后，
+    ///   发现页**不会自动刷新** ⇒ 用户只能手动下拉 ⇒ 「登录了怎么没变化」⭐⭐⭐
+    @Published private(set) var exploreRefreshTick: Int = 0
+    @Published private(set) var exploreRefreshKey: String = ""
 
     private let lock = NSLock()
     private var tick = 0
@@ -51,8 +56,14 @@ final class LoginEventBus: ObservableObject {
                 bus.dataKey = key
                 bus.data = data
             }
+        case .refreshExplore(let key):
+            // ⭐⭐⭐⭐⭐ **站方让刷新发现页** ⇒ 发现页自己监听 `exploreRefreshTick` ⭐⭐⭐⭐⭐
+            publish { bus in
+                bus.exploreRefreshKey = key
+                bus.exploreRefreshTick = bus.nextTick()
+            }
         default:
-            // 其它事件（刷新发现页 / 加书架 / 打开链接 …）不由登录页处理
+            // 其它事件（加书架 / 打开链接 …）不由登录页处理
             break
         }
     }

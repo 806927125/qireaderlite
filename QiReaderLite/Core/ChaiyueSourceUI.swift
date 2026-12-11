@@ -232,11 +232,20 @@ struct VerificationCodeSheet: View {
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 20, weight: .medium, design: .monospaced))
 
-                Button { Task { await load() } } label: {
-                    Label("换一张", systemImage: "arrow.clockwise")
-                        .font(.footnote)
+                // ⚠️⚠️ **data URL 的图换不了**（站方一次性下发、图片已内嵌在地址里）⭐⭐⭐
+                //   ⇒ 以前照样给「换一张」⇒ 点了还是同一张 ⇒ 骗人 ⭐⭐⭐
+                if !VerificationImage.isDataURL(imageURL) {
+                    Button { Task { await load() } } label: {
+                        Label("换一张", systemImage: "arrow.clockwise")
+                            .font(.footnote)
+                    }
+                    .disabled(loading)
+                } else {
+                    Text("这张图是站方一次性下发的（内嵌在地址里）⇒ 换不了；要新的请重新触发登录")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
-                .disabled(loading)
             }
             .padding(20)
             .navigationTitle("请输入验证码")
@@ -271,8 +280,16 @@ struct VerificationCodeSheet: View {
         }
         // ② 普通 http(s) ⇒ 异步拉
         guard let url = URL(string: raw) else { failed = true; return }
+        // ⭐⭐⭐⭐⭐ **必须带 UA / Referer**（2026-12-12）⭐⭐⭐⭐⭐
+        //   ⇒ 站方验证码接口常按 UA / Referer 判定（换个 UA 就给**另一张图** ⇒ 填的码对不上）⭐⭐⭐
+        var req = URLRequest(url: url)
+        req.setValue(EngineLogPanel.userAgent, forHTTPHeaderField: "User-Agent")
+        if let scheme = url.scheme, let host = url.host {
+            req.setValue("\(scheme)://\(host)/", forHTTPHeaderField: "Referer")
+        }
+        req.setValue("image/*", forHTTPHeaderField: "Accept")
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, _) = try await URLSession.shared.data(for: req)
             if let img = UIImage(data: data) { image = img } else { failed = true }
         } catch {
             failed = true

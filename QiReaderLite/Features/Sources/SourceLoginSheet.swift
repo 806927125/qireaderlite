@@ -74,6 +74,8 @@ struct SourceLoginSheet: View {
     ///   ⇒ 每加载完一页就更新 ⇒ 登录过程中就能看到「到底拿到了什么」⭐⭐⭐
     ///   ⚠️ **只观察 + 展示**，**不写登录头槽**（那个槽归站方管）⭐⭐⭐
     @State private var observedCookieHeader = ""
+    /// ⭐⭐⭐⭐⭐ **登录头编辑器**（2026-12-12 · 补 Leaflow 的「登录头可改」）⭐⭐⭐⭐⭐
+    @State private var showLoginHeaderEditor = false
     /// ⭐⭐⭐ 番茄 token 有没有保存过
     /// ⚠️ **站方变量 / 书源变量（线路 / token）已经搬去【书源详情面板 → 变量设置】**（2026-12-01）
     ///   ⇒ 登录页**不再**放书源级的东西（层级归位 ⇒ 与参考 App 一致）⭐⭐⭐
@@ -298,6 +300,7 @@ struct SourceLoginSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
                         chaiyueAction(title: "查看原文", icon: "eye") { showLoginHeaderRaw = true }
+                        chaiyueAction(title: "编辑", icon: "square.and.pencil") { showLoginHeaderEditor = true }
                         chaiyueAction(title: "删除", icon: "trash") {
                             loginService.clearLoginHeader(for: source)
                             message = "已删除登录头（每个请求都不再带它）"
@@ -318,7 +321,64 @@ struct SourceLoginSheet: View {
         } message: {
             Text(loginService.loginHeaderRaw(for: source))
         }
+        .sheet(isPresented: $showLoginHeaderEditor) {
+            LoginHeaderEditorSheet(
+                initial: loginService.loginHeaderRaw(for: source),
+                onSave: { text in
+                    loginService.setLoginHeader(text, for: source)
+                    showLoginHeaderEditor = false
+                    message = "登录头已保存（形态见卡片）"
+                    failed = false
+                },
+                onCancel: { showLoginHeaderEditor = false })
+        }
     }
+
+/// ⭐⭐⭐⭐⭐ **登录头编辑器**（2026-12-12 · 补 Leaflow 的 `_loginHeaderText`）⭐⭐⭐⭐⭐
+///
+/// ⚠️⚠️ **粘进来什么就原样存什么**（站方 token / JSON 头表 / 头部行都行）⭐⭐⭐
+///   ⚠️ 唯一要提醒的是 **「Cookie: …」= 宿主旧格式** ⇒ 每个 op 的自愈都会清掉它
+///     ⇒ 要放 Cookie 请写成 **JSON 头表** `{"Cookie":"…"}`（这才是引擎认的形态）⭐⭐⭐
+struct LoginHeaderEditorSheet: View {
+    let initial: String
+    let onSave: (String) -> Void
+    let onCancel: () -> Void
+
+    @State private var text = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("粘进来什么就原样存什么：站方 token / JSON 头表 / 头部行都行。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $text)
+                    .font(.system(size: 13, design: .monospaced))
+                    .frame(minHeight: 160)
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(.quaternary))
+                Text("当前形态：" + LoginHeaderShape.describe(text))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if text.hasPrefix("Cookie: ") {
+                    Text("⚠️「Cookie: …」是宿主旧格式 ⇒ 每个操作都会被自愈清掉。"
+                         + "要放 Cookie 请写成 JSON 头表：{\"Cookie\":\"…\"}")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding()
+            .navigationTitle("编辑登录头")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { onCancel() } }
+                ToolbarItem(placement: .confirmationAction) { Button("保存") { onSave(text) } }
+            }
+            .onAppear { text = initial }
+        }
+    }
+}
 
     /// ⭐⭐⭐⭐⭐ **自有卡片区**（结构 + **配色**都照搬柴阅）⭐⭐⭐⭐⭐
     ///
@@ -780,6 +840,13 @@ struct SourceLoginSheet: View {
         }
         // ── 取行（静态优先 ⇒ 站方求值兜底）────────────────────────────
         await loadRows(preferStation: false)
+        // ⭐⭐⭐⭐⭐ **打开面板就自动检测一次**（2026-12-12）⭐⭐⭐⭐⭐
+        //   ⇒ 以前面板永远停在「未检测。点下面的「检测登录状态」…」⇒ 用户以为坏了 ⭐⭐⭐
+        //   ⚠️ 只在**有东西可验**时跑（槽里有登录头 / 有登录信息）⇒ 没登录过的源不白等网络 ⭐⭐⭐
+        if !loginService.loginHeaderSnapshot(for: source).isEmpty
+            || !SourceVariables.loginInfo(for: source.bookSourceUrl).isEmpty {
+            probe()
+        }
     }
 
     /// ⭐⭐⭐⭐⭐ **重画登录界面**（站方 `java.reLoginView()` ⇒ 换子菜单）⭐⭐⭐⭐⭐
@@ -945,8 +1012,10 @@ struct SourceLoginSheet: View {
                                 url: finalURL.isEmpty ? url : finalURL,
                                 environment: ChaiyueRuntime.environment,
                                 sourceKey: s.bookSourceUrl)
-                            self.message = "已关闭登录网页 ⇒ cookie 已同步回引擎；可点「检测登录状态」确认"
+                            self.message = "已关闭登录网页 ⇒ cookie 已同步回引擎"
                             self.failed = false
+                            // ⭐⭐⭐ **网页登录完自动检测一次**（2026-12-12）⭐⭐⭐
+                            self.probe()
                         }
                     },
                     // ⭐⭐⭐⭐⭐ **观察到的 Cookie 头实时接回来**（Leaflow 的 onCookieObserved）⭐⭐⭐⭐⭐
@@ -990,6 +1059,8 @@ struct SourceLoginSheet: View {
                 try await loginService.submit(formValues: values, for: s)
                 self.message = "✅ 已执行站方登录流程（登录网站可能已在 App 内置浏览器打开）"
                 SourceVariables.setLoginFormValues(values, for: s.bookSourceUrl)
+                // ⭐⭐⭐ **登录完自动检测一次**（2026-12-12）⇒ 用户不用再手动点 ⭐⭐⭐
+                self.probe()
             } catch {
                 self.message = "❌ 登录失败：\(error.localizedDescription)"
                 self.failed = true
@@ -1043,9 +1114,11 @@ struct SourceLoginSheet: View {
                 if r.ok {
                     // ⚠️ 「执行完成」不代表登录成功 —— 站方说啥才算啥
                     message = r.messages.isEmpty
-                        ? "执行完成（站方没回话，自己点「检测登录状态」确认）"
+                        ? "执行完成（站方没回话）"
                         : ""
                     failed = false
+                    // ⭐⭐⭐ **动作跑完自动检测一次**（2026-12-12）⭐⭐⭐
+                    probe()
                 } else {
                     message = r.message.isEmpty ? "执行失败" : r.message
                     failed = true
