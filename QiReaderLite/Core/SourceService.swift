@@ -796,7 +796,8 @@ final class SourceService {
                 //   ⇒ 现在判定在 `ExploreDiagnostics`（纯 Foundation ⇒ **Linux 可编 ⇒ 门禁真跑**）⭐⭐⭐⭐⭐
                 //   ⇒ 401/403 会带**可操作的下一步**（去该源登录面板取 token）⭐⭐⭐⭐⭐
                 // ⭐⭐⭐ **token 存了多久**（2026-12-11）⇒ 提示能直接说「多半过期了」⭐⭐⭐
-                let tokenAgeDays = SourceVariables.loginHeaderAge(for: source.bookSourceUrl)
+                // ⚠️ 这里的 `source` 是 **可选**（`untrustworthyReason(…, source: BookSource? = nil)`）⭐⭐⭐
+                let tokenAgeDays = SourceVariables.loginHeaderAge(for: source?.bookSourceUrl ?? "")
                     .map { Int($0 / 86_400) }
                 let why = ExploreDiagnostics.reason(statusCode: Int(code),
                                                       verdict: verdict,

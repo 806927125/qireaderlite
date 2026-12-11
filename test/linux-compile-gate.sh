@@ -97,6 +97,10 @@ FILES=(
   # ⭐⭐⭐⭐⭐ **TokenFingerprint.swift**（2026-11-24 真机「Token 格式错误」）
   #   ⇒ 纯 Foundation ⇒ 沙盒能编能跑 ⇒ 「token 是不是合法 base64」**当天就能验** ⭐⭐⭐
   "QiReaderLite/Core/TokenFingerprint.swift"
+  # ⭐⭐⭐⭐⭐ **LoginHeaderShape.swift**（2026-12-11 真机「登录还是有 bug」）⭐⭐⭐⭐⭐
+  #   ⇒ TokenFingerprint / LoginStatus / SourceService 都引用它 ⇒ 不进清单就报 cannot find in scope ⭐⭐⭐
+  #   ⇒ 纯 Foundation ⇒ 沙盒能编能跑 ⇒ 形态判定（头表 / 头部行 / 裸凭据）**当天就能验**⭐⭐⭐
+  "QiReaderLite/Core/LoginHeaderShape.swift"
   "QiReaderLite/Core/SourceRawArchive.swift"
   # ⭐⭐⭐⭐⭐ **SourceImportDiff.swift**（2026-11-23 真机「有书源时导不进去」）
   #   ⇒ 纯 Foundation ⇒ **沙盒能编能跑** ⇒ 导入的「有没有变化」判定**当天就能验** ⭐⭐⭐
