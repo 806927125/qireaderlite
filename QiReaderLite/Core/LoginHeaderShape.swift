@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreFoundation)
+import CoreFoundation   // ⚠️ macOS 上 CFGetTypeID / CFBooleanGetTypeID 要这个导入（CI 实锤）⭐⭐⭐
+#endif
 
 // ⭐⭐⭐⭐⭐ **登录头槽（栖阅 §9.2 `loginHeader`）的「形态判定」** —— 宿主侧的**等价实现** ⭐⭐⭐⭐⭐
 //
@@ -109,7 +112,7 @@ public enum LoginHeaderShape {
         case let n as NSNumber:
             // ⚠️ Linux 沙盒**没有 CoreFoundation** ⇒ 布尔判定要条件编译（照抄 LenientJSON.numberString）⭐⭐⭐
             #if canImport(Darwin)
-            if CFGetTypeID(n) == CFBooleanTypeID { return n.boolValue ? "true" : "false" }
+            if CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue ? "true" : "false" }
             #endif
             let d = n.doubleValue
             if d.rounded() == d && abs(d) < 1e15 && n.stringValue.range(of: ".") == nil {
