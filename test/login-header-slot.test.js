@@ -94,12 +94,17 @@ ok(/cookieSnapshot/.test(backendCode),
 ok(/env\.cookies\.(replaceCookie|setCookie)/.test(backendCode),
    '③b cookieSnapshot 真被灌进引擎的 cookie 罐（站方 cookie.getCookie 才有值）');
 
-// ── ④ ⭐⭐⭐ 引擎只认 JSON 形态的 loginHeader（⇒ "Cookie: …" 形态本来就是死的）⭐⭐⭐
-//   这条是**依据**：证明「删掉那次写入」不会造成功能回退 ⭐⭐⭐
+// ── ④ ⭐⭐⭐ 引擎注入 loginHeader 走【形态判定】（2026-12-11 改）⭐⭐⭐
+//   ⚠️⚠️ 这条原本断言「引擎只认 JSON 形态」——那正是**三套语义**里引擎那一套 ⭐⭐⭐
+//   ⇒ 2026-12-11 起引擎改走 `LoginHeaderShape`（JSON 头表 + 头部行都注入；**裸凭据不注入**）
+//     ⇒ 宿主探针与诊断也走同一套 ⇒ 不会「自检说已登录、真机 403」⭐⭐⭐
+//   ⇒ 这条的**原意**（「宿主写 Cookie: … 不会冲掉站方 token」）仍由 ①② 钉住 ⭐⭐⭐
 const ruleSession = path.join(ROOT, 'LegadoEngine/Sources/ChaiyueEngine/Engine/RuleSession.swift');
 const rsCode = stripComments(fs.readFileSync(ruleSession, 'utf8'));
-ok(/stringMap\(login\)/.test(rsCode),
-   '④ 引擎注入 loginHeader 用的是 LenientJSON.stringMap（⇒ 只认 JSON 形态）');
+ok(/LoginHeaderShape\.headerMap\(login\)/.test(rsCode),
+   '④ 引擎注入 loginHeader 走 LoginHeaderShape（头表 + 头部行；裸凭据不注入）');
+ok(!/LenientJSON\.stringMap\(login\)/.test(rsCode),
+   '④ ⭐⭐⭐ 引擎不再自己用 LenientJSON.stringMap(login)（那会与宿主探针算出不同的头）');
 
 // ⚠️ 汇总行格式必须被 `test/parse-summary.py` 认出来（「通过 N / 失败 M」）⭐⭐⭐
 console.log(fail === 0 ? `通过 ${pass} / 失败 ${fail}` : `通过 ${pass} / 失败 ${fail}`);
