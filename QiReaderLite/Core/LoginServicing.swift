@@ -124,6 +124,11 @@ struct LoginService: LoginServicing {
 
     func clearLoginHeader(for source: BookSource) {
         SourceVariables.setLoginHeader("", for: source.bookSourceUrl)
-        EngineLogPanel.shared.appendLog("[登录] 已删除登录头（用户手动）")
+        // ⚠️⚠️ `EngineLogPanel.appendLog` 是 **@MainActor** ⇒ 这里（同步、非隔离）不能直接调
+        //   ⇒ CI 实锤「call to main actor-isolated instance method in a synchronous nonisolated context」⭐⭐⭐
+        //   ⇒ 包一层 Task（Fire-and-forget ⇒ 协议方法保持同步，调用点不用改）⭐⭐⭐
+        Task { @MainActor in
+            EngineLogPanel.shared.appendLog("[登录] 已删除登录头（用户手动）")
+        }
     }
 }
