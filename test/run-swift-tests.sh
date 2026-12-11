@@ -303,6 +303,24 @@ rc4e2=${PIPESTATUS[0]}
 [ $rc4e2 -ne 0 ] && rc=$rc4e2
 _sum "$TMP/out4e2.txt"
 
+# ── 第四组之五之三：**验证码图片地址解析**（2026-12-12 真机：弹窗把 data URL 当文本显示）────
+# ⭐⭐⭐ 真值自造（不用手抄截图里的片段 ⇒ 那是截断的、不是合法 base64 ⇒ 会假红）⭐⭐⭐
+echo
+echo "=== 编译 Core/VerificationImage.swift（swiftc 真编）==="
+mkdir -p "$TMP/vi"
+cp test/verification-image-test.swift "$TMP/vi/main.swift"
+if ! "$SWIFTC" -O "$TMP/vi/main.swift" QiReaderLite/Core/VerificationImage.swift -o "$TMP/vi-test" 2>"$TMP/err4e3.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err4e3.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/vi-test" | tee "$TMP/out4e3.txt"
+rc4e3=${PIPESTATUS[0]}
+[ $rc4e3 -ne 0 ] && rc=$rc4e3
+_sum "$TMP/out4e3.txt"
+
 # ── 第四组之六：**loginHeader 槽的自愈**（2026-11-24 真机「Token 格式错误」真凶）────
 # ⭐⭐⭐ 站方的 token 与宿主的「Cookie: …」抢同一个槽 ⇒ 番茄那次写把 token 冲掉
 #   ⇒ 站方解不出 base64 ⇒ 「Token 格式错误」

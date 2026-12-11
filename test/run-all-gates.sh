@@ -347,6 +347,9 @@ declare -a GATES=(
   #   ① 协议化登录服务层 ② 登录头可视化（可看/可删）③ 网页登录观察 Cookie
   #   ④ 独立登录 WebView（每次新建）⑤ 日志脱敏（唯一出口）
   "login-framework-parity:test/login-framework-parity.test.js"
+  # ⭐⭐⭐⭐⭐ **验证码弹窗必须真的把图画出来**（2026-12-12 真机：弹窗把 data URL 当文本显示）⭐⭐⭐⭐⭐
+  #   ⇒ 旧实现把 imageURL 塞进 alert.message ⇒ 用户看到一长串 base64 ⇒ 「验证码是啥都不知道」
+  "verification-code-dialog:test/verification-code-dialog.test.js"
   # ⭐⭐⭐⭐⭐ **Linux 编译门禁**（改了 Core/ 沙盒却全绿 ⇒ 因为它**根本没被编过**）
   #   ⇒ 现在 swiftc 真编 + **链真引擎** ⇒ 3 秒抓到 ⇒ 不用等 5 分钟 CI
   "linux-compile:test/linux-compile-gate.test.js"

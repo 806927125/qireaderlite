@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import LegadoEngine
 
 #if canImport(WebKit) && !os(Linux)
@@ -140,24 +141,32 @@ final class ChaiyueInteractionPresenter: NSObject, LegadoEngineHost.InteractionP
         return
     }
 
-    /// ⭐⭐⭐ **验证码**（`java.getVerificationCode`）⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **验证码**（`java.getVerificationCode`）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **真机 bug（2026-12-12 用户截图）** ⭐⭐⭐：
+    ///   旧实现 `alert.message = imageURL` ⇒ 用户看到的是**一长串 `data:image/png;base64,iVBOR…`**
+    ///   ⇒ **图片从来没被画出来** ⇒ 「这个验证码是啥都不知道」⇒ 登录卡死 ⭐⭐⭐
+    ///
+    /// ⭐⭐⭐ 现在：**真的把图画出来**（`data:` 解 base64 / `http(s)` 异步加载）+ 输入框 + 取消/确定 +「换一张」
     func presentVerificationCode(imageURL: String, sourceKey: String,
                                  completion: @escaping @MainActor @Sendable (String?) -> Void) {
-        // ⚠️ 用系统弹窗（不新增 UI 页面 ⇒ 改动最小）⭐⭐⭐
-        guard let url = URL(string: imageURL) else { completion(nil); return }
-        let alert = UIAlertController(title: "请输入验证码", message: nil, preferredStyle: .alert)
-        alert.addTextField { tf in
-            tf.placeholder = "验证码"
-            tf.keyboardType = .numberPad
+        guard let top = ChaiyueRuntime.topPresenter else { completion(nil); return }
+        // ⚠️⚠️ `completion` 是 **@MainActor @Sendable** ⇒ 这个闭包（非隔离）里不能直接调
+        //   ⇒ 包一层 Task（与 `clearLoginHeader` 那次 CI 实锤同一类问题）⭐⭐⭐
+        let finish: (String?) -> Void = { code in
+            Task { @MainActor in
+                top.dismiss(animated: true)
+                completion(code)
+            }
         }
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in completion(nil) })
-        alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in
-            completion(alert.textFields?.first?.text ?? "")
-        })
-        // ⚠️⚠️ **要能显示验证码图片** ⇒ 提示里带上图片 URL（站方常见做法）⭐⭐⭐
-        alert.message = imageURL
-        ChaiyueRuntime.topPresenter?.present(alert, animated: true)
-        _ = url
+        let host = UIHostingController(rootView: VerificationCodeSheet(imageURL: imageURL, onDone: finish))
+        // ⚠️ **不许下滑关掉**：下滑不会回调 ⇒ 引擎那边 `getVerificationCode` 的 Promise 永远悬着 ⭐⭐⭐
+        host.isModalInPresentation = true
+        if let sheet = host.sheetPresentationController {
+            sheet.detents = [.medium(), .large()]
+            sheet.prefersGrabberVisible = true
+        }
+        top.present(host, animated: true)
     }
 
     /// ⭐⭐⭐ **复制文本**（`java.copyText`）⭐⭐⭐
@@ -176,4 +185,93 @@ final class ChaiyueInteractionPresenter: NSObject, LegadoEngineHost.InteractionP
         UIApplication.shared.open(u)
     }
 }
+
+// MARK: - 验证码面板（2026-12-12）
+
+/// ⭐⭐⭐⭐⭐ **验证码面板**（真机：旧弹窗把 data URL 当文本显示 ⇒ 图片根本没画出来）⭐⭐⭐⭐⭐
+struct VerificationCodeSheet: View {
+    let imageURL: String
+    let onDone: (String?) -> Void
+
+    @State private var code = ""
+    @State private var image: UIImage?
+    @State private var failed = false
+    @State private var loading = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.secondary.opacity(0.08))
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .padding(8)
+                    } else if failed {
+                        Text("验证码图片加载失败\n点「换一张」重试")
+                            .font(.footnote)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .frame(minHeight: 140)
+
+                TextField("验证码", text: $code)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 20, weight: .medium, design: .monospaced))
+
+                Button { Task { await load() } } label: {
+                    Label("换一张", systemImage: "arrow.clockwise")
+                        .font(.footnote)
+                }
+                .disabled(loading)
+            }
+            .padding(20)
+            .navigationTitle("请输入验证码")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { onDone(nil) }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("确定") { onDone(code) }
+                }
+            }
+            .task { await load() }
+        }
+    }
+
+    /// ⭐⭐⭐ **把 URL 变成图**：`data:` 解 base64 / `http(s)` 异步加载 ⭐⭐⭐
+    private func load() async {
+        loading = true
+        failed = false
+        image = nil
+        defer { loading = false }
+        let raw = imageURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        // ① `data:image/png;base64,XXXX` ⇒ 载荷解析抽在纯函数里（门禁能真跑）⭐⭐⭐
+        if VerificationImage.isDataURL(raw) {
+            if let data = VerificationImage.dataURLPayload(raw), let img = UIImage(data: data) {
+                image = img
+            } else {
+                failed = true
+            }
+            return
+        }
+        // ② 普通 http(s) ⇒ 异步拉
+        guard let url = URL(string: raw) else { failed = true; return }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            if let img = UIImage(data: data) { image = img } else { failed = true }
+        } catch {
+            failed = true
+        }
+    }
+}
+
 #endif

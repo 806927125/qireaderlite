@@ -86,6 +86,7 @@ echo "▶ 类型检查 Foundation 层…"
   QiReaderLite/Core/LoginHeaderShape.swift \
   QiReaderLite/Core/LoginServicing.swift \
   QiReaderLite/Core/LogRedactor.swift \
+  QiReaderLite/Core/VerificationImage.swift \
   QiReaderLite/Core/ServiceError.swift \
   test/linux-shims/RuleSandboxStub.swift \
   "${EXTRA[@]}" \

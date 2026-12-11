@@ -105,6 +105,8 @@ FILES=(
   #   ⇒ 纯 Foundation ⇒ 沙盒能 typecheck ⇒ 协议签名写错 3 秒抓 ⭐⭐⭐
   "QiReaderLite/Core/LoginServicing.swift"
   "QiReaderLite/Core/LogRedactor.swift"
+  # ⭐⭐⭐ **验证码图片地址解析**（2026-12-12）⇒ 纯 Foundation ⇒ 沙盒能 typecheck ⭐⭐⭐
+  "QiReaderLite/Core/VerificationImage.swift"
   "QiReaderLite/Core/SourceRawArchive.swift"
   # ⭐⭐⭐⭐⭐ **SourceImportDiff.swift**（2026-11-23 真机「有书源时导不进去」）
   #   ⇒ 纯 Foundation ⇒ **沙盒能编能跑** ⇒ 导入的「有没有变化」判定**当天就能验** ⭐⭐⭐
