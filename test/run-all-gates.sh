@@ -359,6 +359,9 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **漫画滑动的主线程预算**（2026-12-12 用户：「你现在滑动有掉帧」）⭐⭐⭐⭐⭐
   #   ⇒ 比例到手不再整条 reload（标脏 + 合并 + 增量）· 预取按可见窗口去重
   "comic-scroll-layout-budget:test/comic-scroll-layout-budget.test.js"
+  # ⭐⭐⭐⭐⭐ **书架的阅读进度要续得上**（2026-12-12 用户：「书架的书不会保存阅读进度」）⭐⭐⭐⭐⭐
+  #   ⇒ 覆盖柴阅书架仓时把【章内位置】抹成 0 ⇒ 章对了位置没了 ⇒ 每次回到章首
+  "reader-progress-resume:test/reader-progress-resume.test.js"
   # ⭐⭐⭐⭐⭐ **Linux 编译门禁**（改了 Core/ 沙盒却全绿 ⇒ 因为它**根本没被编过**）
   #   ⇒ 现在 swiftc 真编 + **链真引擎** ⇒ 3 秒抓到 ⇒ 不用等 5 分钟 CI
   "linux-compile:test/linux-compile-gate.test.js"

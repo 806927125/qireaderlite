@@ -144,13 +144,21 @@ final class LibraryStore: ObservableObject {
 
     /// 存阅读进度（章索引 + 章内比例）。WebView 阅读界面每次滚动都会调。
     func saveProgress(bookID: String, chapterIndex: Int, ratio: Double,
-                      chapterTitle: String) {
+                      chapterTitle: String, chapterPos: Int = 0, chapterURL: String = "") {
         guard items.contains(where: { $0.book.id == bookID }) else { return }
         update(bookID) { item in
-            item.lastChapterIndex = max(item.lastChapterIndex, chapterIndex)
+            // ⚠️⚠️ **不要 max()**（2026-12-12 真机：「上次退出来是哪里，下次就要在哪里」）⭐⭐⭐
+            //   ⇒ 以前只增不减 ⇒ 用户**重读前面的章节** ⇒ 指针还停在最远那章 ⇒ 「不在我退出的地方」⭐⭐⭐
+            //   ⇒ 0 = 没读到 ⇒ **不覆盖**（别把已有进度抹成 0）⭐⭐⭐
+            if chapterIndex > 0 { item.lastChapterIndex = chapterIndex }
             item.lastReadAt = Date()
             if !chapterTitle.isEmpty, item.book.lastChapter.isEmpty {
                 item.book.lastChapter = chapterTitle
+            }
+            // ⭐⭐⭐ **章内位置也要存**（漫画=图片序号 / 文字=章内偏移）⭐⭐⭐
+            //   ⇒ 复用已有的 `readChapters`（chapter.url -> 位置）⇒ **不改数据格式**（老书库照样能解）⭐⭐⭐
+            if chapterPos > 0, !chapterURL.isEmpty {
+                item.readChapters[chapterURL] = chapterPos
             }
         }
     }

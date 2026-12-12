@@ -320,6 +320,14 @@ final class ChaiyueReaderHost {
         if startIndex >= 0, startIndex < chapters.count {
             chaiyueBook.durChapterTitle = chapters[startIndex].title
         }
+        // ⚠️⚠️⚠️ **别把【章内位置】抹掉**（2026-12-12 真机「书架的书不保存阅读进度」）⭐⭐⭐
+        //   ⇒ `chaiyueBook` 是**新建**的对象 ⇒ `durChapterPos`（漫画=图片序号 / 文字=章内偏移）= 0
+        //   ⇒ 盖上去 ⇒ **漫画每次都回到那一话第 1 张图、文字每次回到章首** ⇒ 「不保存进度」⭐⭐⭐⭐⭐
+        //   ⇒ 只有**章变了**才清零（换了章 ⇒ 章内位置本就没有意义）⭐⭐⭐
+        //   ⇒ 柴阅的 `durChapterPos` 就是它自己恢复位置用的那个量 ⇒ 沿用它最准 ⭐⭐⭐
+        if let stored = library.shelf.book(chaiyueBook.bookUrl), stored.durChapterIndex == startIndex {
+            chaiyueBook.durChapterPos = stored.durChapterPos
+        }
         // ⚠️ 这一本要**盖掉**镜像值（它带着刚算出来的起始章号）⭐⭐⭐
         library.shelf.add(chaiyueBook)
 
@@ -398,7 +406,12 @@ final class ChaiyueReaderHost {
         //   是「正章节下标」（老阅读器存的）⇒ 不换算 ⇒ 书架上会显示成错乱的章号 ⭐⭐⭐
         let plain = wholeToPlain[whole] ?? whole
         let title = stored?.durChapterTitle ?? qiChapters[safe: whole]?.title ?? ""
-        libraryStore.saveProgress(bookID: qiBook.id, chapterIndex: plain, ratio: 0, chapterTitle: title)
+        // ⭐⭐⭐ **章内位置也搬回轻阅的书库**（2026-12-12）⭐⭐⭐
+        //   漫画 = 图片序号 / 文字 = 章内偏移 ⇒ 柴阅的 `durChapterPos` 就是它自己恢复用的那个量 ⭐⭐⭐
+        let pos = stored?.durChapterPos ?? 0
+        let url = qiChapters[safe: whole]?.url ?? ""
+        libraryStore.saveProgress(bookID: qiBook.id, chapterIndex: plain, ratio: 0, chapterTitle: title,
+                                  chapterPos: pos, chapterURL: url)
         return plain
     }
 }
