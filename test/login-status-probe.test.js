@@ -55,7 +55,9 @@ console.log('\n── ① 消费端读的键 = 引擎真返回的键 ──');
      '① ⭐ 不再只读 baseUrl（引擎不返回它 ⇒ 恒空 ⇒ 面板永远「不确定」）');
   ok(!/messages: \(dict\[.messages.\] as\? \[String\]\) \?\? \[\]/.test(probeBody),
      '① ⭐ 不再只读 messages（引擎返回的是 msgs）');
-  const m1 = service.replace('dict["msgs"] as? [String]', 'dict["messages"] as? [String]');
+  // ⚠️ 2026-12-12：`login` 也改成读 msgs 了 ⇒ 这里要**全部替换**才算真的「改回去」
+  //   （String.replace 只换第一处 ⇒ 另一处还在 ⇒ 断言会误判成「没抓住」）⭐⭐⭐
+  const m1 = service.split('dict["msgs"] as? [String]').join('dict["messages"] as? [String]');
   ok(!/dict\[.msgs.\] as\? \[String\]/.test(m1), '① 变异：键名改回 messages ⇒ 会被上面那条抓住');
 }
 
