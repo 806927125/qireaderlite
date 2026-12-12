@@ -353,6 +353,9 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **登录体验补全五处**（2026-12-12）：refreshExplore 真刷发现页 / 登录头可编辑 /
   #   打开面板自动检测 / 登录后自动检测 / 验证码带 UA+Referer 且 data URL 不给「换一张」
   "login-polish:test/login-polish.test.js"
+  # ⭐⭐⭐⭐⭐ **登录动作的站方反馈不许被丢**（2026-12-12 真机：UAA 点模式按钮全都没反应）⭐⭐⭐⭐⭐
+  #   ⇒ 引擎 op 不收 toast + 宿主读错键（messages vs msgs）⇒ 两个洞
+  "login-action-feedback:test/login-action-feedback.test.js"
   # ⭐⭐⭐⭐⭐ **Linux 编译门禁**（改了 Core/ 沙盒却全绿 ⇒ 因为它**根本没被编过**）
   #   ⇒ 现在 swiftc 真编 + **链真引擎** ⇒ 3 秒抓到 ⇒ 不用等 5 分钟 CI
   "linux-compile:test/linux-compile-gate.test.js"

@@ -92,6 +92,16 @@ final class LoginEventBus: ObservableObject {
         return exploreTick
     }
 
+    /// ⭐⭐⭐⭐⭐ **宿主主动要求刷新发现页**（2026-12-12）⭐⭐⭐⭐⭐
+    ///   ⇒ 登录面板里跑过站方动作（改了站方变量 / 切了模式）⇒ **关掉面板时刷一次**
+    ///   ⇒ 站方 toast 自己写的是「刷新发现页后生效」⇒ 我们替用户刷 ⭐⭐⭐
+    func requestExploreRefresh(_ key: String) {
+        publish { bus in
+            bus.exploreRefreshKey = key
+            bus.exploreRefreshTick = bus.nextExploreTick()
+        }
+    }
+
     /// ⭐⭐⭐ **在主线程上发布**（`@Published` 必须在主线程改 ⇒ 否则 SwiftUI 偶发不刷新）⭐⭐⭐
     private func publish(_ mutate: @escaping (LoginEventBus) -> Void) {
         let work = { [weak self] in

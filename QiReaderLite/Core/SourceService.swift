@@ -238,8 +238,10 @@ final class SourceService {
         let dict = raw as? [String: Any] ?? [:]
         let ok = dict["ok"] as? Bool ?? false
         let err = dict["error"] as? String ?? ""
-        // 站方原文（toast / log）。这是判断「登录成没成」的唯一依据。
-        let msgs = (dict["messages"] as? [String]) ?? []
+        // ⭐⭐⭐ **站方原文**（toast / log）—— 判断「登录成没成」的唯一依据 ⭐⭐⭐
+        //   ⚠️⚠️ **2026-12-12 修**：引擎返回的键是 **`msgs`**，这里以前读的是 `messages`
+        //   ⇒ 就算 op 收回了 toast，宿主也**一个字都拿不到** ⇒ 行按钮「点了没反应」⭐⭐⭐⭐⭐
+        let msgs = (dict["msgs"] as? [String]) ?? (dict["messages"] as? [String]) ?? []
         return (ok, err, msgs)
     }
 

@@ -74,6 +74,10 @@ struct SourceLoginSheet: View {
     ///   ⇒ 每加载完一页就更新 ⇒ 登录过程中就能看到「到底拿到了什么」⭐⭐⭐
     ///   ⚠️ **只观察 + 展示**，**不写登录头槽**（那个槽归站方管）⭐⭐⭐
     @State private var observedCookieHeader = ""
+    /// ⭐⭐⭐⭐⭐ **这次开面板期间跑过站方动作吗**（2026-12-12）⭐⭐⭐⭐⭐
+    ///   ⇒ 跑过（改了站方变量 / 切了模式）⇒ **关掉面板时自动刷一次发现页**
+    ///   ⇒ 站方 toast 自己写的是「刷新发现页后生效」⇒ 我们替用户刷（不用他手动下拉）⭐⭐⭐
+    @State private var didRunLoginAction = false
     /// ⭐⭐⭐⭐⭐ **登录头编辑器**（2026-12-12 · 补 Leaflow 的「登录头可改」）⭐⭐⭐⭐⭐
     @State private var showLoginHeaderEditor = false
     /// ⭐⭐⭐ 番茄 token 有没有保存过
@@ -181,6 +185,12 @@ struct SourceLoginSheet: View {
                                    bottomLeading: AnyView(closeButton),
                                    onRun: { row, _ in self.run(row.action ?? "") },
                                    onSubmit: { self.submitLogin() })
+                .onDisappear {
+                    // ⭐⭐⭐ 关掉面板时：跑过站方动作 ⇒ 让发现页自动刷一次 ⭐⭐⭐
+                    if didRunLoginAction {
+                        LoginEventBus.shared.requestExploreRefresh(source.bookSourceUrl)
+                    }
+                }
                 .task {
                     await load()
                     // ⭐⭐⭐ **先挑一条最快的线路**（2026-10-24 真机「唯独大灰狼卡死」）
@@ -969,6 +979,7 @@ struct SourceLoginSheet: View {
                                 sourceKey: s.bookSourceUrl)
                             self.message = "已关闭登录网页 ⇒ cookie 已同步回引擎"
                             self.failed = false
+                            self.didRunLoginAction = true
                             // ⭐⭐⭐ **网页登录完自动检测一次**（2026-12-12）⭐⭐⭐
                             self.probe()
                         }
@@ -1014,6 +1025,7 @@ struct SourceLoginSheet: View {
                 try await loginService.submit(formValues: values, for: s)
                 self.message = "✅ 已执行站方登录流程（登录网站可能已在 App 内置浏览器打开）"
                 SourceVariables.setLoginFormValues(values, for: s.bookSourceUrl)
+                self.didRunLoginAction = true
                 // ⭐⭐⭐ **登录完自动检测一次**（2026-12-12）⇒ 用户不用再手动点 ⭐⭐⭐
                 self.probe()
             } catch {
@@ -1072,6 +1084,7 @@ struct SourceLoginSheet: View {
                         ? "执行完成（站方没回话）"
                         : ""
                     failed = false
+                    didRunLoginAction = true
                     // ⭐⭐⭐ **动作跑完自动检测一次**（2026-12-12）⭐⭐⭐
                     probe()
                 } else {

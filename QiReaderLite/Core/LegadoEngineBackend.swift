@@ -24,6 +24,19 @@ final class LegadoEngineBackend {
     ///   ⇒ 只保留一个「清缓存」的开关（`dropSession` 仍是 UI 的 API）⭐⭐⭐
     private var droppedSourceKeys: Set<String> = []
 
+    /// ⭐⭐⭐⭐⭐ **登录 op 的统一收尾：把站方 toast 收回来**（2026-12-12）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **真机根因**（UAA 点「漫剧/小说/…」没反应）⭐⭐⭐：
+    ///   以前**只有 `loginProbe` 收 toast** ⇒ 行按钮 / 主登录 / 退出 的站方 toast **全被丢**
+    ///   ⇒ UAA 的模式按钮只做两件事：`source.put('type', …)` + `java.longToast("✅已切换为…")`
+    ///   ⇒ 状态**确实写进去了**，但**用户一个字都看不到** ⇒ 看着就是「点了没反应」⭐⭐⭐⭐⭐
+    private static func loginResult(ok: Bool, error: String? = nil) -> [String: Any] {
+        let msgs = ToastCollector.drain()
+        var out: [String: Any] = ["ok": ok, "msgs": msgs]
+        if let error, !error.isEmpty { out["error"] = error }
+        return out
+    }
+
     // MARK: - 对外 API（UI/Service 依赖的形状不变）
 
     /// ⭐⭐⭐ **调用一个引擎操作**（带超时保护 ⇒ 站方死循环不会卡死 App）⭐⭐⭐
@@ -367,11 +380,12 @@ final class LegadoEngineBackend {
             //     ③ **「退出登录」** ⇒ 跑行里 action 含 `logout` 的那个 ⭐⭐⭐
             //   ⇒ 缺 ② ⇒ 有些书源的登录**点进去什么都不发生**（站方的登录脚本压根没跑）⭐⭐⭐
             let formData = (payload["formValues"] as? [String: String]) ?? [:]
+            _ = ToastCollector.drain()
             do {
                 try await web.login(formData: formData)
-                return ["ok": true, "msgs": []]
+                return Self.loginResult(ok: true)
             } catch {
-                return ["ok": false, "error": String(describing: error), "msgs": []]
+                return Self.loginResult(ok: false, error: String(describing: error))
             }
 
         case "loginRun":
@@ -379,11 +393,12 @@ final class LegadoEngineBackend {
             //   ⇒ 柴阅的 `login(formData:)` 在 formData 为空时**直接 return**（还清 loginInfo）
             //   ⇒ 「登录 = 打开网页」的源点主登录**什么都不发生** ⇒ 这里走 `runLoginScript()`
             //   ⚠️ 只用于 **loginUrl 是 JS** 的源；纯 URL 由宿主直接开浏览器（当 JS 跑会语法错）
+            _ = ToastCollector.drain()
             do {
                 try await web.runLoginScript()
-                return ["ok": true, "msgs": []]
+                return Self.loginResult(ok: true)
             } catch {
-                return ["ok": false, "error": String(describing: error), "msgs": []]
+                return Self.loginResult(ok: false, error: String(describing: error))
             }
 
         case "loginLogout":
@@ -395,11 +410,12 @@ final class LegadoEngineBackend {
                 return ["ok": false, "error": "这个书源没有「退出登录」按钮", "msgs": []]
             }
             let saved = web.savedLoginInfo
+            _ = ToastCollector.drain()
             do {
                 try await web.runLoginAction(logout, formData: saved)
-                return ["ok": true, "msgs": []]
+                return Self.loginResult(ok: true)
             } catch {
-                return ["ok": false, "error": String(describing: error), "msgs": []]
+                return Self.loginResult(ok: false, error: String(describing: error))
             }
 
         case "login":
@@ -410,11 +426,13 @@ final class LegadoEngineBackend {
                 return ["ok": false, "error": "没有登录动作", "msgs": []]
             }
             let formValues = (payload["formValues"] as? [String: String]) ?? [:]
+            // ⭐⭐⭐ toast 是**全局**的 ⇒ 先清上一轮残留，再跑，跑完收回来 ⭐⭐⭐
+            _ = ToastCollector.drain()
             do {
                 try await web.runLoginAction(action, formData: formValues)
-                return ["ok": true, "msgs": []]
+                return Self.loginResult(ok: true)
             } catch {
-                return ["ok": false, "error": String(describing: error), "msgs": []]
+                return Self.loginResult(ok: false, error: String(describing: error))
             }
 
         case "loginProbe":
