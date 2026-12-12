@@ -356,6 +356,9 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **登录动作的站方反馈不许被丢**（2026-12-12 真机：UAA 点模式按钮全都没反应）⭐⭐⭐⭐⭐
   #   ⇒ 引擎 op 不收 toast + 宿主读错键（messages vs msgs）⇒ 两个洞
   "login-action-feedback:test/login-action-feedback.test.js"
+  # ⭐⭐⭐⭐⭐ **漫画滑动的主线程预算**（2026-12-12 用户：「你现在滑动有掉帧」）⭐⭐⭐⭐⭐
+  #   ⇒ 比例到手不再整条 reload（标脏 + 合并 + 增量）· 预取按可见窗口去重
+  "comic-scroll-layout-budget:test/comic-scroll-layout-budget.test.js"
   # ⭐⭐⭐⭐⭐ **Linux 编译门禁**（改了 Core/ 沙盒却全绿 ⇒ 因为它**根本没被编过**）
   #   ⇒ 现在 swiftc 真编 + **链真引擎** ⇒ 3 秒抓到 ⇒ 不用等 5 分钟 CI
   "linux-compile:test/linux-compile-gate.test.js"

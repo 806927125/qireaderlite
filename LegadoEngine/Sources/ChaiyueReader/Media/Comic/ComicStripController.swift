@@ -9,6 +9,13 @@
 //      （模块改名，与本仓库其它 vendor 文件一致）⭐⭐⭐
 //   ② 整文件包进 `#if os(iOS)`（漫画阅读器用满 UIKit ⇒ macOS/Linux 编不到 ⇒ 与本仓库其它 iOS 界面件一致）⭐⭐⭐
 //   ③ `MediaKindStyle.swift` 里 `BookMediaKind` 的三个成员升 public（宿主要用「漫画」角标与「开始看漫画」文案）⭐⭐⭐
+//   ④ ⭐⭐⭐ **2026-12-12 掉帧修复（两处，只动主线程重活，不改行为）** ⭐⭐⭐：
+//      · **比例到手不再整条 `reload()`**：以前每张图的比例一到就可能触发一次**全量重排**
+//        （`buildRows` + `measure` + `applySize` + 锚点回写 + `layoutTiles`）⇒ 滑动中图一直在到
+//        ⇒ 一帧里可能多次全量重排 ⇒ **contentSize 在手指底下变 ⇒ 掉帧** ⭐⭐⭐
+//        ⇒ 现在：**标脏 + 合并到下一次 runloop + 增量**（不重建 `rows`；脏行在视口上方才回写锚点）⭐⭐⭐
+//      · **预取按可见窗口去重**：以前 `scrollViewDidScroll` **每帧**都重建 3 个数组 + O(n) 逐项比
+//        ⇒ 现在：可见行范围没变就**直接跳过**（120Hz 下每帧几百次分配是纯浪费）⭐⭐⭐
 import UIKit
 
 /// 条漫：所有已取到的章节首尾相接排成一条，只为视口附近的图创建视图；整条一起缩放
@@ -34,6 +41,11 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     private var restored = false
     private var pendingReload = false
     private var lastOffset: CGFloat = 0
+    /// ⭐⭐⭐ **比例刚到手的页**（等合并重排）⭐⭐⭐
+    private var dirtyPages: Set<ComicPage> = []
+    private var heightUpdateScheduled = false
+    /// ⭐⭐⭐ **上次预取时的可见行范围**（没变就不重建队列）⭐⭐⭐
+    private var lastPrefetchRange: (first: Int, last: Int)?
     private let doubleTap = UITapGestureRecognizer()
 
     private static let statusHeight: CGFloat = 220
@@ -139,6 +151,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
             return
         }
         pendingReload = false
+        lastPrefetchRange = nil   // ⭐ 行集合变了 ⇒ 预取的「可见范围」缓存作废 ⭐⭐⭐
         let anchor = captureAnchor()
         buildRows()
         measure()
@@ -259,14 +272,58 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
             return
         }
         reload()
-        prefetch()
+        prefetch(force: true)
     }
 
     private func imageUpdated(_ page: ComicPage) {
-        guard let index = rows.firstIndex(of: .image(page)) else { return }
-        let height = (width * (model.images.aspect(page) ?? Self.placeholderAspect)).rounded()
+        // ⚠️ 以前这里先 `rows.firstIndex(of:)`（O(n) 线性扫）才拿得到行号 ⇒ 现在只在真要重排时才查 ⭐⭐⭐
         tiles[page]?.show(page, image: model.images.image(page), failed: model.images.failed(page), message: model.images.failureMessage(page))
-        if abs(height - heights[index]) > 0.5 { reload() }
+        // ⭐⭐⭐ 比例可能变了 ⇒ **只标脏**（同一帧里到多少张图都只重排一次）⭐⭐⭐
+        dirtyPages.insert(page)
+        scheduleHeightUpdate()
+    }
+
+    /// ⭐⭐⭐ **合并到下一次 runloop** ⇒ 一帧里到 N 张图只做一次版面更新 ⭐⭐⭐
+    private func scheduleHeightUpdate() {
+        guard !heightUpdateScheduled else { return }
+        heightUpdateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.heightUpdateScheduled = false
+            self.applyDirtyHeights()
+        }
+    }
+
+    /// ⭐⭐⭐ **增量**把标脏页的新高度并进版面 ⭐⭐⭐
+    ///   ⚠️ 不重建 `rows`（行数没变）⇒ 省掉每张图一次 `buildRows` + 全量 `measure` 的数组分配
+    ///   ⚠️ 锚点照旧用 `captureAnchor`/`setOffset` ⇒ 画面不跳（脏行在视口上方时才真的需要它）⭐⭐⭐
+    private func applyDirtyHeights() {
+        guard !dirtyPages.isEmpty, width > 0, !rows.isEmpty else { dirtyPages.removeAll(); return }
+        let dirty = dirtyPages
+        dirtyPages.removeAll()
+        // ⚠️ `Row` 是 enum（没有 `.page` 成员）⇒ 高度在第一遍就存下来，别回头再算 ⭐⭐⭐
+        var updates: [(index: Int, height: CGFloat)] = []
+        for page in dirty {
+            guard let i = rows.firstIndex(of: .image(page)) else { continue }
+            let h = (width * (model.images.aspect(page) ?? Self.placeholderAspect)).rounded()
+            guard abs(h - heights[i]) > 0.5 else { continue }
+            updates.append((i, h))
+        }
+        guard !updates.isEmpty else { return }
+        let indices = updates.map(\.index)
+        let anchor = captureAnchor()
+        for u in updates { heights[u.index] = u.height }
+        var y: CGFloat = 0
+        for i in 0..<rows.count { tops[i] = y; y += heights[i] }
+        total = y
+        applySize()
+        // ⚠️ 只有脏行在**视口上方**时偏移才需要回写（否则画面会跳）；下面的行变化不影响当前视口 ⭐⭐⭐
+        if let anchor, let anchorIndex = rows.firstIndex(of: anchor.row),
+           indices.contains(where: { $0 < anchorIndex }) {
+            let target = tops[anchorIndex] + anchor.fraction * heights[anchorIndex] - anchor.gap
+            setOffset(target * scroll.zoomScale)
+        }
+        layoutTiles()
     }
 
     func seek(_ page: ComicPage) {
@@ -299,8 +356,14 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         prefetch()
     }
 
-    private func prefetch() {
+    private func prefetch(force: Bool = false) {
         guard let first = rowIndex(at: viewTop) else { return }
+        // ⭐⭐⭐ **可见行范围没变 ⇒ 直接跳过**（2026-12-12 掉帧修复）⭐⭐⭐
+        //   以前 `scrollViewDidScroll` **每帧**都重建 3 个数组 + `want` 里 O(n) 逐项比
+        //   ⇒ 120Hz 下每帧几百次分配是纯浪费 ⇒ 范围没变就什么都不做 ⭐⭐⭐
+        let lastVisible = rowIndex(at: viewTop + viewHeight) ?? first
+        if !force, let last = lastPrefetchRange, last.first == first, last.last == lastVisible { return }
+        lastPrefetchRange = (first, lastVisible)
         let bottom = viewTop + viewHeight
         var visible: [Int] = []
         var index = first
@@ -359,7 +422,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
 
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
         if pendingReload { reload() }
-        prefetch()
+        prefetch(force: true)
     }
 
     @objc private func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
