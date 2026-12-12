@@ -78,7 +78,19 @@ console.log('── ② 预取按可见窗口去重 ──');
      '② 变异：去掉去重 ⇒ 上面那条会红');
 }
 
-// ── ③ vendor 纪律：改动要登记在头注释 ────────────────────────────
+// ── ③ ⭐⭐⭐ 滑动中不做 0.22s 交叉淡入（录屏实测：15.8% 的帧画面没动）────
+console.log('\n── ③ 滑动中不做交叉淡入 ──');
+{
+  const stage = stripComments(read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStage.swift'));
+  ok(/func show\(_ page: ComicPage, image: UIImage\?, failed: Bool, message: String = "", animated: Bool = true\)/.test(stage),
+     '③ ⭐⭐⭐ show 有 animated 开关');
+  ok(/if fresh && animated \{/.test(stage), '③ ⭐⭐⭐ 只有「淡入 + 允许动画」时才做 transition');
+  ok(/isScrolling/.test(strip), '③ 控制器知道用户正在不在滑');
+  const showCalls = (strip.match(/animated: !isScrolling/g) || []).length;
+  ok(showCalls >= 2, '③ ⭐⭐⭐ 两个贴图点（新建格子 / 图到手）都要看 isScrolling', '找到 ' + showCalls + ' 处');
+}
+
+// ── ④ vendor 纪律：改动要登记在头注释 ────────────────────────────
 console.log('── ③ vendor 纪律 ──');
 {
   ok(/与上游的 diff/.test(raw), '③ 头注释还写着「与上游的 diff」');

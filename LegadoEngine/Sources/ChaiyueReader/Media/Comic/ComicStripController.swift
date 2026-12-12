@@ -46,6 +46,8 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     private var heightUpdateScheduled = false
     /// ⭐⭐⭐ **上次预取时的可见行范围**（没变就不重建队列）⭐⭐⭐
     private var lastPrefetchRange: (first: Int, last: Int)?
+    /// ⭐⭐⭐ **用户正在滑吗**（滑动中不做淡入 / 不做重动画）⭐⭐⭐
+    private var isScrolling: Bool { scroll.isTracking || scroll.isDecelerating }
     private let doubleTap = UITapGestureRecognizer()
 
     private static let statusHeight: CGFloat = 220
@@ -237,7 +239,9 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
             guard let self, let src = model.source(page) else { return }
             model.images.retry(page, src: src)
         }
-        tile.show(page, image: model.images.image(page), failed: model.images.failed(page), message: model.images.failureMessage(page))
+        // ⚠️ 滑动中**不淡入**（2026-12-12）⇒ 淡入要每帧光栅化大图 ⇒ 滑动中不断卡 ⭐⭐⭐
+        tile.show(page, image: model.images.image(page), failed: model.images.failed(page),
+                  message: model.images.failureMessage(page), animated: !isScrolling)
         canvas.addSubview(tile)
         tiles[page] = tile
         return tile
@@ -277,7 +281,9 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
 
     private func imageUpdated(_ page: ComicPage) {
         // ⚠️ 以前这里先 `rows.firstIndex(of:)`（O(n) 线性扫）才拿得到行号 ⇒ 现在只在真要重排时才查 ⭐⭐⭐
-        tiles[page]?.show(page, image: model.images.image(page), failed: model.images.failed(page), message: model.images.failureMessage(page))
+        // ⚠️ 同上：滑动中直接贴图，停下来才淡入 ⭐⭐⭐
+        tiles[page]?.show(page, image: model.images.image(page), failed: model.images.failed(page),
+                          message: model.images.failureMessage(page), animated: !isScrolling)
         // ⭐⭐⭐ 比例可能变了 ⇒ **只标脏**（同一帧里到多少张图都只重排一次）⭐⭐⭐
         dirtyPages.insert(page)
         scheduleHeightUpdate()

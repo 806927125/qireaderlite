@@ -9,6 +9,10 @@
 //      （模块改名，与本仓库其它 vendor 文件一致）⭐⭐⭐
 //   ② 整文件包进 `#if os(iOS)`（漫画阅读器用满 UIKit ⇒ macOS/Linux 编不到 ⇒ 与本仓库其它 iOS 界面件一致）⭐⭐⭐
 //   ③ `MediaKindStyle.swift` 里 `BookMediaKind` 的三个成员升 public（宿主要用「漫画」角标与「开始看漫画」文案）⭐⭐⭐
+//   ④ ⭐⭐⭐ **2026-12-12 掉帧续修：滑动中不做 0.22s 交叉淡入**（录屏实测：15.8% 的帧画面没动）⭐⭐⭐
+//      柴阅原版**每张新图都淡入 0.22s** ⇒ 滑动中图片不断在到 ⇒ **一直在做动画**
+//      ⇒ 每次淡入都要把一张大图光栅化上屏 ⇒ 卡顿 + 「总感觉不顺畅」⭐⭐⭐
+//      ⇒ 现在：**滑动中直接贴图（不动画）**，停下来时才淡入（保留柴阅的观感）⭐⭐⭐
 import SwiftUI
 import UIKit
 
@@ -139,10 +143,12 @@ final class ComicTileView: UIView {
         messageLabel.frame = CGRect(x: (bounds.width - mw) / 2, y: retryButton.frame.maxY + 6, width: mw, height: 52)
     }
 
-    func show(_ page: ComicPage, image: UIImage?, failed: Bool, message: String = "") {
+    /// ⭐⭐⭐ **滑动中不淡入**（2026-12-12）⇒ 停下来才淡入 ⭐⭐⭐
+    ///   ⚠️ 淡入要每帧重新光栅化一张大图 ⇒ 滑动中不断有图到 ⇒ 一直卡 ⭐⭐⭐
+    func show(_ page: ComicPage, image: UIImage?, failed: Bool, message: String = "", animated: Bool = true) {
         let fresh = self.page == page && imageView.image == nil && image != nil
         self.page = page
-        if fresh {
+        if fresh && animated {
             UIView.transition(with: imageView, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                 self.imageView.image = image
             }
