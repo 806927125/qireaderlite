@@ -325,9 +325,24 @@ final class ChaiyueReaderHost {
         //   ⇒ 盖上去 ⇒ **漫画每次都回到那一话第 1 张图、文字每次回到章首** ⇒ 「不保存进度」⭐⭐⭐⭐⭐
         //   ⇒ 只有**章变了**才清零（换了章 ⇒ 章内位置本就没有意义）⭐⭐⭐
         //   ⇒ 柴阅的 `durChapterPos` 就是它自己恢复位置用的那个量 ⇒ 沿用它最准 ⭐⭐⭐
-        if let stored = library.shelf.book(chaiyueBook.bookUrl), stored.durChapterIndex == startIndex {
-            chaiyueBook.durChapterPos = stored.durChapterPos
+        // ⚠️⚠️⚠️ **章内位置：优先用【我们自己书库】存的那份**（2026-12-13 真机「文字还是只能存到第几章」）⭐⭐⭐⚠️
+        //   ⇒ 我们退出时把「章号 + 章内位置」**一起**写进 `readChapters[chapter.url]` ⭐⭐⭐
+        //   ⇒ 而柴阅那份（`durChapterPos`）在 **App 被杀 / 没走完退出流程** 时是旧的
+        //     ⇒ 章号对不上 ⇒ 位置被丢掉 ⇒ 「章对了、位置没了」⭐⭐⭐⭐⭐
+        //   ⇒ 所以：**先取我们自己的**，没有再取柴阅的（且章号要一致）⭐⭐⭐
+        //   ⇒ ⚠️ 漫画那边柴阅自己写图序号 ⇒ 一样能用（用户实测漫画已能续上）⭐⭐⭐
+        var restoredPos = 0
+        if startIndex >= 0 {
+            let startURL = qiChapters[safe: startIndex]?.url ?? ""
+            if !startURL.isEmpty {
+                restoredPos = libraryItems.first { $0.book.id == book.id }?.readChapters[startURL] ?? 0
+            }
         }
+        if restoredPos <= 0,
+           let stored = library.shelf.book(chaiyueBook.bookUrl), stored.durChapterIndex == startIndex {
+            restoredPos = stored.durChapterPos
+        }
+        if restoredPos > 0 { chaiyueBook.durChapterPos = restoredPos }
         // ⚠️ 这一本要**盖掉**镜像值（它带着刚算出来的起始章号）⭐⭐⭐
         library.shelf.add(chaiyueBook)
 
@@ -406,9 +421,14 @@ final class ChaiyueReaderHost {
         //   是「正章节下标」（老阅读器存的）⇒ 不换算 ⇒ 书架上会显示成错乱的章号 ⭐⭐⭐
         let plain = wholeToPlain[whole] ?? whole
         let title = stored?.durChapterTitle ?? qiChapters[safe: whole]?.title ?? ""
-        // ⭐⭐⭐ **章内位置也搬回轻阅的书库**（2026-12-12）⭐⭐⭐
-        //   漫画 = 图片序号 / 文字 = 章内偏移 ⇒ 柴阅的 `durChapterPos` 就是它自己恢复用的那个量 ⭐⭐⭐
-        let pos = stored?.durChapterPos ?? 0
+        // ⭐⭐⭐⭐⭐ **章内位置也搬回轻阅的书库**（2026-12-12 / 13）⭐⭐⭐⭐⭐
+        //   文字 = **会话里的实时偏移**（`session.position.offset`）⇒ 最准（柴阅那份可能在被杀时没写回）⭐⭐⭐
+        //   漫画 = **图序号**（柴阅的 `MediaSession` 实时写进它的书架仓 ⇒ 读它那份）⭐⭐⭐
+        let pos: Int
+        switch mode {
+        case .text: pos = session?.position.offset ?? stored?.durChapterPos ?? 0
+        case .comic: pos = stored?.durChapterPos ?? 0
+        }
         let url = qiChapters[safe: whole]?.url ?? ""
         libraryStore.saveProgress(bookID: qiBook.id, chapterIndex: plain, ratio: 0, chapterTitle: title,
                                   chapterPos: pos, chapterURL: url)

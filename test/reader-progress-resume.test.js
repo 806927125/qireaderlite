@@ -45,7 +45,8 @@ console.log('── ① 覆盖书架仓不许抹掉章内位置 ──');
   const before = host.slice(Math.max(0, iCover - 1200), iCover);
   ok(/stored\.durChapterIndex == startIndex/.test(before),
      '① ⭐⭐⭐⭐⭐ 只有**同一章**才沿用旧的章内位置（换了章 ⇒ 位置本就没意义）');
-  ok(/chaiyueBook\.durChapterPos = stored\.durChapterPos/.test(before),
+  ok(/chaiyueBook\.durChapterPos = restoredPos/.test(before)
+     || /chaiyueBook\.durChapterPos = stored\.durChapterPos/.test(before),
      '① ⭐⭐⭐⭐⭐ 章内位置（漫画=图片序号 / 文字=章内偏移）要带过来');
   // 柴阅自己的恢复口径（别把量纲搞错）
   const media = read('LegadoEngine/Sources/ChaiyueReaderServices/MediaSession.swift');
@@ -55,8 +56,8 @@ console.log('── ① 覆盖书架仓不许抹掉章内位置 ──');
   ok(/offset: max\(0, book\.durChapterPos\)/.test(reader),
      '① 柴阅的文字阅读器确实从 durChapterPos 恢复（章内偏移）');
 
-  const mutated = host.replace(/chaiyueBook\.durChapterPos = stored\.durChapterPos/, '// 被抹掉');
-  ok(!/chaiyueBook\.durChapterPos = stored\.durChapterPos/.test(mutated), '① 变异：抹掉位置 ⇒ 上面那条会红');
+  const mutated = host.replace('if restoredPos > 0 { chaiyueBook.durChapterPos = restoredPos }', '// 被抹掉');
+  ok(!/chaiyueBook\.durChapterPos = restoredPos/.test(mutated), '① 变异：抹掉位置 ⇒ 上面那条会红');
 }
 
 // ── ② 进度不许只增不减（重读旧章要能回位）───────────────────────
@@ -84,6 +85,26 @@ console.log('── ③ 章内位置要进我们自己的书库 ──');
      '③ ⭐⭐⭐ 章内位置写进 readChapters（chapter.url -> 位置；不改数据格式 ⇒ 老书库照样能解）');
   ok(/chapterPos: pos, chapterURL: url/.test(host),
      '③ ⭐⭐⭐ 退出回写时把章内位置一起搬回轻阅书库');
+}
+
+// ── ③之二 ⭐⭐⭐⭐⭐ **文字侧：位置要用【会话里的实时偏移】**（2026-12-13 真机）⭐⭐⭐⭐⭐
+console.log('\n── ③之二 文字侧：位置来源要对 ──');
+{
+  ok(/case \.text: pos = session\?\.position\.offset/.test(host),
+     '③之二 ⭐⭐⭐⭐⭐ 文字写回用**会话里的实时偏移**（柴阅那份可能在 App 被杀时没写回 ⇒ 章号对不上 ⇒ 位置被丢）');
+  ok(/case \.comic: pos = stored\?\.durChapterPos/.test(host),
+     '③之二 ⭐⭐⭐ 漫画写回用柴阅的图序号（它自己实时写 ⇒ 用户实测已能续上）');
+  ok(host.includes('restoredPos = libraryItems.first')
+     && host.includes('.readChapters[startURL]'),
+     '③之二 ⭐⭐⭐⭐⭐ 恢复时**优先用我们自己书库**存的那份位置（章号与位置一起写 ⇒ 一定对得上）');
+  const iRestore = host.indexOf('var restoredPos = 0');
+  const restoreBlock = iRestore > 0 ? host.slice(iRestore, iRestore + 900) : '';
+  ok(restoreBlock.includes('if restoredPos <= 0,')
+     && restoreBlock.includes('stored.durChapterIndex == startIndex')
+     && restoreBlock.includes('stored.durChapterPos'),
+     '③之二 我们没有才退回柴阅那份（且章号要一致）');
+  const mNoOurs = host.replace(/restoredPos = libraryItems[\s\S]{0,160}?\?\? 0/, 'restoredPos = 0');
+  ok(!/restoredPos = libraryItems/.test(mNoOurs), '③之二 变异：不读自己书库的位置 ⇒ 上面那条会红');
 }
 
 // ── ④ 柴阅的书架仓也别被我们自己写坏 ────────────────────────────
