@@ -109,6 +109,7 @@ final class ReaderModel {
     func update(theme newTheme: ReaderThemeSpec) {
         guard newTheme != theme else { return }
         let anchor = currentAnchor()
+        ChaiyueLogBridge.log("⑧ 换主题 \(theme.customID ?? theme.id) → \(newTheme.customID ?? newTheme.id) · 锚点=\(anchor.map(String.init) ?? "nil") · 指针章=\(pointer.chapter) 页=\(pointer.page) · 会话偏移=\(session.position.offset)")
         theme = newTheme
         invalidate(anchor: anchor)
     }
@@ -441,6 +442,7 @@ final class ReaderModel {
             restoredPointer = page > 0 ? PagePointer(chapter: pointer.chapter, page: page) : nil
             let range = layout.stableRange(ofPage: page)
             let kept = range.isEmpty ? offset : min(max(offset, range.lowerBound), max(range.lowerBound, range.upperBound - 1))
+            ChaiyueLogBridge.log("⑨ 定位 主题=\(theme.customID ?? theme.id) · 章=\(pointer.chapter) · 偏移\(offset)→第\(page)页(共\(layout.pageCount)) · 保留=\(kept)")
             session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: kept))
             return
         }
@@ -590,6 +592,7 @@ final class ReaderModel {
         } else {
             offset = pendingOffset ?? 0
         }
+        ChaiyueLogBridge.log("⑩ 存位置 主题=\(theme.customID ?? theme.id) · 章=\(pointer.chapter) 页=\(pointer.page) · 偏移=\(offset)")
         session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: offset))
     }
 

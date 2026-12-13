@@ -348,6 +348,7 @@ final class ChaiyueReaderHost {
             restoredPos = stored.durChapterPos
         }
         if restoredPos > 0 { chaiyueBook.durChapterPos = restoredPos }
+        engineLog("[流光阅读器] 恢复位置 · 起始章=\(startIndex) · 章内偏移=\(restoredPos) · 有自己的记录=\(haveOwnPos)")
         // ⚠️ 这一本要**盖掉**镜像值（它带着刚算出来的起始章号）⭐⭐⭐
         library.shelf.add(chaiyueBook)
 
@@ -435,6 +436,7 @@ final class ChaiyueReaderHost {
         case .comic: pos = stored?.durChapterPos ?? 0
         }
         let url = qiChapters[safe: whole]?.url ?? ""
+        engineLog("[流光阅读器] 回写进度 · 章=\(plain)(整表\(whole)) · 章内偏移=\(pos) · 模式=\(mode)")
         libraryStore.saveProgress(bookID: qiBook.id, chapterIndex: plain, ratio: 0, chapterTitle: title,
                                   chapterPos: pos, chapterURL: url)
         return plain
