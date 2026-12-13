@@ -172,5 +172,48 @@ console.log('\n── ⑥ 合书封口（退出途中不许再写位置）──
      '⑥ 变异：拆毁不断消息 ⇒ 上面那条会红');
 }
 
+// ── ⑦ 网页主题：报告范围包含精确偏移 ⇒ 保留（退出重进不许棘轮倒退）──
+// 2026-12-13 引擎日志实证（build864）：恢复 3549→第14页，快速退出⑩存 3101（可见区起点），
+// 再恢复 3101→退出存 2644……每循环倒退 ~448 字符。noteWeb/savePosition/currentAnchor
+// 的 web 路径无条件取 range.lowerBound，把 focus 摆好的精确偏移盖成网页可见区起点。
+console.log('\n── ⑦ 网页范围包含精确偏移则保留（18→16→12 的根因）──');
+{
+  const iFn = model.indexOf('private func webOffset(');
+  ok(iFn > 0, '⑦ 有 webOffset 统一取值入口');
+  const body = model.slice(iFn, iFn + 700);
+  ok(/if let pending = pendingOffset, range\.contains\(pending\) \{ return pending \}|if chapter == pointer\.chapter, let pending = pendingOffset, range\.contains\(pending\) \{ return pending \}/.test(body),
+     '⑦ ⭐⭐⭐⭐⭐ 未消费的恢复目标（pendingOffset）在范围内 ⇒ 直接保留');
+  ok(/let pos = session\.position\.offset/.test(body),
+     '⑦ ⭐⭐⭐⭐⭐ 其次用会话里的精确偏移（偏移是真相、可见区起点是派生）');
+  ok(/if session\.position\.chapterIndex == chapter, range\.contains\(pos\) \{ return pos \}/.test(body),
+     '⑦ ⭐⭐⭐⭐⭐ 同章且范围包含精确偏移 ⇒ 保留（focus 摆好的位置不被可见区起点盖掉）');
+  ok(/return range\.lowerBound/.test(body),
+     '⑦ 不在范围内才取可见区起点（正常翻页/大幅滚动照常更新）');
+
+  // 三个 web 消费点都必须走 webOffset，不许再各自恒取 lowerBound
+  const iAnchor = model.indexOf('private func currentAnchor()');
+  const anchorBody = model.slice(iAnchor, iAnchor + 400);
+  ok(/if theme\.web, let webRange, webRange\.chapter == pointer\.chapter \{\s*return webOffset\(chapter: pointer\.chapter, range: webRange\.range\)/.test(anchorBody),
+     '⑦ ⭐⭐⭐ currentAnchor 的 web 分支走 webOffset（重排锚点不丢偏移）');
+  const iSave = model.indexOf('private func savePosition()');
+  const saveBody = model.slice(iSave, iSave + 700);
+  ok(/offset = webOffset\(chapter: pointer\.chapter, range: webRange\.range\)/.test(saveBody),
+     '⑦ ⭐⭐⭐ savePosition 的 web 分支走 webOffset（⑩ 存位置不再倒退）');
+  const iWeb = model.indexOf('func noteWeb(');
+  const webBody = model.slice(iWeb, iWeb + 700);
+  ok(/let offset = webOffset\(chapter: chapter, range: range\)/.test(webBody) &&
+     /session\.updatePosition\(ReadingPosition\(chapterIndex: chapter, offset: offset\)\)/.test(webBody),
+     '⑦ ⭐⭐⭐ noteWeb 用 webOffset 写会话（网页回报不再盖掉精确偏移）');
+  ok(!/session\.updatePosition\(ReadingPosition\(chapterIndex: chapter, offset: range\.lowerBound\)\)/.test(webBody),
+     '⑦ noteWeb 不再无条件写 range.lowerBound');
+
+  const mutated = body.replace(/if session\.position\.chapterIndex == chapter, range\.contains\(pos\) \{ return pos \}/, '');
+  ok(!/range\.contains\(pos\) \{ return pos \}/.test(mutated),
+     '⑦ 变异：去掉「范围包含则保留」⇒ 上面那条会红');
+  const mutatedSave = saveBody.replace('offset = webOffset(chapter: pointer.chapter, range: webRange.range)', 'offset = webRange.range.lowerBound');
+  ok(!/offset = webOffset/.test(mutatedSave),
+     '⑦ 变异：savePosition 退回恒取可见区起点 ⇒ 上面那条会红');
+}
+
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
 process.exit(fail === 0 ? 0 : 1);

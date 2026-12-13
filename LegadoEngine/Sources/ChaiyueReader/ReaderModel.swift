@@ -196,7 +196,9 @@ final class ReaderModel {
     }
 
     private func currentAnchor() -> Int? {
-        if theme.web, let webRange, webRange.chapter == pointer.chapter { return webRange.range.lowerBound }
+        if theme.web, let webRange, webRange.chapter == pointer.chapter {
+            return webOffset(chapter: pointer.chapter, range: webRange.range)
+        }
         // ⭐⭐⭐ **pendingOffset 还没被 resolvePending 消费 ⇒ 它就是要去的位置**（2026-12-13 用户：「保存进度错误是阅读页主题的原因」）：
         //   自定义主题异步加载完成 / 深浅色切换会在开书途中触发 update(theme:)，此刻当前页还是占位第 0 页，
         //   若按「当前页页首」取锚点就会把恢复偏移盖成章首 ⇒ 重进回到第一页 ⭐⭐⭐
@@ -589,7 +591,7 @@ final class ReaderModel {
         guard !positionSealed, session.chapters.indices.contains(pointer.chapter) else { return }
         let offset: Int
         if theme.web, let webRange, webRange.chapter == pointer.chapter {
-            offset = webRange.range.lowerBound
+            offset = webOffset(chapter: pointer.chapter, range: webRange.range)
         } else if let pending = pendingOffset, pending > 0, pointer.page <= 0 {
             offset = pending
         } else if let layout = layouts[pointer.chapter], pointer.page >= 0 {
@@ -618,14 +620,27 @@ final class ReaderModel {
 
     // MARK: - 网页模式
 
+    /// 网页回报的范围里还包含当前精确偏移 ⇒ 保留它，别无条件取可见区起点
+    ///（2026-12-13 「滑到18页重进16页，再退出重进到12页」）：
+    /// 开书 focus 把目标偏移滚进视口，但网页回报的可见范围起点比目标早 1-2 屏（网页分页/视口≠原生分页），
+    /// 恒取 range.lowerBound 会把精确偏移盖成可见区起点 ⇒ 每次退出重进往前棘轮一段。
+    /// 正常翻页/大幅滚动后旧偏移不在新范围里 ⇒ 照常更新，前进/回读不受影响。
+    private func webOffset(chapter: Int, range: Range<Int>) -> Int {
+        if chapter == pointer.chapter, let pending = pendingOffset, range.contains(pending) { return pending }
+        let pos = session.position.offset
+        if session.position.chapterIndex == chapter, range.contains(pos) { return pos }
+        return range.lowerBound
+    }
+
     /// 网页翻页或滚动停住后回报看到的范围
     func noteWeb(chapter: Int, range: Range<Int>) {
         guard !positionSealed, session.chapters.indices.contains(chapter) else { return }
+        let offset = webOffset(chapter: chapter, range: range)
         webRange = (chapter, range)
         pendingOffset = nil
         // 只在换章时动 pointer：每页都改会让阅读页整体重新求值，拖慢网页的系统滚动
         if chapter != pointer.chapter { pointer = PagePointer(chapter: chapter, page: 0) }
-        session.updatePosition(ReadingPosition(chapterIndex: chapter, offset: range.lowerBound))
+        session.updatePosition(ReadingPosition(chapterIndex: chapter, offset: offset))
     }
 
     /// 网页翻过章首章尾：换到相邻章，`offset` 为 `Int.max` 时停在章末
