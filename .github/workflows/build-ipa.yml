@@ -182,8 +182,12 @@ jobs:
           print(p.read_text(encoding="utf-8"))
           PYGEN
           # ⭐⭐⭐ **只编译一次**（生成的文件在编译**之前**就位 ⇒ 一定会进二进制）⭐⭐⭐
+          # ⭐⭐⭐⭐⭐ **注入真实 build 号**（2026-12-13 教训：pbxproj 里 CURRENT_PROJECT_VERSION 写死 459
+          #   ⇒ 日志第一行永远「build 459」⇒ 用户报「还是一样」时根本分不清装的是哪一版）
+          #   ⇒ 用 run_number 覆写 ⇒ Info.plist 的 $(CURRENT_PROJECT_VERSION) 展开成真 build 号 ⭐⭐⭐
           xcodebuild -project QiReaderLite.xcodeproj -scheme QiReaderLite \
             -configuration Release -sdk iphoneos -derivedDataPath build/dd \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
             build > b.log 2>&1 || true
           echo "===== 编译错误 ====="

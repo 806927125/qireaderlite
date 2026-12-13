@@ -640,6 +640,7 @@ final class ReaderModel {
         pendingOffset = nil
         // 只在换章时动 pointer：每页都改会让阅读页整体重新求值，拖慢网页的系统滚动
         if chapter != pointer.chapter { pointer = PagePointer(chapter: chapter, page: 0) }
+        ChaiyueLogBridge.log("⑪ 网页回报 · 章=\(chapter) · 范围=\(range.lowerBound)..<\(range.upperBound) · 存=\(offset)")
         session.updatePosition(ReadingPosition(chapterIndex: chapter, offset: offset))
     }
 

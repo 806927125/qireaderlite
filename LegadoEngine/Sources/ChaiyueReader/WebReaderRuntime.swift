@@ -441,17 +441,25 @@ enum WebReaderRuntime {
         if (quiet || !cur) return;
         if (cur.meta.placeholder) {
           spot = { chapter: cur.index, offset: cur.fromEnd ? END : 0, local: 0 };
+          spot.top = viewport.scrollTop; spot.left = viewport.scrollLeft;
           return;
         }
         const r = visibleRange(cur);
         if (!r) return;
         spot = { chapter: cur.index, offset: r[0], local: clamp(pageNow() - cur.start, 0, Math.max(0, cur.count - 1)) };
+        // ⭐ 记下当时的滚动坐标：重排后视图没动过 ⇒ 记下的偏移才是真相（见 anchor）
+        spot.top = viewport.scrollTop; spot.left = viewport.scrollLeft;
       }
 
       /// 当前看到的位置，重排后据此回到原处。截图时屏幕上是邻页，必须用记下的位置
       function anchor() {
         if ((quiet || !cur) && spot) return spot;
         if (!cur) return null;
+        // ⭐⭐⭐ **视图自上次 remember 后没动过 ⇒ 用记下的偏移，别重新量**（2026-12-13 「滑到18页重进16页再重进12页」）：
+        //   字体/主题异步到达 ⇒ 文字在**同一个滚动位置**下面重排 ⇒ 此刻量出来的可见偏移已经漂移
+        //   （字变大 ⇒ 同 scrollTop 看到的是更早的文字）⇒ 按量出来的走 ⇒ 每开一次书往前棘轮一屏 ⭐⭐⭐
+        //   用户真滚过 ⇒ scrollTop/Left 变了 ⇒ 照常重量，前进/回读不受影响 ⭐⭐⭐
+        if (spot && spot.chapter === cur.index && spot.top === viewport.scrollTop && spot.left === viewport.scrollLeft) return spot;
         const r = visibleRange(cur);
         if (!r) return (spot && spot.chapter === cur.index) ? spot : { chapter: cur.index, offset: 0, local: 0 };
         const local = paged() ? clamp(pageNow() - cur.start, 0, Math.max(0, cur.count - 1)) : 0;

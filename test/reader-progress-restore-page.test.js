@@ -215,5 +215,45 @@ console.log('\n── ⑦ 网页范围包含精确偏移则保留（18→16→12
      '⑦ 变异：savePosition 退回恒取可见区起点 ⇒ 上面那条会红');
 }
 
+// ── ⑧ 网页引擎 JS：重排后视图没动 ⇒ 记下的偏移是真相（字体到达不许把位置量漂）──
+// 2026-12-13 日志实证（build865 后仍棘轮）：字体/主题异步到达 ⇒ 文字在同一 scrollTop 下重排
+// ⇒ anchor() 重新量可见偏移已经漂移 ⇒ rebuild→goTo(漂移值) ⇒ 每开一次书倒退一屏。
+// 另：pbxproj 的 CURRENT_PROJECT_VERSION 写死 459 ⇒ 日志第一行永远 build 459 ⇒ CI 必须注入真 build 号。
+console.log('\n── ⑧ 网页 anchor：视图没动就用记下的偏移（字体重排不漂移）──');
+{
+  const RUNTIME = 'LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift';
+  const WORKFLOW = '.github/workflows/build-ipa.yml';
+  const runtime = strip(read(RUNTIME)), workflow = read(WORKFLOW);
+
+  const iRem = runtime.indexOf('function remember()');
+  const remBody = runtime.slice(iRem, iRem + 900);
+  ok(/spot\.top = viewport\.scrollTop; spot\.left = viewport\.scrollLeft;/.test(remBody),
+     '⑧ ⭐⭐⭐⭐⭐ remember 记下当时的滚动坐标（判断「视图动没动」的依据）');
+
+  const iAnc = runtime.indexOf('function anchor()');
+  const ancBody = runtime.slice(iAnc, iAnc + 1200);
+  ok(/if \(spot && spot\.chapter === cur\.index && spot\.top === viewport\.scrollTop && spot\.left === viewport\.scrollLeft\) return spot;/.test(ancBody),
+     '⑧ ⭐⭐⭐⭐⭐ 同章且滚动坐标没变 ⇒ 直接返回记下的 spot（重排后量出来的偏移已漂移，不可信）');
+  const iSpot = ancBody.indexOf('return spot;');
+  const iMeasure = ancBody.indexOf('const r = visibleRange(cur);');
+  ok(iSpot > 0 && iSpot < iMeasure,
+     '⑧ ⭐⭐⭐ spot 检查在重新量 visibleRange 之前');
+  ok(/const r = visibleRange\(cur\);/.test(ancBody),
+     '⑧ 视图真动过 ⇒ 照常重量（用户滚动/翻页不受影响）');
+
+  ok(/CURRENT_PROJECT_VERSION=\$\{\{ github\.run_number \}\}/.test(workflow),
+     '⑧ ⭐⭐⭐⭐⭐ CI 编译注入真 build 号（日志第一行不许永远 459）');
+
+  ok(/⑪ 网页回报/.test(model),
+     '⑧ noteWeb 打 ⑪ 日志（范围+保留值可见，不再是诊断盲区）');
+
+  const mutated = ancBody.replace(/if \(spot && spot\.chapter === cur\.index && spot\.top === viewport\.scrollTop && spot\.left === viewport\.scrollLeft\) return spot;/, '');
+  ok(!/spot\.top === viewport\.scrollTop/.test(mutated),
+     '⑧ 变异：去掉「视图没动就用 spot」⇒ 上面那条会红');
+  const mutatedWf = workflow.replace(/CURRENT_PROJECT_VERSION=\$\{\{ github\.run_number \}\}/, '');
+  ok(!/CURRENT_PROJECT_VERSION=/.test(mutatedWf),
+     '⑧ 变异：CI 不注入 build 号 ⇒ 上面那条会红');
+}
+
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
 process.exit(fail === 0 ? 0 : 1);
