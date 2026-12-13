@@ -41,10 +41,18 @@ final class EngineLogPanel: NSObject, ObservableObject {
             + "[\(Self.stepFor(safe, fallback: currentStep))] " + safe
         recentLogs.append(stamped)
         if recentLogs.count > 300 { recentLogs.removeFirst(recentLogs.count - 300) }
-        NSLog("%@", stamped)
-        // ⭐⭐⭐ **同时落盘**（App 被 watchdog 杀掉 ⇒ 内存里的日志全丢 ⇒ 拿不到任何证据）
-        Self.persistToDisk(stamped)
+        // ⭐⭐⭐ **NSLog + 落盘挪到后台串行队列**（2026-12-13 性能优化）：
+        //   以前每条日志都在**主线程**开文件句柄、seek、写、关（还有 stat 查大小）
+        //   ⇒ 发现页/搜索一滚动几十条日志 ⇒ 几十次主线程磁盘 I/O ⇒ 掉帧。
+        //   串行队列保证落盘顺序与产生顺序一致；主线程只剩拼字符串 + 数组追加。
+        Self.logIOQueue.async {
+            NSLog("%@", stamped)
+            Self.persistToDisk(stamped)
+        }
     }
+
+    /// 日志 I/O 队列（NSLog + 落盘都在这，不占主线程）
+    private static let logIOQueue = DispatchQueue(label: "qr.engine-log.io", qos: .utility)
 
     /// **日志落盘**（进程被杀也不丢）
     private static let logFileURL: URL = {
@@ -55,7 +63,8 @@ final class EngineLogPanel: NSObject, ObservableObject {
 
     private static let diskLogLock = NSLock()
 
-    private static func persistToDisk(_ line: String) {
+    /// 只在 logIOQueue 上跑（文件 I/O 不占主线程）；与 diskLogText 用同一把锁互斥
+    private nonisolated static func persistToDisk(_ line: String) {
         diskLogLock.lock(); defer { diskLogLock.unlock() }
         let url = logFileURL
         if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
@@ -77,7 +86,7 @@ final class EngineLogPanel: NSObject, ObservableObject {
     }
 
     /// **磁盘上的日志全文**（崩溃后也能拿）
-    static func diskLogText() -> String {
+    nonisolated static func diskLogText() -> String {
         diskLogLock.lock(); defer { diskLogLock.unlock() }
         guard let d = try? Data(contentsOf: logFileURL),
               let s = String(data: d, encoding: .utf8) else { return "" }

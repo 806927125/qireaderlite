@@ -35,6 +35,10 @@ declare -a GATES=(
   #      ⇒ 满屏「cannot find 'EngineLogPanel'」⇒ **沙盒完全看不见**（那个文件 import UIKit ⇒ 只留了 stub）⭐⭐⭐
   #   ⇒ 现在静态扫全工程源码 ⇒ 撞名 / 引用不存在的 `X.shared` **3 秒就抓** ⭐⭐⭐
   "app-type-sanity:test/app-type-sanity.test.js"
+  # ⭐⭐⭐⭐⭐ **App 流畅度两条主干**（2026-12-13 性能优化）⭐⭐⭐⭐⭐
+  #   ① 封面：NSCache 缩样缓存 + 同址合流 + ImageIO 后台缩样（别回退成每次重下+全尺寸解码）
+  #   ② 日志：NSLog + 落盘在后台串行队列（别回退成主线程磁盘 I/O）
+  "app-smoothness:test/app-smoothness.test.js"
   # ⭐⭐⭐⭐⭐ **loginHeader 槽的归属**（2026-11-24 真机「Token 格式错误」真凶）⭐⭐⭐⭐⭐
   #   ⇒ 站方的 token 与宿主的「Cookie: sessionid=…」（番茄兜底）**抢同一个槽**⭐⭐⭐
   #   ⇒ ⇒ 番茄那次写把 token 冲掉 ⇒ ⇒ 站方解不出 base64 ⇒ ⇒ 回「Token 格式错误」⭐⭐⭐

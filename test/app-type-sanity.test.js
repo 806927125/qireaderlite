@@ -233,6 +233,8 @@ const ENTRY_SYSTEM = new Set([
   'Error', 'Never', 'Void', 'Range', 'Substring',
   // UIKit 里常出现的
   'UIImage', 'RoundedRectangle', 'Rectangle', 'Circle', 'Capsule', 'UIView', 'UIColor', 'UIFont',
+  // ⭐ 2026-12-13 封面管线优化：UIScreen.main.scale（像素尺寸）+ ImageIO 缩样函数 + Self.fetch（类型内静态调用）
+  'UIScreen', 'Self', 'CGImageSourceCreateWithData', 'CGImageSourceCreateThumbnailAtIndex', 'URLCache',
 ]);
 for (const f of ENTRY_FILES) {
   const code = fs.readFileSync(f, 'utf8');

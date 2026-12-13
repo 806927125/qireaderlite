@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 
 @main
 struct QiReaderLiteApp: App {
@@ -17,6 +18,10 @@ struct QiReaderLiteApp: App {
         //   · 旧的一次性迁移键（曾把主链路强制切回老引擎）⇒ **彻底清掉**（否则会一直把开关写回 false）⭐⭐⭐
         // ⭐⭐⭐ 引擎日志出口挂上面板（诊断要用户「复制日志」就能看到 ⇒ 不用去 Xcode 看控制台）
         EngineLogBootstrap.install()
+        // ⭐⭐⭐ **URL 缓存扩容**（2026-12-13 性能优化）：系统默认 4MB 内存 / 20MB 磁盘
+        //   ⇒ 封面动辄几百 KB，几十本就把默认缓存挤爆 ⇒ 滚动书架反复重新下载。
+        //   扩到 16MB / 128MB ⇒ 封面磁盘命中率大幅提高（内存里另有 CoverLoader 的缩样缓存）
+        URLCache.shared = URLCache(memoryCapacity: 16 * 1024 * 1024, diskCapacity: 128 * 1024 * 1024)
         // ⭐⭐⭐⭐⭐ **装上柴阅的界面委托**（2026-11-21 移植柴阅的登录配套设施）⭐⭐⭐
         //   ⇒ 柴阅的引擎把「浏览器 / 验证码 / 后台渲染 / toast」交给宿主 ⭐⭐⭐
         //   ⇒ 不装 ⇒ 站方登录要开浏览器/要验证码 ⇒ **静默失败**（此前就是这样）⭐⭐⭐
@@ -212,7 +217,11 @@ extension View {
     }
 }
 
-/// 远程封面：自己缓存，别指望 URLSession 的默认缓存
+/// 远程封面：内存缓存 + 同址合流 + 后台缩样
+/// ⚠️ 以前每次视图出现都重新下载并全尺寸解码（766KB 的 webp 解成几千像素宽的位图，
+///   只为显示 64×88 的缩略图）⇒ 书架/搜索滚动时主线程解码 + 重复网络 = 掉帧。
+///   现在：命中缓存直接出图（无转圈闪烁）；同一 URL 并发只下载一次；
+///   解码用 ImageIO 按显示尺寸缩样，且在后台线程做。
 struct CoverImage: View {
     let url: String
     var width: CGFloat = 64
@@ -241,31 +250,110 @@ struct CoverImage: View {
     }
 
     private func load() async {
+        let pixel = Int((max(width, height) * UIScreen.main.scale).rounded(.up))
+        // 缓存命中：同步出图，不闪占位、不发请求、不打日志
+        if let hit = CoverLoader.shared.cached(url: url, pixel: pixel) {
+            image = hit; failed = false
+            return
+        }
         // ⭐⭐⭐⭐⭐ **站方的封面 URL 带 `,{…}` 后缀（请求头）⇒ 必须拆开 + 带头请求**
         //   ⇒ 不拆 ⇒ 后缀被百分号编码（`%7B`）⇒ 拆不出来 ⇒ 404 / CDN 403 ⇒ **占位图** ⭐⭐⭐
         guard let req = AnalyzeUrl.request(url) else {
             engineLog("[封面] URL 解析失败：\(String(url.prefix(120)))")
             failed = true; return
         }
+        let result = await CoverLoader.shared.load(url: url, request: req, pixel: pixel)
+        if let img = result.image {
+            image = img; failed = false
+        } else {
+            failed = true
+        }
+    }
+}
+
+/// 封面加载器：内存缓存（按 URL+像素尺寸）+ 同址合流 + 后台缩样解码
+@MainActor
+final class CoverLoader {
+    static let shared = CoverLoader()
+
+    struct Result: @unchecked Sendable { let image: UIImage?; let status: Int; let bytes: Int; var note: String = "" }
+
+    private let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 160
+        c.totalCostLimit = 24 * 1024 * 1024   // ≈ 24MB 位图上限，超了系统自动逐出
+        return c
+    }()
+    private var inflight: [String: Task<Result, Never>] = [:]
+
+    private func key(_ url: String, _ pixel: Int) -> String { "\(url)|\(pixel)" }
+
+    func cached(url: String, pixel: Int) -> UIImage? {
+        cache.object(forKey: key(url, pixel) as NSString)
+    }
+
+    func load(url: String, request: URLRequest, pixel: Int) async -> Result {
+        let k = key(url, pixel)
+        if let hit = cache.object(forKey: k as NSString) {
+            return Result(image: hit, status: 200, bytes: 0)
+        }
+        if let task = inflight[k] { return await task.value }
+        // detached：视图消失（.task 取消）不连带取消下载——别处可能还在等同一张图
+        let task = Task<Result, Never>.detached(priority: .userInitiated) {
+            await Self.fetch(request, pixel: pixel)
+        }
+        inflight[k] = task
+        let result = await task.value
+        inflight[k] = nil
+        if let img = result.image {
+            let cost = (img.cgImage?.bytesPerRow ?? 0) * (img.cgImage?.height ?? 0)
+            cache.setObject(img, forKey: k as NSString, cost: max(cost, 1))
+        }
+        // 日志留在主线程打（诊断体系不变）；缓存命中不打 ⇒ 滚动不再刷屏
+        // ⭐ 「取消」不是「失败」：自检面板按关键词判红 ⇒ 取消单独归类，不污染错误计数
+        if result.status == -999 {
+            engineLog("[封面] 请求已取消（视图已离开，正常）")
+        } else if result.status == -1 {
+            engineLog("[封面] 请求失败：\(String(result.note.prefix(80)))")
+        } else {
+            engineLog("[封面] \(request.url?.absoluteString ?? "") 状态=\(result.status) 字节=\(result.bytes)")
+        }
+        return result
+    }
+
+    /// 下载 + 缩样都在后台执行（nonisolated ⇒ 不占主线程）
+    private nonisolated static func fetch(_ request: URLRequest, pixel: Int) async -> Result {
         do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await URLSession.shared.data(for: request)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
-            engineLog("[封面] \(req.url?.absoluteString ?? "") 状态=\(code) 字节=\(data.count)")
-            guard let img = UIImage(data: data), code == 200 else { failed = true; return }
-            await MainActor.run { image = img; failed = false }
+            guard code == 200 else { return Result(image: nil, status: code, bytes: data.count) }
+            let img = downsample(data, maxPixel: pixel)
+            return Result(image: img, status: code, bytes: data.count)
         } catch {
-            // ⭐⭐⭐ **「取消」不是「失败」**（2026-11-30 真机自检面板实锤）⭐⭐⭐
-            //   封面请求被取消 = 视图先走了（正常）⇒ 原来打「请求失败：已取消」
-            //   ⇒ 自检面板按关键词「失败/异常/错误/超时/不可用/崩」判红 ⇒ **22 条警告里有一堆是这个**⭐⭐⭐
-            //   ⇒ ⇒ 取消单独归类 ⇒ 不再污染错误计数（真失败仍然照报）⭐⭐⭐
             let nsErr = error as NSError
             if nsErr.domain == NSURLErrorDomain, nsErr.code == NSURLErrorCancelled {
-                engineLog("[封面] 请求已取消（视图已离开，正常）")
-            } else {
-                engineLog("[封面] 请求失败：\(String(error.localizedDescription.prefix(80)))")
-                failed = true
+                return Result(image: nil, status: -999, bytes: 0)
             }
+            return Result(image: nil, status: -1, bytes: 0, note: error.localizedDescription)
         }
+    }
+
+    /// ImageIO 缩样：只解出显示需要的像素量（几千像素宽的原图 → 几百像素的缩略图）
+    private nonisolated static func downsample(_ data: Data, maxPixel: Int) -> UIImage? {
+        let opts: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let src = CGImageSourceCreateWithData(data as CFData, opts as CFDictionary) else {
+            return UIImage(data: data)
+        }
+        let thumbOpts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(maxPixel, 32),
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts as CFDictionary) else {
+            return UIImage(data: data)
+        }
+        return UIImage(cgImage: cg)
     }
 }
 
