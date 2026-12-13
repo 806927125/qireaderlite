@@ -7,10 +7,14 @@ import SwiftUI
 @MainActor
 final class SourceStore: ObservableObject {
     @Published private(set) var sources: [BookSource] = []
+    /// 异步加载完成前为 false ⇒ 视图别把「还没读到盘」当成「一个源都没有」
+    @Published private(set) var isLoaded = false
 
     private let queue = DispatchQueue(label: "qr.sources.io", qos: .utility)
+    /// 加载完成前用户就改过（启动即 openURL 导入 / 删除等）⇒ 收尾时要合并，不能拿盘上旧值盖掉
+    private var mutatedBeforeLoad = false
 
-    init() { load() }
+    init() { loadAsync() }
 
     var enabled: [BookSource] { sources.filter { $0.enabled } }
 
@@ -24,6 +28,7 @@ final class SourceStore: ObservableObject {
     func source(id: String) -> BookSource? { sources.first { $0.bookSourceUrl == id } }
 
     func replaceAll(_ list: [BookSource]) {
+        noteMutation()
         sources = list.sorted { $0.name < $1.name }
         // ⭐⭐⭐ 源变了 ⇒ **源字典缓存要清**（否则引擎会拿到旧的源）
         SourceDictCache.invalidate()
@@ -53,6 +58,7 @@ final class SourceStore: ObservableObject {
     ///   - raws: 按 `bookSourceUrl` 索引的**原始 JSON**（比较基准 + 更新后的存档内容）
     @discardableResult
     func importSources(_ list: [BookSource], raws: [String: [String: Any]] = [:]) -> SourceImportDiff.Stats {
+        noteMutation()
         // ⭐⭐⭐ **用「导入时的原始 JSON 存档」把模型缺的字段补上**
         //   （`loginUi` 是 build153 才加的 ⇒ 老版本存下来的源缺它 ⇒ 登录界面整没了）
         let list = list.map { SourceRawArchive.patch($0) }
@@ -81,6 +87,7 @@ final class SourceStore: ObservableObject {
     }
 
     func remove(ids: Set<String>) {
+        noteMutation()
         sources.removeAll { ids.contains($0.bookSourceUrl) }
         SourceDictCache.invalidate()
         persist()
@@ -88,6 +95,7 @@ final class SourceStore: ObservableObject {
 
     func setEnabled(_ on: Bool, for id: String) {
         guard let i = sources.firstIndex(where: { $0.bookSourceUrl == id }) else { return }
+        noteMutation()
         sources[i].enabled = on
         persist()
     }
@@ -100,6 +108,7 @@ final class SourceStore: ObservableObject {
     ///     「发现」开关管 `enabledExplore`（两个开关**各管各的**，跟 Legado 一致）⭐⭐⭐
     func setExploreEnabled(_ on: Bool, for id: String) {
         guard let i = sources.firstIndex(where: { $0.bookSourceUrl == id }) else { return }
+        noteMutation()
         sources[i].enabledExplore = on
         persist()
     }
@@ -107,21 +116,54 @@ final class SourceStore: ObservableObject {
     /// ⭐⭐⭐ **改分组**（柴阅详情面板的「分组」行）⭐⭐⭐
     func setGroup(_ name: String, for id: String) {
         guard let i = sources.firstIndex(where: { $0.bookSourceUrl == id }) else { return }
+        noteMutation()
         sources[i].bookSourceGroup = name
         persist()
     }
 
-    private func load() {
-        guard let d = try? Data(contentsOf: AppPaths.sourcesFile) else { return }
-        sources = (try? AppDecoder.decode([BookSource].self, from: d)) ?? []
-        // ⭐⭐⭐ **用「原始 JSON 存档」把缺的字段补上**（2026-10-24 真机：「登录界面没了」）
-        //   老版本存下来的源缺 `loginUi` / `jsLib` / `loginUrl` ⇒ 登录面板空、站方 JS 跑不起来
-        //   ⇒ 存档是**导入时留的原始 JSON**（权威）⇒ 补得回来，**不用重新导入** ⭐
-        sources = sources.map { SourceRawArchive.patch($0) }
-        sources.sort { $0.name < $1.name }
+    /// 磁盘那段在后台读 + 解码；主线程只等结果（启动不再被大 JSON 卡住）
+    private func loadAsync() {
+        queue.async { [weak self] in
+            // ⚠️ 后台线程不走 `AppDecoder.shared`（JSONDecoder 非线程安全，别的路径可能同时在用）
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            var loaded: [BookSource] = []
+            if let d = try? Data(contentsOf: AppPaths.sourcesFile),
+               let decoded = try? decoder.decode([BookSource].self, from: d) {
+                // ⭐⭐⭐ **用「原始 JSON 存档」把缺的字段补上**（2026-10-24 真机：「登录界面没了」）
+                //   老版本存下来的源缺 `loginUi` / `jsLib` / `loginUrl` ⇒ 登录面板空、站方 JS 跑不起来
+                //   ⇒ 存档是**导入时留的原始 JSON**（权威）⇒ 补得回来，**不用重新导入** ⭐
+                loaded = decoded.map { SourceRawArchive.patch($0) }.sorted { $0.name < $1.name }
+            }
+            Task { @MainActor [weak self] in
+                self?.finishLoad(loaded)
+            }
+        }
+    }
+
+    private func finishLoad(_ loaded: [BookSource]) {
+        let hadPendingWrite = mutatedBeforeLoad
+        if hadPendingWrite {
+            // 加载完成前内存里的改动优先；盘上的旧数据只补缺（别把刚导入的源冲掉）
+            let ids = Set(sources.map(\.bookSourceUrl))
+            sources += loaded.filter { !ids.contains($0.bookSourceUrl) }
+            sources.sort { $0.name < $1.name }
+        } else {
+            sources = loaded
+        }
+        mutatedBeforeLoad = false
+        isLoaded = true
+        // 加载期间被推迟的那次落盘，合并完立刻补上
+        if hadPendingWrite { persist() }
+    }
+
+    private func noteMutation() {
+        if !isLoaded { mutatedBeforeLoad = true }
     }
 
     private func persist() {
+        // 加载完成前不写盘：否则空快照会把磁盘上的源清掉
+        guard isLoaded else { return }
         let snapshot = sources
         queue.async {
             guard let d = try? AppEncoder.encode(snapshot) else { return }
@@ -135,10 +177,14 @@ final class SourceStore: ObservableObject {
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published private(set) var items: [LibraryItem] = []
+    /// 异步加载完成前为 false ⇒ 书架别闪「书库还是空的」
+    @Published private(set) var isLoaded = false
 
     private let queue = DispatchQueue(label: "qr.library.io", qos: .utility)
+    /// 加载完成前就改过（加书 / 存进度）⇒ 收尾时合并，别拿盘上旧值盖掉
+    private var mutatedBeforeLoad = false
 
-    init() { load() }
+    init() { loadAsync() }
 
     func item(for bookId: String) -> LibraryItem? { items.first { $0.book.id == bookId } }
 
@@ -176,6 +222,7 @@ final class LibraryStore: ObservableObject {
 
     @discardableResult
     func add(_ book: Book) -> LibraryItem {
+        noteMutation()
         if let exist = items.first(where: { $0.book.id == book.id }) {
             update(exist.id) { $0.book = $0.book.merged(with: book) }
             return items.first { $0.book.id == book.id }!
@@ -187,6 +234,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func remove(_ bookId: String) {
+        noteMutation()
         items.removeAll { $0.book.id == bookId }
         ContentCache.shared.remove(bookId)
         persist()
@@ -194,16 +242,49 @@ final class LibraryStore: ObservableObject {
 
     func update(_ bookId: String, _ mutate: (inout LibraryItem) -> Void) {
         guard let i = items.firstIndex(where: { $0.book.id == bookId }) else { return }
+        noteMutation()
         mutate(&items[i])
         persist()
     }
 
-    private func load() {
-        guard let d = try? Data(contentsOf: AppPaths.libraryFile) else { return }
-        items = (try? AppDecoder.decode([LibraryItem].self, from: d)) ?? []
+    /// 磁盘那段在后台读 + 解码；主线程只等结果
+    private func loadAsync() {
+        queue.async { [weak self] in
+            // ⚠️ 后台线程不走 `AppDecoder.shared`（JSONDecoder 非线程安全）
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            var loaded: [LibraryItem] = []
+            if let d = try? Data(contentsOf: AppPaths.libraryFile),
+               let decoded = try? decoder.decode([LibraryItem].self, from: d) {
+                loaded = decoded
+            }
+            Task { @MainActor [weak self] in
+                self?.finishLoad(loaded)
+            }
+        }
+    }
+
+    private func finishLoad(_ loaded: [LibraryItem]) {
+        let hadPendingWrite = mutatedBeforeLoad
+        if hadPendingWrite {
+            // 加载完成前内存里的改动优先；盘上的老书只补缺
+            let ids = Set(items.map(\.id))
+            items += loaded.filter { !ids.contains($0.id) }
+        } else {
+            items = loaded
+        }
+        mutatedBeforeLoad = false
+        isLoaded = true
+        if hadPendingWrite { persist() }
+    }
+
+    private func noteMutation() {
+        if !isLoaded { mutatedBeforeLoad = true }
     }
 
     private func persist() {
+        // 加载完成前不写盘：否则空快照会把磁盘上的书库清掉
+        guard isLoaded else { return }
         let snapshot = items
         queue.async {
             guard let d = try? AppEncoder.encode(snapshot) else { return }
@@ -225,8 +306,8 @@ final class ContentCache {
     private let lock = NSLock()
 
     private func key(_ url: String) -> String {
-        let h = abs(url.hashValue)
-        return "\(h).txt"
+        // ⭐⭐⭐ **必须用稳定哈希**：`url.hashValue` 每进程随机种子 ⇒ 重启后缓存文件永远对不上
+        return "\(StableHash.fileToken(url)).txt"
     }
 
     func get(_ url: String) -> String? {

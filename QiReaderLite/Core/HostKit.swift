@@ -134,8 +134,8 @@ enum CacheFiles {
         return try? String(contentsOf: p, encoding: .utf8)
     }
     private static func safeName(_ s: String) -> String {
-        let h = abs(s.hashValue)
-        return "cf_\(h).cache"
+        // ⭐⭐⭐ **必须用稳定哈希**：`s.hashValue` 每进程随机种子 ⇒ 重启后缓存全失效
+        return "cf_\(StableHash.fileToken(s)).cache"
     }
 }
 

@@ -35,45 +35,35 @@ struct BookshelfView: View {
             .navigationTransition(.zoom(sourceID: key, in: zoomNS))
     }
 
-    private var shown: [LibraryItem] {
-        let list = search.isEmpty
-            ? library.items
-            : library.items.filter {
+    /// ⭐⭐⭐ **书架派生数据：整个视图只排一次序**（2026-12-13 性能优化）
+    ///   ⇒ 以前 `shown` / `currentItem` / `recentItems` 各自 `sorted` 整个书库
+    ///   ⇒ 书多+滚动时同一次 body 里排三遍。现在一次排完，四处共用 ⭐⭐⭐
+    private struct ShelfData {
+        let shown: [LibraryItem]       // 搜索过滤后的列表（已去重、已排序）
+        let current: LibraryItem?      // 驾驶舱「当前在读」
+        let recent: [LibraryItem]      // 最近阅读轨道（前 12 本）
+    }
+
+    private func deriveShelf() -> ShelfData {
+        // ForEach 的 id 撞了会直接闪退 ⇒ 排序时顺手去重
+        var seen = Set<String>()
+        let sorted = library.items
+            .sorted { ($0.lastReadAt ?? $0.addedAt) > ($1.lastReadAt ?? $1.addedAt) }
+            .filter { seen.insert($0.id).inserted }
+        let shown = search.isEmpty
+            ? sorted
+            : sorted.filter {
                 $0.book.name.localizedCaseInsensitiveContains(search)
                     || $0.book.author.localizedCaseInsensitiveContains(search)
               }
-        return list.sorted {
-            ($0.lastReadAt ?? $0.addedAt) > ($1.lastReadAt ?? $1.addedAt)
-        }
-    }
-
-    /// ForEach 的 id 撞了会直接闪退，渲染前先去重
-    private var uniqueItems: [LibraryItem] {
-        var seen = Set<String>()
-        return shown.filter { seen.insert($0.id).inserted }
-    }
-
-    // MARK: - 终端首页要用的数据
-
-    /// ⭐⭐⭐ **当前在读的那本**（最近读过、且没读完）⭐⭐⭐
-    private var currentItem: LibraryItem? {
-        let sorted = library.items.sorted {
-            ($0.lastReadAt ?? $0.addedAt) > ($1.lastReadAt ?? $1.addedAt)
-        }
-        return sorted.first { !$0.finished && $0.lastChapterIndex > 0 } ?? sorted.first
-    }
-
-    /// ⭐⭐⭐ **最近阅读轨道**（最近读过的前 12 本）⭐⭐⭐
-    private var recentItems: [LibraryItem] {
-        var seen = Set<String>()
-        return library.items
-            .sorted { ($0.lastReadAt ?? $0.addedAt) > ($1.lastReadAt ?? $1.addedAt) }
-            .filter { seen.insert($0.id).inserted }
-            .prefix(12)
-            .map { $0 }
+        // ⭐⭐⭐ **当前在读的那本**（最近读过、且没读完；都没有就取最近一本）⭐⭐⭐
+        let current = sorted.first { !$0.finished && $0.lastChapterIndex > 0 } ?? sorted.first
+        return ShelfData(shown: shown, current: current,
+                         recent: Array(sorted.prefix(12)))
     }
 
     var body: some View {
+        let shelf = deriveShelf()
         ZStack {
             PageBackdrop()
 
@@ -102,42 +92,13 @@ struct BookshelfView: View {
                     .padding(.top, 6)
 
                     // ── ② 驾驶舱（原型 `.cabin`）──────────────────────────────
-                    cabin
+                    cabin(shelf.current)
 
                     // ── ③ 三个快捷气泡（原型 `.quick`）────────────────────────
                     quickBar
 
                     // ── ④ 最近阅读轨道（原型 `.rail`）──────────────────────────
-                    if !recentItems.isEmpty {
-                        HStack {
-                            Text("最近阅读")
-                                .font(.system(size: 17, weight: .bold, design: .serif))
-                                .foregroundStyle(Terminal.ink)
-                            Spacer()
-                            Text("全部 ›")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Terminal.dim)
-                        }
-                        .padding(.horizontal, 2)
-                        .padding(.top, 6)
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 14) {
-                                ForEach(Array(recentItems.enumerated()), id: \.element.id) { i, item in
-                                    NavigationLink {
-                                        zoomDestination(item, key: "rail-" + item.id)
-                                    } label: {
-                                        RecentSpine(item: item)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .matchedTransitionSource(id: "rail-" + item.id, in: zoomNS)
-                                    .cardAppear(i)
-                                }
-                            }
-                            .padding(.horizontal, 2)
-                            .padding(.vertical, 4)
-                        }
-                    }
+                    recentRail(shelf.recent)
 
                     // ── ⑤ 完整书库（原有功能全保留）────────────────────────────
                     HStack {
@@ -158,39 +119,7 @@ struct BookshelfView: View {
                     .padding(.horizontal, 2)
                     .padding(.top, 6)
 
-                    if uniqueItems.isEmpty {
-                        EmptyHint(icon: "books.vertical",
-                                  title: search.isEmpty ? "书库还是空的" : "没有匹配的书",
-                                  subtitle: search.isEmpty ? "去「搜索」找本书，加进来就能离线读了" : "")
-                            .padding(.top, 40)
-                    } else {
-                        LazyVStack(spacing: 12) {
-                            ForEach(Array(uniqueItems.enumerated()), id: \.element.id) { i, item in
-                                NavigationLink {
-                                    zoomDestination(item, key: "lib-" + item.id)
-                                } label: {
-                                    ShelfCard(item: item)
-                                }
-                                .buttonStyle(.plain)
-                                .matchedTransitionSource(id: "lib-" + item.id, in: zoomNS)
-                                .cardAppear(i)
-                                // List 换成 ScrollView 后没有 swipeActions，
-                                // 长按菜单是唯一入口 —— 空出来就是"能看不能删"，不可接受
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        library.remove(item.book.id)
-                                    } label: { Label("移出书库", systemImage: "trash") }
-                                    Button {
-                                        let want = !item.finished
-                                        library.update(item.book.id) { $0.finished = want }
-                                    } label: {
-                                        Label(item.finished ? "标记为在读" : "标记已读完",
-                                              systemImage: item.finished ? "book" : "checkmark.circle")
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    shelfList(shelf.shown)
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 24)
@@ -231,8 +160,14 @@ struct BookshelfView: View {
     // MARK: - ② 驾驶舱
 
     @ViewBuilder
-    private var cabin: some View {
-        if let item = currentItem {
+    private func cabin(_ item: LibraryItem?) -> some View {
+        if !library.isLoaded {
+            // 异步加载还没回来：给一张「正在读盘」的卡，不冒充「没有在读的书」
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 46)
+                .terminalCard()
+        } else if let item = item {
             NavigationLink {
                 BookDetailView(book: item.book, autoOpen: true)
                     .pageZoomDestination("cabin-" + item.id, in: zoomNS)
@@ -327,6 +262,84 @@ struct BookshelfView: View {
             return "\(author) · 在读第 \(item.lastChapterIndex + 1) 章\(chapter)"
         }
         return "\(author) · 还没开始"
+    }
+
+    // MARK: - ④ 最近阅读轨道（数据由 deriveShelf 一次算好）
+
+    @ViewBuilder
+    private func recentRail(_ items: [LibraryItem]) -> some View {
+        if !items.isEmpty {
+            HStack {
+                Text("最近阅读")
+                    .font(.system(size: 17, weight: .bold, design: .serif))
+                    .foregroundStyle(Terminal.ink)
+                Spacer()
+                Text("全部 ›")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Terminal.dim)
+            }
+            .padding(.horizontal, 2)
+            .padding(.top, 6)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                        NavigationLink {
+                            zoomDestination(item, key: "rail-" + item.id)
+                        } label: {
+                            RecentSpine(item: item)
+                        }
+                        .buttonStyle(.plain)
+                        .matchedTransitionSource(id: "rail-" + item.id, in: zoomNS)
+                        .cardAppear(i)
+                    }
+                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    // MARK: - ⑤ 完整书库（数据由 deriveShelf 一次算好）
+
+    @ViewBuilder
+    private func shelfList(_ items: [LibraryItem]) -> some View {
+        if items.isEmpty {
+            // 加载没回来之前不喊「书库还是空的」（那是假空态）
+            if library.isLoaded {
+                EmptyHint(icon: "books.vertical",
+                          title: search.isEmpty ? "书库还是空的" : "没有匹配的书",
+                          subtitle: search.isEmpty ? "去「搜索」找本书，加进来就能离线读了" : "")
+                    .padding(.top, 40)
+            }
+        } else {
+            LazyVStack(spacing: 12) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                    NavigationLink {
+                        zoomDestination(item, key: "lib-" + item.id)
+                    } label: {
+                        ShelfCard(item: item)
+                    }
+                    .buttonStyle(.plain)
+                    .matchedTransitionSource(id: "lib-" + item.id, in: zoomNS)
+                    .cardAppear(i)
+                    // List 换成 ScrollView 后没有 swipeActions，
+                    // 长按菜单是唯一入口 —— 空出来就是"能看不能删"，不可接受
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            library.remove(item.book.id)
+                        } label: { Label("移出书库", systemImage: "trash") }
+                        Button {
+                            let want = !item.finished
+                            library.update(item.book.id) { $0.finished = want }
+                        } label: {
+                            Label(item.finished ? "标记为在读" : "标记已读完",
+                                  systemImage: item.finished ? "book" : "checkmark.circle")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - ③ 快捷气泡

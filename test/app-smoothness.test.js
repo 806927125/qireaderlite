@@ -74,5 +74,79 @@ console.log('\n── ② 日志 I/O：主线程不做磁盘操作 ──');
   ok(!/Self\.logIOQueue\.async/.test(mutated), '② 变异：改回主线程同步 ⇒ 上面那条会红');
 }
 
+console.log(NL + '── ① 稳定哈希：缓存文件名不许用 hashValue（每进程随机）──');
+{
+  const host = strip(read('QiReaderLite/Core/HostKit.swift'));
+  const store = strip(read('QiReaderLite/Core/Store.swift'));
+  const stable = strip(read('QiReaderLite/Core/StableHash.swift'));
+  ok(/enum StableHash/.test(stable), '① 有 StableHash（跨进程稳定）');
+  ok(/0xcbf2_9ce4_8422_2325/.test(stable), '① FNV-1a 64 常量在（纯 Foundation ⇒ 沙盒能真跑）');
+  ok(/static func fileToken/.test(stable), '① 文件名 token 是定宽十六进制');
+  ok(!/hashValue/.test(stable), '① 稳定哈希本体不许再用 hashValue');
+  ok(!/hashValue/.test(host), '① CacheFiles.safeName 不再用 hashValue', host.match(/safeName[^}]*}/));
+  ok(/cf_\\\(StableHash\.fileToken\(s\)\)\.cache/.test(host), '① 缓存文件名走 StableHash.fileToken');
+  ok(!/hashValue/.test(store), '① ContentCache.key 不再用 hashValue');
+  ok(/StableHash\.fileToken\(url\)/.test(store), '① 正文缓存键走 StableHash.fileToken');
+
+  const mutated = host.replace('StableHash.fileToken(s)', 'String(abs(s.hashValue))');
+  ok(!/cf_\\\(StableHash\.fileToken\(s\)\)/.test(mutated), '① 变异：改回 hashValue ⇒ 上面那条会红');
+}
+
+console.log(NL + '── ② 书库/书源启动加载：不许主线程同步读盘 ──');
+{
+  const store = strip(read('QiReaderLite/Core/Store.swift'));
+  ok((store.match(/init\(\) \{ loadAsync\(\) \}/g) || []).length === 2,
+     '② SourceStore / LibraryStore 的 init 都走异步 loadAsync');
+  ok(!/private func load\(\)/.test(store), '② 同步 load() 已删（免得有人改回去）');
+  ok(/private func loadAsync\(\)[\s\S]{0,600}queue\.async/.test(store),
+     '② 读盘 + 解码在 IO 队列上');
+  ok((store.match(/@Published private\(set\) var isLoaded = false/g) || []).length === 2,
+     '② 两个 store 都有 isLoaded（视图能区分「还没读到」和「真的空」）');
+  ok(/guard isLoaded else \{ return \}/.test(store),
+     '② 加载完成前不落盘（空快照不许盖掉磁盘数据）');
+  const shelf = strip(read('QiReaderLite/Features/Bookshelf/BookshelfView.swift'));
+  const sourcesView = strip(read('QiReaderLite/Features/Sources/SourcesView.swift'));
+  ok(/library\.isLoaded/.test(shelf), '② 书架空态等 isLoaded（不闪「书库还是空的」）');
+  ok(/store\.isLoaded/.test(sourcesView), '② 书源空态等 isLoaded（不闪「还没有书源」）');
+
+  const mutated = store.replaceAll('init() { loadAsync() }', 'init() { load() }');
+  ok(!/init\(\) \{ loadAsync\(\) \}/.test(mutated), '② 变异：改回同步 load ⇒ 上面那条会红');
+}
+
+console.log(NL + '── ③ 书架的排序：整个视图只排一次 ──');
+{
+  const shelf = strip(read('QiReaderLite/Features/Bookshelf/BookshelfView.swift'));
+  const sorts = shelf.match(/\.sorted/g) || [];
+  ok(sorts.length === 1, '③ 全书架只有一处 .sorted（以前 shown/currentItem/recentItems 各排一遍）', sorts.length);
+  ok(/private func deriveShelf\(\)/.test(shelf), '③ 派生数据集中在 deriveShelf()');
+  ok(/let current = sorted\.first/.test(shelf) && /recent: Array\(sorted\.prefix\(12\)\)/.test(shelf),
+     '③ current / recent 都从同一次排序结果派生');
+  ok(!/private var currentItem|private var recentItems|private var uniqueItems/.test(shelf),
+     '③ 三份各自排序的旧计算属性已删');
+
+  const mutated = shelf.replace('let sorted = library.items', 'let again = library.items.sorted { $0.id < $1.id }\\n        let sorted = library.items');
+  ok((mutated.match(/\.sorted/g) || []).length === 2, '③ 变异：多排一次 ⇒ 上面那条会红');
+}
+
+console.log(NL + '── ④ 日志发布：脱敏/格式化挪后台 + 合并发布 ──');
+{
+  const iFn = panel.indexOf('func appendLog(');
+  const body = panel.slice(iFn, iFn + 1400);
+  ok(!/LogRedactor\.redact/.test(body),
+     '④ appendLog 主线程路径不再做脱敏（挪进后台的 EngineLogStamp）');
+  ok(/EngineLogStamp\.make\(line/.test(body), '④ 脱敏/时间戳在 logIOQueue 里算');
+  ok(/Self\.logIOQueue\.async/.test(body) && body.indexOf('EngineLogStamp.make') > body.indexOf('Self.logIOQueue.async'),
+     '④ 格式化发生在后台队列闭包内');
+  ok(/engineLogUIBuffer\.append/.test(body), '④ UI 侧先进缓冲（不当场刷 @Published）');
+  ok(/Task\.sleep\(nanoseconds: 50_000_000\)/.test(body), '④ 短窗口（50ms）批处理');
+  ok((panel.match(/recentLogs\.append\(contentsOf:/g) || []).length === 1,
+     '④ 批量并进 recentLogs（每窗口只发布一次）');
+  ok(/private static func flushPendingLogs/.test(panel), '④ flush 合并函数在');
+  ok(/LogRedactor\.redact\(line\)/.test(panel), '④ 脱敏仍在（只是不在主线程）');
+
+  const mutated = panel.replace('engineLogUIBuffer.append(stamped)', 'recentLogs.append(stamped)');
+  ok(!/engineLogUIBuffer\.append/.test(mutated), '④ 变异：逐条直接 @Published ⇒ 上面那条会红');
+}
+
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
 process.exit(fail === 0 ? 0 : 1);

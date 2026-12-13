@@ -22,7 +22,11 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const SRC = process.argv[2] || '/workspace/output/NovelHub聚合小说-轻阅新引擎适配.json';
+const SRC = [process.argv[2],
+             process.env.NH_LIVE_SOURCE,
+             '/workspace/output/NovelHub聚合小说-轻阅新引擎适配.json',
+             path.join(ROOT, 'sources/NovelHub聚合小说-轻阅版.json')]
+  .filter(Boolean).find((p) => fs.existsSync(p)) || '/workspace/output/NovelHub聚合小说-轻阅新引擎适配.json';
 
 let pass = 0, fail = 0;
 const ok = (c, m, extra) => {

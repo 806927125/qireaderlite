@@ -24,13 +24,25 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
-const SRC = process.argv[2] || '/workspace/output/NovelHub聚合小说-轻阅新引擎适配.json';
+// ⭐ 书源产物：argv > NH_LIVE_SOURCE > 本机产物目录 > 仓库自带副本
+//   ⇒ 以前只有 `/workspace/output/…` ⇒ 换台机器就 ENOENT 崩掉（不是门禁坏了，是路径没兜底）
+const SRC = [process.argv[2],
+             process.env.NH_LIVE_SOURCE,
+             '/workspace/output/NovelHub聚合小说-轻阅新引擎适配.json',
+             path.join(ROOT, 'sources/NovelHub聚合小说-轻阅版.json')]
+  .filter(Boolean).find((p) => fs.existsSync(p));
 
 let pass = 0, fail = 0;
 const ok = (c, m, extra) => {
   if (c) { pass++; console.log('  ✓', m); }
   else { fail++; console.log('  ✗', m, extra === undefined ? '' : '→ ' + extra); }
 };
+
+if (!SRC) {
+  console.log('⚠️ 跳过：没有书源产物（argv / NH_LIVE_SOURCE / sources/NovelHub… 都不在）');
+  console.log('通过 0 / 失败 0');
+  process.exit(0);
+}
 
 const pack = JSON.parse(fs.readFileSync(SRC, 'utf8'));
 const src = Array.isArray(pack) ? pack[0] : pack;

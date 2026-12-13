@@ -1,6 +1,50 @@
 import Foundation
 import UIKit
 
+/// 日志行的脱敏 + 时间戳（**在后台串行队列上跑** ⇒ 正则 / 日期格式化不占主线程）
+private enum EngineLogStamp {
+    /// ⚠️ 只在 logIOQueue 上访问 ⇒ DateFormatter（非线程安全）不会并发调用
+    static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss.SSS"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
+
+    static func make(_ line: String, fallbackStep: String) -> String {
+        let safe = LogRedactor.redact(line)
+        return "[\(timeFormatter.string(from: Date()))] "
+            + "[\(EngineLogPanel.stepFor(safe, fallback: fallbackStep))] " + safe
+    }
+}
+
+/// 待发布日志缓冲：后台写、主线程按窗口批量取（NSLock 保护）
+private final class EngineLogLineBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [String] = []
+    private var scheduled = false
+
+    /// 追加一行；返回 true = 这个窗口还没安排 flush ⇒ 调用方去排一次
+    func append(_ line: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        lines.append(line)
+        if scheduled { return false }
+        scheduled = true
+        return true
+    }
+
+    /// 取走当前窗口的全部行（并允许安排下一个窗口）
+    func drain() -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        let out = lines
+        lines.removeAll(keepingCapacity: true)
+        scheduled = false
+        return out
+    }
+}
+
+private let engineLogUIBuffer = EngineLogLineBuffer()
+
 /// ⭐⭐⭐⭐⭐ **引擎日志 / 宿主诊断层**（2026-11-19 · 从老 `RuleSandbox` 抽出）
 ///
 /// **为什么单独一个文件**：
@@ -32,22 +76,40 @@ final class EngineLogPanel: NSObject, ObservableObject {
     /// 往引擎日志里追加一条（宿主侧用，比如自动选线的结果）
     ///
     /// ⭐ **格式：`[时间戳] [步骤] 内容`**（对齐栖阅的诊断体系）
+    ///
+    /// ⭐⭐⭐ **脱敏 / 格式化挪后台 + 合并发布**（2026-12-13 性能优化）：
+    ///   以前每条日志都在**主线程**做正则脱敏 + DateFormatter + `@Published` 刷新
+    ///   ⇒ 发现页/搜索一滚动几十条 ⇒ 主线程被日志刷屏拖住 ⇒ 掉帧。
+    ///   现在：脱敏/时间戳/步骤都在 logIOQueue 上算；
+    ///   UI 侧按 50ms 窗口合并成**一批**再发布（`recentLogs` 每次窗口只动一次）。
     func appendLog(_ line: String) {
-        // ⭐⭐⭐⭐⭐ **先脱敏再落盘**（2026-12-11 · 照抄 Leaflow）⭐⭐⭐⭐⭐
+        // ⭐⭐⭐⭐⭐ **先脱敏再落盘**（2026-12-11 · 照抄 Leaflow）
         //   ⇒ 引擎日志 / 宿主日志 / 站方 `java.log` 全走这一条 ⇒ 凭据永远不进内存日志、NSLog、磁盘 ⭐⭐⭐
         //   ⚠️ 只抹**值**、不改**结构** ⇒ 日志仍然可读（「有个 token」看得见，原文看不见）⭐⭐⭐
-        let safe = LogRedactor.redact(line)
-        let stamped = "[\(Self.logTimeFormatter.string(from: Date()))] "
-            + "[\(Self.stepFor(safe, fallback: currentStep))] " + safe
-        recentLogs.append(stamped)
-        if recentLogs.count > 300 { recentLogs.removeFirst(recentLogs.count - 300) }
-        // ⭐⭐⭐ **NSLog + 落盘挪到后台串行队列**（2026-12-13 性能优化）：
-        //   以前每条日志都在**主线程**开文件句柄、seek、写、关（还有 stat 查大小）
-        //   ⇒ 发现页/搜索一滚动几十条日志 ⇒ 几十次主线程磁盘 I/O ⇒ 掉帧。
-        //   串行队列保证落盘顺序与产生顺序一致；主线程只剩拼字符串 + 数组追加。
+        // ⚠️ `currentStep` 是主线程状态 ⇒ 先在主线程取值，再带着进后台
+        let step = currentStep
         Self.logIOQueue.async {
+            let stamped = EngineLogStamp.make(line, fallbackStep: step)
+            // 合并发布：攒到一个窗口再让 @Published 动一次
+            if engineLogUIBuffer.append(stamped) {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    Self.flushPendingLogs()
+                }
+            }
             NSLog("%@", stamped)
             Self.persistToDisk(stamped)
+        }
+    }
+
+    /// 把缓冲里的日志一次性并进 `recentLogs`（每个 50ms 窗口最多一次）
+    private static func flushPendingLogs() {
+        let batch = engineLogUIBuffer.drain()
+        guard !batch.isEmpty else { return }
+        let panel = shared
+        panel.recentLogs.append(contentsOf: batch)
+        if panel.recentLogs.count > 300 {
+            panel.recentLogs.removeFirst(panel.recentLogs.count - 300)
         }
     }
 
@@ -95,16 +157,9 @@ final class EngineLogPanel: NSObject, ObservableObject {
 
     /// **清空引擎日志**
     func clearLogs() {
+        _ = engineLogUIBuffer.drain()   // 丢弃还没发布的批（否则清完又冒出来）
         recentLogs.removeAll()
     }
-
-    /// 日志行的时间戳（`HH:mm:ss.SSS`）
-    private static let logTimeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss.SSS"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        return f
-    }()
 
     /// **当前正在跑的 op 属于哪一步** —— 给日志归类用
     private var currentStep: String = ""
@@ -114,7 +169,8 @@ final class EngineLogPanel: NSObject, ObservableObject {
         EngineLogTimeline.stepNameForOp(op)
     }
 
-    static func stepFor(_ line: String, fallback: String) -> String {
+    /// ⚠️ `nonisolated`：日志格式化在后台队列上调用（只读字符串，不碰主线程状态）
+    nonisolated static func stepFor(_ line: String, fallback: String) -> String {
         if line.hasPrefix("[目录]") { return "目录" }
         if line.hasPrefix("[详情]") { return "详情" }
         if line.hasPrefix("[正文]") { return "正文" }

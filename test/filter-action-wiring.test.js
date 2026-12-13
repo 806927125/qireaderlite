@@ -70,8 +70,13 @@ ok(/SourceVariables\.variable\(for: source\.bookSourceUrl\)/.test(svc),
 
 console.log('\n=== 4. 站方 action 的真实形态（从真源 jsLib 取证据，不靠推理） ===');
 {
-  const srcPath = '/workspace/output/NovelHub聚合小说-轻阅新引擎适配.json';
-  if (fs.existsSync(srcPath)) {
+  // 书源产物：argv > NH_LIVE_SOURCE > 本机产物目录 > 仓库自带副本（换机器不崩）
+  const srcPath = [process.argv[2],
+                   process.env.NH_LIVE_SOURCE,
+                   '/workspace/output/NovelHub聚合小说-轻阅新引擎适配.json',
+                   P('sources/NovelHub聚合小说-轻阅版.json')]
+    .filter(Boolean).find((p) => fs.existsSync(p));
+  if (srcPath) {
     const raw = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
     const src = Array.isArray(raw) ? raw[0] : raw;
     const lib = src.jsLib || '';

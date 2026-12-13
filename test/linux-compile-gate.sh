@@ -120,6 +120,9 @@ FILES=(
   "QiReaderLite/Core/EngineLog.swift"
   # ⭐ **`HostKit.swift`**（纯 Foundation：请求头编解码 / cookie 罐 / 缓存 / 沙盒 FS）⭐⭐⭐
   "QiReaderLite/Core/HostKit.swift"
+  # ⭐⭐⭐ **`StableHash.swift`**（2026-12-13 性能优化）
+  #   ⇒ HostKit / Store 的缓存文件名都靠它 ⇒ 不进清单 ⇒ 它的类型错只能等 CI ⭐⭐⭐
+  "QiReaderLite/Core/StableHash.swift"
   "QiReaderLite/Core/AppPaths.swift"
   "QiReaderLite/Core/AnalyzeUrl.swift"
 )
