@@ -255,5 +255,46 @@ console.log('\n── ⑧ 网页 anchor：视图没动就用记下的偏移（�
      '⑧ 变异：CI 不注入 build 号 ⇒ 上面那条会红');
 }
 
+// ── ⑨ 命令去处的精确偏移是真相：goTo 钉住它，量的页首不许盖掉（build866 仍棘轮的根因）──
+// 2026-12-13 build866 日志：恢复 1744 → ⑪ 报 1475..<1743（偏早一页，end=1743=目标-1）→ 1233..<1474 → 存 1233。
+// 开书时字体未到，pageOf 用替身字体量 ⇒ 视图偏早一页 ⇒ remember/report 按量的页首记进度 ⇒ 盖掉命令偏移 1744。
+console.log('\n── ⑨ goTo 钉命令偏移（量的页首不许盖掉真相）──');
+{
+  const RUNTIME = 'LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift';
+  const runtime = strip(read(RUNTIME));
+
+  ok(/function pinSpot\(offset\) \{/.test(runtime), '⑨ 有 pinSpot（把命令偏移钉成 spot）');
+  const iPin = runtime.indexOf('function pinSpot(offset)');
+  const pinBody = runtime.slice(iPin, iPin + 500);
+  ok(/spot = \{ chapter: cur\.index, offset: off,/.test(pinBody),
+     '⑨ ⭐⭐⭐⭐⭐ pinSpot 用命令偏移（不是量的页首）写 spot');
+
+  const iGo = runtime.indexOf('function goTo(');
+  const goBody = runtime.slice(iGo, iGo + 2200);
+  ok(/if \(ch\.meta\.placeholder\) remember\(\); else pinSpot\(offset\);/.test(goBody),
+     '⑨ ⭐⭐⭐⭐⭐ 滚动模式 goTo 钉命令偏移');
+  ok(/if \(!ch\.meta\.placeholder\) pinSpot\(offset\);/.test(goBody),
+     '⑨ ⭐⭐⭐⭐⭐ 翻页模式 goTo 钉命令偏移（字体未到偏早一页也不丢真相）');
+
+  const iRem = runtime.indexOf('function remember()');
+  const remBody = runtime.slice(iRem, iRem + 1100);
+  ok(/if \(spot && spot\.chapter === cur\.index && spot\.top === viewport\.scrollTop && spot\.left === viewport\.scrollLeft\) return;/.test(remBody),
+     '⑨ ⭐⭐⭐⭐⭐ remember：视图没动就不重新量（不许把钉住的命令偏移量漂）');
+
+  const iRep = runtime.indexOf('function report()');
+  const repBody = runtime.slice(iRep, iRep + 900);
+  ok(/const start = \(spot && spot\.chapter === cur\.index\) \? spot\.offset : r\[0\];/.test(repBody),
+     '⑨ ⭐⭐⭐⭐⭐ report 起点用记下的真相 spot.offset（不是此刻量的页首 r[0]）');
+  ok(/post\('position', \{ chapter: cur\.index, start: start, end: Math\.max\(start \+ 1, r\[1\]\) \}\);/.test(repBody),
+     '⑨ report 用 truth 起点上报');
+
+  const mutated = goBody.replace(/if \(!ch\.meta\.placeholder\) pinSpot\(offset\);/, '');
+  ok(!/if \(!ch\.meta\.placeholder\) pinSpot\(offset\);/.test(mutated),
+     '⑨ 变异：goTo 不钉命令偏移 ⇒ 上面那条会红');
+  const mutatedRep = repBody.replace('const start = (spot && spot.chapter === cur.index) ? spot.offset : r[0];', 'const start = r[0];');
+  ok(!/spot\.offset : r\[0\]/.test(mutatedRep),
+     '⑨ 变异：report 退回恒取量的页首 ⇒ 上面那条会红');
+}
+
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
 process.exit(fail === 0 ? 0 : 1);

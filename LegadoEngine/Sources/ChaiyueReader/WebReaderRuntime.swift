@@ -420,7 +420,7 @@ enum WebReaderRuntime {
             }
             viewport.scrollTop = Math.max(0, y - 4);
           }
-          remember();
+          if (ch.meta.placeholder) remember(); else pinSpot(offset);
           return;
         }
         let local = 0;
@@ -434,11 +434,27 @@ enum WebReaderRuntime {
           } else local = measured;
         }
         scrollToPage(ch.start + local, false, true);
+        // ⭐⭐⭐ 命令去处的精确偏移是真相：开书时字体还没到，pageOf 用替身字体量会偏早一页，
+        //   若按量出来的页首记进度 ⇒ 重进倒退。钉住命令偏移，字体到达重排后 anchor 仍回到这里 ⭐⭐⭐
+        if (!ch.meta.placeholder) pinSpot(offset);
+      }
+
+      /// 把「命令去处的精确偏移」钉成真相（goTo 用）。视图摆好后即使量出来的页首偏早，也不许盖掉它
+      function pinSpot(offset) {
+        if (!cur) return;
+        const len = cur.meta.length || 0;
+        const off = offset >= len && len > 0 ? END : Math.max(0, offset);
+        spot = { chapter: cur.index, offset: off, local: clamp(pageNow() - cur.start, 0, Math.max(0, cur.count - 1)) };
+        spot.top = viewport.scrollTop; spot.left = viewport.scrollLeft;
       }
 
       /// 记下用户正在读的章和页。截图滚动、量不到字时不覆盖
       function remember() {
         if (quiet || !cur) return;
+        // ⭐⭐⭐ 视图自上次记下后没动过 ⇒ 别重新量（2026-12-13 「滑到18页重进16页再重进12页」）：
+        //   goTo 刚把命令偏移钉成 spot，或字体/主题到达让文字在同一滚动位置下重排 ⇒
+        //   此刻量出来的可见页首已经偏早，重新量会把真相盖掉 ⇒ 每开一次书往前棘轮一屏 ⭐⭐⭐
+        if (spot && spot.chapter === cur.index && spot.top === viewport.scrollTop && spot.left === viewport.scrollLeft) return;
         if (cur.meta.placeholder) {
           spot = { chapter: cur.index, offset: cur.fromEnd ? END : 0, local: 0 };
           spot.top = viewport.scrollTop; spot.left = viewport.scrollLeft;
@@ -796,7 +812,10 @@ enum WebReaderRuntime {
           const r = visibleRange(cur);
           if (!r) return;
           remember();
-          post('position', { chapter: cur.index, start: r[0], end: r[1] });
+          // ⭐⭐⭐ 起点用记下的真相（goTo 钉的命令偏移 / 用户停稳后量的位置），别直接用此刻量的页首：
+          //   开书字体未到时视图可能偏早一页，量的页首比命令偏移早 ⇒ 报上去就把进度往前棘轮 ⭐⭐⭐
+          const start = (spot && spot.chapter === cur.index) ? spot.offset : r[0];
+          post('position', { chapter: cur.index, start: start, end: Math.max(start + 1, r[1]) });
         }, 30);
         publishPages();
       }
