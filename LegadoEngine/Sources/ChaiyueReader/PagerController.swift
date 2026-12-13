@@ -33,6 +33,8 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     private var pan: UIPanGestureRecognizer?
     private var dragTarget: (pointer: PagePointer, forward: Bool)?
     private var busy = false
+    /// 翻页进行中收到的重建请求：等这次翻完再补上，别把恢复进度的那一次重建丢掉
+    private var needsReload = false
     private var animator: UIViewPropertyAnimator?
     /// 首页往前、末页往后拖：没有目标页，只做橡皮筋
     private var rubberBanding = false
@@ -102,6 +104,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         staggerView?.removeFromSuperview()
         staggerView = nil
         busy = false
+        needsReload = false
         dragTarget = nil
         rubberBanding = false
 
@@ -155,7 +158,15 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     /// 排版或主题变化后重建当前页
     func reload() {
         settleAnimation()
-        guard !busy else { return }
+        // ⭐⭐⭐ **翻页动画进行中不能直接重建，但也不能丢**（2026-12-13 「重进回到第一页」）：
+        //   恢复进度的那次 version 递增若正好撞上 busy ⇒ 以前直接 return ⇒ SwiftUI 那边
+        //   coordinator.version 已更新 ⇒ **永远不会再触发 reload** ⇒ 界面停在占位的第 0 页 ⭐⭐⭐
+        //   ⇒ 记下来，等 busy 落下的每个出口补一次 rebuild ⭐⭐⭐
+        if busy {
+            needsReload = true
+            return
+        }
+        needsReload = false
         selection.end()
         if let pageVC {
             pageVC.setViewControllers([makePage(model.pointer)], direction: .forward, animated: false)
@@ -164,6 +175,13 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
             topPage.configure(model.pointer, model: model)
             bottomPage.isHidden = true
         }
+    }
+
+    /// busy 落下后补上欠着的重建（恢复进度 / 排版变化）
+    private func reloadIfPending() {
+        guard needsReload else { return }
+        needsReload = false
+        reload()
     }
 
     // MARK: - 点按
@@ -265,6 +283,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
                 guard let self else { return }
                 busy = false
                 model.didShow(target)
+                reloadIfPending()
             }
             return
         }
@@ -319,9 +338,19 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
 
     func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool,
                             previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
+        // ⭐⭐⭐ **只认「真的在翻页」时收到的完成回调**（2026-12-13 「重进回到第一页」）：
+        //   仿真（pageCurl）的 UIPageViewController 对**非动画的 setViewControllers** 也会
+        //   补发一次 didFinishAnimating(completed: true) ⇒ 打开书本时那次「摆占位第 0 页」
+        //   的回调若晚于进度恢复（resolvePending 已把 pendingOffset 消费掉）到达 ⇒
+        //   didShow(第 0 页) 把刚恢复的页码打回 0 ⇒ **章对了、页没了** ⭐⭐⭐
+        //   ⇒ 手势翻页会先经 willTransitionTo 置 busy ⇒ 用「回调前 busy 是否为真」区分：
+        //     真翻页 ⇒ 照常 didShow；初始摆放的伪回调 ⇒ 忽略（程序化翻页有自己的 completion）⭐⭐⭐
+        let wasTurning = busy
         busy = false
-        guard completed, let page = pageViewController.viewControllers?.first as? PageController else { return }
-        model.didShow(page.pointer)
+        if completed, wasTurning, let page = pageViewController.viewControllers?.first as? PageController {
+            model.didShow(page.pointer)
+        }
+        reloadIfPending()
     }
 
     // MARK: - 水波
@@ -351,6 +380,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
                 model.didShow(target)
             }
             busy = false
+            reloadIfPending()
         }
         view.addSubview(wave)
         waveView = wave
@@ -390,6 +420,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
                 model.didShow(target)
             }
             busy = false
+            reloadIfPending()
         }
         view.addSubview(turn)
         staggerView = turn
@@ -605,6 +636,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
             shadow.opacity = 0
             self.dragTarget = nil
             busy = false
+            reloadIfPending()
         }
         if style == .none {
             done()

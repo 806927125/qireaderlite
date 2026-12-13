@@ -56,6 +56,9 @@ final class ReaderModel {
     @ObservationIgnored private var signature = ""
     /// 当前章等待排版后要定位的稳定偏移
     @ObservationIgnored private var pendingOffset: Int?
+    /// 刚恢复出来的页位置：翻页视图还没真正摆到这一页之前，挡住「占位第 0 页」的迟到回报，
+    /// 免得它把恢复好的页码打回 0（2026-12-13 「重进回到第一页」）
+    @ObservationIgnored private var restoredPointer: PagePointer?
     @ObservationIgnored var onTurnRequest: ((Bool) -> Void)?
     @ObservationIgnored var onTextAction: ((TextAction, TextPick) -> Void)?
     /// 需要提示用户的消息（点按脚本出错等）
@@ -201,6 +204,7 @@ final class ReaderModel {
         replicas = [:]
         bottoms = [:]
         signature = typographySignature()
+        restoredPointer = nil
         if pointer.page != -1 {
             pendingOffset = anchor ?? 0
             pointer.page = 0
@@ -421,6 +425,8 @@ final class ReaderModel {
             let page = layout.pageIndex(forStableOffset: offset)
             pointer.page = page
             pendingOffset = nil
+            // 恢复到了非首页 ⇒ 记下这一页，挡住视图摆好之前迟到的「第 0 页」回报
+            restoredPointer = page > 0 ? PagePointer(chapter: pointer.chapter, page: page) : nil
             let range = layout.stableRange(ofPage: page)
             let kept = range.isEmpty ? offset : min(max(offset, range.lowerBound), max(range.lowerBound, range.upperBound - 1))
             session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: kept))
@@ -512,6 +518,20 @@ final class ReaderModel {
     func didShow(_ p: PagePointer) {
         guard session.chapters.indices.contains(p.chapter) else { return }
         if let pending = pendingOffset, pending > 0, p.chapter == pointer.chapter, p.page == 0 { return }
+        // ⭐⭐⭐ **恢复进度的那一页还没被视图真正摆好之前，挡住迟到的「占位第 0 页」**：
+        //   pendingOffset 被 resolvePending 消费后，上面那道保护就失效了 ⇒ 仿真翻页的
+        //   初始伪回调 / 旧占位页的迟到回报仍可能带着 page 0 进来 ⇒ 把恢复好的页码打回 0 ⭐⭐⭐
+        //   ⇒ 视图摆到恢复页（p == restored）或用户翻去别处 ⇒ 解除；只有「同章第 0 页」的
+        //     迟到回报才忽略（真正的回翻第 0 页发生在视图摆好之后，那时 restored 已解除）⭐⭐⭐
+        if let restored = restoredPointer {
+            if p == restored {
+                restoredPointer = nil
+            } else if p.chapter == restored.chapter, p.page == 0 {
+                return
+            } else {
+                restoredPointer = nil
+            }
+        }
         guard let layout = layout(p.chapter) else {
             guard p != pointer else { return }
             let previous = pointer.chapter
@@ -566,6 +586,7 @@ final class ReaderModel {
         guard session.chapters.indices.contains(chapter) else { return }
         pointer = PagePointer(chapter: chapter, page: 0)
         pendingOffset = offset
+        restoredPointer = nil
         webRange = nil
         jumpToken += 1
         session.updatePosition(ReadingPosition(chapterIndex: chapter, offset: offset))
