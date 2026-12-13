@@ -91,5 +91,24 @@ console.log('\n── ③ didShow 挡住恢复后迟到的占位第 0 页 ──
   ok(!/if let restored = restoredPointer/.test(mutated), '③ 变异：去掉 latch ⇒ 上面那条会红');
 }
 
+// ── ④ 重排锚点：精确偏移是真相，页码是派生（搬参考项目 CoreTextReadingPosition 的原则）──
+console.log('\n── ④ 重排不丢章内偏移（9→5 的根因）──');
+{
+  const iFn = model.indexOf('private func currentAnchor()');
+  const body = model.slice(iFn, iFn + 900);
+  ok(/let range = layout\.stableRange\(ofPage: min\(pointer\.page, layout\.pageCount - 1\)\)/.test(body),
+     '④ 取当前页的稳定偏移范围');
+  ok(/let pos = session\.position\.offset/.test(body),
+     '④ ⭐⭐⭐⭐⭐ 锚点优先用【会话里的精确偏移】（参考项目：偏移是真相、页码只是派生）');
+  ok(/if range\.contains\(pos\) \{ return pos \}/.test(body),
+     '④ ⭐⭐⭐⭐⭐ 精确偏移还落在本页内 ⇒ 用它（临时重排不把位置往前棘轮 ⇒ 不再 9→5）');
+  ok(/return range\.lowerBound/.test(body),
+     '④ 不在本页内才退回页首（正常翻页后 session 位置=页首，行为不变）');
+
+  const mutated = body.replace(/let pos = session\.position\.offset\s*if range\.contains\(pos\) \{ return pos \}/, '');
+  ok(!/if range\.contains\(pos\) \{ return pos \}/.test(mutated),
+     '④ 变异：退回恒取页首 ⇒ 上面那条会红');
+}
+
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
 process.exit(fail === 0 ? 0 : 1);

@@ -194,7 +194,15 @@ final class ReaderModel {
     private func currentAnchor() -> Int? {
         if theme.web, let webRange, webRange.chapter == pointer.chapter { return webRange.range.lowerBound }
         guard pointer.page >= 0, let layout = layouts[pointer.chapter] else { return pendingOffset }
-        return layout.stableRange(ofPage: min(pointer.page, layout.pageCount - 1)).lowerBound
+        let range = layout.stableRange(ofPage: min(pointer.page, layout.pageCount - 1))
+        // ⭐⭐⭐ **会话里的精确位置还落在这一页内 ⇒ 用它，别丢章内偏移**（2026-12-13 「翻到第9页存成第5页」）：
+        //   开书时 metrics/字体会经历几次**临时排版**（状态栏隐藏⇒安全区变⇒size 变、字体下载就绪⇒typography 变），
+        //   每次都触发 invalidate→重排。若锚点恒取「当前页页首」，而当前页码是在上一份临时排版里算出来的，
+        //   页首偏移会比真实位置偏前 ⇒ 每经历一次临时排版就往前棘轮一点 ⇒ 几次下来 9→5 ⭐⭐⭐
+        //   ⇒ 精确偏移还在本页范围内就保留它（正常翻页后 session 位置=页首，行为不变）⭐⭐⭐
+        let pos = session.position.offset
+        if range.contains(pos) { return pos }
+        return range.lowerBound
     }
 
     private func invalidate(anchor: Int?) {
