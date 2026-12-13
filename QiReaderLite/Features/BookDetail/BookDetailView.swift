@@ -33,8 +33,16 @@ struct BookDetailView: View {
     ///   · `小说` / `漫画` = **手动盖过**站方判定 ⇒ 「开始阅读」进对应阅读器 ⭐⭐⭐
     ///   ⚠ **只本次**：是 `@State` ⇒ 退出详情页自动回「自动」（**不落盘**）⭐⭐⭐
     @State private var readMode: ReadModeChoice = .auto
+    /// ⭐⭐⭐ **书架点书直接进正文**（2026-12-13 用户：「书架的书本点击应该直接进书本正文」）⭐⭐⭐
+    ///   true = 目录一就绪就按上次进度自动开书；合书直接回书架（详情页只当跳板，不留人）
+    private let autoOpen: Bool
+    /// 自动开书只做一次（合书后别又自动弹开）
+    @State private var didAutoOpen = false
 
-    init(book: Book) { _book = State(initialValue: book) }
+    init(book: Book, autoOpen: Bool = false) {
+        _book = State(initialValue: book)
+        self.autoOpen = autoOpen
+    }
 
     private var source: BookSource? { sources.source(id: book.origin) }
 
@@ -180,6 +188,10 @@ struct BookDetailView: View {
                 }
             }
             .presentationBackground(.clear)
+        }
+        // ⭐⭐⭐ 书架点书直接进正文：合书 ⇒ 直接回书架（别把用户留在详情页）⭐⭐⭐
+        .onChange(of: readerChapter?.id) { _, new in
+            if autoOpen, didAutoOpen, new == nil { dismiss() }
         }
         .alert("目录诊断", isPresented: Binding(
             get: { tocDiag != nil }, set: { if !$0 { tocDiag = nil } })) {
@@ -470,16 +482,29 @@ struct BookDetailView: View {
             statusText = "找不到这本书对应的书源了（可能导入时覆盖过）"
             return
         }
+        // ⭐⭐⭐ 书架点书直接进正文：不等详情刷新（最长 25 秒）⇒ 先取目录立刻开书；
+        //   详情刷新放后台（页面垫在阅读器下面，回来时已补好）⭐⭐⭐
+        if autoOpen {
+            Task { @MainActor in await refreshDetail(s) }
+            await loadToc(s)
+            return
+        }
         loading = true
-        defer { loading = false }
+        await refreshDetail(s)
+        loading = false
+        // 目录不拖住详情页：loading 已结束，目录在下面自己补（用户要求「先出详情页再出目录」）
+        await loadToc(s)
+    }
 
-        // 1) 详情页
-        //
-        // ⚠️ 原来是 `if let fresh = try? await …`，**失败被完全吞掉**：
-        //    页面上看着"书名作者简介都有"，其实全是**列表页那份数据**，
-        //    bookInfo 压根没跑成。tocUrl 因此是空的 → 目录去抓书籍页
-        //    → 0 章。而 statusText 紧接着被清空，**屏幕上一点提示都没有**。
-        //    这种"静默地错"最难查，必须把错误说出来。
+    /// 1) 详情页
+    //
+    // ⚠️ 原来是 `if let fresh = try? await …`，**失败被完全吞掉**：
+    //    页面上看着"书名作者简介都有"，其实全是**列表页那份数据**，
+    //    bookInfo 压根没跑成。tocUrl 因此是空的 → 目录去抓书籍页
+    //    → 0 章。而 statusText 紧接着被清空，**屏幕上一点提示都没有**。
+    //    这种"静默地错"最难查，必须把错误说出来。
+    @MainActor
+    private func refreshDetail(_ s: BookSource) async {
         var problems: [String] = []
         do {
             // ⚠️ UI 层超时 25 秒（op 本身的超时是 360 秒 ❗）
@@ -500,51 +525,55 @@ struct BookDetailView: View {
         }
 
         statusText = problems.joined(separator: "\n")
+    }
 
-        // 2) 目录 —— **异步另起**，不拖住详情页 ✅
-        //
-        // ⚠️ 用户要求（2026-10-21）：「**先出详情页再出目录**」
-        //    目录要跑站方 2000+ 章的 JS（每章一次 URL 计算）⇒ 可能十几秒到一分钟
-        //    ⇒ 以前是**串行等它** ⇒ 详情页跟着一起转圈（用户原话「详情页一直在转圈」）❗
-        //    ⇒ 现在：详情出来就渲染（loading 立刻结束），目录在下面自己补 ✅
+    /// 2) 目录 —— 详情页先渲染，目录自己补 ✅
+    //
+    // ⚠️ 用户要求（2026-10-21）：「**先出详情页再出目录**」
+    //    目录要跑站方 2000+ 章的 JS（每章一次 URL 计算）⇒ 可能十几秒到一分钟
+    //    ⇒ 以前是**串行等它** ⇒ 详情页跟着一起转圈（用户原话「详情页一直在转圈」）❗
+    @MainActor
+    private func loadToc(_ s: BookSource) async {
         tocLoading = true
-        Task { @MainActor in
-            defer { tocLoading = false }
-            var errs: [String] = []
-            let tocURL = book.tocUrl.isEmpty ? book.cleanBookUrl : book.tocUrl
-            do {
-                let res = try await SourceService.shared.tocDetailed(
-                    source: s, tocUrl: tocURL, bookUrl: book.cleanBookUrl, book: book)
-                let list = res.chapters
-                chapters = list
-                // ⭐⭐⭐⭐⭐ **接住站方目录脚本写的形态**（漫画 B 路）⭐⭐⭐⭐⭐
-                //   ⇒ 目录脚本可能把这本书标成图片（漫画）⇒ 这一刻按钮就该变成「开始看漫画」⭐⭐⭐
-                //   ⚠️ 柴阅自己会把目录解析出的 type 写进章节缓存（`ChapterStore.saveBookType`）
-                //   ⇒ 缓存路径由柴阅负责还原；这里只管**宿主这一侧的分流判断** ⭐⭐⭐
-                if let t = res.bookType, t != 0 { contentType = t }
-                if list.isEmpty {
-                    // ⚠️⚠️ **提示要说人话**（2026-10-22 真机「QQ 阅读目录出不来」）：
-                    //   以前一律报「chapterList 规则没命中」⇒ **误导** ——
-                    //   大灰狼服务器对**它没抓到章节的书**会返回**一条占位**（title = 书名），
-                    //   规则其实命中了，是**服务器没有这本书的章节** ⭐
-                    if res.placeholderFiltered {
-                        errs.append("站方服务器只回了这本书的卷信息、**没有章节**（它没抓到这本书）——换个书试试")
-                    } else if res.rawCount == 0 {
-                        errs.append("站方服务器**没有这本书的章节**（/catalog 返回空）——换个书试试")
-                    } else {
-                        errs.append("目录接口通了但一条章节都没解析出来（chapterList 规则没命中）")
-                    }
+        defer { tocLoading = false }
+        var errs: [String] = []
+        let tocURL = book.tocUrl.isEmpty ? book.cleanBookUrl : book.tocUrl
+        do {
+            let res = try await SourceService.shared.tocDetailed(
+                source: s, tocUrl: tocURL, bookUrl: book.cleanBookUrl, book: book)
+            let list = res.chapters
+            chapters = list
+            // ⭐⭐⭐⭐⭐ **接住站方目录脚本写的形态**（漫画 B 路）⭐⭐⭐⭐⭐
+            //   ⇒ 目录脚本可能把这本书标成图片（漫画）⇒ 这一刻按钮就该变成「开始看漫画」⭐⭐⭐
+            //   ⚠️ 柴阅自己会把目录解析出的 type 写进章节缓存（`ChapterStore.saveBookType`）
+            //   ⇒ 缓存路径由柴阅负责还原；这里只管**宿主这一侧的分流判断** ⭐⭐⭐
+            if let t = res.bookType, t != 0 { contentType = t }
+            if list.isEmpty {
+                // ⚠️⚠️ **提示要说人话**（2026-10-22 真机「QQ 阅读目录出不来」）：
+                //   以前一律报「chapterList 规则没命中」⇒ **误导** ——
+                //   大灰狼服务器对**它没抓到章节的书**会返回**一条占位**（title = 书名），
+                //   规则其实命中了，是**服务器没有这本书的章节** ⭐
+                if res.placeholderFiltered {
+                    errs.append("站方服务器只回了这本书的卷信息、**没有章节**（它没抓到这本书）——换个书试试")
+                } else if res.rawCount == 0 {
+                    errs.append("站方服务器**没有这本书的章节**（/catalog 返回空）——换个书试试")
+                } else {
+                    errs.append("目录接口通了但一条章节都没解析出来（chapterList 规则没命中）")
                 }
-                if let last = library.item(for: book.id)?.lastChapterIndex,
-                   last > 0, last < list.count {
-                    readerChapter = nil   // 只是预热，不自动跳
-                }
-            } catch {
-                errs.append("目录加载失败：\(error.localizedDescription)")
             }
-            if !errs.isEmpty {
-                statusText = (statusText.isEmpty ? "" : statusText + "\n") + errs.joined(separator: "\n")
+            // ⭐⭐⭐ 书架点书直接进正文：目录一到手就按上次进度开书（只此一次；
+            //   关掉模态自己的上滑，开书动画从封面原位开始，与「开始阅读」一致）⭐⭐⭐
+            if autoOpen, !didAutoOpen, readerChapter == nil, let ch = resumeChapter {
+                didAutoOpen = true
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) { readerChapter = ch }
             }
+        } catch {
+            errs.append("目录加载失败：\(error.localizedDescription)")
+        }
+        if !errs.isEmpty {
+            statusText = (statusText.isEmpty ? "" : statusText + "\n") + errs.joined(separator: "\n")
         }
     }
 }

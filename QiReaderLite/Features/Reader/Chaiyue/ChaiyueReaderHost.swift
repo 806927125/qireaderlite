@@ -332,13 +332,18 @@ final class ChaiyueReaderHost {
         //   ⇒ 所以：**先取我们自己的**，没有再取柴阅的（且章号要一致）⭐⭐⭐
         //   ⇒ ⚠️ 漫画那边柴阅自己写图序号 ⇒ 一样能用（用户实测漫画已能续上）⭐⭐⭐
         var restoredPos = 0
+        var haveOwnPos = false
         if startIndex >= 0 {
             let startURL = qiChapters[safe: startIndex]?.url ?? ""
-            if !startURL.isEmpty {
-                restoredPos = libraryItems.first { $0.book.id == book.id }?.readChapters[startURL] ?? 0
+            if !startURL.isEmpty,
+               let mine = libraryItems.first(where: { $0.book.id == book.id })?.readChapters[startURL] {
+                restoredPos = mine
+                haveOwnPos = true
             }
         }
-        if restoredPos <= 0,
+        // ⚠️⚠️ **只有【没记录】才退回柴阅那份**（2026-12-13 真机「保存的位置不对」）⭐⭐⭐
+        //   ⇒ 我们显式存了 0（上次就在章首退出）也是有效记录 ⇒ 不许被柴阅的旧偏移盖回去 ⭐⭐⭐
+        if !haveOwnPos, restoredPos <= 0,
            let stored = library.shelf.book(chaiyueBook.bookUrl), stored.durChapterIndex == startIndex {
             restoredPos = stored.durChapterPos
         }

@@ -149,15 +149,18 @@ final class LibraryStore: ObservableObject {
         update(bookID) { item in
             // ⚠️⚠️ **不要 max()**（2026-12-12 真机：「上次退出来是哪里，下次就要在哪里」）⭐⭐⭐
             //   ⇒ 以前只增不减 ⇒ 用户**重读前面的章节** ⇒ 指针还停在最远那章 ⇒ 「不在我退出的地方」⭐⭐⭐
-            //   ⇒ 0 = 没读到 ⇒ **不覆盖**（别把已有进度抹成 0）⭐⭐⭐
-            if chapterIndex > 0 { item.lastChapterIndex = chapterIndex }
+            // ⚠️⚠️ **0 也是真实位置**（2026-12-13 真机「保存的位置不对」）⭐⭐⭐
+            //   ⇒ 唯一调用方是退出回写 `writeBackProgress`（章号/位置都来自会话实时值，恒 ≥ 0）
+            //   ⇒ 以前 `> 0` 才写 ⇒ **退回第 1 章 / 章首退出**时旧进度不清 ⇒ 重进跳到旧位置 ⭐⭐⭐
+            if chapterIndex >= 0 { item.lastChapterIndex = chapterIndex }
             item.lastReadAt = Date()
             if !chapterTitle.isEmpty, item.book.lastChapter.isEmpty {
                 item.book.lastChapter = chapterTitle
             }
             // ⭐⭐⭐ **章内位置也要存**（漫画=图片序号 / 文字=章内偏移）⭐⭐⭐
             //   ⇒ 复用已有的 `readChapters`（chapter.url -> 位置）⇒ **不改数据格式**（老书库照样能解）⭐⭐⭐
-            if chapterPos > 0, !chapterURL.isEmpty {
+            //   ⇒ **0（章首）也要写**：不写的话旧偏移留在表里 ⇒ 重进恢复到旧页而不是章首 ⭐⭐⭐
+            if !chapterURL.isEmpty {
                 item.readChapters[chapterURL] = chapterPos
             }
         }

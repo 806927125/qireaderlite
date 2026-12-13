@@ -362,6 +362,10 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **书架的阅读进度要续得上**（2026-12-12 用户：「书架的书不会保存阅读进度」）⭐⭐⭐⭐⭐
   #   ⇒ 覆盖柴阅书架仓时把【章内位置】抹成 0 ⇒ 章对了位置没了 ⇒ 每次回到章首
   "reader-progress-resume:test/reader-progress-resume.test.js"
+  # ⭐⭐⭐⭐⭐ **重进书本要回到退出时的页**（2026-12-13 应用层三处竞态：伪回调/丢重建/保护失效）
+  "reader-progress-restore-page:test/reader-progress-restore-page.test.js"
+  # ⭐⭐⭐⭐⭐ **进度存得准 + 书架点书直接进正文**（2026-12-13 用户两条反馈）
+  "reader-shelf-direct-and-exact-resume:test/reader-shelf-direct-and-exact-resume.test.js"
   # ⭐⭐⭐⭐⭐ **Linux 编译门禁**（改了 Core/ 沙盒却全绿 ⇒ 因为它**根本没被编过**）
   #   ⇒ 现在 swiftc 真编 + **链真引擎** ⇒ 3 秒抓到 ⇒ 不用等 5 分钟 CI
   "linux-compile:test/linux-compile-gate.test.js"

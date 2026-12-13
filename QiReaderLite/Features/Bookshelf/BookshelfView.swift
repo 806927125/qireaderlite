@@ -29,7 +29,9 @@ struct BookshelfView: View {
     ///     共用一个 id 会让 matchedTransitionSource 撞车 ⇒ 转场直接失效 ⭐⭐⭐
     @ViewBuilder
     private func zoomDestination(_ item: LibraryItem, key: String) -> some View {
-        BookDetailView(book: item.book)
+        // ⭐⭐⭐ 书架点书直接进正文（2026-12-13 用户要求）：详情页只当跳板，
+        //   目录一就绪就按上次进度开书；合书直接回书架 ⭐⭐⭐
+        BookDetailView(book: item.book, autoOpen: true)
             .navigationTransition(.zoom(sourceID: key, in: zoomNS))
     }
 
@@ -232,7 +234,7 @@ struct BookshelfView: View {
     private var cabin: some View {
         if let item = currentItem {
             NavigationLink {
-                BookDetailView(book: item.book)
+                BookDetailView(book: item.book, autoOpen: true)
                     .pageZoomDestination("cabin-" + item.id, in: zoomNS)
             } label: {
                 VStack(spacing: 12) {

@@ -68,10 +68,10 @@ console.log('── ② 进度不许只增不减 ──');
   const body = store.slice(iFn, iFn + 1400);
   ok(!/lastChapterIndex = max\(/.test(body),
      '② ⭐⭐⭐⭐⭐ 不许用 max()（只增不减 ⇒ 重读旧章就不在退出的地方）');
-  ok(/if chapterIndex > 0 \{ item\.lastChapterIndex = chapterIndex \}/.test(body),
-     '② ⭐⭐⭐ 存真实章号；但 0（没读到）不许覆盖已有进度');
+  ok(/if chapterIndex >= 0 \{ item\.lastChapterIndex = chapterIndex \}/.test(body),
+     '② ⭐⭐⭐ 存真实章号（0=第1章也是真实位置；唯一调用方退出回写恒 ≥0，退回第1章也要存）');
 
-  const mutated = store.replace('if chapterIndex > 0 { item.lastChapterIndex = chapterIndex }',
+  const mutated = store.replace('if chapterIndex >= 0 { item.lastChapterIndex = chapterIndex }',
                                 'item.lastChapterIndex = max(item.lastChapterIndex, chapterIndex)');
   ok(/lastChapterIndex = max\(/.test(mutated), '② 变异：退回 max() ⇒ 上面那条会红');
 }
@@ -83,6 +83,8 @@ console.log('── ③ 章内位置要进我们自己的书库 ──');
      '③ ⭐⭐⭐ saveProgress 能带章内位置（漫画=图片序号 / 文字=章内偏移）');
   ok(/item\.readChapters\[chapterURL\] = chapterPos/.test(store),
      '③ ⭐⭐⭐ 章内位置写进 readChapters（chapter.url -> 位置；不改数据格式 ⇒ 老书库照样能解）');
+  ok(!/if chapterPos > 0/.test(store),
+     '③ ⭐⭐⭐ 位置 0（章首）也要写（2026-12-13「保存的位置不对」：不写 ⇒ 旧偏移留在表里 ⇒ 重进跳到旧页）');
   ok(/chapterPos: pos, chapterURL: url/.test(host),
      '③ ⭐⭐⭐ 退出回写时把章内位置一起搬回轻阅书库');
 }
@@ -94,17 +96,17 @@ console.log('\n── ③之二 文字侧：位置来源要对 ──');
      '③之二 ⭐⭐⭐⭐⭐ 文字写回用**会话里的实时偏移**（柴阅那份可能在 App 被杀时没写回 ⇒ 章号对不上 ⇒ 位置被丢）');
   ok(/case \.comic: pos = stored\?\.durChapterPos/.test(host),
      '③之二 ⭐⭐⭐ 漫画写回用柴阅的图序号（它自己实时写 ⇒ 用户实测已能续上）');
-  ok(host.includes('restoredPos = libraryItems.first')
+  ok(host.includes('let mine = libraryItems.first')
      && host.includes('.readChapters[startURL]'),
      '③之二 ⭐⭐⭐⭐⭐ 恢复时**优先用我们自己书库**存的那份位置（章号与位置一起写 ⇒ 一定对得上）');
   const iRestore = host.indexOf('var restoredPos = 0');
-  const restoreBlock = iRestore > 0 ? host.slice(iRestore, iRestore + 900) : '';
-  ok(restoreBlock.includes('if restoredPos <= 0,')
+  const restoreBlock = iRestore > 0 ? host.slice(iRestore, iRestore + 1200) : '';
+  ok(restoreBlock.includes('if !haveOwnPos, restoredPos <= 0,')
      && restoreBlock.includes('stored.durChapterIndex == startIndex')
      && restoreBlock.includes('stored.durChapterPos'),
-     '③之二 我们没有才退回柴阅那份（且章号要一致）');
-  const mNoOurs = host.replace(/restoredPos = libraryItems[\s\S]{0,160}?\?\? 0/, 'restoredPos = 0');
-  ok(!/restoredPos = libraryItems/.test(mNoOurs), '③之二 变异：不读自己书库的位置 ⇒ 上面那条会红');
+     '③之二 我们【没记录】才退回柴阅那份（且章号要一致；显式 0 不许被旧值盖回去）');
+  const mNoOurs = host.replace(/let mine = libraryItems[\s\S]{0,160}?readChapters\[startURL\]/, 'let mine: Int? = nil');
+  ok(!/let mine = libraryItems/.test(mNoOurs), '③之二 变异：不读自己书库的位置 ⇒ 上面那条会红');
 }
 
 // ── ④ 柴阅的书架仓也别被我们自己写坏 ────────────────────────────
