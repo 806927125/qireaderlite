@@ -182,10 +182,9 @@ final class SourceService {
         //     ⇒ 但登录本来就是「写」的 ⇒ 语义一致 ⇒ **不影响** ⭐⭐⭐
         // ⭐⭐⭐ **登录调用必须离开主线程**（引擎内部全同步 ⇒ 占主线程会卡 UI）
         // ⭐⭐⭐⭐⭐ **登录 op 也必须排队**（2026-12-03）⇒ 不然它会和「取行/检测」并发写穿 ⭐⭐⭐
+        // ⭐⭐⭐ 走 invokeAsync（2026-12-13）⇒ 信号量阻塞落在 GCD 线程 ⇒ 不占 Swift 协作池 ⭐⭐⭐
         let raw = try await LoginOpQueue.shared.run {
-            try await Task.detached(priority: .userInitiated) {
-                try LegadoEngineBackend.shared.invoke("login", p, source: source)
-            }.value
+            try await LegadoEngineBackend.shared.invokeAsync("login", p, source: source)
         }
         // 登录动作会改书籍变量 / 登录信息 → 落盘
         if let obj = raw as? [String: Any] {
@@ -1548,10 +1547,8 @@ final class SourceService {
         //     ⇒ 站方 action 里的 `source.put('order', 2)` / `source.put('type', …)` **写不进去** ⭐⭐⭐
         //     ⇒ 症状：发现页「**筛选栏 0 个**」+ explore 的 `order_type` 取旧值 ⇒ **HTTP 500** ⭐⭐⭐
         //   ⇒ 老引擎的 filterAction **会把 `g.source` 挂上**（engine.js:1468）⇒ 站方写变量才有效 ⭐
-        // ⭐⭐⭐ 走**新引擎**（老引擎已退役）⇒ 必须在后台线程（引擎内部全同步）⭐⭐⭐
-        let raw = try await Task.detached(priority: .userInitiated) {
-            try LegadoEngineBackend.shared.invoke("filterAction", p, source: source)
-        }.value
+        // ⭐⭐⭐ 走**新引擎**（老引擎已退役）⇒ invokeAsync 在 GCD 线程上阻塞（不占协作池）⭐⭐⭐
+        let raw = try await LegadoEngineBackend.shared.invokeAsync("filterAction", p, source: source)
         // 站方自己写的源级变量 → 落盘（下次 exploreKinds 直接生效）
         if let obj = raw as? [String: Any],
            let v = obj["__sourceVars"] as? String {
@@ -1591,9 +1588,7 @@ final class SourceService {
         // ⚠️ 必须带 book：站方 chapterList 第一句就调 book.getVariable('custom')
         //   → 不给就抛异常 → 目录一条不剩 → 诊断还误报「规则没命中」。
         if let b = book { payload["book"] = b.rawJSON }
-        let raw = try await Task.detached(priority: .userInitiated) {
-            try LegadoEngineBackend.shared.invoke("explainToc", payload, source: source)
-        }.value
+        let raw = try await LegadoEngineBackend.shared.invokeAsync("explainToc", payload, source: source)
         guard let dict = raw as? [String: Any] else { return "引擎没有返回诊断数据" }
         var out: [String] = []
         for k in ["请求URL", "最终URL", "状态码", "响应字节", "页面标题",
@@ -1613,10 +1608,8 @@ final class SourceService {
 
     /// 诊断一次发现页请求，把 URL / 状态码 / 字节数 / 命中元素数拼成人话。
     func explain(source: BookSource, kindUrl: String, page: Int = 1) async throws -> String {
-        let raw = try await Task.detached(priority: .userInitiated) {
-            try LegadoEngineBackend.shared.invoke("explain",
-                ["kindUrl": kindUrl, "page": page], source: source)
-        }.value
+        let raw = try await LegadoEngineBackend.shared.invokeAsync("explain",
+            ["kindUrl": kindUrl, "page": page], source: source)
         guard let dict = raw as? [String: Any] else { return "引擎没有返回诊断数据" }
         var out: [String] = []
         for k in ["请求URL", "最终URL", "方式", "状态码", "响应字节", "页面标题",

@@ -43,7 +43,11 @@ console.log('── ① refreshExplore ⇒ 发现页自动刷新 ──');
   ok(bus.includes('exploreRefreshTick') && bus.includes('exploreRefreshKey'), '① 总线有刷新信号（tick + key）');
   ok(explore.includes('loginBus.exploreRefreshTick'), '① ⭐⭐⭐ 发现页监听这个信号');
   ok(/exploreRefreshKey[\s\S]{0,200}currentSourceUrl/.test(explore), '① 只刷**当前源**（别的源让刷新别把我们看的也刷了）');
-  ok(/loadKinds\(force: true\)[\s\S]{0,80}loadBooks\(\)/.test(explore), '① ⭐⭐⭐ 分类 + 书都重来（登录后分类可能变）');
+  // ⚠️ 2026-12-13：tick 里不再重复调 loadBooks（loadKinds 内部就会调 ⇒ 以前双份并发 ⇒ 切平台卡死）
+  //   ⇒ 断言改为：tick 强制重跑分类 + loadKinds 内部说明书单 ⭐⭐⭐
+  ok(/loadKinds\(force: true\)/.test(explore), '① ⭐⭐⭐ 分类重来（登录后分类可能变）');
+  ok(/private func loadKinds[\s\S]{0,4000}?await loadBooks\(\)/.test(explore),
+     '① ⭐⭐⭐ 书也重来（loadKinds 内部调 loadBooks ⇒ tick 不再双份并发）');
 }
 
 // ── ② 登录头可编辑 ──────────────────────────────────────────────

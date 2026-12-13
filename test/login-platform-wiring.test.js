@@ -56,7 +56,12 @@ console.log('\n=== 2. 宿主实现了柴阅的交互协议 ===');
   ok(/func openExternalURL\(/.test(ui), '★ openExternalURL（java.openUrl 的非网页 scheme）');
   ok(/func presentVideoPlayer\(/.test(ui), '★ presentVideoPlayer（java.openVideoPlayer）');
   ok(/BrowserPresenter\.shared\.present\(/.test(ui), '★ 浏览器用轻阅自己的 BrowserSheet（不是柴阅的渲染器）');
-  ok(/renderWebView\(/.test(ui), 'html/js 场景交给柴阅的后台渲染');
+  // ⚠️ 2026-12-13：html 场景**不再走不可见后台渲染**（真机「有些网页登录按钮不会跳转」的根因：
+  //   NovelHub nhOpenLogin 走 java.showBrowser(url, html) ⇒ 旧实现进 renderWebView ⇒ 用户看不到浏览器）
+  //   ⇒ 断言反转：必须可见（有 URL 加载 URL；只有 html 用可见浮层）⭐⭐⭐
+  ok(!/ChaiyueRuntime\.renderWebView\(/.test(ui), '★ html 场景不再走不可见后台渲染（登录按钮必须弹得出浏览器）');
+  ok(/hasHTML && !urlUsable/.test(ui), '★ 只有 html、没有可用 URL ⇒ 可见浮层（loadHTMLString）');
+  ok(/onCookieObserved: \{/.test(ui), '★ 每加载完一页就回收 cookie（登录态不再等关闭才保存）');
 }
 
 console.log('\n=== 3. 引擎环境装上了 delegate ===');

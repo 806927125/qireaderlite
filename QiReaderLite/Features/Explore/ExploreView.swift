@@ -27,6 +27,17 @@ struct ExploreView: View {
     @State private var filters: [SourceService.FilterDTO] = []
     /// 已经加载过分类（从详情页返回时**不要**重新加载）
     @State private var kindsLoaded = false
+    /// ⭐⭐⭐⭐⭐ **并发守卫**（2026-12-13「平台切换卡死闪退」）⭐⭐⭐⭐⭐
+    ///   切平台会同时触发：站方 action + refreshExplore tick + applyFilter 自己的重载
+    ///   ⇒ 以前 loadKinds **没有守卫** ⇒ 几份分类/书单并发交错 ⇒ 状态写穿 + op 突发 ⭐⭐⭐
+    ///   ⇒ 现在：同一时刻只跑一份；后来的 force 合并成「跑完再重跑一次」⭐⭐⭐
+    @State private var kindsLoading = false
+    @State private var pendingKindsForce = false
+    @State private var booksLoading = false
+    @State private var booksReloadPending = false
+    /// 站方筛选 action 执行中 ⇒ 期间的 refreshExplore tick 跳过
+    /// （站方变量还没写回就 force 重跑 ⇒ 读到**旧平台** ⇒ 白跑一轮 op）⭐⭐⭐
+    @State private var filterApplying = false
     /// 点书籍卡片进详情。走 navigationDestination(item:) 而不是 NavigationLink，
     /// 因为后者在 List 行里会自动多出一个行尾箭头。
     @State private var pickedBook: Book?
@@ -199,10 +210,12 @@ struct ExploreView: View {
             // ⚠️ 只刷**这个源**（别的源让刷新，别把我们正在看的也刷了）⭐⭐⭐
             let key = loginBus.exploreRefreshKey
             guard key.isEmpty || key == currentSourceUrl else { return }
+            // ⭐⭐⭐ 筛选 action 正在跑 ⇒ 跳过（applyFilter 自己会重载；现在 force 重跑会读到旧平台）⭐⭐⭐
+            guard !filterApplying else { return }
             Task {
                 kindsLoaded = false
+                // ⭐ loadKinds 内部就会 loadBooks ⇒ 这里不再重复调（以前双份并发）⭐⭐⭐
                 await loadKinds(force: true)
-                await loadBooks()
             }
         }
         .onChange(of: sourceId) { _, _ in
@@ -328,6 +341,10 @@ struct ExploreView: View {
         //     ⇒ 会抛错 ⇒ 此时才走「① 轻阅自己写」（按 action 里**解析出的键名**写）⭐⭐⭐
         if !f.action.isEmpty, let s = current {
             Task {
+                // ⭐⭐⭐ action 期间屏蔽 refreshExplore tick（站方 action 自己会发 tick ⇒
+                //   不屏蔽就会在变量写回前 force 重跑 ⇒ 读旧平台 + 双份 op 突发）⭐⭐⭐
+                filterApplying = true
+                defer { filterApplying = false }
                 let applied = (try? await SourceService.shared.applySourceFilter(
                     source: s, action: f.action, title: f.title, value: value)) ?? false
                 // ⚠️ 站方 action 没成功 ⇒ 兜底：轻阅自己写（键名从 action 解析 ⇒ 通用）⭐⭐⭐
@@ -571,6 +588,14 @@ struct ExploreView: View {
         //   （里面还有 ajax + 8 条线路兜底）⇒ **十几秒白等 + 整屏转圈**。
         //   ⇒ 已经加载过就直接返回（书源换了才 force 重来）。
         if !force, kindsLoaded, !kinds.isEmpty { return }
+        // ⭐⭐⭐⭐⭐ **并发守卫**（2026-12-13）：已有一份在跑 ⇒ 不叠加 ⭐⭐⭐⭐⭐
+        //   · 后来的是 force ⇒ 记下来，等这份跑完再重跑一次（拿最新变量）⭐⭐⭐
+        //   · 后来的是普通加载 ⇒ 直接丢（正在跑的那份结果就是最新的）⭐⭐⭐
+        if kindsLoading {
+            if force { pendingKindsForce = true }
+            return
+        }
+        kindsLoading = true
         busy = true
         do {
             // ⚠️ 先记住用户上次选的分类。`.task` 在页面重新出现时（从详情页返回）会重跑，
@@ -627,6 +652,12 @@ struct ExploreView: View {
             books = []
         }
         busy = false
+        kindsLoading = false
+        // ⭐⭐⭐ 跑的过程中来过 force 请求 ⇒ 用最新变量再跑一次（只补一次，不循环）⭐⭐⭐
+        if pendingKindsForce {
+            pendingKindsForce = false
+            await loadKinds(force: true)
+        }
     }
 
     /// 重新从头加载（切分类、下拉刷新都走这里）
@@ -653,22 +684,40 @@ struct ExploreView: View {
 
     private func loadBooks() async {
         guard let s = current, let k = selected else { return }
+        // ⭐⭐⭐ 并发守卫（2026-12-13）：已有一份在跑 ⇒ 记一次「跑完重载」⇒ 不叠加 op ⭐⭐⭐
+        if booksLoading {
+            booksReloadPending = true
+            return
+        }
+        booksLoading = true
         busy = true
         statusText = ""
         page = 1
         reachedEnd = false
         do {
             let first = try await SourceService.shared.explore(source: s, kindUrl: k.url, page: 1)
-            books = first
-            // 一页都没东西就别显示"没有更多了"，直接算到底，交给诊断按钮
-            reachedEnd = first.isEmpty
-            loadMoreID += 1
+            // ⭐⭐⭐ **过期结果不许写回**：await 期间用户可能已切平台/分类 ⇒
+            //   旧平台的书单盖掉新状态 = 「切了平台列表还是旧的」⭐⭐⭐
+            if selected?.url == k.url, currentSourceUrl == s.bookSourceUrl {
+                books = first
+                // 一页都没东西就别显示"没有更多了"，直接算到底，交给诊断按钮
+                reachedEnd = first.isEmpty
+                loadMoreID += 1
+            }
         } catch {
-            statusText = error.localizedDescription
-            books = []
-            reachedEnd = true
+            if selected?.url == k.url, currentSourceUrl == s.bookSourceUrl {
+                statusText = error.localizedDescription
+                books = []
+                reachedEnd = true
+            }
         }
         busy = false
+        booksLoading = false
+        // ⭐⭐⭐ 跑的过程中来过重载请求 ⇒ 用当前选中分类再跑一次 ⭐⭐⭐
+        if booksReloadPending {
+            booksReloadPending = false
+            await loadBooks()
+        }
     }
 
     /// 上拉加载下一页，追加到已有列表后面

@@ -42,6 +42,13 @@ enum SourceDictCache {
         return encodeCount
     }
 
+    /// ⭐⭐⭐ **当前缓存代数**（源一变就 +1）⇒ `LegadoEngineBackend` 的「已解析源」缓存
+    ///   用它对齐失效（2026-12-13：NovelHub 1.25MB 的源每个 op 都重新解码 ⇒ 卡死闪退）⭐⭐⭐
+    static var generation: Int {
+        lock.lock(); defer { lock.unlock() }
+        return stamp
+    }
+
     // MARK: - 锁只出现在**同步**函数里（⭐ Swift 6：async 上下文里不许 `lock.lock()`）
 
     private static func cachedDict(for key: String) -> [String: Any]? {

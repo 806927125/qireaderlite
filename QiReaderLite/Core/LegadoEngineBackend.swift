@@ -63,6 +63,24 @@ final class LegadoEngineBackend {
         }
     }
 
+    /// ⭐⭐⭐⭐⭐ **异步版 invoke**（2026-12-13「平台切换卡死闪退」）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️ `invoke` 内部用信号量**阻塞调用线程** ⇒ 以前调用方包 `Task.detached`
+    ///   ⇒ 阻塞的是 **Swift 协作线程池**的线程（池子很小）⇒ 切平台时并发 op 突发
+    ///   ⇒ 池子被占满 ⇒ 其它 async 任务排不上 ⇒ 卡死 ⭐⭐⭐
+    /// ⇒ 这里把阻塞挪到 **GCD 全局队列**（线程可扩容）⇒ 协作池一个不占 ⭐⭐⭐
+    func invokeAsync(_ op: String, _ payload: [String: Any], source: BookSource) async throws -> Any? {
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Any?, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    cont.resume(returning: try self.invoke(op, payload, source: source))
+                } catch {
+                    cont.resume(throwing: error)
+                }
+            }
+        }
+    }
+
     /// 换掉卡死的会话（这个源的变量/登录态重置 ⇒ 下一个 op 重新开始）
     ///
     /// ⭐⭐⭐ **柴阅的语义**：状态在 `KeyValueStore` ⇒ 这里**只清内存态**⭐⭐⭐
@@ -640,23 +658,55 @@ final class LegadoEngineBackend {
     /// ⚠️⚠️ **必须先剔除 `__` 前缀的内部键**（`__variables` / `__variable` / `__loginInfo` …）：
     ///   那是**宿主注入引擎的内部通道**，柴阅的模型不认识 ⇒ 解码前要剥掉 ⭐⭐⭐
     ///   ⇒ ⚠️ **状态不再靠这些键注入**（柴阅自己从 `KeyValueStore` 读）⭐⭐⭐
+    ///
+    /// ⭐⭐⭐⭐⭐ **同一个源只解码一次**（2026-12-13「平台切换卡死闪退」）⭐⭐⭐⭐⭐
+    ///   NovelHub 的源 JSON 有 **1.25MB**（jsLib 就占 1MB）⇒ 旧实现**每个 op** 都
+    ///   `JSONSerialization.data` + `JSONDecoder` 一遍 ⇒ 切平台触发并发 op 突发时
+    ///   每个 op 几 MB 分配 ⇒ malloc 锁拖住主线程 ⇒ watchdog 杀 App（同 2026-10-24 那次）⭐⭐⭐
+    ///   ⇒ 缓存键 = 源 URL + `SourceDictCache` 代数（源导入/覆盖/删除 ⇒ 代数 +1 ⇒ 自动失效）⭐⭐⭐
+    ///   ⚠️ payload 里的 `__` 内部键解码前就被剥掉 ⇒ 变量/登录态变化**不影响**缓存正确性 ⭐⭐⭐
     private static func parseSource(_ payload: [String: Any],
                                     fallback: BookSource) throws -> LegadoEngineHost.Source {
+        let key = fallback.bookSourceUrl
+        let gen = SourceDictCache.generation
+        if let hit = cachedParsed(key: key, gen: gen) { return hit }
         if let dict = payload["source"] as? [String: Any] {
             var clean: [String: Any] = [:]
             for (k, v) in dict where !k.hasPrefix("__") { clean[k] = v }
             if JSONSerialization.isValidJSONObject(clean),
                let data = try? JSONSerialization.data(withJSONObject: clean),
                let parsed = try? JSONDecoder().decode(LegadoEngineHost.Source.self, from: data) {
+                storeParsed(parsed, key: key, gen: gen)
                 return parsed
             }
         }
         // 兜底：用 App 的模型回编
         if let data = try? JSONEncoder().encode(fallback),
            let parsed = try? JSONDecoder().decode(LegadoEngineHost.Source.self, from: data) {
+            storeParsed(parsed, key: key, gen: gen)
             return parsed
         }
         throw ServiceError.engineFailed("书源 JSON 解析失败")
+    }
+
+    // MARK: - 已解析源缓存（锁只出现在同步函数里 ⇒ Swift 6 安全）
+
+    private static let parsedLock = NSLock()
+    private static var parsedCache: [String: (gen: Int, source: LegadoEngineHost.Source)] = [:]
+
+    private static func cachedParsed(key: String, gen: Int) -> LegadoEngineHost.Source? {
+        parsedLock.lock(); defer { parsedLock.unlock() }
+        guard let hit = parsedCache[key], hit.gen == gen else { return nil }
+        return hit.source
+    }
+
+    private static func storeParsed(_ source: LegadoEngineHost.Source, key: String, gen: Int) {
+        parsedLock.lock(); defer { parsedLock.unlock() }
+        parsedCache[key] = (gen, source)
+        // 别无限涨（与 SourceDictCache 同款上限）
+        if parsedCache.count > 24 {
+            for k in parsedCache.keys.sorted().prefix(parsedCache.count / 2) { parsedCache.removeValue(forKey: k) }
+        }
     }
 }
 

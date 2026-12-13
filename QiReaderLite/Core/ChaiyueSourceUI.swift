@@ -16,7 +16,8 @@ import LegadoEngine
 //   · 轻阅的 `BrowserSheet` **已经写好**了（注释里就写着「书源的 java.startBrowser 用它」）⭐⭐⭐
 //     但**一直没人调用** ⇒ 现在把它接上 ⭐⭐⭐
 //   · 用户可见、可交互（地址栏/前进后退）⇒ 登录体验对 ⭐⭐⭐
-//   · `html`/`js` 场景（站方直接给 HTML）⇒ 轻阅的 BrowserSheet 撑不住 ⇒ **交给柴阅的后台渲染** ⭐⭐⭐
+//   · `html` 场景（站方直接给 HTML）⇒ 有 URL 就直接加载 URL；只有 HTML 就用可见浮层
+//     （2026-12-13 起**不再走后台不可见渲染** ⇒ 登录按钮「不会跳转」的根因）⭐⭐⭐
 //
 // ⭐⭐⭐ **全局入口的必要性**：`SourceUIDelegate` 的方法在**引擎工作线程**上被调用
 //   ⇒ 必须切到主线程 ⇒ 且 SwiftUI 的 `.sheet` 只能挂在 View 上 ⇒ ⇒ 需要一个**全局的 @MainActor 持有者** ⭐⭐⭐
@@ -87,13 +88,28 @@ final class ChaiyueInteractionPresenter: NSObject, LegadoEngineHost.InteractionP
     /// ⭐⭐⭐ **浏览器**（`java.startBrowser` / `startBrowserAwait` / `showBrowser`）⭐⭐⭐
     func presentBrowser(_ request: LegadoEngineHost.BrowserRequest,
                         completion: @escaping @MainActor @Sendable (LegadoEngineHost.BrowserResult?) -> Void) {
-        // ⚠️⚠️ **html/js 场景 ⇒ 轻阅的 BrowserSheet 撑不住** ⇒ 交给**柴阅的后台渲染** ⭐⭐⭐
-        //   （柴阅的 `WebViewRenderer` 支持 html/js ⇒ 返回渲染后的 HTML）⭐⭐⭐
-        if let html = request.html, !html.isEmpty {
-            Task { @MainActor in
-                let rendered = ChaiyueRuntime.renderWebView(
-                    html: html, url: request.url, js: request.js, sourceKey: request.sourceKey)
-                completion(rendered.map { LegadoEngineHost.BrowserResult(url: request.url, body: $0) })
+        // ⭐⭐⭐⭐⭐ **html 场景也必须【可见】**（2026-12-13 真机「有些网页登录按钮不会跳转」）⭐⭐⭐⭐⭐
+        //   ⚠️⚠️⚠️ 旧实现：html 非空 ⇒ 柴阅 `renderWebView` **后台不可见渲染** ⭐⭐⭐
+        //     ⇒ NovelHub 的 `nhOpenLogin`（番茄/爱丽丝…登录）全走 `java.showBrowser(url, html)`
+        //     ⇒ 用户**根本看不到浏览器** ⇒ 「点了登录没反应」；而直接 `startBrowser(url)`
+        //       的平台走下面的可见路径 ⇒ 「有些又可以」⭐⭐⭐
+        //   ⇒ 修法：
+        //     · html + 可用 http(s) URL ⇒ **可见完整浏览器直接加载 URL**
+        //       （真实 WKWebView 带正常请求头 ⇒ 页面干净、可交互、AJAX 登录可用）⭐⭐⭐
+        //     · 只有 html、没有可用 URL ⇒ **可见浮层**（loadHTMLString）⇒ 看得到、能交互 ⭐⭐⭐
+        let hasHTML = !(request.html ?? "").isEmpty
+        let urlUsable: Bool = {
+            guard let u = URL(string: request.url), let scheme = u.scheme?.lowercased() else { return false }
+            return (scheme == "http" || scheme == "https") && u.host != nil
+        }()
+        if hasHTML && !urlUsable {
+            ChaiyueBrowserOverlayBridge.present(request: request,
+                                          environment: ChaiyueRuntime.environment) { result in
+                if request.waitsForResult {
+                    completion(result)
+                } else {
+                    completion(nil)
+                }
             }
             return
         }
@@ -102,7 +118,7 @@ final class ChaiyueInteractionPresenter: NSObject, LegadoEngineHost.InteractionP
         //   （每次**现建 WKWebView** + 完整 NavigationStack/地址栏）⇒ 首帧慢 ⭐⭐⭐
         //   ⇒ 柴阅原版的段评是 **0.8 屏高浮层 + 无地址栏** ⇒ 轻得多、快得多 ⭐⭐⭐
         //   ⇒ 而且它用 **UIKit present 到「最顶层 VC」** ⇒ **天然浮在阅读器之上**（不用再靠 sheet 层级）⭐⭐⭐
-        if case .sheet = request.style {
+        if !hasHTML, case .sheet = request.style {
             // ⭐⭐⭐⭐⭐ **【浮层】= 段评等 ⇒ 柴阅的轻量浮层 + **cookie 同步** ⭐⭐⭐⭐⭐
             //   ⇒ 段评页**带站方登录态** ⇒ 打开即用（不再等站方/跳登录 ⇒ 那个「很慢」）⭐⭐⭐
             //   ⇒ 而且它 UIKit present 到**最顶层 VC** ⇒ 天然浮在阅读器之上 ⭐⭐⭐
@@ -123,7 +139,7 @@ final class ChaiyueInteractionPresenter: NSObject, LegadoEngineHost.InteractionP
         let environment = ChaiyueRuntime.environment
         Task { @MainActor in
             await ChaiyueBrowserOverlayBridge.prepareCookies(url: request.url, environment: environment)
-            BrowserPresenter.shared.present(url: request.url, title: request.title) { html, url, _ in
+            BrowserPresenter.shared.present(url: request.url, title: request.title, onFinish: { html, url, _ in
                 Task { @MainActor in
                     await ChaiyueBrowserOverlayBridge.collectCookies(url: url.isEmpty ? request.url : url,
                                                             environment: environment,
@@ -136,7 +152,17 @@ final class ChaiyueInteractionPresenter: NSObject, LegadoEngineHost.InteractionP
                         completion(nil)
                     }
                 }
-            }
+            }, onCookieObserved: { _ in
+                // ⭐⭐⭐⭐⭐ **每加载完一页就把 cookie 拉回引擎**（2026-12-13「网页登录了状态不会保存」）⭐⭐⭐⭐⭐
+                //   ⚠️ 以前只在**关闭时**拉 ⇒ 站方在浏览器还开着时就要读 cookie
+                //     （`loginCheckJs` / `java.ajax` 判登录）⇒ 读到空 ⇒ 「登录了还抓不到登录状态」⭐⭐⭐
+                //   ⇒ 现在逐页回收 ⇒ 登录成功那一刻引擎里就有 cookie ⭐⭐⭐
+                Task { @MainActor in
+                    await ChaiyueBrowserOverlayBridge.collectCookies(url: request.url,
+                                                            environment: environment,
+                                                            sourceKey: request.sourceKey)
+                }
+            })
         }
         return
     }

@@ -30,7 +30,8 @@ for (const op of ['loginRows', 'loginViewNames', 'loginSubmit', 'loginLogout', '
 }
 ok(/if Self\.serializedOps\.contains\(op\) \{[\s\S]{0,160}LoginOpQueue\.shared\.run/.test(svc),
    '① ⭐ call 里【真的按名单判断】走队列（★ 变异 A：改成 if false 必须被抓）');
-ok(/LoginOpQueue\.shared\.run \{[\s\S]{0,200}invoke\("login"/.test(svc), '① ⭐ login（用户点按钮那个）也走队列');
+// ⚠️ 2026-12-13：login 改走 invokeAsync（信号量阻塞落在 GCD 线程 ⇒ 不占 Swift 协作池）⇒ 两种都认
+ok(/LoginOpQueue\.shared\.run \{[\s\S]{0,200}invoke(?:Async)?\("login"/.test(svc), '① ⭐ login（用户点按钮那个）也走队列');
 
 console.log('\n── ② 合并 = 柴阅语义（整份写穿）──');
 ok(/static func mergeMapPreservingLocal[\s\S]{0,600}?incoming\n    \}/.test(merge),
