@@ -171,6 +171,8 @@ public struct ReaderContainer: View {
         if !speaking {
             app.speechChapterFinished = nil
             model.commitVisiblePosition()
+            // 封口：合书动画期间网页/翻页视图的重排回报一律作废，别让「章首 0」盖掉刚存好的进度
+            model.sealPosition()
             model.session.close()
         }
         withAnimation(.timingCurve(0.5, 0, 0.2, 1, duration: flight == nil ? 0.28 : 0.72)) {

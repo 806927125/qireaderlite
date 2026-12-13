@@ -59,6 +59,9 @@ final class ReaderModel {
     /// 刚恢复出来的页位置：翻页视图还没真正摆到这一页之前，挡住「占位第 0 页」的迟到回报，
     /// 免得它把恢复好的页码打回 0（2026-12-13 「重进回到第一页」）
     @ObservationIgnored private var restoredPointer: PagePointer?
+    /// 合书后封口：退出动画期间网页/翻页视图还会重排并回报「章首」，不能再让它盖掉刚存好的进度
+    /// （2026-12-13 引擎日志实证：⑩ 存 1888/679 都对，0.8s 后回写却是 0 —— 退出途中被静默报成 0）
+    @ObservationIgnored private var positionSealed = false
     @ObservationIgnored var onTurnRequest: ((Bool) -> Void)?
     @ObservationIgnored var onTextAction: ((TextAction, TextPick) -> Void)?
     /// 需要提示用户的消息（点按脚本出错等）
@@ -443,7 +446,7 @@ final class ReaderModel {
             let range = layout.stableRange(ofPage: page)
             let kept = range.isEmpty ? offset : min(max(offset, range.lowerBound), max(range.lowerBound, range.upperBound - 1))
             ChaiyueLogBridge.log("⑨ 定位 主题=\(theme.customID ?? theme.id) · 章=\(pointer.chapter) · 偏移\(offset)→第\(page)页(共\(layout.pageCount)) · 保留=\(kept)")
-            session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: kept))
+            if !positionSealed { session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: kept)) }
             return
         }
         pointer.page = min(pointer.page, max(0, layout.pageCount - 1))
@@ -467,6 +470,7 @@ final class ReaderModel {
 
     /// 滚动停住或退出时，把这一页里看到的位置换算成正文字符偏移
     func noteVisible(chapter: Int, page: Int, y: CGFloat, height: CGFloat) {
+        guard !positionSealed else { return }
         guard pendingOffset == nil || pendingOffset == 0 else { return }
         guard session.chapters.indices.contains(chapter), let layout = layout(chapter), height > 1 else { return }
         let index = page < 0 ? max(0, layout.pageCount - 1) : min(page, max(0, layout.pageCount - 1))
@@ -490,6 +494,9 @@ final class ReaderModel {
         guard pendingOffset == nil else { return }
         savePosition()
     }
+
+    /// 最后一次交回位置后封口：合书动画期间的一切位置回报作废（网页拆毁/重排会报「章首 0」）
+    func sealPosition() { positionSealed = true }
 
     // MARK: - 翻页
 
@@ -530,7 +537,7 @@ final class ReaderModel {
 
     /// 翻页完成后由翻页视图调用。正文还没排好时，不用占位的第 0 页盖掉正在恢复的进度
     func didShow(_ p: PagePointer) {
-        guard session.chapters.indices.contains(p.chapter) else { return }
+        guard !positionSealed, session.chapters.indices.contains(p.chapter) else { return }
         if let pending = pendingOffset, pending > 0, p.chapter == pointer.chapter, p.page == 0 { return }
         // ⭐⭐⭐ **恢复进度的那一页还没被视图真正摆好之前，挡住迟到的「占位第 0 页」**：
         //   pendingOffset 被 resolvePending 消费后，上面那道保护就失效了 ⇒ 仿真翻页的
@@ -579,7 +586,7 @@ final class ReaderModel {
     }
 
     private func savePosition() {
-        guard session.chapters.indices.contains(pointer.chapter) else { return }
+        guard !positionSealed, session.chapters.indices.contains(pointer.chapter) else { return }
         let offset: Int
         if theme.web, let webRange, webRange.chapter == pointer.chapter {
             offset = webRange.range.lowerBound
@@ -613,7 +620,7 @@ final class ReaderModel {
 
     /// 网页翻页或滚动停住后回报看到的范围
     func noteWeb(chapter: Int, range: Range<Int>) {
-        guard session.chapters.indices.contains(chapter) else { return }
+        guard !positionSealed, session.chapters.indices.contains(chapter) else { return }
         webRange = (chapter, range)
         pendingOffset = nil
         // 只在换章时动 pointer：每页都改会让阅读页整体重新求值，拖慢网页的系统滚动
@@ -623,7 +630,7 @@ final class ReaderModel {
 
     /// 网页翻过章首章尾：换到相邻章，`offset` 为 `Int.max` 时停在章末
     func webMove(to chapter: Int, offset: Int) {
-        guard session.chapters.indices.contains(chapter) else { return }
+        guard !positionSealed, session.chapters.indices.contains(chapter) else { return }
         webRange = nil
         pointer = PagePointer(chapter: chapter, page: 0)
         pendingOffset = offset

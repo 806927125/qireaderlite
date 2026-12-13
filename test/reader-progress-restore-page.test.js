@@ -130,5 +130,47 @@ console.log('\n── ⑤ 主题触发重排时，恢复目标（pendingOffset�
      '⑤ 变异：去掉 pending 优先 ⇒ 上面那条会红');
 }
 
+// ── ⑥ 合书封口：退出动画期间的位置回报一律作废 ──────────────────
+// 2026-12-13 引擎日志实证（build862）：自定义（网页）主题 ⑩ 存 1888/679 都对，
+// 0.8s 后回写却是 0 —— 合书动画期间网页拆毁/重排静默报「章首 0」（noteWeb 不走 ⑩ 日志）。
+console.log('\n── ⑥ 合书封口（退出途中不许再写位置）──');
+{
+  const CONTAINER = 'LegadoEngine/Sources/ChaiyueReader/ReaderContainer.swift';
+  const WEBENGINE = 'LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift';
+  const container = strip(read(CONTAINER)), webEngine = strip(read(WEBENGINE));
+
+  ok(/private var positionSealed = false/.test(model), '⑥ 有 positionSealed 封口位');
+  ok(/func sealPosition\(\) \{ positionSealed = true \}/.test(model), '⑥ 有 sealPosition()');
+
+  const iClose = container.indexOf('private func close()');
+  const closeBody = container.slice(iClose, iClose + 1600);
+  const iCommit = closeBody.indexOf('model.commitVisiblePosition()');
+  const iSeal = closeBody.indexOf('model.sealPosition()');
+  const iSessClose = closeBody.indexOf('model.session.close()');
+  ok(iCommit > 0 && iSeal > iCommit && iSessClose > iSeal,
+     '⑥ ⭐⭐⭐⭐⭐ close()：先交回位置 ⇒ 再封口 ⇒ 再关会话（顺序不能乱）');
+
+  for (const fn of ['func didShow(', 'func noteVisible(', 'func noteWeb(', 'func webMove(', 'private func savePosition()']) {
+    const iFn = model.indexOf(fn);
+    const body = model.slice(iFn, iFn + 260);
+    ok(iFn > 0 && /guard !positionSealed/.test(body),
+       '⑥ ⭐⭐⭐ ' + fn.replace('private ', '').replace('()', '') + ' 封口后拒收（退出途中的迟到回报作废）');
+  }
+  ok(/if !positionSealed \{ session\.updatePosition\(ReadingPosition\(chapterIndex: pointer\.chapter, offset: kept\)\) \}/.test(model),
+     '⑥ resolvePending 的会话写入也受封口保护');
+
+  const iDetach = webEngine.indexOf('func detach()');
+  const detachBody = webEngine.slice(iDetach, iDetach + 500);
+  ok(/engine\.onMessage = nil/.test(detachBody),
+     '⑥ ⭐⭐⭐⭐⭐ 网页视图拆毁时断开 onMessage（垂死的网页不能再往模型里报「章首 0」）');
+
+  const mutated = closeBody.replace('model.sealPosition()', '');
+  ok(!/model\.sealPosition\(\)/.test(mutated),
+     '⑥ 变异：去掉封口调用 ⇒ 上面那条会红');
+  const mutatedDetach = detachBody.replace('engine.onMessage = nil', '');
+  ok(!/engine\.onMessage = nil/.test(mutatedDetach),
+     '⑥ 变异：拆毁不断消息 ⇒ 上面那条会红');
+}
+
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
 process.exit(fail === 0 ? 0 : 1);

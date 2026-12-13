@@ -1240,6 +1240,8 @@ struct WebReaderView: UIViewControllerRepresentable {
         func detach() {
             pageCurl.teardown()
             finishWave()
+            // 拆毁的网页不能再往模型里报位置：垂死的网页重排时会报「章首 0」，把刚存好的进度打回开头
+            engine.onMessage = nil
             guard let model else { return }
             model.onWebFollow = nil
             model.commitVisible = nil
