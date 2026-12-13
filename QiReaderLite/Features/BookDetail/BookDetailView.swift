@@ -42,6 +42,8 @@ struct BookDetailView: View {
     init(book: Book, autoOpen: Bool = false) {
         _book = State(initialValue: book)
         self.autoOpen = autoOpen
+        // ⭐⭐⭐ 书架点书直接进正文：autoOpen 时第一帧就显示「正在打开」占位（别先闪一下详情页）⭐⭐⭐
+        _tocLoading = State(initialValue: autoOpen)
     }
 
     private var source: BookSource? { sources.source(id: book.origin) }
@@ -94,7 +96,7 @@ struct BookDetailView: View {
         return plain.first
     }
 
-    var body: some View {
+    private var detailContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
@@ -144,6 +146,47 @@ struct BookDetailView: View {
                 Spacer(minLength: 30)
             }
             .padding(16)
+        }
+    }
+
+    /// ⭐⭐⭐ 书架点书直接进正文：目录就绪前只显示「正在打开」占位，**详情页不露脸** ⭐⭐⭐
+    ///   目录一就绪 ⇒ 开书；加载失败 / 没有章节 ⇒ 退回详情页（错误要看得见、能诊断）
+    private var openingBook: Bool { autoOpen && !didAutoOpen && tocLoading }
+
+    /// 「正在打开」占位：封面 + 书名 + 转圈。也记封面位置 ⇒ 开书动画从这张封面原位开始
+    private var openingView: some View {
+        VStack(spacing: 14) {
+            CoverImage(url: book.cleanCover, width: 104, height: 140)
+                .background(
+                    GeometryReader { geo in
+                        Color.clear
+                            .onAppear { coverFrame = geo.frame(in: .global) }
+                            .onChange(of: geo.frame(in: .global)) { _, f in coverFrame = f }
+                    }
+                )
+            Text(book.name)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("正在打开…")
+                    .font(.caption)
+                    .foregroundStyle(Theme.sub)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    var body: some View {
+        Group {
+            if openingBook {
+                openingView
+            } else {
+                detailContent
+            }
         }
         .background {
             PageBackdrop()
@@ -480,6 +523,8 @@ struct BookDetailView: View {
     private func loadDetail() async {
         guard let s = source else {
             statusText = "找不到这本书对应的书源了（可能导入时覆盖过）"
+            // ⭐⭐⭐ autoOpen 时 tocLoading 初始为 true ⇒ 这里要落下来，别卡在「正在打开」占位 ⭐⭐⭐
+            tocLoading = false
             return
         }
         // ⭐⭐⭐ 书架点书直接进正文：不等详情刷新（最长 25 秒）⇒ 先取目录立刻开书；

@@ -95,19 +95,39 @@ console.log('\n── ③ didShow 挡住恢复后迟到的占位第 0 页 ──
 console.log('\n── ④ 重排不丢章内偏移（9→5 的根因）──');
 {
   const iFn = model.indexOf('private func currentAnchor()');
-  const body = model.slice(iFn, iFn + 900);
+  const body = model.slice(iFn, iFn + 1600);
   ok(/let range = layout\.stableRange\(ofPage: min\(pointer\.page, layout\.pageCount - 1\)\)/.test(body),
      '④ 取当前页的稳定偏移范围');
   ok(/let pos = session\.position\.offset/.test(body),
      '④ ⭐⭐⭐⭐⭐ 锚点优先用【会话里的精确偏移】（参考项目：偏移是真相、页码只是派生）');
-  ok(/if range\.contains\(pos\) \{ return pos \}/.test(body),
-     '④ ⭐⭐⭐⭐⭐ 精确偏移还落在本页内 ⇒ 用它（临时重排不把位置往前棘轮 ⇒ 不再 9→5）');
+  ok(/if session\.position\.chapterIndex == pointer\.chapter, range\.contains\(pos\) \{ return pos \}/.test(body),
+     '④ ⭐⭐⭐⭐⭐ 精确偏移还落在本章本页内 ⇒ 用它（临时重排不把位置往前棘轮 ⇒ 不再 9→5）');
   ok(/return range\.lowerBound/.test(body),
      '④ 不在本页内才退回页首（正常翻页后 session 位置=页首，行为不变）');
 
-  const mutated = body.replace(/let pos = session\.position\.offset\s*if range\.contains\(pos\) \{ return pos \}/, '');
-  ok(!/if range\.contains\(pos\) \{ return pos \}/.test(mutated),
+  const mutated = body.replace(/let pos = session\.position\.offset\s*if session\.position\.chapterIndex == pointer\.chapter, range\.contains\(pos\) \{ return pos \}/, '');
+  ok(!/range\.contains\(pos\) \{ return pos \}/.test(mutated),
      '④ 变异：退回恒取页首 ⇒ 上面那条会红');
+}
+
+// ── ⑤ 主题异步就绪撞开书途中：未消费的 pendingOffset 不许被页首盖掉 ──
+console.log('\n── ⑤ 主题触发重排时，恢复目标（pendingOffset）优先 ──');
+{
+  const iFn = model.indexOf('private func currentAnchor()');
+  const body = model.slice(iFn, iFn + 1600);
+  ok(/if let pending = pendingOffset \{ return pending \}/.test(body),
+     '⑤ ⭐⭐⭐⭐⭐ pendingOffset 还没被 resolvePending 消费 ⇒ 直接用它（它就是恢复/跳转目标）');
+  const iPending = body.indexOf('if let pending = pendingOffset');
+  const iRange = body.indexOf('let range = layout.stableRange');
+  ok(iPending > 0 && iPending < iRange,
+     '⑤ ⭐⭐⭐⭐⭐ pending 检查在「取当前页范围」之前（主题异步到达时当前页还是占位第 0 页，页首会盖掉恢复偏移）');
+  // invalidate 把锚点写回 pendingOffset ⇒ pending 在重排链里原样传递
+  ok(/pendingOffset = anchor \?\? 0/.test(model),
+     '⑤ invalidate 把锚点写回 pendingOffset（重排链里恢复目标不丢）');
+
+  const mutated = body.replace('if let pending = pendingOffset { return pending }', '');
+  ok(!/if let pending = pendingOffset/.test(mutated),
+     '⑤ 变异：去掉 pending 优先 ⇒ 上面那条会红');
 }
 
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);

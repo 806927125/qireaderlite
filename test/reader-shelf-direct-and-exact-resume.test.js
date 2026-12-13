@@ -103,5 +103,34 @@ console.log('\n── ④ 详情页只当跳板 ──');
      '④ 变异：合书不回书架 ⇒ 上面那条会红');
 }
 
+// ── ⑤ 自动开书期间详情页不露脸（2026-12-13 用户：「你现在是先跳到详情页再自动进阅读界面的」）──
+console.log('\n── ⑤ 自动开书期间只显示「正在打开」占位 ──');
+{
+  ok(/private var openingBook: Bool \{ autoOpen && !didAutoOpen && tocLoading \}/.test(detail),
+     '⑤ ⭐⭐⭐⭐⭐ 占位条件：autoOpen 且还没开书且目录在加载');
+  ok(/_tocLoading = State\(initialValue: autoOpen\)/.test(detail),
+     '⑤ ⭐⭐⭐⭐⭐ autoOpen 时第一帧就是占位（不先闪一下详情页）');
+  ok(/var body: some View \{\s*Group \{\s*if openingBook \{\s*openingView\s*\} else \{\s*detailContent\s*\}/.test(detail),
+     '⑤ ⭐⭐⭐⭐⭐ body 按 openingBook 分流：占位 / 详情内容');
+  ok(/private var openingView: some View[\s\S]{0,900}?coverFrame = geo\.frame\(in: \.global\)/.test(detail),
+     '⑤ 占位页也记封面位置 ⇒ 开书动画从这张封面原位开始');
+  // .task 必须挂在外层 body（占位状态下也要跑 loadDetail，否则永远开不了书）
+  const iDetail = detail.indexOf('private var detailContent');
+  const iBody = detail.indexOf('var body: some View');
+  ok(iDetail > 0 && iBody > iDetail, '⑤ detailContent 与 body 分开（详情内容只是 body 的一个分支）');
+  const detailBlock = detail.slice(iDetail, iBody);
+  ok(!/\.task\b/.test(detailBlock),
+     '⑤ ⭐⭐⭐⭐⭐ detailContent 不带 .task（否则占位状态下目录永远不加载 ⇒ 卡死在「正在打开」）');
+  ok(/\.task \{ await loadDetail\(\) \}/.test(detail.slice(iBody)),
+     '⑤ .task 挂在外层 body（占位状态下照常加载目录）');
+  const iGuard = detail.indexOf('guard let s = source else');
+  ok(/tocLoading = false/.test(detail.slice(iGuard, iGuard + 400)),
+     '⑤ 书源缺失时落下 tocLoading（退回详情页显示错误，不卡在占位）');
+
+  const mutated = detail.replace('if openingBook {', 'if false {');
+  ok(!/if openingBook \{\s*openingView/.test(mutated),
+     '⑤ 变异：占位分支失效（详情页又露脸）⇒ 上面那条会红');
+}
+
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
 process.exit(fail === 0 ? 0 : 1);
