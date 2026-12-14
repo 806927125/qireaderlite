@@ -130,10 +130,14 @@ final class CancellationFlag: @unchecked Sendable {
 
 /// 一次书源操作（搜索、详情、目录、正文、登录）的执行上下文。只在单个工作线程上使用。
 final class RuleSession {
-    let source: SourceDescriptor
+    /// ⭐⭐⭐⭐⭐ **温会话复用**（2026-12-14 · 优化清单第 15 条）⭐⭐⭐⭐⭐
+    ///   ⇒ 同一个源的下一个 op 要把 `source` 换成**最新解析出来的描述**（用户可能改过书源规则）
+    ///   ⇒ 但 JSContext 里加载过的 jsLib **不能**直接换 ⇒ `updateSource` 会按 jsLib 变化丢弃运行时
+    var source: SourceDescriptor
     let env: SourceEnvironment
     let state: SourceState
-    private let cancelFlag: CancellationFlag?
+    /// 当前 op 的取消标记（复用时每个 op 换一个）
+    private var cancelFlag: CancellationFlag?
     private var runtime: JSRuntime?
     private var evaluatingHeader = false
     // ⭐⭐⭐ **碰撞告警只说一次**（2026-12-11）⇒ 一个 op 可能发多个请求 ⇒ 别刷屏⭐⭐⭐
@@ -177,6 +181,33 @@ final class RuleSession {
     }
 
     var isCancelled: Bool { cancelFlag?.isCancelled ?? false }
+
+    // MARK: - 温会话复用（2026-12-14 · 优化清单第 15 条）
+
+    /// 同一个会话上的**下一个 op**：换掉取消标记，清掉「只属于上一个 op」的状态
+    ///
+    /// ⚠️ 必须清的东西（否则会串状态）：
+    ///   · `state.loginChanged` ⇒ 上个 op 改过登录不代表这个 op 改过（否则重复发登录变化通知）
+    ///   · `evaluatingHeader` / `derivingLoginInfo` ⇒ 递归保护标记，异常路径可能没复位
+    ///   · `didLogSlotCollision` ⇒ 「每次 op 只说一次」的碰撞告警
+    ///   · `webSocketAudio/Error` ⇒ 朗读流程的上一轮结果
+    ///   · `JSRuntime` 的 `hostStack` / `lastException` / 登录扩展注册态
+    func prepareForOp(cancel: CancellationFlag?) {
+        cancelFlag = cancel
+        state.loginChanged = false
+        evaluatingHeader = false
+        derivingLoginInfo = false
+        didLogSlotCollision = false
+        webSocketAudio = nil
+        webSocketError = nil
+        runtime?.resetForReuse()
+    }
+
+    /// 会话复用前把书源描述换成**最新一份**（用户可能改过规则）；jsLib 变了 ⇒ 旧 JSContext 已不可用
+    func updateSource(_ descriptor: SourceDescriptor) {
+        if let runtime, !runtime.matchesJSLib(descriptor.jsLib) { self.runtime = nil }
+        source = descriptor
+    }
 
     func checkCancelled() throws {
         if isCancelled { throw RuleError.cancelled }

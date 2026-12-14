@@ -18,11 +18,10 @@ import LegadoEngine
 final class LegadoEngineBackend {
     static let shared = LegadoEngineBackend()
 
-    private let lock = NSLock()
-    /// ⭐⭐⭐ **会话缓存**：柴阅的状态在 `KeyValueStore`（⇒ 跨会话自动保持）⭐⭐⭐
-    ///   ⇒ 这里**不再缓存引擎会话**（柴阅的 `WebBook` 每次 op 新建即可）⭐⭐⭐
-    ///   ⇒ 只保留一个「清缓存」的开关（`dropSession` 仍是 UI 的 API）⭐⭐⭐
-    private var droppedSourceKeys: Set<String> = []
+    /// ⭐⭐⭐⭐⭐ **温会话**（2026-12-14 · 优化清单第 15 条）⭐⭐⭐⭐⭐
+    ///   ⇒ 每个源一个专用线程 + 复用的 `RuleSession`/`JSContext`（`WebBook.withWarmSession()`）
+    ///   ⇒ 不再每个 op 冷启 JSContext / 重跑 JSPrelude / 重灌 jsLib
+    ///   ⇒ 会话的弃用语义在引擎侧：op 异常 ⇒ 换新会话；超时/`dropSession` ⇒ 整个 worker 失效
 
     /// ⭐⭐⭐⭐⭐ **登录 op 的统一收尾：把站方 toast 收回来**（2026-12-12）⭐⭐⭐⭐⭐
     ///
@@ -55,6 +54,9 @@ final class LegadoEngineBackend {
         // ⚠️ **必须有上限**：引擎内部死循环（站方脚本）⇒ 不加就会永久卡住 ⭐⭐⭐
         let budget = Self.timeoutSeconds(for: op)
         if sem.wait(timeout: .now() + budget) == .timedOut {
+            // ⭐⭐⭐⭐⭐ **超时 ⇒ 弃用这个源的温会话**（2026-12-14 · 清单第 15 条）
+            //   ⇒ 卡死的 op 还占着那个专用线程/JSContext ⇒ 不换 ⇒ 后面的 op 全排队等它 ⭐⭐⭐
+            LegadoEngineHost.WebBook.dropWarmSession(for: source.bookSourceUrl)
             throw ServiceError.engineFailed("「\(op)」超时（\(Int(budget))s）—— 引擎里可能有死循环")
         }
         switch result {
@@ -85,13 +87,20 @@ final class LegadoEngineBackend {
     ///
     /// ⭐⭐⭐ **柴阅的语义**：状态在 `KeyValueStore` ⇒ 这里**只清内存态**⭐⭐⭐
     ///   ⇒ ⚠️ **不清磁盘态**（否则用户的解锁态/登录态被抹掉 ⇒ 不能这么做）⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **温会话落地（2026-12-14）**：以前这里只记一个没人读的 key ⇒ 卡死的会话根本没换
+    ///   ⇒ 现在真的把引擎侧那个源的专用线程/JSContext 弃用 ⇒ 后续 op 用全新会话 ⭐⭐⭐
+    /// ⚠️ 空 key = 「重置引擎」急救（登录面板）⇒ 弃用全部温会话
     func dropSession(for key: String) {
-        lock.lock(); droppedSourceKeys.insert(key); lock.unlock()
+        if key.isEmpty {
+            LegadoEngineHost.WebBook.dropAllWarmSessions()
+        } else {
+            LegadoEngineHost.WebBook.dropWarmSession(for: key)
+        }
     }
 
     /// ⭐⭐⭐ **清空所有会话**（诊断面板「重置会话」）
     func dropAllSessions() {
-        lock.lock(); droppedSourceKeys.removeAll(); lock.unlock()
+        LegadoEngineHost.WebBook.dropAllWarmSessions()
     }
 
     /// op 的超时预算（内容类给得宽，因为站方会逐条试多条线路）
@@ -170,7 +179,10 @@ final class LegadoEngineBackend {
             }
         }
         // ③ 柴阅的引擎门面 ⭐⭐⭐
-        let web = LegadoEngineHost.WebBook(source: parsed, environment: env)
+        //   ⭐⭐⭐⭐⭐ **温会话**（2026-12-14 · 优化清单第 15 条）：同一个源的下一个 op 复用专用线程上的
+        //   `RuleSession`/`JSContext`（JSPrelude/jsLib 只跑一次）⇒ 不再每个 op 冷启动 ⭐⭐⭐
+        //   ⇒ op 间 `prepareForOp` 清状态；异常换新会话；超时/`dropSession` 弃用整个 worker
+        let web = LegadoEngineHost.WebBook(source: parsed, environment: env).withWarmSession()
 
         switch op {
         case "search":

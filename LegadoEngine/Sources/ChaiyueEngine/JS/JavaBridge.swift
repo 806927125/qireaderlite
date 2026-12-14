@@ -438,6 +438,13 @@ final class JavaBridge {
         for name in Self.loginExtensionNames { java.deleteProperty(name) }
     }
 
+    /// 温会话复用（2026-12-14）：上个 op 的登录扩展注册态不许带到下一个 op
+    func resetLoginExtensions() {
+        loginDepth = 0
+        guard let java = context.objectForKeyedSubscript("java"), java.isObject else { return }
+        for name in Self.loginExtensionNames { java.deleteProperty(name) }
+    }
+
     /// 兼容旧版 `java.aesXxx`/`java.desXxx` 加解密函数
     private static var legacyCiphers: [(String, Int?, String, (JSSymmetricCrypto, String) throws -> Any?)] { [
         ("aesDecodeToString", 2, "AES/ECB/PKCS5Padding", { try $0.decryptString($1) }),

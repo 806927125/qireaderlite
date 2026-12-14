@@ -161,10 +161,14 @@ struct ExploreView: View {
             }
         }
         .task {
-            // ⭐⭐⭐ **先挑一条最快的线路**（2026-10-24 真机「唯独大灰狼卡死」）
-            //   大灰狼 8 条线路 ⇒ 站方挨个试 ⇒ 死线路每条等超时 ⇒ 每个 op 十几秒
-            //   ⇒ 先挑一条通的写进 `server` ⇒ 之后每个 op 只打那一条 ⇒ 秒回 ⭐
-            if let s = current { await SourceService.shared.ensureFastLine(source: s) }
+            // ⭐⭐⭐⭐⭐ **测速与拉分类并行**（2026-12-14 · 优化清单第 18 条）⭐⭐⭐⭐⭐
+            //   旧：await 测速（死线路等满 5 秒）→ 再 loadKinds ⇒ 首屏白等几秒。
+            //   ⇒ 测速丢后台 Task（首个 ok 立即写 `server`），loadKinds 立刻开跑：
+            //     本次 op 若已读了旧线路就用旧的，后台 `autoPickFastestLine`
+            //     （两轮计分）仍会继续修正更快线路 ⭐⭐⭐
+            if let s = current {
+                Task { await SourceService.shared.ensureFastLine(source: s) }
+            }
             await loadKinds()
         }
         // 分类筛选是 push 进来的页面，不是 sheet 弹窗。

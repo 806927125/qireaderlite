@@ -11,10 +11,13 @@ final class JSRuntime {
     private var lastException: JSValue?
     private var jsLibLoaded = false
     private var hostStack: [JSAnalyzerHost?] = []
+    /// 创建时这份上下文加载的是哪一版 jsLib（温会话复用时据此判断要不要换上下文）
+    private let libFingerprint: String?
     private(set) var bridge: JavaBridge!
 
     init(session: RuleSession) {
         self.session = session
+        libFingerprint = session.source.jsLib
         context = JSContext()!
         context.name = "Source: \(session.source.name)"
         context.exceptionHandler = { [weak self] _, exception in
@@ -22,6 +25,23 @@ final class JSRuntime {
         }
         bridge = JavaBridge(runtime: self)
         installGlobals()
+    }
+
+    // MARK: - 温会话复用（2026-12-14 · 优化清单第 15 条）
+
+    /// 这个上下文里的 jsLib 还是不是当前书源那一版
+    func matchesJSLib(_ jsLib: String?) -> Bool {
+        libFingerprint == jsLib
+    }
+
+    /// 同一个上下文跑下一个 op 之前：清掉上一个 op 可能残留的执行态
+    ///
+    /// ⚠️ 只清「执行态」，**不重建上下文**：jsLib 的全局函数/词法绑定必须留着（重跑会重复声明报错）。
+    ///   jsLib 本身变了由 `RuleSession.updateSource` 直接丢弃整个运行时。
+    func resetForReuse() {
+        lastException = nil
+        hostStack.removeAll()
+        bridge.resetLoginExtensions()
     }
 
     /// 当前执行中的解析器（`java.getString` 等使用）

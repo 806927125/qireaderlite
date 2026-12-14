@@ -75,17 +75,50 @@ public struct LoginRow: Codable, Hashable, Sendable {
 public final class WebBook: Sendable {
     public let source: BookSource
     public let environment: SourceEnvironment
+    /// ⭐⭐⭐⭐⭐ **温会话复用**（2026-12-14 · 优化清单第 15 条）⭐⭐⭐⭐⭐
+    ///   ⇒ 默认 false（阅读服务/探针仍走每 op 冷会话，行为与上游逐字一致）
+    ///   ⇒ 宿主主线用 `withWarmSession()` 打开：同源串行复用 JSContext（op 间清状态、异常即弃用）
+    private let reuseSession: Bool
 
     public init(source: BookSource, environment: SourceEnvironment) {
         self.source = source
         self.environment = environment
+        reuseSession = false
+    }
+
+    private init(source: BookSource, environment: SourceEnvironment, reuseSession: Bool) {
+        self.source = source
+        self.environment = environment
+        self.reuseSession = reuseSession
+    }
+
+    /// ⭐⭐⭐ **同一源/环境下复用温会话的副本**（宿主主线用；`dropWarmSession` 可随时弃用）
+    public func withWarmSession() -> WebBook {
+        WebBook(source: source, environment: environment, reuseSession: true)
+    }
+
+    /// 弃用某个源的全部温会话（超时 / 引擎卡死 / 用户点「重置引擎」）
+    public static func dropWarmSession(for sourceKey: String) {
+        WarmRuleSessionPool.shared.drop(sourceKey: sourceKey)
+    }
+
+    public static func dropAllWarmSessions() {
+        WarmRuleSessionPool.shared.dropAll()
     }
 
     // MARK: - 执行
 
-    private func run<T: Sendable>(watchCookies: Bool = false,
-                                  _ body: @escaping @Sendable (RuleSession) throws -> T) async throws -> T {
-        try await RuleSession.run(SourceDescriptor(source), env: environment, watchCookies: watchCookies, body)
+    /// ⚠️ **internal（不是 private）**：`Compat/LegadoPublicAPI.swift` 的诊断出口与
+    ///   `SourceCallBack.swift` 的登录行/事件脚本也要走**同一条** `run`
+    ///   ⇒ 否则它们绕过温会话池 ⇒ 「声明了复用、实际仍冷启」⭐⭐⭐
+    func run<T: Sendable>(watchCookies: Bool = false,
+                          _ body: @escaping @Sendable (RuleSession) throws -> T) async throws -> T {
+        let descriptor = SourceDescriptor(source)
+        if reuseSession {
+            return try await WarmRuleSessionPool.shared.run(descriptor, env: environment,
+                                                            watchCookies: watchCookies, body)
+        }
+        return try await RuleSession.run(descriptor, env: environment, watchCookies: watchCookies, body)
     }
 
     // ⭐⭐⭐ **移植补丁（2026-11-21）**：`private` → internal ⇒ 让 `Compat/LegadoPublicAPI.swift`

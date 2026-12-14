@@ -353,6 +353,26 @@ enum LegadoCompat {
     /// 这里回一个 JSON 串（`{"ok":true,"value":...}` 或 `{"ok":false,"error":...}`）。
     // MARK: - 线路测速
 
+    /// 单条线路测速：有响应就算通（不管状态码 —— 4xx/5xx 也说明网络是通的）
+    private static func ping(_ host: String, timeout: Double) async -> (host: String, ms: Int, ok: Bool) {
+        guard let u = URL(string: host) else { return (host, -1, false) }
+        var req = URLRequest(url: u)
+        req.httpMethod = "GET"
+        req.timeoutInterval = timeout
+        req.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = timeout
+        cfg.timeoutIntervalForResource = timeout
+        let session = URLSession(configuration: cfg)
+        let t0 = Date()
+        var ok = false
+        if let (_, resp) = try? await session.data(for: req) {
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            ok = code > 0
+        }
+        return (host, Int(Date().timeIntervalSince(t0) * 1000), ok)
+    }
+
     /// **并发测速一组线路**，返回「地址 + 毫秒」列表（快的在前）
     ///
     /// ⚠️ 为什么需要：🍅大灰狼把线路放在站方 jsLib 的 `host` 数组里，
@@ -373,25 +393,7 @@ enum LegadoCompat {
         // ⇒ 现在用 URLSession 的 async API + TaskGroup：**完全不占主线程** ✅
         await withTaskGroup(of: (String, Int, Bool).self, returning: [[String: Any]].self) { group in
             for host in hosts {
-                group.addTask {
-                    guard let u = URL(string: host) else { return (host, -1, false) }
-                    var req = URLRequest(url: u)
-                    req.httpMethod = "GET"
-                    req.timeoutInterval = timeout
-                    req.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-                    let cfg = URLSessionConfiguration.ephemeral
-                    cfg.timeoutIntervalForRequest = timeout
-                    cfg.timeoutIntervalForResource = timeout
-                    let session = URLSession(configuration: cfg)
-                    let t0 = Date()
-                    var ok = false
-                    if let (_, resp) = try? await session.data(for: req) {
-                        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                        // ⚠️ **有响应就算通**（不管状态码）—— 服务器回 4xx/5xx 也说明网络是通的
-                        ok = code > 0
-                    }
-                    return (host, Int(Date().timeIntervalSince(t0) * 1000), ok)
-                }
+                group.addTask { await Self.ping(host, timeout: timeout) }
             }
             var out: [[String: Any]] = []
             for await (host, ms, ok) in group {
@@ -404,6 +406,27 @@ enum LegadoCompat {
                 if ao != bo { return ao }
                 return ((a["ms"] as? Int) ?? 999999) < ((b["ms"] as? Int) ?? 999999)
             }
+        }
+    }
+
+    /// ⭐⭐⭐⭐⭐ **首个 ok 立即返回**（2026-12-14 · 优化清单第 18 条）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ 为什么需要：`pingHosts` 要**等最慢的那条**（死线路要等满 timeout）⇒ 发现页首屏被拖几秒。
+    ///   ⇒ 首屏只关心「有一条能用的」⇒ 谁先回 ok 就用谁 ⇒ 立刻 cancel 其余（URLSession 可取消）
+    ///   ⇒ 更优线路由后台的 `autoPickFastestLine`（两轮计分）继续修正
+    public static func pingHostsFirstOK(_ hosts: [String], timeout: Double = 5) async -> String? {
+        guard !hosts.isEmpty else { return nil }
+        return await withTaskGroup(of: (String, Int, Bool).self, returning: String?.self) { group in
+            for host in hosts {
+                group.addTask { await Self.ping(host, timeout: timeout) }
+            }
+            for await (host, _, ok) in group {
+                if ok {
+                    group.cancelAll()
+                    return host
+                }
+            }
+            return nil
         }
     }
 

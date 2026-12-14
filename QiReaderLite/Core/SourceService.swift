@@ -1243,8 +1243,6 @@ final class SourceService {
         //   柴阅的 `WolfCenter.base(for:environment:)` 读的是【**站方变量**】的 `server` 项
         //   ⇒ 那是**站方自己写的**线路 ⇒ 轻阅原先读书源变量 ⇒ 站方改了它就不同步了 ⭐⭐⭐
         var current = SourceVariables.currentLine(for: url)
-        // ⚠️ **换线时要合并站方默认变量** ⇒ 得拿到当前那份变量原文（否则只写一项 ⇒ 站方默认表失效 ⇒ 源被改坏）
-        let varsText = SourceVariables.vars(for: url)
         if !current.isEmpty && !hosts.contains(current) { hosts.insert(current, at: 0) }
         guard hosts.count > 1 else { return current.isEmpty ? nil : current }
 
@@ -1288,6 +1286,10 @@ final class SourceService {
         if curOK && curMs >= 0 && curMs <= bestMs * 2 { return current }
 
         // ④ 换线：写进书源变量
+        //   ⚠️ 变量原文必须**现读**（紧贴写入）⭐：本函数与 `ensureFastLine` 可能并发，
+        //      若在测速前早读，两轮测速（最多 ~10 秒）后会用旧快照把别人刚写的值盖回去 ⭐⭐⭐
+        let defaults = await sourceDefaultVars(source: source)
+        let varsText = SourceVariables.vars(for: url)
         guard var m = (try? JSONSerialization.jsonObject(with: Data(varsText.utf8)) as? [String: Any]) else {
             return bestHost
         }
@@ -1298,7 +1300,6 @@ final class SourceService {
             //   站方的 `getArguments` 只在变量串**解析失败**时才给默认表；
             //   只写 `{"server":…}` 这种**只含一项**的合法 JSON ⇒ 它不再给默认
             //   ⇒ `tab / sources / source_type / proxy …` 全变 undefined ⇒ 源被改坏。
-            let defaults = await sourceDefaultVars(source: source)
             // ⭐⭐⭐ **判据要准** ⇒ 这里 **await** 一次（同步读缓存可能拿到空表）
             //   （空表 ⇒ 误判成「非 map 形态的源」⇒ 线路写不进站方变量 ⇒ 大灰狼又变慢）
             let merged = SourceVariables.mergeVars(userJSON: t, defaults: defaults)
@@ -1374,6 +1375,11 @@ final class SourceService {
     /// ⚠️ 写 `server` **必须以站方默认表做底**（`mergeVars`）
     ///   ⇒ 只写一项会把 server/tab/sources/proxy 全丢掉 ⇒ 源被改坏（老坑）
     ///
+    /// ⭐⭐⭐⭐⭐ **首个 ok 立即返回**（2026-12-14 · 优化清单第 18 条）：
+    ///   以前 `pingHosts` 要等**最慢的线路**（死线路等满 5 秒）⇒ 发现页首屏被拖几秒。
+    ///   ⇒ 首屏只关心「有一条能用」⇒ `pingHostsFirstOK` 谁先回 ok 用谁（其余立刻取消）
+    ///   ⇒ 更优线路仍由后台 `autoPickFastestLine`（两轮计分）继续修正 ⭐⭐⭐
+    ///
     /// - Returns: 用上的线路（空 = 没挑到 / 不影响本次）
     @discardableResult
     func ensureFastLine(source: BookSource, timeout: Double = 5) async -> String {
@@ -1387,9 +1393,7 @@ final class SourceService {
         //   ⇒ 排队 ⇒ 前一个 op 彻底结束才跑它 ⭐⭐⭐
         return (try? await LoginOpQueue.shared.run { [self] in
             guard let hosts = try? await sourceHosts(source: source), !hosts.isEmpty else { return "" }
-            let results = await LegadoCompat.pingHosts(hosts, timeout: timeout)
-            guard let best = results.first(where: { ($0["ok"] as? Bool) == true }),
-                  let host = best["host"] as? String, !host.isEmpty else { return "" }
+            guard let host = await LegadoCompat.pingHostsFirstOK(hosts, timeout: timeout) else { return "" }
             // ⭐ 写进书源变量（**以站方默认表做底**）
             let defaults = await sourceDefaultVars(source: source)
             let payload = "{\"server\":\"\(host)\"}"
@@ -1400,7 +1404,7 @@ final class SourceService {
                                         isMapStyle: SourceVariables.form(for: source.bookSourceUrl, jsLib: source.jsLib) == .map,
                                         jsLib: source.jsLib)
             Self.fastLineCache[source.bookSourceUrl] = (host, Date())
-            EngineLogPanel.shared.appendLog("[线路] 测速 8 条 ⇒ 选了最快的：\(host)")
+            EngineLogPanel.shared.appendLog("[线路] 测速 \(hosts.count) 条 ⇒ 首个可用线路：\(host)")
             return host
         }) ?? ""
     }

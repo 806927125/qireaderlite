@@ -30,7 +30,7 @@ extension WebBook {
         guard hasCallBack, let js = source.ruleContent?.callBackJs else { return }
         let key = source.bookSourceUrl
         do {
-            _ = try await RuleSession.run(SourceDescriptor(source), env: environment) { session -> Bool in
+            _ = try await run { session -> Bool in
                 var bindings = JSBindings(host: nil)
                 bindings.baseUrl = session.source.key
                 bindings.book = book.map(BookRef.init)
@@ -48,7 +48,7 @@ extension WebBook {
     public func resolveLoginRows() async throws -> [LoginRow] {
         guard let script = SourceDescriptor.inlineJs(source.loginUi) else { return loginRows }
         let saved = savedLoginInfo
-        return try await RuleSession.run(SourceDescriptor(source), env: environment) { session in
+        return try await run { session in
             let value = try session.withLoginExtensions {
                 try session.evalSourceJS((session.source.loginJs ?? "") + "\n" + script, result: JavaMap(saved))
             }

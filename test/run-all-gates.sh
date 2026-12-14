@@ -321,6 +321,11 @@ declare -a GATES=(
   #   ⇒ 缓存本来就按平台分键 ⇒ 整源清空 ⇒ 切回访问过的平台也白等 20 秒
   #   ⇒ 这条门禁钉住：键含筛选签名 / 不整源清 / 不 force / 不清空列表 / 失败要清空
   "explore-platform-switch-speed:test/explore-platform-switch-speed.test.js"
+  # ⭐⭐⭐⭐⭐ **清单第 15/18 条：温会话复用 + 发现页首屏并行测速**（2026-12-14）⭐⭐⭐⭐⭐
+  #   15（高风险）：op 间复用 JSContext ⇒ 必须钉死「按源串行 / op 间清状态 / jsLib 变了丢上下文 /
+  #     异常换新会话 / 超时·重置弃用 worker / 排队任务立刻失败」——少一条就是串状态或卡死
+  #   18：测速不再挡住 loadKinds；`pingHostsFirstOK` 首个 ok 立即取消其余；后台两轮计分继续修正
+  "warm-session-first-ok:test/warm-session-first-ok.test.js"
   # ⭐⭐⭐⭐⭐ **URL 后缀明确给了鉴权头 ⇒ 凭据记忆不许覆盖**（build435 真机「连发现页都没了」的回归）⭐⭐⭐⭐⭐
   #   ⇒ 后缀的空 AUTHORIZATION 被登录头槽的 token 顶掉 ⇒ 七猫验签必失败 ⇒ 发现页/目录/正文全空
   "credential-memory-upstream-parity:test/credential-memory-upstream-parity.test.js"

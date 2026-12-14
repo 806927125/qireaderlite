@@ -69,7 +69,7 @@ extension JSSource {
 extension WebBook {
     /// ⭐⭐⭐⭐⭐ **探索 + 诊断**（一次请求 ⇒ 书单 + 站方状态 + 字节数 + 规则是否命中）⭐⭐⭐
     public func exploreBookWithDiagnostics(url: String, page: Int = 1) async throws -> ([SearchBook], [String: String]) {
-        try await RuleSession.run(SourceDescriptor(source), env: environment) { session in
+        try await run { session in
             let ruleData = RuleData()
             let analyzeUrl = try AnalyzeUrl(url, page: page, baseUrl: session.source.key, session: session, ruleData: ruleData)
             let res = try WebBook.loginCheck(session, analyzeUrl, try analyzeUrl.getStrResponse())
