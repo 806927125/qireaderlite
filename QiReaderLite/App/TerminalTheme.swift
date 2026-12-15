@@ -117,8 +117,6 @@ enum Terminal {
 
 /// ⭐⭐⭐ **深空背景**（原型的 `.stars` + `.orb`）⭐⭐⭐
 struct TerminalBackdrop: View {
-    /// 光球缓慢漂移（原型的 `drift` 16s）
-    @State private var drift = false
     /// 浅色底上辉光/光球要淡得多，否则整屏被染成一片粉蓝
     @Environment(\.colorScheme) private var scheme
 
@@ -143,15 +141,26 @@ struct TerminalBackdrop: View {
             .ignoresSafeArea()
 
             // ② 三个漂移光球（原型 .o1/.o2/.o3）⭐⭐⭐
-            GeometryReader { geo in
-                let w = geo.size.width, h = geo.size.height
-                ZStack {
-                    orb(w * 0.16, h * 0.08, min(w, h) * 0.62,
-                        Terminal.orb1, phase: drift ? 1.0 : 0.0)
-                    orb(w * 0.84, h * 0.72, min(w, h) * 0.56,
-                        Terminal.orb2, phase: drift ? 1.0 : 0.0)
-                    orb(w * 0.72, h * 0.45, min(w, h) * 0.42,
-                        Terminal.orb3, phase: drift ? 1.0 : 0.0)
+            // ⭐⭐⭐⭐⭐ **漂移照旧，驱动降到 20fps**（2026-12-15 用户：「发现页有时候滑动很卡」
+            //   +「别把我动画去了啊」⇒ 动画一个不砍，只降渲染成本）⭐⭐⭐⭐⭐
+            //   原来 `withAnimation(.easeInOut(16).repeatForever)` 让系统**每帧（60/120fps）**
+            //   插值漂移 ⇒ 背景每帧都在变 ⇒ 压在它上面的**每一张玻璃卡片**（Material/系统玻璃
+            //   都要采样背景）每帧跟着重采样 ⇒ 滚动时叠加卡片入场动画就掉帧 ⭐⭐⭐
+            //   ⇒ 16 秒一个来回的慢漂移，20fps 的步进肉眼看不出来（每步位移 <0.5pt）
+            //   ⇒ 背景重绘 / 玻璃重采样次数直接降为 1/3～1/6 ⇒ 滚动顺滑，动画观感不变 ⭐⭐⭐
+            //   ⇒ 曲线用余弦（两端缓入缓出）≈ 原来的 easeInOut + autoreverses ⭐⭐⭐
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: Motion.reduceMotion)) { ctx in
+                let phase = (1 - cos(ctx.date.timeIntervalSinceReferenceDate * .pi / 16)) / 2
+                GeometryReader { geo in
+                    let w = geo.size.width, h = geo.size.height
+                    ZStack {
+                        orb(w * 0.16, h * 0.08, min(w, h) * 0.62,
+                            Terminal.orb1, phase: phase)
+                        orb(w * 0.84, h * 0.72, min(w, h) * 0.56,
+                            Terminal.orb2, phase: phase)
+                        orb(w * 0.72, h * 0.45, min(w, h) * 0.42,
+                            Terminal.orb3, phase: phase)
+                    }
                 }
             }
             .ignoresSafeArea()
@@ -162,13 +171,6 @@ struct TerminalBackdrop: View {
                 .ignoresSafeArea()
         }
         .allowsHitTesting(false)
-        .onAppear {
-            // ⭐⭐⭐ **只动「漂移量」，不做持续动画** ⇒ 零 CPU 负担 ⭐⭐⭐
-            //   （连续动画在低端机上会被系统判为「一直忙」⇒ 发热 ⇒ 掉帧）⭐⭐⭐
-            withAnimation(.easeInOut(duration: 16).repeatForever(autoreverses: true)) {
-                drift = true
-            }
-        }
     }
 
     /// ⭐⭐⭐ **大范围辉光**（径向渐变，零模糊成本）⭐⭐⭐
@@ -194,8 +196,10 @@ struct TerminalBackdrop: View {
             //   ⇒ 动画**一模一样**，但每帧不再重画 ⭐⭐⭐
             .drawingGroup()
             .position(x: x, y: y)
-            .offset(x: phase == 0 ? 0 : 26, y: phase == 0 ? 0 : 22)
-            .scaleEffect(phase == 0 ? 1 : 1.12)
+            // ⭐ phase 现在是 0…1 连续值（TimelineView 余弦驱动）⇒ 按线性插值取位移/缩放
+            //   （幅度与原来完全一致：26/22pt、1→1.12；全程 CGFloat ⇒ 不踩隐式转换坑）⭐⭐⭐
+            .offset(x: CGFloat(26 * phase), y: CGFloat(22 * phase))
+            .scaleEffect(1 + 0.12 * CGFloat(phase))
     }
 }
 

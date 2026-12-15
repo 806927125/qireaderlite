@@ -220,5 +220,28 @@ const root = read('App/RootView.swift');
 ok(/Label\("终端"/.test(root), '⑤ 第一个 tab 叫「终端」（原型同名）');
 ok(/Label\("发现"/.test(root), '⑤ 「发现」tab 保留（筛选键所在页）');
 
+// ── ⑥ 背景光球：动画照旧，驱动降频（2026-12-15 用户：「动画啥都不变，优化性能」）──────────
+//   原来 repeatForever 让系统每帧（60/120fps）插值漂移 ⇒ 背景每帧在变 ⇒
+//   压在上面的每张玻璃卡片（Material/系统玻璃要采样背景）每帧跟着重采样 ⇒ 滚动掉帧。
+//   现在 TimelineView 20fps 驱动同一条余弦曲线（16s 半程、幅度不变）⇒ 观感一样，重采样降为 1/3～1/6。
+const themeSrc = read('App/TerminalTheme.swift');
+ok(/TimelineView\(\.animation\(minimumInterval: 1\.0 \/ 20\.0, paused: Motion\.reduceMotion\)\)/.test(themeSrc),
+   '⑥ ⭐⭐⭐ 光球漂移用 TimelineView 20fps 驱动（动画保留，渲染降频）');
+ok(/let phase = \(1 - cos\(ctx\.date\.timeIntervalSinceReferenceDate \* \.pi \/ 16\)\) \/ 2/.test(themeSrc),
+   '⑥ ⭐⭐⭐ 余弦曲线 16s 半程（≈ 原 easeInOut + autoreverses，两端缓入缓出）');
+ok(/\.offset\(x: CGFloat\(26 \* phase\), y: CGFloat\(22 \* phase\)\)/.test(themeSrc)
+   && /\.scaleEffect\(1 \+ 0\.12 \* CGFloat\(phase\)\)/.test(themeSrc),
+   '⑥ ⭐⭐⭐ 漂移幅度与原来完全一致（26/22pt、1→1.12）');
+ok(/\.drawingGroup\(\)/.test(themeSrc),
+   '⑥ ⭐⭐ 光球仍光栅化一次（drawingGroup 保留 ⇒ 漂移只是图层变换）');
+ok(!/withAnimation\(\.easeInOut\(duration: 16\)\.repeatForever/.test(themeSrc),
+   '⑥ ⭐⭐⭐ 不许退回 repeatForever 每帧插值（玻璃卡片会跟着每帧重采样）');
+const m60 = themeSrc.replace('minimumInterval: 1.0 / 20.0', 'minimumInterval: nil');
+ok(!/minimumInterval: 1\.0 \/ 20\.0/.test(m60),
+   '⑥ 变异：退回每帧驱动 ⇒ 上面那条会红（滚动卡顿回归）');
+const mStatic = themeSrc.replace(/TimelineView\(\.animation/, 'TimelineView(.periodic(from: .now, by: 999999');
+ok(!/TimelineView\(\.animation/.test(mStatic),
+   '⑥ 变异：把漂移弄成静止 ⇒ 上面那条会红（用户要动画照旧）');
+
 console.log(fail === 0 ? `通过 ${pass} / 失败 ${fail}` : `通过 ${pass} / 失败 ${fail}`);
 process.exit(fail === 0 ? 0 : 1);

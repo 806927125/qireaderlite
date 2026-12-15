@@ -81,14 +81,14 @@ console.log('\n── ② 列表卡片入场（淡入 + 上浮 + 轻微放大 + 
      '② ⭐⭐⭐ 入场是「淡入 + 上浮 + 放大」三件套');
   ok(/guard !shown else \{ return \}/.test(motion),
      '② ⭐⭐ 只播一次（滚回去不反复重播）');
-  // ⭐⭐⭐ 2026-12-15 用户：「发现页有时候滑动很卡」⇒ 深处的卡片不播入场
-  //   （滚动中 LazyVStack 造出来的玻璃卡逐帧缩放/位移 = 逐帧离屏合成 ⇒ 掉帧）
-  ok(/_shown = State\(initialValue: index >= 10\)/.test(motion),
-     '② ⭐⭐⭐ 只有首屏附近（index < 10）播入场；深处卡片直接最终态出现（滚动零动画开销）');
-  const mCap = motion.replace('_shown = State(initialValue: index >= 10)',
-                              '_shown = State(initialValue: false)');
-  ok(!/_shown = State\(initialValue: index >= 10\)/.test(mCap),
-     '② 变异：退回「每张都播入场」⇒ 上面那条会红（滚动掉帧回归）');
+  // ⭐⭐⭐ 2026-12-15 用户：「别把我动画去了啊」⇒ 每一张卡片都要有入场动画
+  //   （曾试过 index ≥ 10 不播入场来省滚动开销 ⇒ 用户不要 ⇒ 回退；卡顿改从背景 20fps 驱动下手）
+  ok(/@State private var shown = false/.test(motion) && !/index >= 10/.test(motion),
+     '② ⭐⭐⭐ 每一张卡片都播入场（不许按 index 砍动画）');
+  const mCap = motion.replace('@State private var shown = false',
+                              '@State private var shown = false // index >= 10');
+  ok(/index >= 10/.test(mCap),
+     '② 变异：把「深处卡片不播入场」加回来 ⇒ 上面那条会红（用户明确要动画）');
   const spots = [
     ['发现页（网格）', discover], ['发现页（列表）', discover],
     ['书架（最近阅读）', shelf], ['书架（我的藏书）', shelf],
