@@ -88,6 +88,13 @@ console.log('\n── ② 合书：上滑返回必须走柴阅自己的 close() 
      '② ⭐⭐ 没到阈值才弹回去（保留原来的手感）');
   ok(/tx\.disablesAnimations = true[\s\S]{0,120}?withTransaction\(tx\) \{ dismiss\(\) \}/.test(reader),
      '② ⭐⭐⭐ 收摊关掉模态下滑动画（否则刚飞回原位的封面又跟着滑走）');
+  // ⭐⭐⭐ 2026-12-15 用户：「漫画左滑返回白屏闪一下，返回不了」⇒ 漫画收摊也要关掉模态下滑动画
+  //   漫画左缘返回走包内 close() 的合书飞行动画 ⇒ 收摊再下滑会把封面带走 + 透明模态露出系统底色（白屏）
+  ok(/tx\.disablesAnimations = true[\s\S]{0,120}?withTransaction\(tx\) \{ dismiss\(\) \}/.test(comic),
+     '② ⭐⭐⭐ 漫画收摊也关掉模态下滑动画（否则左滑返回白屏闪一下、封面跟着滑走）');
+  const mComicAnim = comic.split('tx.disablesAnimations = true').join('');
+  ok(!/tx\.disablesAnimations = true/.test(mComicAnim),
+     '② 变异：漫画收摊又带动画（= 白屏的旧写法）⇒ 会被上面那条抓住');
   const mHard = reader.replace('{ host.app.readerCloseRequest += 1 }', '{ host.app.reader = nil }');
   ok(!/\{ host\.app\.readerCloseRequest \+= 1 \}/.test(mHard),
      '② 变异：退回硬撤（= 改动前）⇒ 会被上面那条抓住');

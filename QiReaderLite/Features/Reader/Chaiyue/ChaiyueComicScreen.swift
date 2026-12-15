@@ -177,7 +177,14 @@ struct ChaiyueComicScreen: View {
         // ⭐⭐⭐ 进度回写：柴阅的 `MediaSession` 已经把进度写进柴阅的书架仓
         //   ⇒ 这里把它搬回轻阅的书库（轻阅的书库才是主数据）⭐⭐⭐
         host?.writeBackProgress(to: library)
-        dismiss()
+        // ⭐⭐⭐⭐⭐ **收摊不要再滑下去**（2026-12-15 用户：「漫画左滑返回白屏闪一下，返回不了」）⭐⭐⭐⭐⭐
+        //   漫画的左缘返回走包内 `ComicReaderScreen.close()` ⇒ 已经播完「页面缩回封面 + 封面飞回原位」
+        //   ⇒ 这时再让 fullScreenCover 往下滑，刚飞回原位的封面会跟着滑走，
+        //     透明模态（presentationBackground(.clear)）下滑时露出系统底色 ⇒ **白屏闪一下** ⭐⭐⭐
+        //   ⇒ 关掉这次 dismiss 的动画 ⇒ 画面停在「封面回到详情页原位」⇒ 干净退出（与文字阅读器同款）⭐⭐⭐
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) { dismiss() }
     }
 
     // MARK: - 兜底
