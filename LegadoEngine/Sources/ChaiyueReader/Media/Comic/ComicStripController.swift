@@ -40,6 +40,16 @@
 //      · tops 只从**最小变更行**起做后缀重算（前面的行 tops 没变，不白算）
 //   ⑧ ⭐⭐⭐ **2026-12-15 左缘返回交给宿主**：包内 edge 禁用时不再挂 `pan.require(toFail: edge)`
 //      （宿主把边缘手势装在不动的祖先视图上 ⇒ 不被跟手位移取消；详见 ComicStage diff ⑥）⭐⭐⭐
+//   ⑨ ⭐⭐⭐ **2026-12-15 加载期滑动卡顿修复**（用户：「条漫滑动还是卡，加载完了就不卡」）⭐⭐⭐
+//      卡顿只出现在【图还在到】的窗口 ⇒ 源头是每张图到手时的主线程动作，不是滚动热路径本身：
+//      · 条漫格子**永不**做 0.22s 交叉淡入：crossDissolve 要把一张 ~10MP 的格子离屏快照再合成，
+//        每张图到一次就卡一下；加载完没有新图 ⇒ 不卡（与用户观察完全对上）⇒ 直接贴图 ⭐⭐⭐
+//      · 滑动中的高度应用**限流到 ≥120ms 一次**：以前每张图到的下一个 runloop 就
+//        applySize + 重排格子 ⇒ 加载期一秒几十次 contentSize 改写 ⇒ 一顿一顿 ⭐⭐⭐
+//      · 高度真的变了才重排格子（framesDirty），不再把 lastLayoutRange 作废 ⇒
+//        范围没变且高度没变的普通滚动帧一次格子循环都不跑 ⭐⭐⭐
+//      · 滑动中预取的「往回看」窗口 2 → 6 行：行刚滑出小窗口就取消在途下载 ⇒
+//        加载期下载不断被取消重来 ⇒ 图迟迟不到、回调不断 ⇒ 卡顿窗口被拉长 ⭐⭐⭐
 import UIKit
 
 /// 条漫：所有已取到的章节首尾相接排成一条，只为视口附近的图创建视图；整条一起缩放
@@ -74,6 +84,11 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     private var lastPrefetchRange: (first: Int, last: Int)?
     /// ⭐⭐⭐ **上次 tile 布局的行范围**（范围没变就不重跑 layoutTiles）⭐⭐⭐
     private var lastLayoutRange: (first: Int, last: Int)?
+    /// ⭐⭐⭐ **高度真的变过**（2026-12-15 diff ⑨）：只有这时才值得重排格子；
+    ///   普通滚动帧范围没变 + 高度没变 ⇒ 一次格子循环都不跑 ⭐⭐⭐
+    private var framesDirty = false
+    /// ⭐⭐⭐ **滑动中高度应用的限流时钟**（2026-12-15 diff ⑨）：≥120ms 才应用一次 ⭐⭐⭐
+    private var lastHeightApply: TimeInterval = 0
     /// ⭐⭐⭐ **用户正在滑吗**（滑动中不做淡入 / 不做重动画）⭐⭐⭐
     private var isScrolling: Bool { scroll.isTracking || scroll.isDecelerating }
     private let doubleTap = UITapGestureRecognizer()
@@ -234,6 +249,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     private func layoutTiles() {
         guard let first = rowIndex(at: viewTop - viewHeight) else {
             lastLayoutRange = nil
+            framesDirty = false
             tiles.values.forEach(recycle)
             tiles.removeAll()
             statuses.values.forEach { $0.removeFromSuperview() }
@@ -244,8 +260,10 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         let bottom = viewTop + viewHeight * 2.5
         var end = first
         while end < rows.count, tops[end] < bottom { end += 1 }
-        // ⭐⭐⭐ **范围没变就不重跑**：帧只依赖 tops/heights，行范围没变时逐行重设是纯浪费 ⭐⭐⭐
-        if let last = lastLayoutRange, last.first == first, last.last == end { return }
+        // ⭐⭐⭐ **范围没变且高度没变就不重跑**（2026-12-15 diff ⑨ 加 framesDirty）：
+        //   帧只依赖 tops/heights ⇒ 两者都没动时逐行重设是纯浪费 ⭐⭐⭐
+        if let last = lastLayoutRange, last.first == first, last.last == end, !framesDirty { return }
+        framesDirty = false
         lastLayoutRange = (first, end)
         var index = first
         var keepPages: Set<ComicPage> = []
@@ -281,9 +299,10 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
             guard let self, let src = model.source(page) else { return }
             model.images.retry(page, src: src)
         }
-        // ⚠️ 滑动中**不淡入**（2026-12-12）⇒ 淡入要每帧光栅化大图 ⇒ 滑动中不断卡 ⭐⭐⭐
+        // ⚠️ 条漫**永不淡入**（2026-12-15 diff ⑨）：crossDissolve 要离屏快照一张 ~10MP 的格子，
+        //   每张图到一次就卡一下（加载期才卡、加载完不卡的根源）⇒ 直接贴图 ⭐⭐⭐
         tile.show(page, image: model.images.image(page), failed: model.images.failed(page),
-                  message: model.images.failureMessage(page), animated: !isScrolling)
+                  message: model.images.failureMessage(page), animated: false)
         canvas.addSubview(tile)
         tiles[page] = tile
         return tile
@@ -383,9 +402,9 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
 
     private func imageUpdated(_ page: ComicPage) {
         // ⚠️ 以前这里先 `rows.firstIndex(of:)`（O(n) 线性扫）才拿得到行号 ⇒ 现在只在真要重排时才查 ⭐⭐⭐
-        // ⚠️ 同上：滑动中直接贴图，停下来才淡入 ⭐⭐⭐
+        // ⚠️ 同上：条漫永不淡入（2026-12-15 diff ⑨）⇒ 图到手直接贴，不做离屏快照 ⭐⭐⭐
         tiles[page]?.show(page, image: model.images.image(page), failed: model.images.failed(page),
-                          message: model.images.failureMessage(page), animated: !isScrolling)
+                          message: model.images.failureMessage(page), animated: false)
         // ⭐⭐⭐ 比例可能变了 ⇒ **只标脏**（同一帧里到多少张图都只重排一次）⭐⭐⭐
         // ⚠️ 仍然安排合并调度：滑动中 applyDirtyHeights 会早退（脏高度留着），
         //   但轻点没拖动（isTracking 一闪而过、不会触发 endDragging）也能在下一次 runloop 应用 ⭐⭐⭐
@@ -414,6 +433,14 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     private func applyDirtyHeights(force: Bool = false) {
         guard !dirtyPages.isEmpty, width > 0, !rows.isEmpty else { dirtyPages.removeAll(); return }
         let scrolling = isScrolling && !force
+        // ⭐⭐⭐ **滑动中限流**（2026-12-15 diff ⑨）：加载期图不断到 ⇒ 以前每个 runloop 都
+        //   applySize + 重排格子 ⇒ 一秒几十次 contentSize 改写 ⇒ 一顿一顿；
+        //   现在 ≥120ms 才应用一次（脏页留着，settle/seek 仍会 force 全量应用）⭐⭐⭐
+        if scrolling {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - lastHeightApply >= 0.12 else { return }
+            lastHeightApply = now
+        }
         let anchor = captureAnchor()
         let anchorIndex = anchor.flatMap { rows.firstIndex(of: $0.row) }
         var deferred: Set<ComicPage> = []
@@ -438,7 +465,9 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         for i in firstChanged..<rows.count { tops[i] = y; y += heights[i] }
         total = y
         applySize()
-        lastLayoutRange = nil
+        // ⭐⭐⭐ 高度真的变了 ⇒ 标脏让 layoutTiles 重排格子（2026-12-15 diff ⑨）；
+        //   不再作废 lastLayoutRange ⇒ 范围没变的普通滚动帧仍然一次循环都不跑 ⭐⭐⭐
+        framesDirty = true
         // ⚠️ 只有脏行在**视口上方**时偏移才需要回写（否则画面会跳）；下面的行变化不影响当前视口 ⭐⭐⭐
         if !scrolling, let anchor, let anchorIndex = rows.firstIndex(of: anchor.row),
            indices.contains(where: { $0 < anchorIndex }) {
@@ -506,7 +535,11 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
             if case .image = rows[index] { order.append(index); ahead += 1 }
             index += 1
         }
-        order += (max(0, first - 2)..<first).reversed()
+        // ⭐⭐⭐ **往回看的窗口**（2026-12-15 diff ⑨）：滑动中 2 → 6 行。
+        //   窗口太小时行刚滑出视口就被 want() 判为 stale ⇒ 在途下载被取消重来 ⇒
+        //   加载期图迟迟不到、回调不断 ⇒ 卡顿窗口被拉长；留 6 行让下载跑完 ⭐⭐⭐
+        let behind = isScrolling ? 6 : 2
+        order += (max(0, first - behind)..<first).reversed()
         var hot = 0
         for i in visible {
             if case .image = rows[i] { hot += 1 }

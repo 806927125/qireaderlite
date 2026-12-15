@@ -295,6 +295,9 @@ console.log('\n── ⑥ 之二 详情页「类型」= 小说/漫画 手动选�
      '⑥ 之二 手动选择盖过站方判定（isComicBook 走 effective）');
   ok(/case \.auto/.test(modeSrc) && /case \.text/.test(modeSrc) && /case \.comic/.test(modeSrc),
      '⑥ 之二 三档都在（自动 / 小说 / 漫画）');
+  // ⭐⭐⭐ **auto 档必须跟站方判定走**（沙盒无 swiftc 时真值表跳过 ⇒ 这里也得钉住，防变异 A 假绿）
+  ok(/case \.auto:\s*return detectedIsComic/.test(modeSrc),
+     '⑥ 之二 auto 档跟站方判定走（effective 里 return detectedIsComic）');
   ok(/return "自动"/.test(modeSrc) && /return "小说"/.test(modeSrc) && /return "漫画"/.test(modeSrc),
      '⑥ 之二 三档文案都在');
   ok(/ReadModeChoice\.allCases/.test(detail), '⑥ 之二 三段控件在位（allCases 渲染三段）');

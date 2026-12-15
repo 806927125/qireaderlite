@@ -110,6 +110,14 @@ console.log('\n── ③ 每帧别重建取图队列 + 预取按滑动状态收
   const mWindow = strip.replace('let aheadLimit = isScrolling ? 3 : 12', 'let aheadLimit = 12');
   ok(!/let aheadLimit = isScrolling \? 3 : 12/.test(mWindow),
      '③ 变异：滑动中退回 12 页 ⇒ 会被上面那条抓住（滑得快时白排一长串）');
+  // ⭐⭐⭐ 2026-12-15 用户：「条漫滑动还是卡，加载完了就不卡」⇒ 往回看窗口滑动中 2 → 6 行，
+  //   别让刚滑出视口的行立刻取消在途下载（加载期下载不断重来 ⇒ 卡顿窗口被拉长）
+  ok(/let behind = isScrolling \? 6 : 2/.test(strip)
+     && /order \+= \(max\(0, first - behind\)\.\.<first\)\.reversed\(\)/.test(strip),
+     '③ ⭐⭐⭐ 滑动中往回看 6 行（在途下载跑完 ⇒ 图早到 ⇒ 加载期卡顿窗口短）');
+  const mBehind = strip.replace('let behind = isScrolling ? 6 : 2', 'let behind = 2');
+  ok(!/let behind = isScrolling \? 6 : 2/.test(mBehind),
+     '③ 变异：退回 2 行小窗口 ⇒ 会被上面那条抓住');
 }
 
 console.log('\n── ④ 掉帧元凶：全屏遮罩 + 大图上屏 ──');

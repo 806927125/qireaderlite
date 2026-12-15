@@ -114,6 +114,14 @@ console.log('── ①之二 滑动中只延后锚点以上的高度变化 ─�
      '① 变异示范：方向早退【不能】放进 applyDirtyHeights 内部（锚点以下的新脏行会永不应用 ⇒ 复发空白 bug）⇒ 守卫只许在 didScroll 调用点');
   ok(!/contentOffset\.y >= lastOffset \{ return \}/.test(apply),
      '① ⭐⭐⭐ applyDirtyHeights 内部不许按方向早退（scheduleHeightUpdate 通道要靠它即时应用锚点以下的脏行）');
+  // ⭐⭐⭐ 2026-12-15 用户：「条漫滑动还是卡，加载完了就不卡」⇒ 滑动中的高度应用限流 ≥120ms 一次
+  ok(/if scrolling \{[\s\S]{0,420}?now - lastHeightApply >= 0\.12 else \{ return \}[\s\S]{0,120}?lastHeightApply = now/.test(apply),
+     '① ⭐⭐⭐ 滑动中高度应用限流（加载期不再每个 runloop 改 contentSize ⇒ 不一顿一顿）');
+  ok(/private var lastHeightApply: TimeInterval = 0/.test(strip),
+     '① ⭐⭐ 限流时钟在场');
+  const mNoThrottle = apply.replace('guard now - lastHeightApply >= 0.12 else { return }', '');
+  ok(!/now - lastHeightApply >= 0\.12 else \{ return \}/.test(mNoThrottle),
+     '① 变异：去掉限流（= 加载期每 runloop 重排的旧写法）⇒ 会被上面那条抓住');
 }
 
 // ── ①之三 页→行号字典 + tops 后缀重算（2026-12-15 滑动再提速）────
@@ -170,8 +178,15 @@ console.log('\n── ③ 滑动中不做交叉淡入 ──');
      '③ ⭐⭐⭐ show 有 animated 开关');
   ok(/if fresh && animated \{/.test(stage), '③ ⭐⭐⭐ 只有「淡入 + 允许动画」时才做 transition');
   ok(/isScrolling/.test(strip), '③ 控制器知道用户正在不在滑');
-  const showCalls = (strip.match(/animated: !isScrolling/g) || []).length;
-  ok(showCalls >= 2, '③ ⭐⭐⭐ 两个贴图点（新建格子 / 图到手）都要看 isScrolling', '找到 ' + showCalls + ' 处');
+  // ⭐⭐⭐ 2026-12-15 用户：「条漫滑动还是卡，加载完了就不卡」⇒ 卡顿源是每张图到时的离屏快照淡入
+  //   ⇒ 条漫两个贴图点都**永不淡入**（直接贴图）；翻页模式保留淡入（show 的 animated 开关还在）
+  const showCalls = (strip.match(/animated: false/g) || []).length;
+  ok(showCalls >= 2, '③ ⭐⭐⭐ 条漫两个贴图点（新建格子 / 图到手）都直接贴图、不做 crossDissolve', '找到 ' + showCalls + ' 处');
+  ok(!/animated: !isScrolling/.test(strip),
+     '③ ⭐⭐⭐ 不许退回「停下来才淡入」（加载期手指一停就淡入一张 ~10MP 大图 ⇒ 离屏快照 ⇒ 卡）');
+  const mFadeBack = strip.split('animated: false').join('animated: !isScrolling');
+  ok(!/animated: false/.test(mFadeBack),
+     '③ 变异：退回滑动状态淡入 ⇒ 会被上面那条抓住');
 }
 
 // ── ④ 接章只追加尾部行（2026-12-14）──────────────────────────
@@ -199,8 +214,11 @@ console.log('── ⑤ 每帧 tile 去重 ──');
 {
   const stage = stripComments(read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStage.swift'));
   ok(/private var lastLayoutRange/.test(strip), '⑤ ⭐⭐ 缓存上次 tile 布局的行范围');
-  ok(/if let last = lastLayoutRange, last\.first == first, last\.last == end \{ return \}/.test(strip),
-     '⑤ ⭐⭐⭐ 范围没变就不重跑 layoutTiles');
+  ok(/if let last = lastLayoutRange, last\.first == first, last\.last == end, !framesDirty \{ return \}/.test(strip),
+     '⑤ ⭐⭐⭐ 范围没变且高度没变就不重跑 layoutTiles（framesDirty 只在高度真变时置位）');
+  ok(/private var framesDirty = false/.test(strip)
+     && /framesDirty = true/.test(funcBody(strip, 'private func applyDirtyHeights')),
+     '⑤ ⭐⭐⭐ 高度真变才标脏重排（2026-12-15 diff ⑨：不再作废 lastLayoutRange）');
   ok(/rowIndex\(at: viewTop - viewHeight\)/.test(strip) && /viewTop \+ viewHeight \* 2\.5/.test(strip),
      '⑤ ⭐⭐⭐ 缓冲扩到 1.0~1.5 屏');
   ok(/if status\.frame != frame \{ status\.frame = frame \}/.test(strip),
@@ -216,8 +234,8 @@ console.log('── ⑤ 每帧 tile 去重 ──');
      '⑤ ⭐⭐ 图片一到就收起占位文案（不盖在图上）');
   ok(/comicHolder = UIColor\.dynamic\(light: UIColor\(hex: 0x14142B, alpha: 0\.08\)/.test(stage),
      '⑤ ⭐ 占位底色加深（原来的 0.05 和背景几乎同色 ⇒ 看起来就是留白）');
-  const mNoRange = strip.replace('if let last = lastLayoutRange, last.first == first, last.last == end { return }', '');
-  ok(!/if let last = lastLayoutRange, last\.first == first, last\.last == end \{ return \}/.test(mNoRange),
+  const mNoRange = strip.replace('if let last = lastLayoutRange, last.first == first, last.last == end, !framesDirty { return }', '');
+  ok(!/if let last = lastLayoutRange, last\.first == first, last\.last == end, !framesDirty \{ return \}/.test(mNoRange),
      '⑤ 变异：每帧都重跑 tile 布局 ⇒ 上面那条会红');
   const mNoPlaceholder = stage.replace(/placeholderLabel\.isHidden = false/, 'placeholderLabel.isHidden = true');
   ok(!/placeholderLabel\.isHidden = false/.test(mNoPlaceholder),
@@ -233,8 +251,12 @@ console.log('── ⑥ vendor 纪律 ──');
   ok(/2026-12-14 滑动优化/.test(raw), '⑥ ⭐⭐⭐ 这一轮的 5 条改动登记在 diff 里');
   ok(/2026-12-15 空白修复/.test(raw) && /2026-12-15 占位明确化/.test(rawStage),
      '⑥ ⭐⭐⭐ 2026-12-15 的空白修复登记在 diff 里');
-  ok(/2026-12-15 滑动再提速/.test(raw) && /rowIndexByPage/.test(raw.match(/⑦[\s\S]{0,600}?import UIKit/)?.[0] || ''),
+  ok(/2026-12-15 滑动再提速/.test(raw) && /rowIndexByPage/.test(raw.match(/⑦[\s\S]{0,2400}?import UIKit/)?.[0] || ''),
      '⑥ ⭐⭐⭐ 2026-12-15 滑动再提速（方向守卫/字典/后缀重算）登记在 diff 里');
+  ok(/2026-12-15 加载期滑动卡顿修复/.test(raw)
+     && /永不/.test(raw.match(/⑨[\s\S]{0,900}?import UIKit/)?.[0] || '')
+     && /120ms/.test(raw.match(/⑨[\s\S]{0,900}?import UIKit/)?.[0] || ''),
+     '⑥ ⭐⭐⭐ 2026-12-15 加载期卡顿修复（永不淡入/限流/framesDirty/往回看窗口）登记在 diff 里');
 }
 
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
