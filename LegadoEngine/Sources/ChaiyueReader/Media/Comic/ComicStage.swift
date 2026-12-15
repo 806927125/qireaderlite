@@ -13,12 +13,14 @@
 //      柴阅原版**每张新图都淡入 0.22s** ⇒ 滑动中图片不断在到 ⇒ **一直在做动画**
 //      ⇒ 每次淡入都要把一张大图光栅化上屏 ⇒ 卡顿 + 「总感觉不顺畅」⭐⭐⭐
 //      ⇒ 现在：**滑动中直接贴图（不动画）**，停下来时才淡入（保留柴阅的观感）⭐⭐⭐
+//   ⑤ ⭐⭐⭐ **2026-12-15 占位明确化**：没图时除了转圈再显示「第 N 页 · 加载中…」，
+//      占位底色加深一点 ⇒ 不再像一块和背景同色的空白（真机反馈「中间出现空白」）⭐⭐⭐
 import SwiftUI
 import UIKit
 
 extension UIColor {
     static let comicBg = UIColor.dynamic(light: UIColor(hex: 0xF7F4EF), dark: UIColor(hex: 0x0D0E18))
-    static let comicHolder = UIColor.dynamic(light: UIColor(hex: 0x14142B, alpha: 0.05), dark: UIColor(white: 1, alpha: 0.04))
+    static let comicHolder = UIColor.dynamic(light: UIColor(hex: 0x14142B, alpha: 0.08), dark: UIColor(white: 1, alpha: 0.07))
     static let comicInk = UIColor.dynamic(light: UIColor(hex: 0x14142B, alpha: 0.42), dark: UIColor(hex: 0xF5F2EC, alpha: 0.42))
 }
 
@@ -109,6 +111,8 @@ final class ComicTileView: UIView {
     let imageView = UIImageView()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let retryButton = UIButton(type: .system)
+    /// ⭐⭐⭐ **明确占位文案**（2026-12-15）：没图时不再只是一块和背景几乎同色的空白 ⭐⭐⭐
+    private let placeholderLabel = UILabel()
     /// ⭐⭐⭐⭐⭐ **失败原因直接显示在格子里**（2026-12-10 · 真机「漫画一直转圈」）⭐⭐⭐⭐⭐
     ///   ⇒ 原来只有一枚重试图标 ⇒ 用户只看到「转圈」不知道出了什么事
     private let messageLabel = UILabel()
@@ -123,6 +127,11 @@ final class ComicTileView: UIView {
         spinner.color = .comicInk
         spinner.hidesWhenStopped = true
         addSubview(spinner)
+        placeholderLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        placeholderLabel.textColor = .comicInk
+        placeholderLabel.textAlignment = .center
+        placeholderLabel.isHidden = true
+        addSubview(placeholderLabel)
         retryButton.setImage(UIImage.icon("arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)), for: .normal)
         retryButton.tintColor = .comicInk
         retryButton.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .touchUpInside)
@@ -138,6 +147,7 @@ final class ComicTileView: UIView {
         // 很高的格子里指示放在首屏能看到的位置
         let y = min(bounds.midY, 180)
         spinner.center = CGPoint(x: bounds.midX, y: y)
+        placeholderLabel.frame = CGRect(x: 16, y: y + 18, width: bounds.width - 32, height: 20)
         retryButton.frame = CGRect(x: bounds.midX - 30, y: y - 30, width: 60, height: 60)
         let mw = min(bounds.width - 24, 320)
         messageLabel.frame = CGRect(x: (bounds.width - mw) / 2, y: retryButton.frame.maxY + 6, width: mw, height: 52)
@@ -159,7 +169,14 @@ final class ComicTileView: UIView {
         }
         backgroundColor = image == nil ? .comicHolder : .clear
         retryButton.isHidden = image != nil || !failed
-        if image == nil && !failed { spinner.startAnimating() } else { spinner.stopAnimating() }
+        let loading = image == nil && !failed
+        if loading { spinner.startAnimating() } else { spinner.stopAnimating() }
+        if loading {
+            placeholderLabel.text = "第 \(page.page + 1) 页 · 加载中…"
+            placeholderLabel.isHidden = false
+        } else {
+            placeholderLabel.isHidden = true
+        }
         // ⭐⭐⭐⭐⭐ 失败原因直接写在格子里（原来只有一枚重试图标）
         messageLabel.text = message
         messageLabel.isHidden = image != nil || message.isEmpty

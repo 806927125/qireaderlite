@@ -12,9 +12,11 @@
  *      + `want` 里 O(n) 逐项比 ⇒ 120Hz 下每帧几百次分配是纯浪费 ⭐⭐⭐
  *
  * 2026-12-14 第二轮（滑动优化）：
- *   ①之二 滑动中攒脏高度，手势结束一次性应用 + 锚点补偿
+ *   ①之二 滑动中只延后锚点以上的脏高度（2026-12-15 修正：锚点及以下立刻应用，
+ *        否则行高卡在 4:3 占位 ⇒ 图居中 ⇒ 页间露出大段底色空白）
  *   ④ 接章只追加尾部行（不整表 reload）
- *   ⑤ layoutTiles 缓存行范围 / 缓冲 1.0~1.5 屏 / status 与 tile show 同值早退
+ *   ⑤ layoutTiles 缓存行范围 / 缓冲 1.0~1.5 屏 / status 与 tile show 同值早退 /
+ *      没图时显示明确的「第 N 页 · 加载中…」占位
  *
  * 跑法：node test/comic-scroll-layout-budget.test.js
  */
@@ -68,23 +70,38 @@ console.log('── ① 比例到手不许再整条 reload ──');
   ok(/private func imageUpdated[\s\S]{0,200}?reload\(\)/.test(mutated), '① 变异：退回每张图 reload ⇒ 上面那条会红');
 }
 
-// ── ①之二 滑动中不应用锚点以上的高度变化（2026-12-14）──────
-console.log('── ①之二 滑动中不应用高度变化 ──');
+// ── ①之二 滑动中只延后锚点以上的高度变化（2026-12-15 修正）────
+console.log('── ①之二 滑动中只延后锚点以上的高度变化 ──');
 {
   const updated = funcBody(strip, 'private func imageUpdated');
   const apply = funcBody(strip, 'private func applyDirtyHeights');
   ok(/scheduleHeightUpdate\(\)/.test(updated),
      '① 图到仍只安排合并调度（真正应用由 applyDirtyHeights 的滑动守卫把关）');
-  ok(/guard !isScrolling else \{ return \}/.test(apply),
-     '① ⭐⭐⭐ 滑动中脏高度先攒着（改 contentSize 才是手指底下跳的元凶）');
+  ok(/private func applyDirtyHeights\(force: Bool = false\)/.test(strip)
+     && /let scrolling = isScrolling && !force/.test(apply),
+     '① ⭐⭐⭐ 滑动中只延后锚点以上：锚点及以下立刻应用（否则行高还是 4:3 ⇒ 图居中 ⇒ 大段底色空白）');
+  ok(/if scrolling, let anchorIndex, i < anchorIndex \{[\s\S]{0,120}?deferred\.insert\(page\)/.test(apply)
+     && /dirtyPages = deferred/.test(apply),
+     '① ⭐⭐⭐ 锚点以上（已经滑出视口）才攒着，等手势结束一次性应用');
+  ok(!/guard !isScrolling else \{ return \}/.test(apply),
+     '① ⭐⭐⭐ 不许再一刀切：整段滑动期间都不应用高度（2026-12-14 的旧实现就是这样出空白的）');
+  ok(/if !scrolling, let anchor, let anchorIndex = rows\.firstIndex\(of: anchor\.row\)/.test(apply),
+     '① ⭐⭐ 只有手势结束时才回写锚点偏移（滑动中锚点以上没动，不需要改 offset）');
+  ok(/func scrollViewDidScroll\(_ scrollView: UIScrollView\) \{[\s\S]{0,260}?if !dirtyPages\.isEmpty \{ applyDirtyHeights\(\) \}[\s\S]{0,80}?layoutTiles\(\)/.test(strip),
+     '① ⭐⭐⭐ scrollViewDidScroll 先把重新进入锚点以下的脏高度补上再排格子（往回滑不闪空白）');
+  ok(/func seek\(_ page: ComicPage\) \{[\s\S]{0,120}?applyDirtyHeights\(force: true\)/.test(strip),
+     '① ⭐⭐ seek 之前强制应用所有脏高度（跳页后不能停在占位高度）');
   ok(/func scrollViewDidEndDragging\(_ scrollView: UIScrollView, willDecelerate decelerate: Bool\)/.test(strip)
      && /func scrollViewDidEndDecelerating\(_ scrollView: UIScrollView\)/.test(strip),
      '① ⭐⭐⭐ 补上 endDragging / endDecelerating');
-  ok(/private func settle\(\)[\s\S]{0,300}?applyDirtyHeights\(\)/.test(strip),
-     '① ⭐⭐⭐ 手势结束一次性应用（带锚点补偿）');
-  const mNoDefer = apply.replace('guard !isScrolling else { return }', '');
-  ok(!/guard !isScrolling else \{ return \}/.test(mNoDefer),
-     '① 变异：滑动中也应用高度 ⇒ 上面那条会红');
+  ok(/private func settle\(\)[\s\S]{0,300}?applyDirtyHeights\(force: true\)[\s\S]{0,120}?prefetch\(force: true\)/.test(strip),
+     '① ⭐⭐⭐ 手势结束一次性应用剩下的（带锚点补偿）并恢复满额预取');
+  const mDeferAll = apply.replace('if scrolling, let anchorIndex, i < anchorIndex {', 'if scrolling {');
+  ok(!/if scrolling, let anchorIndex, i < anchorIndex \{/.test(mDeferAll),
+     '① 变异：退回「滑动中所有脏高度都攒着」⇒ 上面那条会红（真机：空白然后才填上）');
+  const mNoScrollApply = strip.replace('if !dirtyPages.isEmpty { applyDirtyHeights() }', '');
+  ok(!/if !dirtyPages\.isEmpty \{ applyDirtyHeights\(\) \}/.test(mNoScrollApply),
+     '① 变异：往回滑不补锚点以下的脏高度 ⇒ 上面那条会红');
 }
 
 // ── ② 预取按可见窗口去重 ────────────────────────────────────────
@@ -149,17 +166,30 @@ console.log('── ⑤ 每帧 tile 去重 ──');
      '⑤ ⭐⭐⭐ status 状态没变就不更新');
   ok(/if self\.page == page, image != nil, imageView\.image === image \{ return \}/.test(stage),
      '⑤ ⭐⭐⭐ ComicTileView.show 同一性早退');
+  ok(/private let placeholderLabel = UILabel\(\)/.test(stage)
+     && /placeholderLabel\.text = "第 \\\(page\.page \+ 1\) 页 · 加载中…"/.test(stage),
+     '⑤ ⭐⭐⭐ 没图时是明确占位（第 N 页 · 加载中…），不是一块空白');
+  ok(/if loading \{[\s\S]{0,160}?placeholderLabel\.isHidden = false[\s\S]{0,120}?\} else \{[\s\S]{0,80}?placeholderLabel\.isHidden = true/.test(stage),
+     '⑤ ⭐⭐ 图片一到就收起占位文案（不盖在图上）');
+  ok(/comicHolder = UIColor\.dynamic\(light: UIColor\(hex: 0x14142B, alpha: 0\.08\)/.test(stage),
+     '⑤ ⭐ 占位底色加深（原来的 0.05 和背景几乎同色 ⇒ 看起来就是留白）');
   const mNoRange = strip.replace('if let last = lastLayoutRange, last.first == first, last.last == end { return }', '');
   ok(!/if let last = lastLayoutRange, last\.first == first, last\.last == end \{ return \}/.test(mNoRange),
      '⑤ 变异：每帧都重跑 tile 布局 ⇒ 上面那条会红');
+  const mNoPlaceholder = stage.replace(/placeholderLabel\.isHidden = false/, 'placeholderLabel.isHidden = true');
+  ok(!/placeholderLabel\.isHidden = false/.test(mNoPlaceholder),
+     '⑤ 变异：占位格不留文案 ⇒ 上面那条会红（又是一块空白）');
 }
 
 // ── ⑥ vendor 纪律：改动要登记在头注释 ────────────────────────────
 console.log('── ⑥ vendor 纪律 ──');
 {
+  const rawStage = read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStage.swift');
   ok(/与上游的 diff/.test(raw), '⑥ 头注释还写着「与上游的 diff」');
   ok(/2026-12-12 掉帧修复/.test(raw), '⑥ ⭐ 上一轮的改动还在 diff 里（否则下次对上游会冲掉）');
   ok(/2026-12-14 滑动优化/.test(raw), '⑥ ⭐⭐⭐ 这一轮的 5 条改动登记在 diff 里');
+  ok(/2026-12-15 空白修复/.test(raw) && /2026-12-15 占位明确化/.test(rawStage),
+     '⑥ ⭐⭐⭐ 2026-12-15 的空白修复登记在 diff 里');
 }
 
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);

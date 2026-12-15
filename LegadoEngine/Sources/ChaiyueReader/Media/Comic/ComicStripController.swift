@@ -25,6 +25,12 @@
 //      · 接章只追加尾部行（rows/tops/heights + applySize），不再整表 reload
 //      · layoutTiles 缓存行范围（没变不重跑）、缓冲 1.0~1.5 屏、status 仅状态/尺寸变化时更新、
 //        ComicTileView.show 同一性早退
+//   ⑥ ⭐⭐⭐ **2026-12-15 空白修复**（真机：「中间出现空白，然后才加载出来」）⭐⭐⭐
+//      · 上一轮滑动中把**所有**脏高度都攒到手势结束 ⇒ 预取/滑入的页比例早就知道了、图也解码好了，
+//        行高却还是 4:3 占位 ⇒ `.scaleAspectFit` 把图居中、上下留出大段底色（和背景同色）
+//        ⇒ 现在滑动中只延后**锚点以上**（已滑过、看不见）的高度变化；锚点及以下立刻应用
+//      · 滑动中 `scrollViewDidScroll` 顺手把重新进入锚点以下范围的脏高度应用掉
+//      · 占位格加「第 N 页 · 加载中…」文案 + 加深占位底色 ⇒ 没图时是明确占位，不再像一块空白
 import UIKit
 
 /// 条漫：所有已取到的章节首尾相接排成一条，只为视口附近的图创建视图；整条一起缩放
@@ -166,6 +172,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         pendingReload = false
         lastPrefetchRange = nil   // ⭐ 行集合变了 ⇒ 预取的「可见范围」缓存作废 ⭐⭐⭐
         lastLayoutRange = nil
+        dirtyPages.removeAll()    // 刚按最新比例重排过 ⇒ 旧的脏高度不用再应用
         let anchor = captureAnchor()
         buildRows()
         measure()
@@ -380,24 +387,30 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     /// ⭐⭐⭐ **增量**把标脏页的新高度并进版面 ⭐⭐⭐
     ///   ⚠️ 不重建 `rows`（行数没变）⇒ 省掉每张图一次 `buildRows` + 全量 `measure` 的数组分配
     ///   ⚠️ 锚点照旧用 `captureAnchor`/`setOffset` ⇒ 画面不跳（脏行在视口上方时才真的需要它）⭐⭐⭐
-    private func applyDirtyHeights() {
+    ///   ⭐⭐⭐ **滑动中只延后锚点以上**（2026-12-15）：`anchor` 以上的行已经滑出视口，
+    ///   改它们的高度会顶动整个视口 ⇒ 攒到手势结束补偿；锚点及以下的行（正在滑入/预取的页）
+    ///   必须立刻应用 ⇒ 否则比例早就到手、图也解码好了，行高却还是 4:3 占位
+    ///   ⇒ `.scaleAspectFit` 把图居中 ⇒ 页与页之间露出大段和背景同色的空白（真机反馈）⭐⭐⭐
+    private func applyDirtyHeights(force: Bool = false) {
         guard !dirtyPages.isEmpty, width > 0, !rows.isEmpty else { dirtyPages.removeAll(); return }
-        // ⭐⭐⭐ **滑动中不应用高度**（2026-12-14）：contentSize 在手指底下变就是一顿一顿的元凶
-        //   ⇒ 脏高度先攒着，手指离开（endDragging/endDecelerating）再一次性应用 + 锚点补偿 ⭐⭐⭐
-        guard !isScrolling else { return }
-        let dirty = dirtyPages
-        dirtyPages.removeAll()
-        // ⚠️ `Row` 是 enum（没有 `.page` 成员）⇒ 高度在第一遍就存下来，别回头再算 ⭐⭐⭐
+        let scrolling = isScrolling && !force
+        let anchor = captureAnchor()
+        let anchorIndex = anchor.flatMap { rows.firstIndex(of: $0.row) }
+        var deferred: Set<ComicPage> = []
         var updates: [(index: Int, height: CGFloat)] = []
-        for page in dirty {
+        for page in dirtyPages {
             guard let i = rows.firstIndex(of: .image(page)) else { continue }
+            if scrolling, let anchorIndex, i < anchorIndex {
+                deferred.insert(page)
+                continue
+            }
             let h = (width * (model.images.aspect(page) ?? Self.placeholderAspect)).rounded()
             guard abs(h - heights[i]) > 0.5 else { continue }
             updates.append((i, h))
         }
+        dirtyPages = deferred
         guard !updates.isEmpty else { return }
         let indices = updates.map(\.index)
-        let anchor = captureAnchor()
         for u in updates { heights[u.index] = u.height }
         var y: CGFloat = 0
         for i in 0..<rows.count { tops[i] = y; y += heights[i] }
@@ -405,7 +418,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         applySize()
         lastLayoutRange = nil
         // ⚠️ 只有脏行在**视口上方**时偏移才需要回写（否则画面会跳）；下面的行变化不影响当前视口 ⭐⭐⭐
-        if let anchor, let anchorIndex = rows.firstIndex(of: anchor.row),
+        if !scrolling, let anchor, let anchorIndex = rows.firstIndex(of: anchor.row),
            indices.contains(where: { $0 < anchorIndex }) {
             let target = tops[anchorIndex] + anchor.fraction * heights[anchorIndex] - anchor.gap
             setOffset(target * scroll.zoomScale)
@@ -414,6 +427,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     }
 
     func seek(_ page: ComicPage) {
+        if !dirtyPages.isEmpty { applyDirtyHeights(force: true) }
         guard (lower...upper).contains(page.chapter), let index = rows.firstIndex(of: .image(page)) else {
             model.jump(chapter: page.chapter, page: page.page)
             return
@@ -485,7 +499,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
 
     /// 手势结束：把滑动中攒下的高度一次性应用（带锚点补偿），并恢复满额预取
     private func settle() {
-        if !dirtyPages.isEmpty { applyDirtyHeights() }
+        if !dirtyPages.isEmpty { applyDirtyHeights(force: true) }
         prefetch(force: true)
     }
 
@@ -503,6 +517,8 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard restored else { return }
+        // 往回滑时，之前攒在锚点以上的脏行会重新进入视口范围 ⇒ 先补上高度再排格子
+        if !dirtyPages.isEmpty { applyDirtyHeights() }
         layoutTiles()
         extendIfNeeded()
         lastOffset = scrollView.contentOffset.y
