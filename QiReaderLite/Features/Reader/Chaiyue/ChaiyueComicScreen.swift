@@ -53,32 +53,11 @@ struct ChaiyueComicScreen: View {
     var body: some View {
         ZStack {
             if let host, let launch = host.app.media {
-                // ⭐⭐⭐⭐⭐ **柴阅的漫画阅读界面本体** ⭐⭐⭐⭐⭐
-                //   · `ComicReaderScreen` = 柴阅 `App/Sources/Media/Comic/ComicReaderScreen.swift` 原版 ⭐⭐⭐
-                //   · `.environment(host.app)` = 柴阅的 `@Environment(AppModel.self)` ⭐⭐⭐
-                ComicReaderScreen(launch: launch)
-                    .environment(host.app)
-                    // ⭐⭐⭐ **漫画左缘右滑返回 = 宿主接管**（2026-12-15 用户：「漫画左滑返回白屏闪一下，返回不了」）⭐⭐⭐
-                    //   录屏逐帧取证：包内 edge 装在跟着跟手位移的内容视图上 ⇒ 内容一右移触点就离开
-                    //   它自己的左缘判定区 ⇒ 每次都在 ~35pt 处被取消 ⇒ 到不了阈值 ⇒ 退不出去 ⭐⭐⭐
-                    //   ⇒ 包内 edge 关掉（hostEdgeBack），改由下面这个装在**不动的祖先视图**上的边缘手势接管 ⭐⭐⭐
-                    .hostEdgeBack()
-                    // ⭐⭐⭐ 菜单开着也认左缘返回（包内原版左缘返回就不看菜单；用户录屏里菜单正是开着的）⭐⭐⭐
-                    //   浏览器 sheet / 加书架 alert 盖在上面时由探针的 presentedViewController 判定让路 ⭐⭐⭐
-                    .comicEdgeSwipeBack { host.app.closeMedia() }
+                comicReader(host: host, launch: launch)
             } else if let errorText {
                 failure(errorText)
             } else {
-                // ⭐⭐⭐ **准备阶段：透明底 + 封面摆在原位**（详情页留在下面）⭐⭐⭐
-                Color.clear.ignoresSafeArea()
-                    .overlay {
-                        if let origin {
-                            CoverImage(url: book.cleanCover, width: origin.width, height: origin.height)
-                                .position(x: origin.midX, y: origin.midY)
-                        } else {
-                            ProgressView().tint(.white)
-                        }
-                    }
+                preparing
             }
         }
         .task { prepare() }
@@ -127,6 +106,39 @@ struct ChaiyueComicScreen: View {
                     .padding(.top, 54)
             }
         }
+    }
+
+    // MARK: - 阅读界面本体
+
+    /// ⭐⭐⭐⭐⭐ **柴阅的漫画阅读界面本体** ⭐⭐⭐⭐⭐
+    ///   · `ComicReaderScreen` = 柴阅 `App/Sources/Media/Comic/ComicReaderScreen.swift` 原版 ⭐⭐⭐
+    ///   · `.environment(host.app)` = 柴阅的 `@Environment(AppModel.self)` ⭐⭐⭐
+    /// ⚠️ 单独拆出来：body 里再串这条 modifier 链会让 Swift 类型检查超时（build875 CI 实锤）⭐⭐⭐
+    @ViewBuilder
+    private func comicReader(host: ChaiyueReaderHost, launch: MediaLaunch) -> some View {
+        ComicReaderScreen(launch: launch)
+            .environment(host.app)
+            // ⭐⭐⭐ **漫画左缘右滑返回 = 宿主接管**（2026-12-15 用户：「漫画左滑返回白屏闪一下，返回不了」）⭐⭐⭐
+            //   录屏逐帧取证：包内 edge 装在跟着跟手位移的内容视图上 ⇒ 内容一右移触点就离开
+            //   它自己的左缘判定区 ⇒ 每次都在 ~35pt 处被取消 ⇒ 到不了阈值 ⇒ 退不出去 ⭐⭐⭐
+            //   ⇒ 包内 edge 关掉（hostEdgeBack），改由下面这个装在**不动的祖先视图**上的边缘手势接管 ⭐⭐⭐
+            .hostEdgeBack()
+            // ⭐⭐⭐ 菜单开着也认左缘返回（包内原版左缘返回就不看菜单；用户录屏里菜单正是开着的）⭐⭐⭐
+            //   浏览器 sheet / 加书架 alert 盖在上面时由探针的 presentedViewController 判定让路 ⭐⭐⭐
+            .comicEdgeSwipeBack { host.app.closeMedia() }
+    }
+
+    /// ⭐⭐⭐ **准备阶段：透明底 + 封面摆在原位**（详情页留在下面）⭐⭐⭐
+    private var preparing: some View {
+        Color.clear.ignoresSafeArea()
+            .overlay {
+                if let origin {
+                    CoverImage(url: book.cleanCover, width: origin.width, height: origin.height)
+                        .position(x: origin.midX, y: origin.midY)
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
     }
 
     // MARK: - 准备
