@@ -38,6 +38,8 @@
 //      · 页 → 行号改用 `rowIndexByPage` 字典（buildRows 重建 / appendChapter 追加）
 //        ⇒ applyDirtyHeights / seek 不再逐页 `rows.firstIndex(of:)` O(n) 线性扫
 //      · tops 只从**最小变更行**起做后缀重算（前面的行 tops 没变，不白算）
+//   ⑧ ⭐⭐⭐ **2026-12-15 左缘返回交给宿主**：包内 edge 禁用时不再挂 `pan.require(toFail: edge)`
+//      （宿主把边缘手势装在不动的祖先视图上 ⇒ 不被跟手位移取消；详见 ComicStage diff ⑥）⭐⭐⭐
 import UIKit
 
 /// 条漫：所有已取到的章节首尾相接排成一条，只为视口附近的图创建视图；整条一起缩放
@@ -93,7 +95,8 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         scroll.scrollsToTop = false
         scroll.addSubview(canvas)
         view.addSubview(scroll)
-        scroll.panGestureRecognizer.require(toFail: edge)
+        // ⭐⭐⭐ 包内 edge 被宿主接管关掉时不挂失败依赖（2026-12-15）：别让页内 pan 等一个禁用的手势 ⭐⭐⭐
+        if edge.isEnabled { scroll.panGestureRecognizer.require(toFail: edge) }
 
         doubleTap.numberOfTapsRequired = 2
         doubleTap.addTarget(self, action: #selector(handleDoubleTap(_:)))

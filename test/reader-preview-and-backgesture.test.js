@@ -160,15 +160,47 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   const callRe = /\.readerSwipeUpBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible\)/;
   ok(callRe.test(reader),
      '③ ⭐⭐⭐ 文字阅读器：菜单显示 **或** 朗读条在场 ⇒ 都不挂热区（2026-12-15 用户确认：文字阅读器要上滑返回）');
-  // ⭐⭐⭐ 2026-12-15：漫画**不挂宿主手势**（包内 ComicStageController 已有原版左缘返回 ⇒ 双边缘手势会打架）
-  ok(!callRe.test(comic) && !/readerSwipeUpBack|readerEdgeSwipeBack/.test(comic),
-     '③ ⭐⭐⭐ 漫画阅读页不挂宿主返回手势（包内原版左缘返回已在 ⇒ 不许两套手势打架）');
+  // ⭐⭐⭐ 2026-12-15：漫画**不挂文字那套上滑**（用户确认文字要上滑、漫画要左缘右滑）
+  ok(!callRe.test(comic) && !/readerSwipeUpBack/.test(comic),
+     '③ ⭐⭐⭐ 漫画阅读页不挂文字阅读器的上滑返回（漫画要左缘右滑）');
   ok(/let edge = UIScreenEdgePanGestureRecognizer\(\)/.test(read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStage.swift')),
-     '③ ⭐⭐⭐ 漫画包内的原版左缘返回还在（ComicStageController.edge）');
+     '③ ⭐⭐⭐ 漫画包内的原版左缘手势代码还在（ComicStageController.edge，只是可被宿主关掉）');
+  // ⭐⭐⭐ 2026-12-15 用户：「漫画左滑返回白屏闪一下，返回不了」
+  //   录屏逐帧取证：包内 edge 装在跟手位移的内容视图上 ⇒ ~35pt 即被取消 ⇒ 到不了阈值 ⇒ 退不出去
+  //   ⇒ 包内 edge 关掉 + 宿主把边缘手势装在不动的祖先视图上 + 松手走已验证的 closeMedia 收摊
+  ok(/\.hostEdgeBack\(\)/.test(comic) && /\.comicEdgeSwipeBack \{ host\.app\.closeMedia\(\) \}/.test(comic),
+     '③ ⭐⭐⭐ 漫画左缘返回 = 包内 edge 关掉 + 宿主边缘手势接管 + 松手走 closeMedia 已验证收摊');
+  ok(/public func hostEdgeBack\(_ enabled: Bool = true\) -> ComicReaderScreen/.test(comicScreen)
+     && /edgeEnabled: !usesHostEdgeBack/.test(comicScreen),
+     '③ ⭐⭐⭐ 包内提供 hostEdgeBack() 开关并把 edgeEnabled 传进阅读区（init 签名不变）');
+  const stageSrc = read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStage.swift');
+  ok(/controller\.edge\.isEnabled = edgeEnabled/.test(stageSrc),
+     '③ ⭐⭐⭐ ComicStage 在 viewDidLoad 前落 edge.isEnabled（页内 pan 不挂在禁用 gesture 的失败依赖上）');
+  ok(/if edge\.isEnabled \{ scroll\.panGestureRecognizer\.require\(toFail: edge\) \}/.test(read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStripController.swift'))
+     && /if edge\.isEnabled \{ pan\.require\(toFail: edge\) \}/.test(read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicPagerController.swift')),
+     '③ ⭐⭐⭐ 条漫/翻页的 pan 失败依赖只在包内 edge 启用时挂');
+  ok(/while let next = host\.superview, next !== window \{ host = next \}/.test(comic)
+     && /edge\.edges = \.left/.test(comic),
+     '③ ⭐⭐⭐ 宿主边缘手势装在窗口之下最顶层祖先视图（不跟手移动 ⇒ 位移不再取消手势）');
+  ok(/if dx > 96 \|\| velocity > 700 \{/.test(comic),
+     '③ ⭐⭐⭐ 松手双重判定：右滑够远 **或** 快甩（包内 32% 屏宽的阈值太苛 ⇒ 短甩退不出去）');
+  ok(/override func hitTest\(_ point: CGPoint, with event: UIEvent\?\) -> UIView\? \{ nil \}/.test(comic),
+     '③ ⭐⭐⭐ 探针不吃点按（hitTest nil ⇒ 不抢翻页/点按呼出菜单）');
+  const mNoHostEdge = comic.split('.hostEdgeBack()').join('');
+  ok(!/\.hostEdgeBack\(\)/.test(mNoHostEdge),
+     '③ 变异：不关包内 edge（= 手势被位移取消的旧写法）⇒ 会被上面那条抓住');
+  const mNoEdgeRoute = comic.split('.comicEdgeSwipeBack { host.app.closeMedia() }').join('');
+  ok(!/\.comicEdgeSwipeBack \{ host\.app\.closeMedia\(\) \}/.test(mNoEdgeRoute),
+     '③ 变异：摘掉宿主边缘手势接线（= 退不出去的旧写法）⇒ 会被上面那条抓住');
+  const mReq = read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStripController.swift')
+      .replace('if edge.isEnabled { scroll.panGestureRecognizer.require(toFail: edge) }',
+               'scroll.panGestureRecognizer.require(toFail: edge)');
+  ok(!/if edge\.isEnabled \{ scroll\.panGestureRecognizer\.require\(toFail: edge\) \}/.test(mReq),
+     '③ 变异：把失败依赖挂回禁用 gesture ⇒ 会被上面那条抓住');
   const mComicBack = comic.replace('ComicReaderScreen(launch: launch)',
       'ComicReaderScreen(launch: launch)\n                    .readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible) { host.app.closeMedia() }');
   ok(callRe.test(mComicBack),
-     '③ 变异：给漫画挂回宿主手势（双手势打架）⇒ 会被上面「漫画不挂」那条抓住');
+     '③ 变异：给漫画挂回文字上滑（手势方向错）⇒ 会被上面「漫画不挂上滑」那条抓住');
   ok(!/readerSwipeUpBack[\s\S]{0,60}?host\?\./.test(reader),
      '③ ⭐⭐⭐ 不许写 host?.（if let 之后 host 非可选 ⇒ 编译错）');
   const m3 = reader.replace('.readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible)', '');

@@ -9,6 +9,12 @@
 //      （模块改名，与本仓库其它 vendor 文件一致）⭐⭐⭐
 //   ② 整文件包进 `#if os(iOS)`（漫画阅读器用满 UIKit ⇒ macOS/Linux 编不到 ⇒ 与本仓库其它 iOS 界面件一致）⭐⭐⭐
 //   ③ `MediaKindStyle.swift` 里 `BookMediaKind` 的三个成员升 public（宿主要用「漫画」角标与「开始看漫画」文案）⭐⭐⭐
+//   ④ ⭐⭐⭐ **2026-12-15 左缘返回交给宿主**（用户：「漫画左滑返回白屏闪一下，返回不了」）⭐⭐⭐
+//      录屏逐帧取证：包内 edge 装在**跟着手指位移的内容视图**上 ⇒ 内容一右移，触点就离开它自己的
+//      左缘判定区 ⇒ 手势每次都在 ~35pt 处被取消 ⇒ 永远到不了阈值 ⇒ 退不出去；
+//      且录屏实测拖边时整页压暗、松手白闪 ⇒ 包内跟手的 scale/clip/底衬变换一并停用 ⭐⭐⭐
+//      ⇒ 新增 `hostEdgeBack()`：置位后**禁用包内 edge**（左缘返回改由宿主装在不动的祖先视图上，
+//        见 ChaiyueComicScreen.readerEdgeSwipeBack）⇒ 手势不再被位移取消、也不再播包内跟手变换 ⭐⭐⭐
 import ChaiyueModels
 import SwiftUI
 
@@ -26,6 +32,17 @@ public struct ComicReaderScreen: View {
         self.launch = launch
     }
 
+    /// ⭐⭐⭐ **左缘返回交给宿主**（2026-12-15）：置位后禁用包内 edge 与包内跟手变换，
+    ///   左缘右滑由宿主的 `readerEdgeSwipeBack` 接管（手势装在不动的祖先视图上 ⇒ 不被位移取消）⭐⭐⭐
+    public var usesHostEdgeBack: Bool = false
+
+    /// ⭐⭐⭐ 以 modifier 形式置位（保持 `public init(launch:)` 签名不变 ⇒ 门禁/宿主调用点不破）⭐⭐⭐
+    public func hostEdgeBack(_ enabled: Bool = true) -> ComicReaderScreen {
+        var copy = self
+        copy.usesHostEdgeBack = enabled
+        return copy
+    }
+
     @State private var model: ComicModel?
     @State private var progress: CGFloat = 0
     @State private var flight: CGRect?
@@ -41,12 +58,14 @@ public struct ComicReaderScreen: View {
     public var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let pulled = min(1, drag / max(size.width, 1))
+            // ⭐⭐⭐ 宿主接管左缘返回时不播包内跟手变换（录屏实测它会压暗/白闪）⭐⭐⭐
+            let pulled = usesHostEdgeBack ? 0 : min(1, drag / max(size.width, 1))
             ZStack {
                 Color.black.opacity(0.42 * progress * (1 - pulled))
                     .allowsHitTesting(false)
                 if let model {
                     ComicContent(model: model, insets: insets, close: close,
+                                 edgeEnabled: !usesHostEdgeBack,
                                  onEdgeDrag: { drag = $0 },
                                  onEdgeEnd: { dx, velocity in edgeEnded(dx, velocity, width: size.width) },
                                  setBrightness: setBrightness)
@@ -54,9 +73,9 @@ public struct ComicReaderScreen: View {
                         // ⭐⭐⭐⭐⭐ **半径为 0 时不加遮罩**（2026-12-08 用户：「漫画滑动掉帧」）
                         //   ⇒ 全屏遮罩 = 每帧一次全屏离屏渲染 ⇒ 滑动必掉帧
                         //   ⇒ 只在真的拖边（圆角出现）时才付这个成本 ⭐⭐⭐
-                        .modifier(ClipRadius(radius: 44 * min(1, drag / 60)))
+                        .modifier(ClipRadius(radius: 44 * min(1, (usesHostEdgeBack ? 0 : drag) / 60)))
                         .scaleEffect(1 - 0.08 * pulled)
-                        .offset(x: drag)
+                        .offset(x: usesHostEdgeBack ? 0 : drag)
                         .modifier(ComicFlight(progress: progress, origin: flight, size: size, book: launch.book))
                         .allowsHitTesting(progress >= 1 && !closing)
                 }
@@ -177,6 +196,8 @@ private struct ComicContent: View {
     @Bindable var model: ComicModel
     let insets: EdgeInsets
     let close: () -> Void
+    /// ⭐⭐⭐ 包内左缘手势开关（宿主接管左缘返回时为 false ⇒ 两套边缘手势不打架）⭐⭐⭐
+    let edgeEnabled: Bool
     let onEdgeDrag: (CGFloat) -> Void
     let onEdgeEnd: (CGFloat, CGFloat) -> Void
     let setBrightness: (Double) -> Void
@@ -187,7 +208,8 @@ private struct ComicContent: View {
         ZStack {
             Tok.bg
             if model.isReady {
-                ComicStage(model: model, mode: model.mode, onCenterTap: toggleMenu, onEdgeDrag: onEdgeDrag, onEdgeEnd: onEdgeEnd)
+                ComicStage(model: model, mode: model.mode, edgeEnabled: edgeEnabled,
+                           onCenterTap: toggleMenu, onEdgeDrag: onEdgeDrag, onEdgeEnd: onEdgeEnd)
                     .id("\(model.mode.rawValue)-\(model.generation)")
                     .transition(.opacity)
             } else {

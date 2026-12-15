@@ -9,6 +9,8 @@
 //      （模块改名，与本仓库其它 vendor 文件一致）⭐⭐⭐
 //   ② 整文件包进 `#if os(iOS)`（漫画阅读器用满 UIKit ⇒ macOS/Linux 编不到 ⇒ 与本仓库其它 iOS 界面件一致）⭐⭐⭐
 //   ③ `MediaKindStyle.swift` 里 `BookMediaKind` 的三个成员升 public（宿主要用「漫画」角标与「开始看漫画」文案）⭐⭐⭐
+//   ④ ⭐⭐⭐ **2026-12-15 左缘返回交给宿主**：包内 edge 禁用时不再挂 `pan.require(toFail: edge)`
+//      （宿主把边缘手势装在不动的祖先视图上 ⇒ 不被跟手位移取消；详见 ComicStage diff ⑥）⭐⭐⭐
 import UIKit
 
 /// 翻页：单页居中，左右拖动跟手，手感参数与正文平移翻页一致
@@ -35,7 +37,8 @@ final class ComicPagerController: ComicStageController {
         view.addGestureRecognizer(tap)
         pan.addTarget(self, action: #selector(handlePan(_:)))
         pan.delegate = self
-        pan.require(toFail: edge)
+        // ⭐⭐⭐ 包内 edge 被宿主接管关掉时不挂失败依赖（2026-12-15）：别让翻页 pan 等一个禁用的手势 ⭐⭐⭐
+        if edge.isEnabled { pan.require(toFail: edge) }
         view.addGestureRecognizer(pan)
         for page in [neighborView, currentView] {
             page.frame = view.bounds

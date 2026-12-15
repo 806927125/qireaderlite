@@ -15,6 +15,9 @@
 //      ⇒ 现在：**滑动中直接贴图（不动画）**，停下来时才淡入（保留柴阅的观感）⭐⭐⭐
 //   ⑤ ⭐⭐⭐ **2026-12-15 占位明确化**：没图时除了转圈再显示「第 N 页 · 加载中…」，
 //      占位底色加深一点 ⇒ 不再像一块和背景同色的空白（真机反馈「中间出现空白」）⭐⭐⭐
+//   ⑥ ⭐⭐⭐ **2026-12-15 包内左缘手势可关**（用户：「漫画左滑返回白屏闪一下，返回不了」）⭐⭐⭐
+//      包内 edge 装在跟着跟手位移的内容视图上 ⇒ 内容右移后触点离开它自己的左缘判定区 ⇒ 手势被取消
+//      ⇒ 宿主接管左缘返回时（`ComicReaderScreen.hostEdgeBack()`）把 `edge.isEnabled` 置 false ⭐⭐⭐
 import SwiftUI
 import UIKit
 
@@ -87,6 +90,8 @@ class ComicStageController: UIViewController, UIGestureRecognizerDelegate {
 struct ComicStage: UIViewControllerRepresentable {
     let model: ComicModel
     let mode: ComicMode
+    /// ⭐⭐⭐ 包内左缘手势开关（2026-12-15）：宿主接管左缘返回时置 false ⇒ 不与宿主边缘手势打架 ⭐⭐⭐
+    var edgeEnabled: Bool = true
     let onCenterTap: () -> Void
     let onEdgeDrag: (CGFloat) -> Void
     let onEdgeEnd: (CGFloat, CGFloat) -> Void
@@ -98,6 +103,8 @@ struct ComicStage: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: ComicStageController, context: Context) {
+        // ⭐⭐⭐ 在 viewDidLoad 之前落开关 ⇒ 页内 pan 的 require(toFail: edge) 不会挂在一个已禁用的手势上 ⭐⭐⭐
+        controller.edge.isEnabled = edgeEnabled
         controller.onCenterTap = onCenterTap
         controller.onEdgeDrag = onEdgeDrag
         controller.onEdgeEnd = onEdgeEnd

@@ -32,6 +32,11 @@ struct ChaiyueComicScreen: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
+    /// ⭐⭐⭐ **漫画层的外观档**（2026-12-15 用户：「左滑返回白屏闪一下」）⭐⭐⭐
+    ///   漫画包在 fullScreenCover 里；若不指定 colorScheme，呈现容器会按系统默认（浅色=白底）⇒
+    ///   左缘拖动内容右移时露出**白色容器底** ⇒ 白屏闪一下 ⭐⭐⭐
+    ///   ⇒ 与文字阅读器同款：按 appearance 施加 ⇒ 深色档容器为深色 ⇒ 拖边露出的不再是白底 ⭐⭐⭐
+    @AppStorage("appearance") private var appearance: String = "system"
 
     /// 宿主对象（造柴阅的 `AppModel` + 镜像书架/书源/目录）
     @State private var host: ChaiyueReaderHost?
@@ -53,9 +58,14 @@ struct ChaiyueComicScreen: View {
                 //   · `.environment(host.app)` = 柴阅的 `@Environment(AppModel.self)` ⭐⭐⭐
                 ComicReaderScreen(launch: launch)
                     .environment(host.app)
-                    // ⭐⭐⭐ **漫画不挂宿主返回手势**（2026-12-15 用户：「改回原版的左滑返回」）：
-                    //   包内 ComicStageController 本来就有原版左缘右滑返回（UIScreenEdgePanGestureRecognizer）
-                    //   ⇒ 再挂一个宿主手势会变成两套边缘手势打架 ⇒ 只留包内原版 ⭐⭐⭐
+                    // ⭐⭐⭐ **漫画左缘右滑返回 = 宿主接管**（2026-12-15 用户：「漫画左滑返回白屏闪一下，返回不了」）⭐⭐⭐
+                    //   录屏逐帧取证：包内 edge 装在跟着跟手位移的内容视图上 ⇒ 内容一右移触点就离开
+                    //   它自己的左缘判定区 ⇒ 每次都在 ~35pt 处被取消 ⇒ 到不了阈值 ⇒ 退不出去 ⭐⭐⭐
+                    //   ⇒ 包内 edge 关掉（hostEdgeBack），改由下面这个装在**不动的祖先视图**上的边缘手势接管 ⭐⭐⭐
+                    .hostEdgeBack()
+                    // ⭐⭐⭐ 菜单开着也认左缘返回（包内原版左缘返回就不看菜单；用户录屏里菜单正是开着的）⭐⭐⭐
+                    //   浏览器 sheet / 加书架 alert 盖在上面时由探针的 presentedViewController 判定让路 ⭐⭐⭐
+                    .comicEdgeSwipeBack { host.app.closeMedia() }
             } else if let errorText {
                 failure(errorText)
             } else {
@@ -90,6 +100,8 @@ struct ChaiyueComicScreen: View {
         .onChange(of: host?.app.media) { _, newValue in
             if newValue == nil, host != nil { close() }
         }
+        // ⭐⭐⭐ **漫画层外观**（2026-12-15）：深色档 ⇒ fullScreenCover 容器为深色 ⇒ 左缘拖边不露白底 ⭐⭐⭐
+        .preferredColorScheme(appearance == "light" ? .light : .dark)
         // ⭐⭐⭐⭐⭐ **退出时问「是否加入书架」**（2026-12-10 用户要求）⭐⭐⭐⭐⭐
         .alert("加入书架", isPresented: $pendingAddToShelf) {
             Button("加入书架") {
@@ -208,5 +220,160 @@ struct ChaiyueComicScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
+    }
+}
+
+// MARK: - ⭐⭐⭐⭐⭐ **漫画「左缘右滑返回」**（2026-12-15 用户：「漫画左滑返回白屏闪一下，返回不了」）⭐⭐⭐⭐⭐
+//
+// ⚠️ **为什么不用包内那个 edge**：包内 `ComicStageController.edge` 装在阅读内容视图上，
+//   而跟手时整块内容被 `.offset(x: drag)` 往右挪 ⇒ 触点相对手势视图往左出界 ⇒
+//   UIScreenEdgePan 在 ~35pt 处就被取消（录屏逐帧实测：位移到 35pt 即弹回、永远到不了阈值）⭐⭐⭐
+//
+// ⭐⭐⭐ **正解**：手势装到**窗口之下最顶层的祖先视图**（不跟手移动）⇒ 位移不再取消手势；
+//   跟手只做 35% 阻尼平移 + 「松手返回」提示，**不做 scale/clip/底衬变换**（录屏里压暗/白闪的来源）⭐⭐⭐
+//   松手双重判定：右滑超过 96pt **或** 快甩（>700pt/s）⇒ 走宿主已验证的 closeMedia 收摊路径 ⭐⭐⭐
+struct ComicEdgeSwipeBackModifier: ViewModifier {
+    var onBack: () -> Void
+
+    @State private var dragX: CGFloat = 0
+    @State private var active = false
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: active ? dragX * 0.35 : 0)
+            .overlay(alignment: .leading) {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("松手返回")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Color.black.opacity(0.55), in: Capsule())
+                .padding(.leading, 16)
+                .opacity(active ? min(1, max(0.2, dragX / 50)) : 0)
+                .allowsHitTesting(false)
+            }
+            .background(
+                ComicEdgeBackProbe { x in
+                    if !active { active = true }
+                    dragX = x
+                } onEnd: { dx, velocity in
+                    if dx > 96 || velocity > 700 {
+                        withAnimation(.snappy) {
+                            active = false
+                            dragX = 0
+                        }
+                        onBack()
+                    } else {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            active = false
+                            dragX = 0
+                        }
+                    }
+                }
+            )
+    }
+}
+
+/// ⭐⭐⭐ 边缘手势探针：不吃任何点按（hitTest 返回 nil），只借它的窗口把
+///   `UIScreenEdgePanGestureRecognizer` 装到窗口之下最顶层的祖先视图上 ⭐⭐⭐
+private struct ComicEdgeBackProbe: UIViewRepresentable {
+    var onDrag: (CGFloat) -> Void
+    var onEnd: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.coordinator = context.coordinator
+        context.coordinator.probe = view
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) {
+        context.coordinator.onDrag = onDrag
+        context.coordinator.onEnd = onEnd
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onDrag: (CGFloat) -> Void = { _ in }
+        var onEnd: (CGFloat, CGFloat) -> Void = { _, _ in }
+        weak var probe: ProbeView?
+        private let edge = UIScreenEdgePanGestureRecognizer()
+        private var installed = false
+
+        fileprivate func installIfNeeded() {
+            guard !installed, let probe, let window = probe.window else { return }
+            var host: UIView = probe
+            while let next = host.superview, next !== window { host = next }
+            edge.edges = .left
+            edge.delegate = self
+            edge.addTarget(self, action: #selector(handleEdge(_:)))
+            host.addGestureRecognizer(edge)
+            installed = true
+        }
+
+        /// ⭐ 离开窗口就摘掉（漫画收摊后不留悬空手势在共享祖先视图上）
+        fileprivate func uninstall() {
+            guard installed else { return }
+            edge.view?.removeGestureRecognizer(edge)
+            installed = false
+        }
+
+        @objc private func handleEdge(_ recognizer: UIScreenEdgePanGestureRecognizer) {
+            let dx = max(0, recognizer.translation(in: nil).x)
+            switch recognizer.state {
+            case .began, .changed:
+                onDrag(dx)
+            case .ended:
+                onEnd(dx, recognizer.velocity(in: nil).x)
+            case .cancelled, .failed:
+                onEnd(dx, -1)
+            default:
+                break
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            // ⭐ 从探针沿 responder 链找宿主 VC：上面盖着浏览器 sheet / 加书架 alert ⇒ 不抢边缘 ⭐⭐⭐
+            var responder: UIResponder? = probe
+            while let r = responder {
+                if let vc = r as? UIViewController {
+                    return vc.presentedViewController == nil
+                }
+                responder = r.next
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            // 只在屏幕左缘「返回」优先：页内 pan（条漫滚动/翻页拖动）等边缘判定；
+            // 手指在页中间起手 ⇒ 边缘手势立刻失败 ⇒ 滚动/翻页不受影响 ⭐⭐⭐
+            otherGestureRecognizer is UIPanGestureRecognizer
+        }
+    }
+
+    final class ProbeView: UIView {
+        fileprivate weak var coordinator: Coordinator?
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil {
+                coordinator?.uninstall()
+            } else {
+                coordinator?.installIfNeeded()
+            }
+        }
+    }
+}
+
+extension View {
+    /// ⭐⭐⭐ 漫画「左缘右滑返回」（从屏幕左缘往右滑 ⇒ 走宿主收摊路径退出）
+    func comicEdgeSwipeBack(onBack: @escaping () -> Void) -> some View {
+        modifier(ComicEdgeSwipeBackModifier(onBack: onBack))
     }
 }

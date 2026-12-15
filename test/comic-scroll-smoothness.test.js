@@ -132,8 +132,8 @@ console.log('\n── ④ 掉帧元凶：全屏遮罩 + 大图上屏 ──');
   ok(/if radius > 0\.5 \{[\s\S]{0,200}?clipShape\(RoundedRectangle/.test(clipRadius)
      && /\} else \{[\s\S]{0,120}?content\s*\n\s*\}/.test(clipRadius),
      '④ ⭐⭐⭐ 半径为 0 时**完全不加遮罩**（观感一样、成本归零）');
-  ok(/\.modifier\(ClipRadius\(radius: 44 \* min\(1, drag \/ 60\)\)\)/.test(comicScreen),
-     '④ ⭐⭐⭐ 漫画外层那层全屏遮罩改成按需');
+  ok(/\.modifier\(ClipRadius\(radius: 44 \* min\(1, \(usesHostEdgeBack \? 0 : drag\) \/ 60\)\)\)/.test(comicScreen),
+     '④ ⭐⭐⭐ 漫画外层那层全屏遮罩改成按需（宿主接管左缘返回时恒 0 ⇒ 不付离屏成本）');
   ok(/\.modifier\(ClipRadius\(radius: radius\)\)/.test(comicScreen),
      '④ ⭐⭐⭐ 漫画开书动画那层遮罩改成按需');
   ok(/\.modifier\(ClipRadius\(radius: origin == nil \? 0 : 40 \* \(1 - p\) \/ max\(scale, 0\.01\)\)\)/.test(readerContainer),
