@@ -170,6 +170,8 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   //   ⇒ 包内 edge 关掉 + 宿主把边缘手势装在不动的祖先视图上 + 松手走已验证的 closeMedia 收摊
   ok(/\.hostEdgeBack\(\)/.test(comic) && /\.comicEdgeSwipeBack \{ host\.app\.closeMedia\(\) \}/.test(comic),
      '③ ⭐⭐⭐ 漫画左缘返回 = 包内 edge 关掉 + 宿主边缘手势接管 + 松手走 closeMedia 已验证收摊');
+  ok(/\.hostEdgeBack\(\)\s*\n\s*\.environment\(host\.app\)/.test(comic),
+     '③ ⭐⭐⭐ hostEdgeBack() 串在 .environment 之前（之后类型已是 some View ⇒ 没有该成员，build876 实锤）');
   ok(/public func hostEdgeBack\(_ enabled: Bool = true\) -> ComicReaderScreen/.test(comicScreen)
      && /edgeEnabled: !usesHostEdgeBack/.test(comicScreen),
      '③ ⭐⭐⭐ 包内提供 hostEdgeBack() 开关并把 edgeEnabled 传进阅读区（init 签名不变）');
