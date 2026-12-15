@@ -142,7 +142,7 @@ final class ComicPagerController: ComicStageController {
         if page.page > 0, let src = model.source(ComicPage(chapter: page.chapter, page: page.page - 1)) {
             list.append((ComicPage(chapter: page.chapter, page: page.page - 1), src))
         }
-        model.images.want(list)
+        model.images.want(list, hotCount: 1)
     }
 
     /// 只看已取到的章，不触发加载

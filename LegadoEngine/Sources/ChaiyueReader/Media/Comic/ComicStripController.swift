@@ -16,6 +16,15 @@
 //        ⇒ 现在：**标脏 + 合并到下一次 runloop + 增量**（不重建 `rows`；脏行在视口上方才回写锚点）⭐⭐⭐
 //      · **预取按可见窗口去重**：以前 `scrollViewDidScroll` **每帧**都重建 3 个数组 + O(n) 逐项比
 //        ⇒ 现在：可见行范围没变就**直接跳过**（120Hz 下每帧几百次分配是纯浪费）⭐⭐⭐
+//   ⑤ ⭐⭐⭐ **2026-12-14 滑动优化**（用户确认的方案，5 条）⭐⭐⭐：
+//      · 滑动中（isTracking/isDecelerating）**不应用高度变化**：脏高度攒到 endDragging/endDecelerating
+//        一次性应用 + 锚点补偿；页图比例持久化（ComicImageStore/ChapterStore）⇒ 重开不用 4:3 占位
+//      · 预取：滑动中只看 3 页、静止 12 页；可见页 .userInitiated / look-ahead .utility；
+//        want 时 cancel 并移出不在新列表的 tasks（token 防止旧任务覆盖新任务）
+//      · 单图上限 24MP → 10MP；高宽比 ≥ 4 的超长图解码串行（ComicLongImageGate，最多 1 路）
+//      · 接章只追加尾部行（rows/tops/heights + applySize），不再整表 reload
+//      · layoutTiles 缓存行范围（没变不重跑）、缓冲 1.0~1.5 屏、status 仅状态/尺寸变化时更新、
+//        ComicTileView.show 同一性早退
 import UIKit
 
 /// 条漫：所有已取到的章节首尾相接排成一条，只为视口附近的图创建视图；整条一起缩放
@@ -46,6 +55,8 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     private var heightUpdateScheduled = false
     /// ⭐⭐⭐ **上次预取时的可见行范围**（没变就不重建队列）⭐⭐⭐
     private var lastPrefetchRange: (first: Int, last: Int)?
+    /// ⭐⭐⭐ **上次 tile 布局的行范围**（范围没变就不重跑 layoutTiles）⭐⭐⭐
+    private var lastLayoutRange: (first: Int, last: Int)?
     /// ⭐⭐⭐ **用户正在滑吗**（滑动中不做淡入 / 不做重动画）⭐⭐⭐
     private var isScrolling: Bool { scroll.isTracking || scroll.isDecelerating }
     private let doubleTap = UITapGestureRecognizer()
@@ -154,6 +165,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         }
         pendingReload = false
         lastPrefetchRange = nil   // ⭐ 行集合变了 ⇒ 预取的「可见范围」缓存作废 ⭐⭐⭐
+        lastLayoutRange = nil
         let anchor = captureAnchor()
         buildRows()
         measure()
@@ -197,18 +209,25 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     // MARK: - 可见格子
 
     private func layoutTiles() {
-        guard let first = rowIndex(at: viewTop - viewHeight * 0.5) else {
+        guard let first = rowIndex(at: viewTop - viewHeight) else {
+            lastLayoutRange = nil
             tiles.values.forEach(recycle)
             tiles.removeAll()
             statuses.values.forEach { $0.removeFromSuperview() }
             statuses.removeAll()
             return
         }
-        let bottom = viewTop + viewHeight * 1.5
+        // 缓冲扩到 1.0~1.5 屏：手指滑得快时下一张图已经在屏外备好
+        let bottom = viewTop + viewHeight * 2.5
+        var end = first
+        while end < rows.count, tops[end] < bottom { end += 1 }
+        // ⭐⭐⭐ **范围没变就不重跑**：帧只依赖 tops/heights，行范围没变时逐行重设是纯浪费 ⭐⭐⭐
+        if let last = lastLayoutRange, last.first == first, last.last == end { return }
+        lastLayoutRange = (first, end)
         var index = first
         var keepPages: Set<ComicPage> = []
         var keepStatus: Set<Int> = []
-        while index < rows.count, tops[index] < bottom {
+        while index < end {
             let frame = CGRect(x: 0, y: tops[index], width: width, height: heights[index])
             switch rows[index] {
             case .image(let page):
@@ -218,7 +237,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
             case .status(let chapter):
                 keepStatus.insert(chapter)
                 let status = statuses[chapter] ?? makeStatus(chapter)
-                status.frame = frame
+                if status.frame != frame { status.frame = frame }
                 status.show(model.chapters[chapter])
             }
             index += 1
@@ -266,6 +285,12 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     private func chapterChanged(_ chapter: Int) {
         if model.sources(chapter) != nil {
             if chapter == model.neighbor(upper, 1) {
+                // ⭐⭐⭐ **接章不整表 reload**（2026-12-14）：只把新章的行追加到尾部
+                //   ⇒ 行号/锚点/底部 status 行都保留 ⇒ 手指底下不会重排整条 ⭐⭐⭐
+                if appendChapter(chapter) {
+                    prefetch(force: true)
+                    return
+                }
                 upper = chapter
             } else if chapter == model.neighbor(lower, -1) {
                 lower = chapter
@@ -279,12 +304,64 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         prefetch(force: true)
     }
 
+    /// 新章接在尾部：拿掉该章的 status 行，追加图片行与新的 status 行，只量新增行
+    private func appendChapter(_ chapter: Int) -> Bool {
+        guard width > 0, !rows.isEmpty, !scroll.isZooming, !scroll.isZoomBouncing,
+              let sources = model.sources(chapter), !sources.isEmpty else { return false }
+        // 只有「尾部确实接在这章之前」才允许追加（防止行序错位）
+        switch rows.last {
+        case .status(let waiting)?:
+            guard waiting == chapter else { return false }
+        case .image(let last)?:
+            guard last.chapter == upper else { return false }
+        case nil:
+            return false
+        }
+        if case .status(chapter)? = rows.last {
+            rows.removeLast()
+            tops.removeLast()
+            heights.removeLast()
+            total -= Self.statusHeight
+        }
+        var newRows: [Row] = sources.indices.map { .image(ComicPage(chapter: chapter, page: $0)) }
+        if let next = model.neighbor(chapter, 1), model.chapters[next] != nil, model.sources(next) == nil {
+            newRows.append(.status(next))
+        }
+        var y = total
+        var newTops: [CGFloat] = []
+        var newHeights: [CGFloat] = []
+        newTops.reserveCapacity(newRows.count)
+        newHeights.reserveCapacity(newRows.count)
+        for row in newRows {
+            let height: CGFloat
+            switch row {
+            case .image(let page): height = (width * (model.images.aspect(page) ?? Self.placeholderAspect)).rounded()
+            case .status: height = Self.statusHeight
+            }
+            newTops.append(y)
+            newHeights.append(height)
+            y += height
+        }
+        rows += newRows
+        tops += newTops
+        heights += newHeights
+        total = y
+        upper = chapter
+        lastPrefetchRange = nil
+        lastLayoutRange = nil
+        applySize()
+        layoutTiles()
+        return true
+    }
+
     private func imageUpdated(_ page: ComicPage) {
         // ⚠️ 以前这里先 `rows.firstIndex(of:)`（O(n) 线性扫）才拿得到行号 ⇒ 现在只在真要重排时才查 ⭐⭐⭐
         // ⚠️ 同上：滑动中直接贴图，停下来才淡入 ⭐⭐⭐
         tiles[page]?.show(page, image: model.images.image(page), failed: model.images.failed(page),
                           message: model.images.failureMessage(page), animated: !isScrolling)
         // ⭐⭐⭐ 比例可能变了 ⇒ **只标脏**（同一帧里到多少张图都只重排一次）⭐⭐⭐
+        // ⚠️ 仍然安排合并调度：滑动中 applyDirtyHeights 会早退（脏高度留着），
+        //   但轻点没拖动（isTracking 一闪而过、不会触发 endDragging）也能在下一次 runloop 应用 ⭐⭐⭐
         dirtyPages.insert(page)
         scheduleHeightUpdate()
     }
@@ -305,6 +382,9 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     ///   ⚠️ 锚点照旧用 `captureAnchor`/`setOffset` ⇒ 画面不跳（脏行在视口上方时才真的需要它）⭐⭐⭐
     private func applyDirtyHeights() {
         guard !dirtyPages.isEmpty, width > 0, !rows.isEmpty else { dirtyPages.removeAll(); return }
+        // ⭐⭐⭐ **滑动中不应用高度**（2026-12-14）：contentSize 在手指底下变就是一顿一顿的元凶
+        //   ⇒ 脏高度先攒着，手指离开（endDragging/endDecelerating）再一次性应用 + 锚点补偿 ⭐⭐⭐
+        guard !isScrolling else { return }
         let dirty = dirtyPages
         dirtyPages.removeAll()
         // ⚠️ `Row` 是 enum（没有 `.page` 成员）⇒ 高度在第一遍就存下来，别回头再算 ⭐⭐⭐
@@ -323,6 +403,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         for i in 0..<rows.count { tops[i] = y; y += heights[i] }
         total = y
         applySize()
+        lastLayoutRange = nil
         // ⚠️ 只有脏行在**视口上方**时偏移才需要回写（否则画面会跳）；下面的行变化不影响当前视口 ⭐⭐⭐
         if let anchor, let anchorIndex = rows.firstIndex(of: anchor.row),
            indices.contains(where: { $0 < anchorIndex }) {
@@ -340,6 +421,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         // 先停住惯性，否则跳转后还会继续滑走
         scroll.setContentOffset(scroll.contentOffset, animated: false)
         setOffset(tops[index] * scroll.zoomScale)
+        lastLayoutRange = nil
         layoutTiles()
         report()
     }
@@ -379,19 +461,32 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         }
         var order = visible
         var ahead = 0
-        // ⭐⭐⭐ **往前多看 12 页**（2026-12-08 用户：「漫画滑动一顿一顿的」）
-        //   ⇒ 版面比例与图片都更早到位 ⇒ 滑动中少改 contentSize、少碰到占位图 ⭐⭐⭐
+        // ⭐⭐⭐ **向前看多远**（2026-12-08 用户：「漫画滑动一顿一顿的」）⭐⭐⭐
+        //   ⇒ 静止时看 12 页：版面比例与图片都更早到位
+        //   ⇒ **滑动中只留 3 页**（2026-12-14）：少排队、少占解码与内存，停下来立刻恢复满额
         //   ⚠️ **并发的下载数不变（还是 3 张）** ⇒ 不给站方加压力，只是队列排得更远 ⭐⭐⭐
-        while index < rows.count, ahead < 12 {
+        let aheadLimit = isScrolling ? 3 : 12
+        while index < rows.count, ahead < aheadLimit {
             if case .image = rows[index] { order.append(index); ahead += 1 }
             index += 1
         }
         order += (max(0, first - 2)..<first).reversed()
+        var hot = 0
+        for i in visible {
+            if case .image = rows[i] { hot += 1 }
+        }
         let list: [(ComicPage, String)] = order.compactMap { i in
             guard case .image(let page) = rows[i], let src = model.source(page) else { return nil }
             return (page, src)
         }
-        model.images.want(list)
+        // 可见页用 .userInitiated，看出去的页用 .utility ⇒ 手指下的图优先
+        model.images.want(list, hotCount: hot)
+    }
+
+    /// 手势结束：把滑动中攒下的高度一次性应用（带锚点补偿），并恢复满额预取
+    private func settle() {
+        if !dirtyPages.isEmpty { applyDirtyHeights() }
+        prefetch(force: true)
     }
 
     private func extendIfNeeded() {
@@ -416,6 +511,16 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         hideMenu()
+        // 开始滑 ⇒ 立刻把预取窗口从 12 页收窄到 3 页（不等可见范围变化）
+        prefetch(force: true)
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { settle() }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        settle()
     }
 
     // MARK: - 缩放

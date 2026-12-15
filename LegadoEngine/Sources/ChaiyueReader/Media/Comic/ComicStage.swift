@@ -145,7 +145,9 @@ final class ComicTileView: UIView {
 
     /// ⭐⭐⭐ **滑动中不淡入**（2026-12-12）⇒ 停下来才淡入 ⭐⭐⭐
     ///   ⚠️ 淡入要每帧重新光栅化一张大图 ⇒ 滑动中不断有图到 ⇒ 一直卡 ⭐⭐⭐
+    ///   ⭐ 同一张图重复 show（比例先到、解码后再到）直接早退（2026-12-14）⭐⭐
     func show(_ page: ComicPage, image: UIImage?, failed: Bool, message: String = "", animated: Bool = true) {
+        if self.page == page, image != nil, imageView.image === image { return }
         let fresh = self.page == page && imageView.image == nil && image != nil
         self.page = page
         if fresh && animated {
@@ -170,6 +172,9 @@ final class ComicStatusView: UIView {
     private let label = UILabel()
     private let button = UIButton(type: .system)
     var onRetry: (() -> Void)?
+    /// 状态没变就不重设（布局每帧都会调 show，改 label/开合动画都是浪费）
+    private var didShow = false
+    private var shown: ComicChapter?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -196,6 +201,9 @@ final class ComicStatusView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     func show(_ state: ComicChapter?) {
+        if didShow, Self.same(shown, state) { return }
+        didShow = true
+        shown = state
         if case .failed(let message) = state {
             spinner.stopAnimating()
             label.text = message
@@ -207,6 +215,21 @@ final class ComicStatusView: UIView {
             button.isHidden = true
         }
         setNeedsLayout()
+    }
+
+    private static func same(_ a: ComicChapter?, _ b: ComicChapter?) -> Bool {
+        switch (a, b) {
+        case (nil, nil):
+            return true
+        case (.loading?, .loading?):
+            return true
+        case (.failed(let x)?, .failed(let y)?):
+            return x == y
+        case (.ready(let x)?, .ready(let y)?):
+            return x == y
+        default:
+            return false
+        }
     }
 
     override func layoutSubviews() {

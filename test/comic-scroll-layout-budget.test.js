@@ -11,6 +11,11 @@
  *   ② **`scrollViewDidScroll` 每帧重建预取**：`report()` → `prefetch()` 每帧分配 3 个数组
  *      + `want` 里 O(n) 逐项比 ⇒ 120Hz 下每帧几百次分配是纯浪费 ⭐⭐⭐
  *
+ * 2026-12-14 第二轮（滑动优化）：
+ *   ①之二 滑动中攒脏高度，手势结束一次性应用 + 锚点补偿
+ *   ④ 接章只追加尾部行（不整表 reload）
+ *   ⑤ layoutTiles 缓存行范围 / 缓冲 1.0~1.5 屏 / status 与 tile show 同值早退
+ *
  * 跑法：node test/comic-scroll-layout-budget.test.js
  */
 const fs = require('fs');
@@ -63,6 +68,25 @@ console.log('── ① 比例到手不许再整条 reload ──');
   ok(/private func imageUpdated[\s\S]{0,200}?reload\(\)/.test(mutated), '① 变异：退回每张图 reload ⇒ 上面那条会红');
 }
 
+// ── ①之二 滑动中不应用锚点以上的高度变化（2026-12-14）──────
+console.log('── ①之二 滑动中不应用高度变化 ──');
+{
+  const updated = funcBody(strip, 'private func imageUpdated');
+  const apply = funcBody(strip, 'private func applyDirtyHeights');
+  ok(/scheduleHeightUpdate\(\)/.test(updated),
+     '① 图到仍只安排合并调度（真正应用由 applyDirtyHeights 的滑动守卫把关）');
+  ok(/guard !isScrolling else \{ return \}/.test(apply),
+     '① ⭐⭐⭐ 滑动中脏高度先攒着（改 contentSize 才是手指底下跳的元凶）');
+  ok(/func scrollViewDidEndDragging\(_ scrollView: UIScrollView, willDecelerate decelerate: Bool\)/.test(strip)
+     && /func scrollViewDidEndDecelerating\(_ scrollView: UIScrollView\)/.test(strip),
+     '① ⭐⭐⭐ 补上 endDragging / endDecelerating');
+  ok(/private func settle\(\)[\s\S]{0,300}?applyDirtyHeights\(\)/.test(strip),
+     '① ⭐⭐⭐ 手势结束一次性应用（带锚点补偿）');
+  const mNoDefer = apply.replace('guard !isScrolling else { return }', '');
+  ok(!/guard !isScrolling else \{ return \}/.test(mNoDefer),
+     '① 变异：滑动中也应用高度 ⇒ 上面那条会红');
+}
+
 // ── ② 预取按可见窗口去重 ────────────────────────────────────────
 console.log('── ② 预取按可见窗口去重 ──');
 {
@@ -90,11 +114,52 @@ console.log('\n── ③ 滑动中不做交叉淡入 ──');
   ok(showCalls >= 2, '③ ⭐⭐⭐ 两个贴图点（新建格子 / 图到手）都要看 isScrolling', '找到 ' + showCalls + ' 处');
 }
 
-// ── ④ vendor 纪律：改动要登记在头注释 ────────────────────────────
-console.log('── ③ vendor 纪律 ──');
+// ── ④ 接章只追加尾部行（2026-12-14）──────────────────────────
+console.log('── ④ 接章不整表 reload ──');
 {
-  ok(/与上游的 diff/.test(raw), '③ 头注释还写着「与上游的 diff」');
-  ok(/2026-12-12 掉帧修复/.test(raw), '③ ⭐ 这次的两处改动登记在 diff 里（否则下次对上游会冲掉）');
+  const append = funcBody(strip, 'private func appendChapter');
+  ok(append.length > 0, '④ 能定位 appendChapter');
+  ok(/rows \+= newRows/.test(append) && /tops \+= newTops/.test(append) && /heights \+= newHeights/.test(append),
+     '④ ⭐⭐⭐ 只在尾部追加 rows/tops/heights（前面行的锚点不动）');
+  ok(/applySize\(\)/.test(append), '④ ⭐⭐⭐ 追加后只更新 contentSize');
+  ok(!/buildRows\(\)/.test(append) && !/measure\(\)/.test(append),
+     '④ ⭐⭐⭐ 不重建整表、不重量全章');
+  ok(/if appendChapter\(chapter\)/.test(strip),
+     '④ ⭐⭐ chapterChanged 优先走追加路径（失败才退回 reload）');
+  ok(/case \.status\(let waiting\)\?[\s\S]{0,120}?waiting == chapter/.test(append)
+     && /case \.status\(chapter\)\? = rows\.last/.test(append),
+     '④ ⭐⭐ 先拿掉该章的底部 status 行再追加（保留底部 status 行语义）');
+  const mNoAppend = strip.replace(/if appendChapter\(chapter\) \{[\s\S]{0,120}?return\n                \}/, '');
+  ok(!/if appendChapter\(chapter\) \{/.test(mNoAppend),
+     '④ 变异：接章退回整表 reload ⇒ 上面那条会红');
+}
+
+// ── ⑤ 每帧 tile 去重 / 缓冲 / status 同值早退（2026-12-14）────
+console.log('── ⑤ 每帧 tile 去重 ──');
+{
+  const stage = stripComments(read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStage.swift'));
+  ok(/private var lastLayoutRange/.test(strip), '⑤ ⭐⭐ 缓存上次 tile 布局的行范围');
+  ok(/if let last = lastLayoutRange, last\.first == first, last\.last == end \{ return \}/.test(strip),
+     '⑤ ⭐⭐⭐ 范围没变就不重跑 layoutTiles');
+  ok(/rowIndex\(at: viewTop - viewHeight\)/.test(strip) && /viewTop \+ viewHeight \* 2\.5/.test(strip),
+     '⑤ ⭐⭐⭐ 缓冲扩到 1.0~1.5 屏');
+  ok(/if status\.frame != frame \{ status\.frame = frame \}/.test(strip),
+     '⑤ ⭐⭐ status 尺寸没变就不重设');
+  ok(/if didShow, Self\.same\(shown, state\) \{ return \}/.test(stage),
+     '⑤ ⭐⭐⭐ status 状态没变就不更新');
+  ok(/if self\.page == page, image != nil, imageView\.image === image \{ return \}/.test(stage),
+     '⑤ ⭐⭐⭐ ComicTileView.show 同一性早退');
+  const mNoRange = strip.replace('if let last = lastLayoutRange, last.first == first, last.last == end { return }', '');
+  ok(!/if let last = lastLayoutRange, last\.first == first, last\.last == end \{ return \}/.test(mNoRange),
+     '⑤ 变异：每帧都重跑 tile 布局 ⇒ 上面那条会红');
+}
+
+// ── ⑥ vendor 纪律：改动要登记在头注释 ────────────────────────────
+console.log('── ⑥ vendor 纪律 ──');
+{
+  ok(/与上游的 diff/.test(raw), '⑥ 头注释还写着「与上游的 diff」');
+  ok(/2026-12-12 掉帧修复/.test(raw), '⑥ ⭐ 上一轮的改动还在 diff 里（否则下次对上游会冲掉）');
+  ok(/2026-12-14 滑动优化/.test(raw), '⑥ ⭐⭐⭐ 这一轮的 5 条改动登记在 diff 里');
 }
 
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);

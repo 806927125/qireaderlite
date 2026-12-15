@@ -182,7 +182,7 @@ const BG_ALLOW = {
   'LegadoEngine/Sources/ChaiyueReader/Shims/TocSheet.swift':
     'detached 任务只调 ChapterStore 的 nonisolated 方法 ⇒ 不碰 @MainActor 状态',
   'LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicModel.swift':
-    'detached 任务只调 nonisolated enum ComicDecoder.decode ⇒ 不碰 @MainActor 状态',
+    'detached 任务只调 nonisolated 的 ComicDecoder / ChapterStore ⇒ 不碰 @MainActor 状态',
   'LegadoEngine/Sources/ChaiyueReader/Shims/FontLibrary.swift':
     'CoreText 回调只调 completion ⇒ 调用方 request 里的闭包体不要求 @MainActor（且 prepare() 无调用点）',
   'LegadoEngine/Sources/ChaiyueReaderKit/ReaderThemeScript.swift':

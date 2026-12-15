@@ -46,6 +46,22 @@ public final class ChapterStore: Sendable {
         try? String(type).write(to: dir.appendingPathComponent("type"), atomically: true, encoding: .utf8)
     }
 
+    // MARK: - 漫画图片比例
+
+    /// 已量到的图片高宽比（`"{章号}#{图号}": 比例`），重开书本时版面不用退回 4:3 占位
+    public func loadAspects(bookUrl: String) -> [String: Double] {
+        let url = directory(for: bookUrl).appendingPathComponent("aspects.json")
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([String: Double].self, from: data)) ?? [:]
+    }
+
+    public func saveAspects(_ aspects: [String: Double], bookUrl: String) {
+        let dir = directory(for: bookUrl)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard let data = try? JSONEncoder().encode(aspects) else { return }
+        try? data.write(to: dir.appendingPathComponent("aspects.json"), options: .atomic)
+    }
+
     // MARK: - 正文
 
     public func content(bookUrl: String, chapter: BookChapter) -> String? {

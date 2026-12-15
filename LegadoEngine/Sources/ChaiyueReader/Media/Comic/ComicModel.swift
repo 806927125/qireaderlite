@@ -221,6 +221,12 @@ final class ComicModel {
 
 /// 按优先级排队取图：最多 3 张同时进行，后台降采样解码，内存按字节数限额
 final class ComicImageStore {
+    private struct Request {
+        let page: ComicPage
+        let src: String
+        let hot: Bool
+    }
+
     private let session: MediaSession
     private let cache = NSCache<NSString, UIImage>()
     private var cachedKeys: Set<ComicPage> = []
@@ -228,9 +234,12 @@ final class ComicImageStore {
     private var aspects: [ComicPage: CGFloat] = [:]
     private var failures: Set<ComicPage> = []
     private var tasks: [ComicPage: Task<Void, Never>] = [:]
-    private var queue: [(ComicPage, String)] = []
+    /// 每个任务的身份 ⇒ 旧任务被取消后即使晚到，也不许清掉/覆盖同页的新任务
+    private var tokens: [ComicPage: UUID] = [:]
+    private var queue: [Request] = []
     /// ⭐⭐⭐ 上一次的请求（用来判断「要不要重建队列」）（2026-12-08）⭐⭐⭐
     private var lastRequest: [(ComicPage, String)] = []
+    private var aspectsSaveTask: Task<Void, Never>?
 
     /// ⭐⭐⭐ **请求列表是否一样**（⚠️ 元组不是 Equatable ⇒ 只能逐项比）
     private func sameRequest(_ a: [(ComicPage, String)], _ b: [(ComicPage, String)]) -> Bool {
@@ -242,6 +251,9 @@ final class ComicImageStore {
     }
     private let limit = 3
 
+    /// 超长图（高宽比 ≥ 4）解码串行，最多 1 张同时进行
+    private static let longAspectRatio: CGFloat = 4
+
     /// 解码目标宽度（像素）
     var pixelWidth: CGFloat = 1290
     var onUpdate: ((ComicPage) -> Void)?
@@ -249,6 +261,12 @@ final class ComicImageStore {
     init(session: MediaSession) {
         self.session = session
         cache.totalCostLimit = 180 * 1024 * 1024
+        // 重开书本时沿用上次量到的比例 ⇒ 版面一上来就是对的，不再先排 4:3 再改
+        for (key, value) in session.service.store.loadAspects(bookUrl: session.book.bookUrl) {
+            let parts = key.split(separator: "#")
+            guard parts.count == 2, let chapter = Int(parts[0]), let page = Int(parts[1]), value > 0 else { continue }
+            aspects[ComicPage(chapter: chapter, page: page)] = CGFloat(value)
+        }
     }
 
     func image(_ page: ComicPage) -> UIImage? {
@@ -258,14 +276,27 @@ final class ComicImageStore {
     func aspect(_ page: ComicPage) -> CGFloat? { aspects[page] }
     func failed(_ page: ComicPage) -> Bool { failures.contains(page) }
 
-    /// 替换等待队列：按传入顺序取，已在进行的不受影响
-    func want(_ list: [(ComicPage, String)]) {
+    /// 替换等待队列：按传入顺序取，`hotCount` 以内的（可见页）用高优先级解码
+    func want(_ list: [(ComicPage, String)], hotCount: Int = 0) {
         // ⚠️⚠️ **条漫每帧都会调 want** ⇒ 请求没变就**别重建队列**（省掉每帧的数组分配与队列替换）⭐⭐⭐
         //   ⚠️⚠️⚠️ **元组不是 Equatable** ⇒ 不能写 list == lastRequest（CI 实锤：binary operator '==' cannot be applied）
         //   ⇒ 自己逐项比 ⭐⭐⭐
         if sameRequest(list, lastRequest) { pump(); return }
         lastRequest = list
-        queue = list.filter { page, _ in tasks[page] == nil && !failures.contains(page) && image(page) == nil }
+        // 滚动中列表会不断变窄：不在新列表里的在途任务直接取消并让位
+        // （旧任务即使晚到，也因 token 不匹配而不会覆盖同页的新任务）
+        let wanted = Set(list.map { $0.0 })
+        let stale = tasks.keys.filter { !wanted.contains($0) }
+        for page in stale {
+            tasks[page]?.cancel()
+            tasks[page] = nil
+            tokens[page] = nil
+        }
+        queue = list.enumerated().compactMap { index, item in
+            let (page, src) = item
+            guard tasks[page] == nil, !failures.contains(page), image(page) == nil else { return nil }
+            return Request(page: page, src: src, hot: index < hotCount)
+        }
         pump()
     }
 
@@ -315,8 +346,11 @@ final class ComicImageStore {
     func retry(_ page: ComicPage, src: String) {
         failures.remove(page)
         diagLock.withLock { failureText[page] = nil }
-        queue.removeAll { $0.0 == page }
-        queue.insert((page, src), at: 0)
+        tasks[page]?.cancel()
+        tasks[page] = nil
+        tokens[page] = nil
+        queue.removeAll { $0.page == page }
+        queue.insert(Request(page: page, src: src, hot: true), at: 0)
         onUpdate?(page)
         pump()
     }
@@ -329,29 +363,45 @@ final class ComicImageStore {
         diagLock.withLock {
             for key in failureText.keys where key.chapter == chapter { failureText.removeValue(forKey: key) }
         }
-        for (page, task) in tasks where page.chapter == chapter { task.cancel() }
-        queue.removeAll { $0.0.chapter == chapter }
+        let stale = tasks.keys.filter { $0.chapter == chapter }
+        for page in stale {
+            tasks[page]?.cancel()
+            tasks[page] = nil
+            tokens[page] = nil
+        }
+        queue.removeAll { $0.page.chapter == chapter }
+        scheduleAspectsSave()
     }
 
     func cancelAll() {
         queue.removeAll()
-        tasks.values.forEach { $0.cancel() }
+        let running = tasks
         tasks.removeAll()
+        tokens.removeAll()
+        running.values.forEach { $0.cancel() }
+        aspectsSaveTask?.cancel()
+        aspectsSaveTask = nil
+        persistAspects()
         onUpdate = nil
     }
 
     private func pump() {
         while tasks.count < limit, !queue.isEmpty {
-            let (page, src) = queue.removeFirst()
-            guard tasks[page] == nil, image(page) == nil else { continue }
-            start(page, src: src)
+            let request = queue.removeFirst()
+            guard tasks[request.page] == nil, image(request.page) == nil else { continue }
+            start(request)
         }
     }
 
-    private func start(_ page: ComicPage, src: String) {
+    private func start(_ request: Request) {
+        let page = request.page
+        let src = request.src
         let width = pixelWidth
         let session = session
-        tasks[page] = Task { [weak self] in
+        let decodePriority: TaskPriority = request.hot ? .userInitiated : .utility
+        let token = UUID()
+        tokens[page] = token
+        tasks[page] = Task(priority: decodePriority) { [weak self] in
             var image: UIImage?
             let began = Date()
             do {
@@ -368,7 +418,7 @@ final class ComicImageStore {
                 //   条漫的版面高度就是按图片比例算的 ⇒ 比例晚一点才知道 ⇒ 滑动中就得改内容高度
                 //   ⇒ UIScrollView 的 contentSize 在手指底下变 ⇒ **一顿一顿** ⭐⭐⭐
                 //   ⇒ 现在：字节一到就报比例（解码还没完）⇒ 滑到那儿之前版面已经对了 ⭐⭐⭐
-                let ratio = await Task.detached(priority: .userInitiated) { ComicDecoder.aspect(of: data) }.value
+                let ratio = await Task.detached(priority: decodePriority) { ComicDecoder.aspect(of: data) }.value
                 if let ratio {
                     await MainActor.run { self?.aspectKnown(page, ratio) }
                 }
@@ -379,11 +429,16 @@ final class ComicImageStore {
                 //   ⇒ 每翻过一页就卡一次（真机录屏实测：55fps 录屏里 22% 的帧画面没变，
                 //     每 ~0.5s 停一次、每次 55~145ms —— 与「每翻一页」的节奏完全对上）⭐⭐⭐
                 //   ⇒ 现在解码与准备都放进 detached ⇒ 全部离开主线程 ⭐⭐⭐
-                image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-                    guard let decoded = ComicDecoder.decode(data, pixelWidth: width) else { return nil }
-                    // ⚠️ 万一系统解不了（返回 nil）⇒ 用原图兜底 ⭐⭐⭐
-                    return decoded.preparingForDisplay() ?? decoded
-                }.value
+                if let ratio, ratio >= Self.longAspectRatio {
+                    // 超长图单独串行（最多 1 张）⇒ 不会几张超长图一起解码把内存打满
+                    image = await ComicLongImageGate.shared.decode(data, pixelWidth: width)
+                } else {
+                    image = await Task.detached(priority: decodePriority) { () -> UIImage? in
+                        guard let decoded = ComicDecoder.decode(data, pixelWidth: width) else { return nil }
+                        // ⚠️ 万一系统解不了（返回 nil）⇒ 用原图兜底 ⭐⭐⭐
+                        return decoded.preparingForDisplay() ?? decoded
+                    }.value
+                }
             } catch {
                 // ⭐⭐⭐⭐⭐ **失败也要记原因**（不然只有「转圈」没有「为什么」）⭐⭐⭐⭐⭐
                 let reason = error.localizedDescription
@@ -395,7 +450,7 @@ final class ComicImageStore {
             }
             // ⚠️⚠️⚠️ **UIKit 只能在主线程动** ⇒ 控制器那边收到回调会设 imageView.image
             //   ⇒ 以前这个回调跑在【后台线程】⇒ 不顺、还可能崩 ⇒ 现在回主线程 ⭐⭐⭐
-            await MainActor.run { self?.finish(page, image: image, cancelled: Task.isCancelled) }
+            await MainActor.run { self?.finish(page, token: token, image: image, cancelled: Task.isCancelled) }
         }
     }
 
@@ -403,10 +458,14 @@ final class ComicImageStore {
     private func aspectKnown(_ page: ComicPage, _ ratio: CGFloat) {
         if let old = aspects[page], abs(old - ratio) < 0.001 { return }
         aspects[page] = ratio
+        scheduleAspectsSave()
         onUpdate?(page)
     }
 
-    private func finish(_ page: ComicPage, image: UIImage?, cancelled: Bool) {
+    private func finish(_ page: ComicPage, token: UUID, image: UIImage?, cancelled: Bool) {
+        // ⚠️ 旧任务晚到：token 已换 ⇒ 既不清新任务，也不覆盖它的结果
+        guard tokens[page] == token else { return }
+        tokens[page] = nil
         tasks[page] = nil
         guard !cancelled else {
             pump()
@@ -417,6 +476,7 @@ final class ComicImageStore {
             cache.setObject(image, forKey: Self.key(page), cost: cost)
             cachedKeys.insert(page)
             aspects[page] = image.size.height / image.size.width
+            scheduleAspectsSave()
         } else {
             failures.insert(page)
         }
@@ -424,8 +484,36 @@ final class ComicImageStore {
         pump()
     }
 
+    /// ⭐⭐⭐ **比例持久化**（2026-12-14）：攒 0.8 秒安静期再写盘，重开书本版面不用先排 4:3 ⭐⭐⭐
+    private func scheduleAspectsSave() {
+        aspectsSaveTask?.cancel()
+        aspectsSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard let self, !Task.isCancelled else { return }
+            self.persistAspects()
+        }
+    }
+
+    private func persistAspects() {
+        let map = Dictionary(uniqueKeysWithValues: aspects.map { ("\($0.key.chapter)#\($0.key.page)", Double($0.value)) })
+        let store = session.service.store
+        let bookUrl = session.book.bookUrl
+        Task.detached(priority: .utility) { store.saveAspects(map, bookUrl: bookUrl) }
+    }
+
     private static func key(_ page: ComicPage) -> NSString {
         "\(page.chapter)#\(page.page)" as NSString
+    }
+}
+
+/// 超长图解码闸：高宽比 ≥ 4 的图依次解码（actor 天然串行）⇒ 最多 1 张同时进行
+actor ComicLongImageGate {
+    static let shared = ComicLongImageGate()
+
+    func decode(_ data: Data, pixelWidth: CGFloat) -> UIImage? {
+        guard !Task.isCancelled else { return nil }
+        guard let decoded = ComicDecoder.decode(data, pixelWidth: pixelWidth) else { return nil }
+        return decoded.preparingForDisplay() ?? decoded
     }
 }
 
@@ -452,7 +540,8 @@ nonisolated enum ComicDecoder {
         let height = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue ?? 0
         guard width > 0, height > 0 else { return UIImage(data: data)?.preparingForDisplay() }
         var scale = min(1, Double(pixelWidth) / width)
-        let maxPixels = 24_000_000.0
+        // 2026-12-14：单图 24MP → 10MP（一张 RGBA 约 40MB），超长图再靠串行闸限 1 路
+        let maxPixels = 10_000_000.0
         if width * height * scale * scale > maxPixels { scale = (maxPixels / (width * height)).squareRoot() }
         let options = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
