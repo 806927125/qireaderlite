@@ -31,6 +31,13 @@
 //        ⇒ 现在滑动中只延后**锚点以上**（已滑过、看不见）的高度变化；锚点及以下立刻应用
 //      · 滑动中 `scrollViewDidScroll` 顺手把重新进入锚点以下范围的脏高度应用掉
 //      · 占位格加「第 N 页 · 加载中…」文案 + 加深占位底色 ⇒ 没图时是明确占位，不再像一块空白
+//   ⑦ ⭐⭐⭐ **2026-12-15 滑动再提速**（用户：「滑动还是不顺畅」，三条主线程减负）⭐⭐⭐
+//      · `scrollViewDidScroll` 只在**往回滑**（offset 变小）时才补脏高度：往下滑时延后行
+//        都在锚点上方、不会回到视口 ⇒ 滑动热路径上少跑一次 applyDirtyHeights；
+//        锚点以下的新脏行仍由 scheduleHeightUpdate 的 runloop 合并通道即时应用（不影响 ⑥）
+//      · 页 → 行号改用 `rowIndexByPage` 字典（buildRows 重建 / appendChapter 追加）
+//        ⇒ applyDirtyHeights / seek 不再逐页 `rows.firstIndex(of:)` O(n) 线性扫
+//      · tops 只从**最小变更行**起做后缀重算（前面的行 tops 没变，不白算）
 import UIKit
 
 /// 条漫：所有已取到的章节首尾相接排成一条，只为视口附近的图创建视图；整条一起缩放
@@ -44,6 +51,8 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     private let scroll = UIScrollView()
     private let canvas = UIView()
     private var rows: [Row] = []
+    /// ⭐⭐⭐ **页 → 行号**（2026-12-15）：applyDirtyHeights/seek 不再逐页 O(n) 扫 rows ⭐⭐⭐
+    private var rowIndexByPage: [ComicPage: Int] = [:]
     private var tops: [CGFloat] = []
     private var heights: [CGFloat] = []
     private var total: CGFloat = 0
@@ -133,6 +142,10 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
             list.append(.status(next))
         }
         rows = list
+        rowIndexByPage = [:]
+        for (i, row) in list.enumerated() {
+            if case .image(let page) = row { rowIndexByPage[page] = i }
+        }
     }
 
     private func measure() {
@@ -349,7 +362,11 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
             newHeights.append(height)
             y += height
         }
+        let base = rows.count
         rows += newRows
+        for (offset, row) in newRows.enumerated() {
+            if case .image(let page) = row { rowIndexByPage[page] = base + offset }
+        }
         tops += newTops
         heights += newHeights
         total = y
@@ -399,7 +416,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         var deferred: Set<ComicPage> = []
         var updates: [(index: Int, height: CGFloat)] = []
         for page in dirtyPages {
-            guard let i = rows.firstIndex(of: .image(page)) else { continue }
+            guard let i = rowIndexByPage[page] else { continue }
             if scrolling, let anchorIndex, i < anchorIndex {
                 deferred.insert(page)
                 continue
@@ -412,8 +429,10 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         guard !updates.isEmpty else { return }
         let indices = updates.map(\.index)
         for u in updates { heights[u.index] = u.height }
-        var y: CGFloat = 0
-        for i in 0..<rows.count { tops[i] = y; y += heights[i] }
+        // ⭐⭐⭐ tops 只从最小变更行起做后缀重算（2026-12-15）：前面的行 tops 没变，不白算 ⭐⭐⭐
+        let firstChanged = indices.min() ?? 0
+        var y: CGFloat = firstChanged > 0 ? tops[firstChanged - 1] + heights[firstChanged - 1] : 0
+        for i in firstChanged..<rows.count { tops[i] = y; y += heights[i] }
         total = y
         applySize()
         lastLayoutRange = nil
@@ -428,7 +447,7 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
 
     func seek(_ page: ComicPage) {
         if !dirtyPages.isEmpty { applyDirtyHeights(force: true) }
-        guard (lower...upper).contains(page.chapter), let index = rows.firstIndex(of: .image(page)) else {
+        guard (lower...upper).contains(page.chapter), let index = rowIndexByPage[page] else {
             model.jump(chapter: page.chapter, page: page.page)
             return
         }
@@ -518,7 +537,10 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard restored else { return }
         // 往回滑时，之前攒在锚点以上的脏行会重新进入视口范围 ⇒ 先补上高度再排格子
-        if !dirtyPages.isEmpty { applyDirtyHeights() }
+        // ⭐⭐⭐ 只在往回滑（offset 变小）时才补（2026-12-15）：往下滑时延后行都在锚点上方、
+        //   不会回到视口 ⇒ 滑动热路径上少跑一次 applyDirtyHeights；
+        //   锚点以下的新脏行仍由 scheduleHeightUpdate 的 runloop 合并通道即时应用 ⭐⭐⭐
+        if !dirtyPages.isEmpty, scrollView.contentOffset.y < lastOffset { applyDirtyHeights() }
         layoutTiles()
         extendIfNeeded()
         lastOffset = scrollView.contentOffset.y

@@ -71,18 +71,18 @@ console.log('\n── ① 开书：封面位置必须真的传到柴阅的 launc
      '① 变异：详情页不传位置 ⇒ 会被上面那条抓住');
 }
 
-console.log('\n── ② 合书：上滑返回必须走柴阅自己的 close() ──');
+console.log('\n── ② 合书：返回手势必须走柴阅自己的 close() ──');
 {
   ok(/public var readerCloseRequest = 0/.test(appModel),
      '② ⭐⭐⭐ AppModel 上有合书请求计数器，且必须 public（宿主侧要写）');
   ok(/\.onChange\(of: app\.readerCloseRequest\) \{ _, _ in close\(\) \}/.test(container),
      '② ⭐⭐⭐ ReaderContainer 收到请求就走自己的 close()（页面缩回封面 + 封面翻回去）');
   ok(/\{ host\.app\.readerCloseRequest \+= 1 \}/.test(reader),
-     '② ⭐⭐⭐ 上滑返回改成请求合书');
+     '② ⭐⭐⭐ 返回手势改成请求合书');
   ok(!/host\.app\.reader = nil/.test(reader),
      '② ⭐⭐⭐ 不许再直接把 app.reader 置 nil（那样阅读器被硬撤掉，没有任何退出动画）');
-  // 手势松手：要退出时不能把页面弹回原位
-  ok(/if up > 96 \|\| predictedUp > 180 \{[\s\S]{0,700}?withAnimation\(\.timingCurve\(0\.5, 0, 0\.2, 1, duration: 0\.72\)\)[\s\S]{0,260}?onBack\(\)/.test(reader),
+  // 手势松手：要退出时不能把页面弹回原位（2026-12-15 起是左缘右滑：dx > 96 || velocity > 700）
+  ok(/if dx > 96 \|\| velocity > 700 \{[\s\S]{0,700}?withAnimation\(\.timingCurve\(0\.5, 0, 0\.2, 1, duration: 0\.72\)\)[\s\S]{0,260}?onBack\(\)/.test(reader),
      '② ⭐⭐⭐ 判定通过时：位移跟着合书动画一起收（不许弹回原位）');
   ok(/\} else \{[\s\S]{0,300}?withAnimation\(\.spring\(response: 0\.28, dampingFraction: 0\.85\)\)/.test(reader),
      '② ⭐⭐ 没到阈值才弹回去（保留原来的手感）');
@@ -109,11 +109,11 @@ console.log('\n── ③ 不许把已有的东西改坏 ──');
      '③ 菜单可见性的同步还在（build422 起）');
   ok(/public var readerSpeechVisible = false/.test(appModel) && /public var readerMenuVisible = false/.test(appModel),
      '③ 两个标志都还在且是 public');
-  ok(/readerSwipeUpBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible\)/.test(reader),
-     '③ 上滑返回的总开关没变（菜单显示 / 朗读条在场 ⇒ 都不挂热区）');
-  ok(/func readerSwipeUpBack\(isEnabled: Bool,/.test(reader),
+  ok(/readerEdgeSwipeBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible\)/.test(reader),
+     '③ 返回手势的总开关没变（菜单显示 / 朗读条在场 ⇒ 都不认边缘）');
+  ok(/func readerEdgeSwipeBack\(isEnabled: Bool,/.test(reader),
      '③ 手势扩展方法签名没变');
-  ok(!/@Environment\(AppModel\.self\)/.test((reader.match(/struct ReaderSwipeUpBackModifier[\s\S]{0,4200}?\n\}/) || [''])[0]),
+  ok(!/@Environment\(AppModel\.self\)/.test((reader.match(/struct ReaderEdgeSwipeBackModifier[\s\S]{0,4200}?\n\}/) || [''])[0]),
      '③ ⭐⭐⭐ 修饰器里仍然【不许】读环境（build425 的闪退教训）');
 }
 

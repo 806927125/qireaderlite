@@ -53,8 +53,9 @@ struct ChaiyueComicScreen: View {
                 //   · `.environment(host.app)` = 柴阅的 `@Environment(AppModel.self)` ⭐⭐⭐
                 ComicReaderScreen(launch: launch)
                     .environment(host.app)
-                    // ⭐⭐⭐⭐⭐ **上滑返回**（2026-12-05 用户：「我说的是上滑返回」）⭐⭐⭐⭐⭐
-                    .readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible) { host.app.closeMedia() }
+                    // ⭐⭐⭐ **漫画不挂宿主返回手势**（2026-12-15 用户：「改回原版的左滑返回」）：
+                    //   包内 ComicStageController 本来就有原版左缘右滑返回（UIScreenEdgePanGestureRecognizer）
+                    //   ⇒ 再挂一个宿主手势会变成两套边缘手势打架 ⇒ 只留包内原版 ⭐⭐⭐
             } else if let errorText {
                 failure(errorText)
             } else {

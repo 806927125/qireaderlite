@@ -87,8 +87,10 @@ console.log('── ①之二 滑动中只延后锚点以上的高度变化 ─�
      '① ⭐⭐⭐ 不许再一刀切：整段滑动期间都不应用高度（2026-12-14 的旧实现就是这样出空白的）');
   ok(/if !scrolling, let anchor, let anchorIndex = rows\.firstIndex\(of: anchor\.row\)/.test(apply),
      '① ⭐⭐ 只有手势结束时才回写锚点偏移（滑动中锚点以上没动，不需要改 offset）');
-  ok(/func scrollViewDidScroll\(_ scrollView: UIScrollView\) \{[\s\S]{0,260}?if !dirtyPages\.isEmpty \{ applyDirtyHeights\(\) \}[\s\S]{0,80}?layoutTiles\(\)/.test(strip),
-     '① ⭐⭐⭐ scrollViewDidScroll 先把重新进入锚点以下的脏高度补上再排格子（往回滑不闪空白）');
+  ok(/func scrollViewDidScroll\(_ scrollView: UIScrollView\) \{[\s\S]{0,600}?if !dirtyPages\.isEmpty, scrollView\.contentOffset\.y < lastOffset \{ applyDirtyHeights\(\) \}[\s\S]{0,80}?layoutTiles\(\)/.test(strip),
+     '① ⭐⭐⭐ scrollViewDidScroll 只在【往回滑】时补脏高度再排格子（往回滑不闪空白；往下滑时延后行都在锚点上方 ⇒ 不白跑）');
+  ok(!/if !dirtyPages\.isEmpty \{ applyDirtyHeights\(\) \}/.test(strip),
+     '① ⭐⭐⭐ 不许退回「每帧只要有脏页就跑 applyDirtyHeights」（2026-12-15 用户：滑动还是不顺畅 ⇒ 往下滑的热路径要省掉这一次）');
   ok(/func seek\(_ page: ComicPage\) \{[\s\S]{0,120}?applyDirtyHeights\(force: true\)/.test(strip),
      '① ⭐⭐ seek 之前强制应用所有脏高度（跳页后不能停在占位高度）');
   ok(/func scrollViewDidEndDragging\(_ scrollView: UIScrollView, willDecelerate decelerate: Bool\)/.test(strip)
@@ -99,9 +101,50 @@ console.log('── ①之二 滑动中只延后锚点以上的高度变化 ─�
   const mDeferAll = apply.replace('if scrolling, let anchorIndex, i < anchorIndex {', 'if scrolling {');
   ok(!/if scrolling, let anchorIndex, i < anchorIndex \{/.test(mDeferAll),
      '① 变异：退回「滑动中所有脏高度都攒着」⇒ 上面那条会红（真机：空白然后才填上）');
-  const mNoScrollApply = strip.replace('if !dirtyPages.isEmpty { applyDirtyHeights() }', '');
-  ok(!/if !dirtyPages\.isEmpty \{ applyDirtyHeights\(\) \}/.test(mNoScrollApply),
+  const mNoScrollApply = strip.replace('if !dirtyPages.isEmpty, scrollView.contentOffset.y < lastOffset { applyDirtyHeights() }', '');
+  ok(!/if !dirtyPages\.isEmpty, scrollView\.contentOffset\.y < lastOffset \{ applyDirtyHeights\(\) \}/.test(mNoScrollApply),
      '① 变异：往回滑不补锚点以下的脏高度 ⇒ 上面那条会红');
+  const mNoDirection = strip.replace('if !dirtyPages.isEmpty, scrollView.contentOffset.y < lastOffset { applyDirtyHeights() }',
+                                     'if !dirtyPages.isEmpty { applyDirtyHeights() }');
+  ok(/if !dirtyPages\.isEmpty \{ applyDirtyHeights\(\) \}/.test(mNoDirection),
+     '① 变异：去掉方向守卫（每帧都跑）⇒ 上面「不许退回」那条会红');
+  const mInsideEarly = apply.replace('let scrolling = isScrolling && !force',
+                                     'let scrolling = isScrolling && !force\n        if scrolling, scrollView.contentOffset.y >= lastOffset { return }');
+  ok(/if scrolling, scrollView\.contentOffset\.y >= lastOffset \{ return \}/.test(mInsideEarly),
+     '① 变异示范：方向早退【不能】放进 applyDirtyHeights 内部（锚点以下的新脏行会永不应用 ⇒ 复发空白 bug）⇒ 守卫只许在 didScroll 调用点');
+  ok(!/contentOffset\.y >= lastOffset \{ return \}/.test(apply),
+     '① ⭐⭐⭐ applyDirtyHeights 内部不许按方向早退（scheduleHeightUpdate 通道要靠它即时应用锚点以下的脏行）');
+}
+
+// ── ①之三 页→行号字典 + tops 后缀重算（2026-12-15 滑动再提速）────
+console.log('── ①之三 页→行号字典 + tops 后缀重算 ──');
+{
+  const apply = funcBody(strip, 'private func applyDirtyHeights');
+  const build = funcBody(strip, 'private func buildRows');
+  const append = funcBody(strip, 'private func appendChapter');
+  ok(/private var rowIndexByPage: \[ComicPage: Int\] = \[:\]/.test(strip),
+     '① ⭐⭐⭐ 有页→行号字典（不再逐脏页 O(n) 扫 rows）');
+  ok(/guard let i = rowIndexByPage\[page\] else \{ continue \}/.test(apply),
+     '① ⭐⭐⭐ applyDirtyHeights 用字典查行号');
+  ok(!/rows\.firstIndex\(of: \.image\(page\)\)/.test(strip),
+     '① ⭐⭐⭐ applyDirtyHeights / seek 不许再逐页 rows.firstIndex(of:) 线性扫');
+  ok(/rowIndexByPage = \[:\]/.test(build) && /if case \.image\(let page\) = row \{ rowIndexByPage\[page\] = i \}/.test(build),
+     '① ⭐⭐⭐ buildRows 重建字典（reload 后行号全变）');
+  ok(/let base = rows\.count/.test(append) && /rowIndexByPage\[page\] = base \+ offset/.test(append),
+     '① ⭐⭐⭐ appendChapter 只追加新章的映射（前面的行号不动）');
+  ok(/let firstChanged = indices\.min\(\) \?\? 0/.test(apply)
+     && /for i in firstChanged\.\.<rows\.count \{ tops\[i\] = y; y \+= heights\[i\] \}/.test(apply),
+     '① ⭐⭐⭐ tops 只从最小变更行起做后缀重算（前面的行 tops 没变，不白算）');
+  ok(!/for i in 0\.\.<rows\.count \{ tops\[i\] = y/.test(apply),
+     '① ⭐⭐ 不许退回整表 tops 重算');
+  const mNoMap = apply.replace('guard let i = rowIndexByPage[page] else { continue }',
+                               'guard let i = rows.firstIndex(of: .image(page)) else { continue }');
+  ok(/rows\.firstIndex\(of: \.image\(page\)\)/.test(mNoMap),
+     '① 变异：退回线性扫 ⇒ 上面那条会红');
+  const mFullTops = apply.replace('for i in firstChanged..<rows.count { tops[i] = y; y += heights[i] }',
+                                  'for i in 0..<rows.count { tops[i] = y; y += heights[i] }');
+  ok(/for i in 0\.\.<rows\.count \{ tops\[i\] = y/.test(mFullTops),
+     '① 变异：退回整表重算 ⇒ 上面那条会红');
 }
 
 // ── ② 预取按可见窗口去重 ────────────────────────────────────────
@@ -190,6 +233,8 @@ console.log('── ⑥ vendor 纪律 ──');
   ok(/2026-12-14 滑动优化/.test(raw), '⑥ ⭐⭐⭐ 这一轮的 5 条改动登记在 diff 里');
   ok(/2026-12-15 空白修复/.test(raw) && /2026-12-15 占位明确化/.test(rawStage),
      '⑥ ⭐⭐⭐ 2026-12-15 的空白修复登记在 diff 里');
+  ok(/2026-12-15 滑动再提速/.test(raw) && /rowIndexByPage/.test(raw.match(/⑦[\s\S]{0,600}?import UIKit/)?.[0] || ''),
+     '⑥ ⭐⭐⭐ 2026-12-15 滑动再提速（方向守卫/字典/后缀重算）登记在 diff 里');
 }
 
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
