@@ -1578,11 +1578,48 @@ final class SourceService {
         return dict["ok"] as? Bool ?? false
     }
 
-    func explore(source: BookSource, kindUrl: String, page: Int = 1) async throws -> [Book] {
+    // MARK: - 发现页书单缓存（第一页）
+
+    /// ⭐⭐⭐⭐⭐ **第一页书单的内存缓存**（2026-12-15 用户：「别的源进去加载很快，唯独这个源很慢」）⭐⭐⭐⭐⭐
+    ///
+    /// NovelHub 这类聚合源的 bookList 是站方 JS **串行 ajax**（子题材组逐词各搜一次再合并）
+    /// ⇒ 第一次加载天然慢（站方服务器决定）⇒ App 侧能做的：**别让用户重复付这笔钱** ⭐⭐⭐
+    /// ⇒ 分类已有 kindsCache（切回访问过的平台秒开）⇒ 书单也照同一套语义缓存第一页 ⭐⭐⭐
+    ///
+    /// 语义（与 kindsCache 一致）：
+    ///   · 键 = kindsCacheKey（源URL|平台|标签|筛选选择）+ 分类URL ⇒ 变量一变键就变 ⇒ 自动失效 ⭐⭐⭐
+    ///   · 只缓存**第一页且非空**（空结果可能是站方临时挂了 ⇒ 不缓存 ⇒ 下次自动重试）⭐⭐⭐
+    ///   · 下拉刷新 force ⇒ 绕过缓存（用户明确要新数据）⭐⭐⭐
+    ///   · 翻页（page > 1）不缓存（追加语义，缓存整段会与「加载更多」状态打架）⭐⭐⭐
+    private static var exploreCache: [String: [Book]] = [:]
+    private static var exploreCacheAt: [String: Date] = [:]
+    private static let exploreCacheTTL: TimeInterval = 30 * 60
+
+    func explore(source: BookSource, kindUrl: String, page: Int = 1, force: Bool = false) async throws -> [Book] {
+        let key = Self.kindsCacheKey(source: source) + "|" + kindUrl
+        if page == 1, !force,
+           let hit = Self.exploreCache[key],
+           let at = Self.exploreCacheAt[key],
+           Date().timeIntervalSince(at) < Self.exploreCacheTTL {
+            return hit
+        }
         let dto: BookListDTO = try await call("explore",
             json(["kindUrl": kindUrl, "page": page]), as: BookListDTO.self, source: source)
         if let e = dto.error, !e.isEmpty { throw ServiceError.engineFailed(e) }
-        return dto.books.map { $0.toBook(origin: source.bookSourceUrl, sourceName: source.name) }
+        let books = dto.books.map { $0.toBook(origin: source.bookSourceUrl, sourceName: source.name) }
+        if page == 1, !books.isEmpty {
+            Self.exploreCache[key] = books
+            Self.exploreCacheAt[key] = Date()
+            // 缓存别无限长（与 kindsCache 同款上限）
+            if Self.exploreCache.count > 24 {
+                let old = Self.exploreCacheAt.min { $0.value < $1.value }
+                if let k = old?.key {
+                    Self.exploreCache.removeValue(forKey: k)
+                    Self.exploreCacheAt.removeValue(forKey: k)
+                }
+            }
+        }
+        return books
     }
 
     /// 诊断一次目录请求：URL / 状态 / 命中数 / 第一条章节的 HTML 都摆出来

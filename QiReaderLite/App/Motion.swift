@@ -51,11 +51,25 @@ enum Motion {
 ///
 /// ⚠️ **只做一次**（@State 记住已经进过场）⇒ 滚回去不会反复重播 ⭐⭐⭐
 /// ⚠️ 全部是图层变换（opacity / offset / scaleEffect）⇒ 不重光栅 ⭐⭐⭐
+///
+/// ⭐⭐⭐⭐⭐ **只有首屏附近的卡片播入场**（2026-12-15 用户：「发现页有时候滑动很卡」）⭐⭐⭐⭐⭐
+///   ⇒ 深处（index ≥ 10）的卡片是**滚动中**才被 LazyVStack 造出来的：
+///     每张都播「缩放 + 位移」⇒ 玻璃卡片（Material/玻璃采样 + compositingGroup）
+///     在动画期间逐帧离屏合成 ⇒ 滚动掉帧 ⭐⭐⭐
+///   ⇒ 深处的卡片直接以最终态出现（滚动中没人盯着看入场）⇒ 滚动零动画开销 ⭐⭐⭐
+///   ⇒ 首屏（前 10 张）的错峰入场**原样保留** ⇒ 打开页面的动画不变 ⭐⭐⭐
 private struct CardAppear: ViewModifier {
     let index: Int
     let rise: CGFloat
     let startScale: CGFloat
-    @State private var shown = false
+    @State private var shown: Bool
+
+    init(index: Int, rise: CGFloat, startScale: CGFloat) {
+        self.index = index
+        self.rise = rise
+        self.startScale = startScale
+        _shown = State(initialValue: index >= 10)
+    }
 
     func body(content: Content) -> some View {
         content

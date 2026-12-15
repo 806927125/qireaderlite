@@ -232,6 +232,9 @@ struct DiscoverView: View {
     private var content: some View {
         // ⚠️⚠️⚠️ **左右留白放在【内容】上，不放 ScrollView 上**（2026-12-06 用户：「下拉的右边方块条不在边缘上」）
         //   ⇒ 放在 ScrollView 上 ⇒ 滚动条被内缩 14pt ⇒ 不贴屏幕边缘 ⭐⭐⭐
+        // ⭐⭐⭐ **置顶集合只算一次**（2026-12-15 滑动卡顿优化）：
+        //   以前每张卡片 / 每个长按菜单都各自 `pinned`（拆字符串 + 建 Set）⇒ 滚动造行时反复白算 ⭐⭐⭐
+        let pin = pinned
         if usable.isEmpty {
             EmptyHint(icon: "safari",
                       title: searchApplied.isEmpty ? "还没有可用的书源" : "没匹配到书源",
@@ -243,10 +246,10 @@ struct DiscoverView: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
                                 GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(Array(usable.enumerated()), id: \.element.id) { i, s in
-                    NavigationLink { zoomDestination(s) } label: { gridCard(s) }
+                    NavigationLink { zoomDestination(s) } label: { gridCard(s, pin: pin) }
                         .buttonStyle(.plain)
                         .matchedTransitionSource(id: s.id, in: zoomNS)
-                        .contextMenu { pinMenu(s) }
+                        .contextMenu { pinMenu(s, pin: pin) }
                         .cardAppear(i)
                 }
             }
@@ -255,10 +258,10 @@ struct DiscoverView: View {
         } else {
             LazyVStack(spacing: 12) {
                 ForEach(Array(usable.enumerated()), id: \.element.id) { i, s in
-                    NavigationLink { zoomDestination(s) } label: { card(s) }
+                    NavigationLink { zoomDestination(s) } label: { card(s, pin: pin) }
                         .buttonStyle(.plain)
                         .matchedTransitionSource(id: s.id, in: zoomNS)
-                        .contextMenu { pinMenu(s) }
+                        .contextMenu { pinMenu(s, pin: pin) }
                         .cardAppear(i)
                 }
             }
@@ -268,12 +271,12 @@ struct DiscoverView: View {
     }
 
     @ViewBuilder
-    private func pinMenu(_ s: BookSource) -> some View {
+    private func pinMenu(_ s: BookSource, pin: Set<String>) -> some View {
         Button {
             togglePin(s.bookSourceUrl)
         } label: {
-            Label(pinned.contains(s.bookSourceUrl) ? "取消置顶" : "置顶",
-                  systemImage: pinned.contains(s.bookSourceUrl) ? "pin.slash" : "pin")
+            Label(pin.contains(s.bookSourceUrl) ? "取消置顶" : "置顶",
+                  systemImage: pin.contains(s.bookSourceUrl) ? "pin.slash" : "pin")
         }
     }
 
@@ -285,7 +288,7 @@ struct DiscoverView: View {
 
     // MARK: - 卡片（截图那套：彩色方图标 + 名字 + 📌 + 分组/站点行 + 箭头）
 
-    private func card(_ s: BookSource) -> some View {
+    private func card(_ s: BookSource, pin: Set<String>) -> some View {
         HStack(spacing: 12) {
             SourceBadge(source: s, size: 46)
 
@@ -295,7 +298,7 @@ struct DiscoverView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
-                    if pinned.contains(s.bookSourceUrl) {
+                    if pin.contains(s.bookSourceUrl) {
                         Image(systemName: "pin.fill")
                             .font(.system(size: 11))
                             .foregroundStyle(Theme.accent)
@@ -329,7 +332,7 @@ struct DiscoverView: View {
         .contentShape(Rectangle())
     }
 
-    private func gridCard(_ s: BookSource) -> some View {
+    private func gridCard(_ s: BookSource, pin: Set<String>) -> some View {
         VStack(spacing: 8) {
             SourceBadge(source: s, size: 46)
             HStack(spacing: 4) {
@@ -337,7 +340,7 @@ struct DiscoverView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
-                if pinned.contains(s.bookSourceUrl) {
+                if pin.contains(s.bookSourceUrl) {
                     Image(systemName: "pin.fill")
                         .font(.system(size: 10))
                         .foregroundStyle(Theme.accent)

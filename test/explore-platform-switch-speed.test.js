@@ -86,6 +86,43 @@ console.log('── ④ 失败时要清空列表（否则错误提示被吞）�
   ok(/catch \{[\s\S]{0,400}?books = \[\]/.test(loadFn), '④ ⭐⭐⭐ 失败分支要清空 books（statusText 只在列表为空时显示）');
 }
 
+console.log('── ⑤ 第一页书单也要缓存（2026-12-15 用户：「唯独这个源很慢」）──');
+{
+  // NovelHub 类聚合源的 bookList 是站方 JS 串行 ajax ⇒ 第一次慢是站方的；
+  // App 侧的保证：重进分类 / 切回访问过的平台【不重复付钱】（与 kindsCache 同一套语义）
+  ok(/private static var exploreCache: \[String: \[Book\]\]/.test(svc), '⑤ 有第一页书单缓存 exploreCache');
+  ok(/let key = Self\.kindsCacheKey\(source: source\) \+ "\|" \+ kindUrl/.test(svc),
+     '⑤ ⭐⭐⭐ 键 = kindsCacheKey + 分类URL（变量一变键就变 ⇒ 自动失效）');
+  ok(/if page == 1, !force,/.test(svc), '⑤ ⭐⭐⭐ 只有第一页、非 force 才走缓存');
+  ok(/if page == 1, !books\.isEmpty \{[\s\S]{0,200}?Self\.exploreCache\[key\] = books/.test(svc),
+     '⑤ ⭐⭐⭐ 只缓存非空结果（空结果可能是站方临时挂了 ⇒ 下次自动重试）');
+  ok(/Self\.exploreCache\.count > 24/.test(svc), '⑤ 缓存有上限（24，与 kindsCache 同款）');
+  const mNoCache = svc.replace('if page == 1, !force,', 'if false,');
+  ok(!/if page == 1, !force,/.test(mNoCache), '⑤ 变异：拆掉缓存命中分支 ⇒ 上面那条会红');
+  // 下拉刷新必须绕过缓存（用户明确要新数据）
+  ok(/\.refreshable \{ await loadBooks\(force: true\) \}/.test(view),
+     '⑤ ⭐⭐⭐ 下拉刷新 force（绕过缓存）');
+  ok(/private func loadBooks\(force: Bool = false\) async/.test(view)
+     && /explore\(source: s, kindUrl: k\.url, page: 1, force: force\)/.test(view),
+     '⑤ ⭐⭐ loadBooks 把 force 传进 explore');
+  const mRefresh = view.replace('.refreshable { await loadBooks(force: true) }',
+                                '.refreshable { await loadBooks() }');
+  ok(!/loadBooks\(force: true\)/.test(mRefresh), '⑤ 变异：下拉刷新退回吃缓存 ⇒ 上面那条会红');
+}
+
+console.log('── ⑥ 发现页滚动：置顶集合只算一次（2026-12-15 滑动卡顿优化）──');
+{
+  const discover = read('QiReaderLite/Features/Explore/DiscoverView.swift');
+  ok(/let pin = pinned/.test(discover), '⑥ content 里只算一次置顶集合');
+  ok(/card\(s, pin: pin\)/.test(discover) && /gridCard\(s, pin: pin\)/.test(discover)
+     && /pinMenu\(s, pin: pin\)/.test(discover), '⑥ 卡片 / 长按菜单都用传下去的集合');
+  const cardFn = (discover.match(/private func card\(_ s: BookSource, pin: Set<String>\)[\s\S]{0,2000}?\n    \}/) || [''])[0];
+  ok(cardFn.length > 0 && !/pinned\.contains/.test(cardFn),
+     '⑥ ⭐⭐⭐ 卡片内部不再各自拆字符串建 Set（滚动造行时反复白算）');
+  const mBack = discover.split('let pin = pinned').join('');
+  ok(!/let pin = pinned/.test(mBack), '⑥ 变异：拆掉一次性计算 ⇒ 上面那条会红');
+}
+
 const NL = String.fromCharCode(10);
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
 process.exit(fail === 0 ? 0 : 1);

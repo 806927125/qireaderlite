@@ -576,7 +576,7 @@ struct ExploreView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Color.clear)
-            .refreshable { await loadBooks() }
+            .refreshable { await loadBooks(force: true) }
             // ⭐⭐⭐ 整块入场：骨架 / 空态 → 列表 那一下整块淡入上浮；换分类重播 ⭐⭐⭐
             .blockAppear(listToken)
         }
@@ -686,7 +686,7 @@ struct ExploreView: View {
         }
     }
 
-    private func loadBooks() async {
+    private func loadBooks(force: Bool = false) async {
         guard let s = current, let k = selected else { return }
         // ⭐⭐⭐ 并发守卫（2026-12-13）：已有一份在跑 ⇒ 记一次「跑完重载」⇒ 不叠加 op ⭐⭐⭐
         if booksLoading {
@@ -699,7 +699,8 @@ struct ExploreView: View {
         page = 1
         reachedEnd = false
         do {
-            let first = try await SourceService.shared.explore(source: s, kindUrl: k.url, page: 1)
+            // ⭐⭐⭐ 第一页有缓存（30 分钟）⇒ 重进分类/切回访问过的平台秒开；下拉刷新 force 绕过 ⭐⭐⭐
+            let first = try await SourceService.shared.explore(source: s, kindUrl: k.url, page: 1, force: force)
             // ⭐⭐⭐ **过期结果不许写回**：await 期间用户可能已切平台/分类 ⇒
             //   旧平台的书单盖掉新状态 = 「切了平台列表还是旧的」⭐⭐⭐
             if selected?.url == k.url, currentSourceUrl == s.bookSourceUrl {
