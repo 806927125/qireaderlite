@@ -97,6 +97,12 @@ struct Book: Codable, Identifiable, Hashable {
         if lower.hasPrefix("data:") || lower.hasPrefix("blob:") || lower.hasPrefix("qireaderlite:") {
             return s
         }
+        // ⭐⭐⭐⭐⭐ **本地文件路径必须原样返回**（2026-12-16 真机「未能打开文件 “%E5%A4%9C…”」）⭐⭐⭐⭐⭐
+        //   本地书 bookUrl = 沙盒**文件路径**（常含中文文件名）⇒ 走下面的 `URL(string:).absoluteString`
+        //   会把中文**百分号编码**（%E5%A4%9C…）⇒ LocalBookStore 拿编码串找文件
+        //   ⇒ 原路径不在、按「编码文件名」回 root 兜底也不在 ⇒ 正文出不来 ⭐⭐⭐
+        //   ⇒ 文件路径不是 URL ⇒ `/` 开头原样返回（相对封面路径同理，下游自己绝对化）⭐⭐⭐
+        if s.hasPrefix("/") { return s }
         // ⭐⭐⭐⭐⭐ **带 `,{…}` 后缀的 URL：先拆 → 绝对化 URL 部分 → 再把后缀拼回去**
         //   ⇒ 不拆就绝对化 ⇒ `URL(string:).absoluteString` 会把 `{` **百分号编码**成 `%7B`
         //   ⇒ 后缀就**废了** ⇒ 后面拆不出请求头 ⇒ 图片请求 403/404 ⇒ **封面全是占位图**

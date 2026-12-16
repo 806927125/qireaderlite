@@ -64,5 +64,44 @@ console.log('\n── ② 所有读文件入口都走 resolvedURL ──');
      '② 变异：EPUB 退回直读绝对路径 ⇒ 会被上面那条抓住');
 }
 
+console.log('\n── ③ 百分号编码的路径：解码后再找一遍（2026-12-16「未能打开文件 “%E5%A4%9C…”」）──');
+{
+  // 根因：宿主 cleanBookUrl 的 URL(string:).absoluteString 把中文文件名编码成 %E5%A4%9C…
+  //   ⇒ 编码串当路径找文件必然找不到 ⇒ resolvedURL 必须解码后再兜一次
+  ok(/if let decoded = bookPath\.removingPercentEncoding, decoded != bookPath/.test(store),
+     '③ ⭐⭐⭐⭐⭐ resolvedURL 有百分号解码兜底（removingPercentEncoding + 变了才走）');
+  ok(/let decodedDirect = URL\(fileURLWithPath: decoded\)/.test(store)
+     && /FileManager\.default\.fileExists\(atPath: decodedDirect\.path\)/.test(store),
+     '③ ⭐⭐⭐ 解码后的原路径先验存在');
+  ok(/root\.appendingPathComponent\(\(decoded as NSString\)\.lastPathComponent\)/.test(store)
+     && /FileManager\.default\.fileExists\(atPath: decodedFallback\.path\)/.test(store),
+     '③ ⭐⭐⭐⭐⭐ 解码后的文件名回 root 兜底（编码串 + 沙盒搬家双重失效也救得回）');
+  const mNoDecode = store.split('bookPath.removingPercentEncoding').join('bookPath');
+  ok(!/removingPercentEncoding, decoded != bookPath/.test(mNoDecode),
+     '③ 变异：去掉解码兜底 ⇒ 会被上面那条抓住（中文文件名本地书又打不开）');
+  const mNoRootDecoded = store.split('root.appendingPathComponent((decoded as NSString).lastPathComponent)').join('decodedDirect');
+  ok(!/root\.appendingPathComponent\(\(decoded as NSString\)\.lastPathComponent\)/.test(mNoRootDecoded),
+     '③ 变异：解码后不回 root 兜底 ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ④ 根修：宿主 normalizeURL 对本地文件路径原样返回 ──');
+{
+  const book = read('QiReaderLite/Core/Book.swift');
+  ok(/if s\.hasPrefix\("\/"\) \{ return s \}/.test(book),
+     '④ ⭐⭐⭐⭐⭐ normalizeURL：/ 开头（文件路径）原样返回，不进 URL(string:) 编码');
+  // 必须在绝对化之前拦下（顺序错了照样被编码）
+  const guardPos = book.indexOf('if s.hasPrefix("/") { return s }');
+  const absPos = book.indexOf('return u.absoluteString');
+  ok(guardPos >= 0 && absPos >= 0 && guardPos < absPos,
+     '④ ⭐⭐⭐ 路径拦截在 u.absoluteString 之前（放后面等于没拦）');
+  const mNoGuard = book.split('if s.hasPrefix("/") { return s }').join('');
+  ok(!/if s\.hasPrefix\("\/"\) \{ return s \}/.test(mNoGuard),
+     '④ 变异：去掉路径拦截 ⇒ 会被上面那条抓住（中文文件名又被编码成 %E5%A4%9C…）');
+  // 适配层仍走 cleanBookUrl（缓存键一致性不许被这次修复破坏）
+  const adapter = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderAdapter.swift');
+  ok(/b\.cleanBookUrl\.isEmpty \? b\.bookUrl : b\.cleanBookUrl/.test(adapter),
+     '④ ⭐⭐ 适配层仍用 cleanBookUrl（修的是 normalizeURL，不是绕开它）');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

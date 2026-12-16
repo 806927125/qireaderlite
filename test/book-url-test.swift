@@ -79,6 +79,17 @@ ok(relNorm.contains("/img/a.jpg"), "⭐ 相对路径 + 后缀：路径部分还�
 // 没有后缀的 URL 不受影响
 ok(Book.normalizeURL("https://x.com/a.jpg") == "https://x.com/a.jpg", "没有后缀的不受影响")
 
+// ⭐⭐⭐⭐⭐ **本地文件路径必须原样返回**（2026-12-16 真机「未能打开文件 “%E5%A4%9C…”」）⭐⭐⭐⭐⭐
+//   本地书 bookUrl = 沙盒文件路径（中文文件名）⇒ URL(string:).absoluteString 把中文百分号编码
+//   ⇒ LocalBookStore 拿编码串找文件找不到 ⇒ 正文出不来 ⇒ / 开头一律原样返回
+print("\n── 6. 本地文件路径：一字不改 ──")
+let localPath = "/var/mobile/Containers/Data/Application/UUID/Documents/LocalBooks/夜无疆（更新至第120章）.epub"
+let n6 = Book.normalizeURL(localPath)
+print("  → \(n6)")
+ok(n6 == localPath, "⭐⭐⭐⭐⭐ 本地书路径原样返回（编码了就找不到文件）")
+ok(!n6.contains("%"), "⭐⭐⭐ 不许出现百分号编码")
+ok(Book.normalizeURL("/img/a b.jpg") == "/img/a b.jpg", "⭐⭐ 带空格的相对路径也原样（下游自己绝对化）")
+
 // 汇总行放最后
 print("\n" + (fail == 0 ? "✅" : "❌") + " 通过 \(pass) / 失败 \(fail)")
 exit(fail == 0 ? 0 : 1)

@@ -49,6 +49,15 @@ public final class LocalBookStore: @unchecked Sendable {
         let name = (bookPath as NSString).lastPathComponent
         let fallback = root.appendingPathComponent(name)
         if FileManager.default.fileExists(atPath: fallback.path) { return fallback }
+        // ⭐⭐⭐⭐⭐ **百分号编码的路径：解码后再找一遍**（2026-12-16 真机「未能打开文件 “%E5%A4%9C…”」）⭐⭐⭐⭐⭐
+        //   宿主的 cleanBookUrl 曾把中文文件名编码成 %E5%A4%9C… ⇒ 旧缓存/旧 loc_book:// 资源地址
+        //   里可能还存着编码串 ⇒ 解码后按「原路径 + root 文件名」再兜一次 ⭐⭐⭐
+        if let decoded = bookPath.removingPercentEncoding, decoded != bookPath {
+            let decodedDirect = URL(fileURLWithPath: decoded)
+            if FileManager.default.fileExists(atPath: decodedDirect.path) { return decodedDirect }
+            let decodedFallback = root.appendingPathComponent((decoded as NSString).lastPathComponent)
+            if FileManager.default.fileExists(atPath: decodedFallback.path) { return decodedFallback }
+        }
         return direct  // 都不在 ⇒ 维持原路径（让上层抛出可读错误，不静默吞）
     }
 
