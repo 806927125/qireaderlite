@@ -579,6 +579,8 @@ struct ExploreView: View {
             .refreshable { await loadBooks(force: true) }
             // ⭐⭐⭐ 整块入场：骨架 / 空态 → 列表 那一下整块淡入上浮；换分类重播 ⭐⭐⭐
             .blockAppear(listToken)
+            // ⭐⭐⭐ 滚动时冻结背景光球（松手无缝续播）⇒ 帧预算全留给滚动 ⭐⭐⭐
+            .motionScrollGate()
         }
     }
 

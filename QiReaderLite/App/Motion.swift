@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Observation
 
 // ══════════════════════════════════════════════════════════════════
 //  ⭐⭐⭐⭐⭐ **动效工具箱**（2026-12-06 用户：「往 app 里多加一些动画效果」· 强度「明显」）⭐⭐⭐⭐⭐
@@ -250,5 +251,55 @@ struct SkeletonCard: View {
         }
         .padding(12)
         .glassCard(cornerRadius: 18)
+    }
+}
+
+// MARK: - ⑤ 滚动闸门（2026-12-16 用户：「动画性能和动画效果给我全部拉满」）
+
+/// ⭐⭐⭐⭐⭐ **滚动闸门**：手指在滚 ⇒ 背景光球/星屑暂停；松手 ⇒ 无缝续播 ⭐⭐⭐⭐⭐
+///
+/// 为什么这样能「效果和性能同时拉满」：
+///   · 空闲时：光球用 TimelineView **满帧率**驱动（ProMotion 上 120fps）⇒ 漂移丝滑到顶
+///   · 滚动时：帧预算本来就紧张，而背景每变一帧，压在上面的**每张玻璃卡片**都要重采样
+///     ⇒ 滚动那一两秒把背景冻结（16s 慢漂移，停 1s 肉眼无感）⇒ 帧预算全留给卡片入场/滚动
+///   · 松手后：TerminalBackdrop 用 driftOffset 补掉暂停的时长 ⇒ 相位**连续**，不会跳一下
+///
+/// ⚠️ 用**计数**不用布尔：书架/发现/榜单可能同时在视图树里（TabView 缓存页），
+///   一个页面滚完另一个还在滚 ⇒ 布尔会被先停的那个提前解锁 ⭐⭐⭐
+/// ⚠️ 只在主线程读写（onScrollPhaseChange / body 都在主线程）⭐⭐⭐
+@Observable
+final class ScrollGate {
+    static let shared = ScrollGate()
+    private init() {}
+    /// 当前正在滚动（交互/减速/回弹）的滚动容器数量
+    var depth = 0
+}
+
+/// 把滚动容器的「滚动阶段」接进 ScrollGate。
+/// ⚠️ onDisappear 必须解除计数：页面在滚动中途被切走（换 tab / push）⇒
+///   不解除的话 depth 永远 > 0 ⇒ 背景永远冻住 ⇒ 动画就真没了 ⭐⭐⭐
+private struct MotionScrollGate: ViewModifier {
+    @State private var engaged = false
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollPhaseChange { _, phase in
+                let active = phase != .idle
+                guard active != engaged else { return }
+                engaged = active
+                ScrollGate.shared.depth += active ? 1 : -1
+            }
+            .onDisappear {
+                guard engaged else { return }
+                engaged = false
+                ScrollGate.shared.depth -= 1
+            }
+    }
+}
+
+extension View {
+    /// 滚动时冻结背景动画（松手无缝续播）—— 主要滚动容器都接上
+    func motionScrollGate() -> some View {
+        modifier(MotionScrollGate())
     }
 }

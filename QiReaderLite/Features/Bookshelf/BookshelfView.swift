@@ -124,6 +124,8 @@ struct BookshelfView: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, 24)
             }
+            // ⭐⭐⭐ 滚动时冻结背景光球（松手无缝续播）⇒ 帧预算全留给滚动 ⭐⭐⭐
+            .motionScrollGate()
         }
         .searchable(text: $search, prompt: "搜书库里的书")
         .toolbar {

@@ -112,6 +112,8 @@ struct DiscoverView: View {
                 searchField
                 content
             }
+            // ⭐⭐⭐ 滚动时冻结背景光球（松手无缝续播）⇒ 帧预算全留给滚动 ⭐⭐⭐
+            .motionScrollGate()
             // ⚠️ 这里【不再】加 .padding(.horizontal) ⇒ 滚动条贴屏幕边缘 ⭐⭐⭐
         }
         .navigationTitle("发现")

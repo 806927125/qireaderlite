@@ -36,23 +36,27 @@ const orb = (theme.match(/private func orb\([\s\S]{0,1800}?\n    \}/) || [''])[0
 
 console.log('\n── ① 背景光球：动画必须还在，但每帧不许重画 ──');
 {
-  ok(/repeatForever/.test(theme) && /withAnimation\(\.easeInOut\(duration: 16\)/.test(theme),
-     '① ⭐⭐⭐ 16 秒的漂移动画**必须保留**（不许为了性能砍动画）');
-  ok(/\.offset\(x: phase == 0 \? 0 : 26/.test(orb) && /\.scaleEffect\(phase == 0 \? 1 : 1\.12\)/.test(orb),
-     '① ⭐⭐⭐ 光球的位移 + 缩放必须还在（动画本体不许动）');
+  // ⭐ 2026-12-16 升级：「动画性能和动画效果全部拉满」⇒ repeatForever 换成
+  //   TimelineView 满帧率余弦驱动 + 滚动闸门（滚动冻结、松手补时续播）⇒ 判据跟着换
+  ok(/TimelineView\(\.animation\(minimumInterval: nil, paused: Motion\.reduceMotion \|\| scrolling\)\)/.test(theme)
+     && /let phase = \(1 - cos\(t \* \.pi \/ 16\)\) \/ 2/.test(theme),
+     '① ⭐⭐⭐ 16 秒的漂移动画**必须保留**（满帧率余弦驱动，不许为了性能砍动画）');
+  ok(/\.offset\(x: CGFloat\(26 \* phase\), y: CGFloat\(22 \* phase\)\)/.test(orb)
+     && /\.scaleEffect\(1 \+ 0\.12 \* CGFloat\(phase\)\)/.test(orb),
+     '① ⭐⭐⭐ 光球的位移 + 缩放必须还在（26/22pt、1→1.12，动画本体不许动）');
   ok(/\.drawingGroup\(\)/.test(orb),
      '① ⭐⭐⭐ 光球要有 drawingGroup（渐变只光栅化一次）');
   // ⚠️ 必须锚定**修饰符那一行**（注释里也写了 .scaleEffect( ⇒ 按 .scaleEffect( 找会先撞到注释）
   const dg = orb.indexOf('.drawingGroup()');
-  const off = orb.indexOf('.offset(x: phase == 0 ? 0 : 26');
-  const sc = orb.indexOf('.scaleEffect(phase == 0 ? 1 : 1.12)');
+  const off = orb.indexOf('.offset(x: CGFloat(26 * phase)');
+  const sc = orb.indexOf('.scaleEffect(1 + 0.12 * CGFloat(phase))');
   ok(dg > 0 && dg < off && dg < sc,
      '① ⭐⭐⭐ drawingGroup 必须在 offset/scaleEffect **之前**（放后面等于没加）',
      'dg=' + dg + ' off=' + off + ' scale=' + sc);
   const m1 = orb.split('.drawingGroup()').join('');
   ok(!/\.drawingGroup\(\)/.test(m1), '① 变异：摘掉 drawingGroup ⇒ 会被上面那条抓住');
-  const m2 = theme.split('repeatForever').join('neverRepeat');
-  ok(!/repeatForever/.test(m2), '① 变异：砍掉漂移动画 ⇒ 会被上面那条抓住');
+  const m2 = theme.replace(/TimelineView\(\.animation/, 'TimelineView(.periodic(from: .now, by: 999999');
+  ok(!/TimelineView\(\.animation/.test(m2), '① 变异：把漂移弄成静止 ⇒ 会被上面那条抓住');
 }
 
 console.log('\n── ② 水波翻页：起手不许在主线程白填 16.8MB ──');

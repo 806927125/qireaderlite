@@ -25,6 +25,11 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- ⭐⭐⭐ 2026-12-16 用户：「动画性能和动画效果给我全部拉满」⇒ 解锁 ProMotion 120Hz。
+	     不加这个键，iPhone 上 CoreAnimation 默认锁 60fps ⇒ 弹簧/入场/光球全被压半帧率。
+	     加上后全 App 动画跑满屏幕刷新率（ProMotion 机型 120fps）。 -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

@@ -90,6 +90,10 @@ declare -a GATES=(
   #   ⇒ 卡片入场 / 放大转场 / 按压回弹 + 图标弹跳 / 数字滚动 + 骨架高光
   #   ⇒ 铁律：动效只用图层变换（不许 .blur / drawingGroup）；「减弱动态效果」开着就全关 ★★★★★
   "motion-effects:test/motion-effects.test.js"
+  # ★★★★★ **动画「全部拉满」三件套**（2026-12-16 用户：「动画性能和动画效果给我 全部拉满」）★★★★★
+  #   ⇒ ProMotion 120Hz（plist 键）+ 滚动闸门 ScrollGate（滚动冻结背景、松手无缝续播）
+  #   ⇒ 发现页/书架/榜单三个主滚动容器都接上；onDisappear 必须解除计数 ★★★★★
+  "motion-max:test/motion-max.test.js"
   # ★★★★★ **开屏动画必须照原型逐字还原**（2026-12-06 用户：「按照这个做个开屏动画，要青绿米白的这个」）★★★★★
   #   ⇒ 时间线表（delay/duration/曲线）+ 三套配色数值 + 书页线稿控制点，一个字不许改
   #   ⇒ 驱动方式必须是 TimelineView(.animation)：用 withAnimation 驱动时钟会丢中间关键帧 ★★★★★

@@ -119,6 +119,10 @@ enum Terminal {
 struct TerminalBackdrop: View {
     /// 浅色底上辉光/光球要淡得多，否则整屏被染成一片粉蓝
     @Environment(\.colorScheme) private var scheme
+    /// ⭐⭐⭐ 滚动暂停的「补时」：暂停那一刻记下时间，恢复时把暂停时长补进偏移
+    ///   ⇒ 余弦相位连续 ⇒ 松手后光球从冻结的位置**无缝续播**，不会跳一下 ⭐⭐⭐
+    @State private var pausedAt: Date? = nil
+    @State private var driftOffset: TimeInterval = 0
 
     var body: some View {
         ZStack {
@@ -140,17 +144,20 @@ struct TerminalBackdrop: View {
             }
             .ignoresSafeArea()
 
-            // ② 三个漂移光球（原型 .o1/.o2/.o3）⭐⭐⭐
-            // ⭐⭐⭐⭐⭐ **漂移照旧，驱动降到 20fps**（2026-12-15 用户：「发现页有时候滑动很卡」
-            //   +「别把我动画去了啊」⇒ 动画一个不砍，只降渲染成本）⭐⭐⭐⭐⭐
-            //   原来 `withAnimation(.easeInOut(16).repeatForever)` 让系统**每帧（60/120fps）**
-            //   插值漂移 ⇒ 背景每帧都在变 ⇒ 压在它上面的**每一张玻璃卡片**（Material/系统玻璃
-            //   都要采样背景）每帧跟着重采样 ⇒ 滚动时叠加卡片入场动画就掉帧 ⭐⭐⭐
-            //   ⇒ 16 秒一个来回的慢漂移，20fps 的步进肉眼看不出来（每步位移 <0.5pt）
-            //   ⇒ 背景重绘 / 玻璃重采样次数直接降为 1/3～1/6 ⇒ 滚动顺滑，动画观感不变 ⭐⭐⭐
-            //   ⇒ 曲线用余弦（两端缓入缓出）≈ 原来的 easeInOut + autoreverses ⭐⭐⭐
-            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: Motion.reduceMotion)) { ctx in
-                let phase = (1 - cos(ctx.date.timeIntervalSinceReferenceDate * .pi / 16)) / 2
+            // ② 三个漂移光球 + 一层闪烁星屑（原型 .o1/.o2/.o3 + .stars）⭐⭐⭐
+            // ⭐⭐⭐⭐⭐ **满帧率 + 滚动闸门**（2026-12-16 用户：「动画性能和动画效果给我全部拉满」）⭐⭐⭐⭐⭐
+            //   · 空闲时：minimumInterval: nil ⇒ 跟满屏幕刷新率（ProMotion 120fps，
+            //     配合 Info.plist 的 CADisableMinimumFrameDurationOnPhone）⇒ 漂移丝滑到顶 ⭐⭐⭐
+            //   · 滚动时：ScrollGate 冻结本 TimelineView ⇒ 背景静止 ⇒ 压在上面的每张玻璃卡片
+            //     不再逐帧重采样背景 ⇒ 帧预算全留给滚动和卡片入场（16s 慢漂移停 1s 肉眼无感）⭐⭐⭐
+            //   · 松手后：driftOffset 补掉暂停时长 ⇒ 相位连续、无缝续播（不跳变）⭐⭐⭐
+            //   ⇒ 曲线仍是余弦（两端缓入缓出）≈ 最初的 easeInOut + autoreverses，幅度不变 ⭐⭐⭐
+            let scrolling = ScrollGate.shared.depth > 0
+            TimelineView(.animation(minimumInterval: nil, paused: Motion.reduceMotion || scrolling)) { ctx in
+                let t = ctx.date.timeIntervalSinceReferenceDate - driftOffset
+                let phase = (1 - cos(t * .pi / 16)) / 2
+                // 星屑闪烁：8s 一个明暗来回（只动 opacity ⇒ 图层变换，Canvas 不重画）⭐⭐⭐
+                let twinkle = (1 + sin(t * .pi / 4)) / 2
                 GeometryReader { geo in
                     let w = geo.size.width, h = geo.size.height
                     ZStack {
@@ -160,10 +167,23 @@ struct TerminalBackdrop: View {
                             Terminal.orb2, phase: phase)
                         orb(w * 0.72, h * 0.45, min(w, h) * 0.42,
                             Terminal.orb3, phase: phase)
+                        // 第二层星屑（另一套种子）⇑ 明暗呼吸 ⇒ 星空是「活」的 ⭐⭐⭐
+                        StarField(seedValue: 0x85EBCA6B24C27929)
+                            .opacity(0.18 + 0.30 * twinkle)
                     }
                 }
             }
             .ignoresSafeArea()
+            // ⭐⭐⭐ 暂停/恢复的补时（相位连续的关键）：
+            //   开始滚 ⇒ 记下时刻；停滚 ⇒ 把这段时长累进 driftOffset ⇒ cos 的 t 不动 ⭐⭐⭐
+            .onChange(of: scrolling) { _, now in
+                if now {
+                    pausedAt = .now
+                } else if let p = pausedAt {
+                    driftOffset += Date.now.timeIntervalSince(p)
+                    pausedAt = nil
+                }
+            }
 
             // ③ 星点（原型 `.stars`）—— 用 Canvas 画，**不生成几百个 View** ⭐⭐⭐
             StarField()
@@ -207,11 +227,13 @@ struct TerminalBackdrop: View {
 struct StarField: View {
     /// 浅色底上白点看不见 ⇒ 换成淡蓝紫的「星屑」
     @Environment(\.colorScheme) private var scheme
+    /// ⭐ 种子可换 ⇒ 同一片天空可以叠两套不同的星点（闪烁层用另一套种子）⭐⭐⭐
+    var seedValue: UInt64 = 0x9E3779B97F4A7C15
 
     var body: some View {
         Canvas { ctx, size in
             // 固定种子 ⇒ 每次布局星点位置一样（不会每次滚动都换位置）⭐⭐⭐
-            var seed: UInt64 = 0x9E3779B97F4A7C15
+            var seed: UInt64 = seedValue
             func rnd() -> Double {
                 seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17
                 return Double(seed % 10000) / 10000.0

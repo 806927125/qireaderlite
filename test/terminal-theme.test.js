@@ -220,25 +220,43 @@ const root = read('App/RootView.swift');
 ok(/Label\("终端"/.test(root), '⑤ 第一个 tab 叫「终端」（原型同名）');
 ok(/Label\("发现"/.test(root), '⑤ 「发现」tab 保留（筛选键所在页）');
 
-// ── ⑥ 背景光球：动画照旧，驱动降频（2026-12-15 用户：「动画啥都不变，优化性能」）──────────
-//   原来 repeatForever 让系统每帧（60/120fps）插值漂移 ⇒ 背景每帧在变 ⇒
-//   压在上面的每张玻璃卡片（Material/系统玻璃要采样背景）每帧跟着重采样 ⇒ 滚动掉帧。
-//   现在 TimelineView 20fps 驱动同一条余弦曲线（16s 半程、幅度不变）⇒ 观感一样，重采样降为 1/3～1/6。
+// ── ⑥ 背景光球：满帧率 + 滚动闸门（2026-12-16 用户：「动画性能和动画效果给我全部拉满」）──────────
+//   空闲时 TimelineView 满帧率（ProMotion 120fps）⇒ 效果拉满；
+//   滚动时 ScrollGate 冻结背景 ⇒ 玻璃卡片不逐帧重采样 ⇒ 性能拉满；
+//   松手后 driftOffset 补时 ⇒ 相位连续、无缝续播。幅度/曲线与最初完全一致。
 const themeSrc = read('App/TerminalTheme.swift');
-ok(/TimelineView\(\.animation\(minimumInterval: 1\.0 \/ 20\.0, paused: Motion\.reduceMotion\)\)/.test(themeSrc),
-   '⑥ ⭐⭐⭐ 光球漂移用 TimelineView 20fps 驱动（动画保留，渲染降频）');
-ok(/let phase = \(1 - cos\(ctx\.date\.timeIntervalSinceReferenceDate \* \.pi \/ 16\)\) \/ 2/.test(themeSrc),
-   '⑥ ⭐⭐⭐ 余弦曲线 16s 半程（≈ 原 easeInOut + autoreverses，两端缓入缓出）');
+ok(/TimelineView\(\.animation\(minimumInterval: nil, paused: Motion\.reduceMotion \|\| scrolling\)\)/.test(themeSrc),
+   '⑥ ⭐⭐⭐ 光球满帧率驱动（minimumInterval: nil）+ 滚动时暂停（性能拉满）');
+ok(/let scrolling = ScrollGate\.shared\.depth > 0/.test(themeSrc),
+   '⑥ ⭐⭐⭐ 滚动状态来自 ScrollGate（滚动闸门接上了）');
+ok(/let t = ctx\.date\.timeIntervalSinceReferenceDate - driftOffset/.test(themeSrc)
+   && /let phase = \(1 - cos\(t \* \.pi \/ 16\)\) \/ 2/.test(themeSrc),
+   '⑥ ⭐⭐⭐ 余弦曲线 16s 半程 + driftOffset 补时（暂停后相位连续）');
+ok(/\.onChange\(of: scrolling\)/.test(themeSrc)
+   && /driftOffset \+= Date\.now\.timeIntervalSince\(p\)/.test(themeSrc),
+   '⑥ ⭐⭐⭐ 松手把暂停时长补进 driftOffset（无缝续播，不跳变）');
 ok(/\.offset\(x: CGFloat\(26 \* phase\), y: CGFloat\(22 \* phase\)\)/.test(themeSrc)
    && /\.scaleEffect\(1 \+ 0\.12 \* CGFloat\(phase\)\)/.test(themeSrc),
    '⑥ ⭐⭐⭐ 漂移幅度与原来完全一致（26/22pt、1→1.12）');
 ok(/\.drawingGroup\(\)/.test(themeSrc),
    '⑥ ⭐⭐ 光球仍光栅化一次（drawingGroup 保留 ⇒ 漂移只是图层变换）');
+ok(/StarField\(seedValue: 0x85EBCA6B24C27929\)/.test(themeSrc)
+   && /\.opacity\(0\.18 \+ 0\.30 \* twinkle\)/.test(themeSrc)
+   && /let twinkle = \(1 \+ sin\(t \* \.pi \/ 4\)\) \/ 2/.test(themeSrc),
+   '⑥ ⭐⭐ 第二层星屑在闪烁（8s 明暗呼吸，只动 opacity ⇒ 不重光栅）');
 ok(!/withAnimation\(\.easeInOut\(duration: 16\)\.repeatForever/.test(themeSrc),
-   '⑥ ⭐⭐⭐ 不许退回 repeatForever 每帧插值（玻璃卡片会跟着每帧重采样）');
-const m60 = themeSrc.replace('minimumInterval: 1.0 / 20.0', 'minimumInterval: nil');
-ok(!/minimumInterval: 1\.0 \/ 20\.0/.test(m60),
-   '⑥ 变异：退回每帧驱动 ⇒ 上面那条会红（滚动卡顿回归）');
+   '⑥ ⭐⭐⭐ 不许退回 repeatForever（那样滚动时没法冻结背景 ⇒ 玻璃逐帧重采样回归）');
+const m20 = themeSrc.replace('TimelineView(.animation(minimumInterval: nil,',
+                             'TimelineView(.animation(minimumInterval: 1.0 / 20.0,');
+ok(!/TimelineView\(\.animation\(minimumInterval: nil, paused: Motion\.reduceMotion \|\| scrolling\)\)/.test(m20),
+   '⑥ 变异：退回 20fps 降频 ⇒ 上面那条会红（用户要效果拉满）');
+const mNoPause = themeSrc.replace('paused: Motion.reduceMotion || scrolling', 'paused: Motion.reduceMotion');
+ok(!/paused: Motion\.reduceMotion \|\| scrolling/.test(mNoPause),
+   '⑥ 变异：摘掉滚动暂停 ⇒ 上面那条会红（滚动卡顿回归）');
+const mJump = themeSrc.replace('let t = ctx.date.timeIntervalSinceReferenceDate - driftOffset',
+                               'let t = ctx.date.timeIntervalSinceReferenceDate');
+ok(!/let t = ctx\.date\.timeIntervalSinceReferenceDate - driftOffset/.test(mJump),
+   '⑥ 变异：摘掉补时 ⇒ 上面那条会红（松手后光球会跳一下）');
 const mStatic = themeSrc.replace(/TimelineView\(\.animation/, 'TimelineView(.periodic(from: .now, by: 999999');
 ok(!/TimelineView\(\.animation/.test(mStatic),
    '⑥ 变异：把漂移弄成静止 ⇒ 上面那条会红（用户要动画照旧）');
