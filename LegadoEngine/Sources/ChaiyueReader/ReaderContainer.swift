@@ -76,6 +76,10 @@ public struct ReaderContainer: View {
         .onChange(of: app.settings.volumeTurn) { _, on in
             if on { startVolumeTurn() } else { volumeMonitor.stop() }
         }
+        // ⭐⭐⭐ 【改造·新增】横屏双页 = 开关直转（2026-12-16 用户：「开启直接进横屏双页，关掉回到竖屏」）⭐⭐⭐
+        //   开 ⇒ 直接请求横屏（不受系统竖排锁定限制）；关 ⇒ 请求竖屏回去
+        //   转屏后 GeometryReader 的 size 变 ⇒ onChange(of: size) 重算 metrics ⇒ 双栏自动开/关 ⭐⭐⭐
+        .onChange(of: app.settings.dualPage) { _, on in ReaderOrientation.apply(dualPage: on) }
         .onChange(of: app.contentSignal) { _, signal in
             guard let model, !closing, let signal, signal.sourceKey == model.book.origin else { return }
             model.retry(model.pointer.chapter)
@@ -129,6 +133,8 @@ public struct ReaderContainer: View {
         applyBrightness(app.settings.brightness)
         // ⭐⭐⭐ 【改造·新增】开着音量键翻页就随开书启动（2026-12-16 用户拍板）⭐⭐⭐
         if app.settings.volumeTurn { startVolumeTurn() }
+        // ⭐⭐⭐ 【改造·新增】开关还开着 ⇒ 开书直接进横屏双页（2026-12-16 用户拍板）⭐⭐⭐
+        if app.settings.dualPage { ReaderOrientation.apply(dualPage: true) }
         #if DEBUG
         Task {
             try? await Task.sleep(for: .milliseconds(1400))
@@ -186,6 +192,8 @@ public struct ReaderContainer: View {
         model.autoTurnSeconds = nil
         // 【改造·新增】合书停掉音量键监听（隐藏 MPVolumeView 一并撤走）⭐⭐⭐
         volumeMonitor.stop()
+        // 【改造·新增】合书回竖屏（书架/详情页不跟着横）；开关状态保留 ⇒ 下次开书直接又进横屏双页 ⭐⭐⭐
+        if app.settings.dualPage { ReaderOrientation.apply(dualPage: false) }
         app.library.callBack(.endRead, book: model.session.book, chapter: currentChapter)
         model.panel = nil
         withAnimation(.snappy) { model.menuVisible = false }

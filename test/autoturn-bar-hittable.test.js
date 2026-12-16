@@ -88,6 +88,8 @@ console.log('\n── ③ 横屏支持取证：配置支持 + 无运行时转向
   ok(!/UIInterfaceOrientationLandscapeLeft/.test(mNoLand),
      '③ 变异：摘掉左横屏 ⇒ 会被上面那条抓住');
   // 全仓 Swift 不许有运行时转向锁（有的话 plist 写了横屏也白写）
+  // ⭐ 2026-12-16 用户拍板「开关直转」⇒ requestGeometryUpdate 是**用户开关驱动的转屏**，不是锁
+  //   ⇒ 只允许出现在 ReaderOrientation.swift 这一处（别处冒出来 = 私加转向控制 ⇒ 红）⭐⭐⭐
   const swiftFiles = [];
   const walk = (dir) => {
     for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
@@ -99,11 +101,15 @@ console.log('\n── ③ 横屏支持取证：配置支持 + 无运行时转向
   walk('QiReaderLite');
   walk('LegadoEngine/Sources');
   ok(swiftFiles.length > 100, '③ 扫到全仓 Swift 文件（' + swiftFiles.length + ' 个）');
-  const lockRe = /supportedInterfaceOrientations|shouldAutorotate|requestGeometryUpdate|UIInterfaceOrientationMask\.portrait|attemptRotationToDeviceOrientation/;
+  const lockRe = /supportedInterfaceOrientations|shouldAutorotate|UIInterfaceOrientationMask\.portrait|attemptRotationToDeviceOrientation/;
   const locked = swiftFiles.filter((f) => lockRe.test(read(f)));
   ok(locked.length === 0,
      '③ ⭐⭐⭐⭐⭐ 全仓无运行时转向锁（谁加了竖屏锁 ⇒ 横屏双页永远没舞台 ⇒ 这里立刻红）',
      locked.join(', '));
+  const geoUsers = swiftFiles.filter((f) => /requestGeometryUpdate/.test(read(f)));
+  ok(geoUsers.length === 1 && geoUsers[0] === 'LegadoEngine/Sources/ChaiyueReader/ReaderOrientation.swift',
+     '③ ⭐⭐⭐ requestGeometryUpdate 只在 ReaderOrientation.swift（开关直转的唯一入口，别处不许私加转屏）',
+     geoUsers.join(', '));
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

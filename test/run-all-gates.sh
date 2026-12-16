@@ -452,6 +452,9 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **自动翻页条按钮点得动 + 横屏支持取证**（2026-12-16 build892 真机反馈）⭐⭐⭐⭐⭐
   #   ① 热区 contentShape 在 padding 之前（命中区不吞控制条）② readerAutoTurnVisible 双保险 ③ 横屏配置+无转向锁
   "autoturn-bar-hittable:test/autoturn-bar-hittable.test.js"
+  # ⭐⭐⭐⭐⭐ **横屏双页「开关直转」**（2026-12-16 用户：「开启直接进横屏双页，关掉回到竖屏」）⭐⭐⭐⭐⭐
+  #   ① requestGeometryUpdate 开⇒横/关⇒竖 ② 开关变化/开书/合书三处接线 ③ 双栏判定与开关 UI 不坏
+  "dualpage-orientation-switch:test/dualpage-orientation-switch.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
