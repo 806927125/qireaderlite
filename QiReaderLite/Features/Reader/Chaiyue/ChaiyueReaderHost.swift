@@ -44,8 +44,9 @@ final class ChaiyueHostLibrary: ChaiyueReaderLibrary {
 
     /// 向后预缓存的章数（跟柴阅 `ReaderSettings.preloadCount` 同源）
     var preloadCount = 3
-    /// 替换规则：轻阅没有替换规则仓 ⇒ 空（柴阅的 `ContentProcessor` 会原样处理正文）⭐⭐⭐
-    var replaceRules: [ReplaceRule] = []
+    /// ⭐⭐⭐ 【改造】替换规则：接上净化规则仓（2026-12-16 用户拍板：「正文净化」）⭐⭐⭐
+    ///   以前恒 [] ⇒ ContentProcessor 的净化能力被闲置 ⇒ 现在读 PurifyRuleStore 的生效规则 ⭐⭐⭐
+    var replaceRules: [ReplaceRule] { PurifyRuleStore.shared.enabledRules }
 
     /// ⭐⭐⭐⭐⭐ **会话缓存：一本书一个会话** ⭐⭐⭐⭐⭐
     ///

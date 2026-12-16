@@ -194,6 +194,8 @@ struct ReadingSettingsScreen: View {
     @AppStorage("reader.brightness") private var brightness: Double = -1
     @AppStorage("reader.keepScreenOn") private var keepScreenOn: Bool = true
     @AppStorage("reader.tapNext") private var tapNext: Bool = false
+    /// ⭐⭐⭐ 音量键翻页（2026-12-16 用户拍板）：与柴阅 ReaderSettings.volumeTurn 同键同步 ⭐⭐⭐
+    @AppStorage("reader.volumeTurn") private var volumeTurn: Bool = false
     @AppStorage("reader.paragraphComments") private var paragraphComments: Bool = true
     @AppStorage("reader.autoAddToShelf") private var autoAddToShelf: Bool = true
     @AppStorage("reader.conversion") private var conversion: Int = 0
@@ -229,6 +231,10 @@ struct ReadingSettingsScreen: View {
                 SettingsToggleRow(icon: "hand.tap", title: "点击两侧都翻页",
                                   subtitle: "关闭后：点中间出菜单，点两侧才翻页",
                                   isOn: $tapNext, tint: Theme.tagBlue)
+                divider
+                SettingsToggleRow(icon: "speaker.wave.2", title: "音量键翻页",
+                                  subtitle: "音量+ 下一页 / 音量- 上一页；朗读时不抢音量",
+                                  isOn: $volumeTurn, tint: Theme.tagBlue)
             }
             .padding(.horizontal, 14)
             .glassCard(cornerRadius: 16, strong: true)

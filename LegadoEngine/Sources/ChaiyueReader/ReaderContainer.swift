@@ -24,6 +24,8 @@ public struct ReaderContainer: View {
     @State private var flight: CGRect?
     @State private var closing = false
     @State private var savedBrightness: CGFloat?
+    /// ⭐⭐⭐ 【改造·新增】音量键翻页监听器（2026-12-16 用户拍板）⭐⭐⭐
+    @State private var volumeMonitor = VolumeTurnMonitor()
 
     /// ⭐⭐⭐ **宿主要能 new 它** ⇒ 显式 public init
     /// （`public struct` 的默认 memberwise init 是 internal，宿主编不过）⭐⭐⭐
@@ -70,6 +72,10 @@ public struct ReaderContainer: View {
         .onChange(of: app.settings.customTheme) { model?.update(theme: app.settings.theme(for: scheme)) }
         .onChange(of: ReaderThemeStore.shared.revision) { model?.update(theme: app.settings.theme(for: scheme)) }
         .onChange(of: app.settings.brightness) { _, value in applyBrightness(value) }
+        // ⭐⭐⭐ 【改造·新增】音量键翻页开关即时生效（2026-12-16 用户拍板）⭐⭐⭐
+        .onChange(of: app.settings.volumeTurn) { _, on in
+            if on { startVolumeTurn() } else { volumeMonitor.stop() }
+        }
         .onChange(of: app.contentSignal) { _, signal in
             guard let model, !closing, let signal, signal.sourceKey == model.book.origin else { return }
             model.retry(model.pointer.chapter)
@@ -121,6 +127,8 @@ public struct ReaderContainer: View {
         app.stats.begin()
         UIApplication.shared.isIdleTimerDisabled = app.settings.keepScreenOn
         applyBrightness(app.settings.brightness)
+        // ⭐⭐⭐ 【改造·新增】开着音量键翻页就随开书启动（2026-12-16 用户拍板）⭐⭐⭐
+        if app.settings.volumeTurn { startVolumeTurn() }
         #if DEBUG
         Task {
             try? await Task.sleep(for: .milliseconds(1400))
@@ -156,11 +164,28 @@ public struct ReaderContainer: View {
         }
     }
 
+    /// ⭐⭐⭐ 【改造·新增】音量键翻页：走 onTurnRequest（与自动翻页同一条翻页通道）⭐⭐⭐
+    ///   朗读中 / 菜单开着 / 正在拖滑块时放行音量本职（不抢页、不抢音量）⭐⭐⭐
+    private func startVolumeTurn() {
+        volumeMonitor.onTurn = { [weak model] forward in
+            model?.onTurnRequest?(forward)
+        }
+        volumeMonitor.shouldIntercept = { [weak app, weak model] in
+            guard let app, let model else { return false }
+            if model.menuVisible || model.scrubbing != nil { return false }
+            if app.speech.state != .idle, app.speechBook?.bookUrl == model.book.bookUrl { return false }
+            return true
+        }
+        volumeMonitor.start()
+    }
+
     private func close() {
         guard let model, !closing else { return }
         closing = true
         // 【改造·新增】合书先停自动翻页（task 随 id 变化立刻取消）⭐⭐⭐
         model.autoTurnSeconds = nil
+        // 【改造·新增】合书停掉音量键监听（隐藏 MPVolumeView 一并撤走）⭐⭐⭐
+        volumeMonitor.stop()
         app.library.callBack(.endRead, book: model.session.book, chapter: currentChapter)
         model.panel = nil
         withAnimation(.snappy) { model.menuVisible = false }
@@ -320,6 +345,9 @@ struct ReaderStage: View {
             case .notes:
                 // 【改造·新增】划线批注列表（2026-12-16 用户拍板）⭐⭐⭐
                 ReaderAnnotationsPanel(model: model)
+            case .purify:
+                // 【改造·新增】正文净化规则面板（2026-12-16 用户拍板）⭐⭐⭐
+                PurifyPanel(model: model)
             }
         }
     }

@@ -24,6 +24,9 @@ struct StylePanel: View {
                 sizeStepper
                 SpacingPicker(selection: $settings.spacing)
             }
+            // ⭐⭐⭐ 【改造·新增】排版快捷预设（2026-12-16 用户拍板：「主题预设」）⭐⭐⭐
+            //   一键套「字号 + 行距」组合；主题/翻页方式仍走下方各自的条 ⭐⭐⭐
+            LayoutPresetRow()
             FontPicker()
             themeRow
             modeRow
@@ -32,7 +35,7 @@ struct StylePanel: View {
         .padding(.top, 26)
         .padding(.bottom, 12)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(548)])
+        .presentationDetents([.height(610)])
         .presentationDragIndicator(.visible)
         .presentationBackgroundInteraction(.enabled)
         .modifier(PanelBackground())
@@ -112,6 +115,61 @@ private struct PanelBackground: ViewModifier {
 }
 
 // MARK: - 组件
+
+/// ⭐⭐⭐⭐⭐ **【改造·新增】排版快捷预设**（2026-12-16 用户拍板：「主题预设」）⭐⭐⭐⭐⭐
+///   四档「字号 + 行距」组合一键套用；当前设置恰好等于某档时高亮那一档 ⭐⭐⭐
+struct LayoutPresetRow: View {
+    @Environment(AppModel.self) private var app
+
+    struct Preset: Identifiable {
+        let id: String
+        let name: String
+        let size: Double
+        let spacing: Int
+    }
+
+    static let presets: [Preset] = [
+        Preset(id: "compact", name: "紧凑", size: 16, spacing: 0),
+        Preset(id: "standard", name: "标准", size: 19, spacing: 1),
+        Preset(id: "relaxed", name: "宽松", size: 22, spacing: 2),
+        Preset(id: "large", name: "大字", size: 26, spacing: 2),
+    ]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Self.presets) { preset in
+                let selected = app.settings.fontSize == preset.size && app.settings.spacing == preset.spacing
+                Button {
+                    guard !selected else { return }
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    withAnimation(.snappy) {
+                        app.settings.fontSize = preset.size
+                        app.settings.spacing = preset.spacing
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        Text(preset.name)
+                            .font(.ui(13, selected ? .semibold : .regular))
+                        Text("\(Int(preset.size))号")
+                            .font(.ui(10))
+                            .foregroundStyle(selected ? Tok.gFg2 : Tok.gFg3)
+                    }
+                    .foregroundStyle(Tok.gFg)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(selected ? Tok.segBg : Tok.gFill,
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(selected ? Tok.accent : .clear, lineWidth: 1.5)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
 
 /// 细轨滑块：拖动时圆钮放大
 struct GlassSlider: View {

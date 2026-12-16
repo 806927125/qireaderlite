@@ -204,6 +204,15 @@ struct ReaderChrome: View {
         }
         // ⭐⭐⭐ 【改造·新增】批注列表（2026-12-16 用户拍板：「段落划线批注」）⭐⭐⭐
         Button { model.panel = .notes } label: { Label("批注", icon: "highlighter") }
+        // ⭐⭐⭐ 【改造·新增】正文净化（2026-12-16 用户拍板）：规则面板，改动即时重处理 ⭐⭐⭐
+        Button { model.panel = .purify } label: { Label("正文净化", icon: "sparkles") }
+        // ⭐⭐⭐ 【改造·新增】音量键翻页（2026-12-16 用户拍板）：开关键，朗读时不抢音量 ⭐⭐⭐
+        Button {
+            app.settings.volumeTurn.toggle()
+        } label: {
+            Label(app.settings.volumeTurn ? "音量键翻页：开" : "音量键翻页：关",
+                  icon: app.settings.volumeTurn ? "speaker.wave.2.fill" : "speaker.wave.2")
+        }
         if !model.book.isLocal {
             Button {
                 app.settings.paragraphComments.toggle()

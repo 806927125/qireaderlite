@@ -34,7 +34,7 @@ struct PageMetrics: Equatable {
 }
 
 enum ReaderPanel: String, Identifiable {
-    case toc, style, notes
+    case toc, style, notes, purify
     var id: String { rawValue }
 }
 

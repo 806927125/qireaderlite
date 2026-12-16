@@ -116,6 +116,12 @@ declare -a GATES=(
   #   ⇒ 批量管理：编辑勾选 + 全选按筛选 + 批量移组/私密/读完 + 删除必须确认
   #   ⇒ 搜索历史：去重置顶封顶 12 + 点击即搜 + 可清空 ★★★★★
   "annotate-convert-batch-history:test/annotate-convert-batch-history.test.js"
+  # ★★★★★ **批3 四功能**（2026-12-16 用户「都要」）★★★★★
+  #   ⇒ 正文净化：规则仓（内置5条+自定义+坏正则拒绝）+ 宿主接上（以前恒 []）+ 面板改动即时重处理
+  #   ⇒ 书源测速：启用源并发≤4 + 发现优先搜索兜底 + 延迟升序红黄绿 + 关面板即取消
+  #   ⇒ 排版预设：四档字号+行距一键套 + 恰好匹配才高亮 + 面板加高不挤条
+  #   ⇒ 音量键翻页：隐藏 MPVolumeView + KVO + 回拨基线 + 朗读/菜单让路 + 合书停监听 ★★★★★
+  "purify-speedtest-presets-volumeturn:test/purify-speedtest-presets-volumeturn.test.js"
   # ★★★★★ **开屏动画必须照原型逐字还原**（2026-12-06 用户：「按照这个做个开屏动画，要青绿米白的这个」）★★★★★
   #   ⇒ 时间线表（delay/duration/曲线）+ 三套配色数值 + 书页线稿控制点，一个字不许改
   #   ⇒ 驱动方式必须是 TimelineView(.animation)：用 withAnimation 驱动时钟会丢中间关键帧 ★★★★★

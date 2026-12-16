@@ -8,6 +8,8 @@ struct SourcesView: View {
     /// ⭐⭐⭐ **书源订阅**（2026-12-16 用户拍板）：远程 JSON 直链，一键/自动同步 ⭐⭐⭐
     @State private var showSubscriptions = false
     @State private var showDiag = false
+    /// ⭐⭐⭐ 书源测速（2026-12-16 用户拍板）：全部启用源并发测延迟，红黄绿排序 ⭐⭐⭐
+    @State private var showSpeedTest = false
     @State private var importError: String?
     @State private var netDiagText: String?
     @State private var netDiagBusy = false
@@ -81,6 +83,10 @@ struct SourcesView: View {
                         Label("书源订阅", systemImage: "antenna.radiowaves.left.and.right")
                     }
                     Divider()
+                    // ⭐⭐⭐ 书源测速（2026-12-16）：哪个源快一目了然 ⭐⭐⭐
+                    Button { showSpeedTest = true } label: {
+                        Label("书源测速", systemImage: "speedometer")
+                    }
                     Button { showDiag = true } label: {
                         Label("引擎自检", systemImage: "stethoscope")
                     }
@@ -130,6 +136,10 @@ struct SourcesView: View {
         // ⭐⭐⭐ 书源订阅管理（2026-12-16）
         .sheet(isPresented: $showSubscriptions) {
             SourceSubscriptionsView()
+        }
+        // ⭐⭐⭐ 书源测速面板（2026-12-16）
+        .sheet(isPresented: $showSpeedTest) {
+            SourceSpeedTestView().environmentObject(store)
         }
         // 引擎自检：改成 sheet（alert 装不下日志，也没有复制按钮）
         .sheet(isPresented: $showDiag) {
