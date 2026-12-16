@@ -60,7 +60,7 @@ public final class LocalBookStore: @unchecked Sendable {
         if isEpub(book) {
             let epub = try epubStructure(book)
             guard epub.files.indices.contains(chapter.index) else { throw BookServiceError.localBooksUnavailable }
-            let html = try archiveData(bookPath: book.bookUrl, entry: epub.files[chapter.index])
+            let html = try archiveText(bookPath: book.bookUrl, entry: epub.files[chapter.index])
             return Self.epubText(html, bookPath: book.bookUrl, baseDir: epub.dirs[chapter.index])
         }
         // TXT：优先用章节自带的字节偏移；缓存里来的章（没有偏移）按 index 回查

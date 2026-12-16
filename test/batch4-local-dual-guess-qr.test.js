@@ -70,6 +70,12 @@ console.log('\n── ① 本地导入（TXT/EPUB）──');
      '① ⭐⭐⭐ EPUB：ZIPFoundation 解包 → container.xml 找 OPF（不是假实现）');
   ok(/func resourceData\(_ url: String\) throws -> Data/.test(localStore),
      '① ⭐⭐ EPUB 图片资源按包内路径取（loc_book://书路径#包内路径）');
+  // ⚠️ CI 实证（批4首跑）：epubText 收 String，传 archiveData 的 Data ⇒ 编译错烧一轮 CI
+  ok(/let html = try archiveText\(bookPath: book\.bookUrl, entry: epub\.files\[chapter\.index\]\)/.test(localStore),
+     '① ⭐⭐⭐ EPUB 正文用 archiveText（String）⇒ epubText 类型对得上');
+  const m0 = localStore.split('let html = try archiveText(').join('let html = try archiveData(');
+  ok(!/let html = try archiveText\(bookPath: book\.bookUrl/.test(m0),
+     '① 变异：退回 archiveData（Data）⇒ 会被上面那条抓住');
   const m1 = localStore.split('0x80000632').join('0x0');
   ok(!/String\.Encoding\(rawValue: 0x80000632\)/.test(m1),
      '① 变异：GB18030 编码改坏 ⇒ 会被上面那条抓住');
