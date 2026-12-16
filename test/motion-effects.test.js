@@ -122,9 +122,13 @@ console.log('\n── ③ 页面与标签切换转场 ──');
   ok(/navigationTransition\(\.zoom\(sourceID: s\.id, in: zoomNS\)\)/.test(discover)
      && /\.matchedTransitionSource\(id: s\.id, in: zoomNS\)/.test(discover),
      '③ ⭐⭐⭐ 发现页：卡片原位放大成榜单页（zoom 转场）');
-  ok(/navigationTransition\(\.zoom\(sourceID: key, in: zoomNS\)\)/.test(shelf)
-     && /"rail-" \+ item\.id/.test(shelf) && /"lib-" \+ item\.id/.test(shelf),
-     '③ ⭐⭐⭐ 书架：zoom 转场，且 sourceID 区分「最近阅读 / 我的藏书」（同一个 id 会撞车 ⇒ 转场失效）');
+  // ⭐⭐⭐ 2026-12-16 升级：书架点书改为**原地开阅读器**（用户：「进出都会经过详情页」）
+  //   ⇒ zoom 转场的目的地（详情页）没了 ⇒ 书卡入口改走 launcher.open（开书动画从封面原位开始）
+  //   ⇒ 动画没有砍：开书/合书动画（origin）就是新的进出转场；cardAppear/入场全保留 ⭐⭐⭐
+  ok(/launcher\.open\(item\.book, key: "rail-" \+ item\.id/.test(shelf)
+     && /launcher\.open\(item\.book, key: "lib-" \+ item\.id/.test(shelf)
+     && /\.shelfDirectReader\(launcher\)/.test(shelf),
+     '③ ⭐⭐⭐ 书架：点书原地开阅读器（rail/lib 入口分开记封面位置 ⇒ 开书动画从被点那张封面开始）');
   ok(/@Namespace private var zoomNS/.test(discover) && /@Namespace private var zoomNS/.test(shelf),
      '③ ⭐⭐ 两个页面都有自己的命名空间');
   const tabs = (root.match(/\.tabBump\(active: tab == \d\)/g) || []).length;
@@ -164,8 +168,8 @@ console.log('\n── ④ 微交互 + 数字滚动 + 加载占位 ──');
      '④ ⭐⭐ 图标弹跳（齿轮 / 列表⇄网格）');
   ok(/struct RollingNumber: View/.test(motion)
      && /contentTransition\(\.numericText\(value: Double\(value\)\)\)/.test(motion)
-     && /RollingNumber\(value: library\.items\.count/.test(shelf),
-     '④ ⭐⭐⭐ 数字滚动（藏书数量）');
+     && /RollingNumber\(value: shelf\.visibleCount/.test(shelf),
+     '④ ⭐⭐⭐ 数字滚动（藏书数量；2026-12-16 起用普通书架本数，私密书不计数）');
   ok(/struct ShimmerBlock: View/.test(motion) && /repeatForever\(autoreverses: false\)/.test(motion),
      '④ ⭐⭐⭐ 加载占位高光（只动位移 ⇒ 不重光栅）');
   ok(/struct SkeletonCard: View/.test(motion) && /SkeletonCard\(\)\.cardAppear\(i\)/.test(explore),

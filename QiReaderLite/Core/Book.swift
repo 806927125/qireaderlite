@@ -162,6 +162,24 @@ struct LibraryItem: Codable, Identifiable, Hashable {
         guard let known = knownChapterCount, let seen = seenChapterCount else { return 0 }
         return max(0, known - seen)
     }
+
+    /// ⭐⭐⭐ **私密书架**（2026-12-16 用户拍板）：移进去的书不在普通书架/驾驶舱/最近阅读里露脸，
+    ///   进私密书架要过 Face ID/密码。⚠️ 必须 Optional（合成 Codable，非可选新字段会炸旧 library.json）⭐⭐⭐
+    var isPrivate: Bool? = nil
+    var inPrivateShelf: Bool { isPrivate == true }
+
+    /// 开始读过没有（读完第 1 章退出也算读过 ⇒ 不能只看 lastChapterIndex > 0）
+    var hasStartedReading: Bool { lastReadAt != nil || lastChapterIndex > 0 }
+
+    /// ⭐⭐⭐ **真实阅读进度**（2026-12-16 用户：「书架上的书阅读进度不会动」）
+    ///   ⇒ 以前书架卡的百分比是**写死的 0** ⇒ 读多久都不动 ⭐⭐⭐
+    ///   ⇒ 现在有 `knownChapterCount`（追更检查/打开书时记下的总章数）⇒ 能算真比例：
+    ///     (读到章 + 1) / 总章数；**没有总章数就保持 0**（诚实原则：不编假百分比）⭐⭐⭐
+    var readingProgress: Double {
+        if finished { return 1 }
+        guard hasStartedReading, let known = knownChapterCount, known > 0 else { return 0 }
+        return min(1, Double(lastChapterIndex + 1) / Double(known))
+    }
 }
 
 // MARK: - 搜索/发现结果

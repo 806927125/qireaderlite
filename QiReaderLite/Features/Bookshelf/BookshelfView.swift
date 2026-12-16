@@ -10,8 +10,8 @@ import SwiftUI
 //
 // ⭐⭐⭐⭐⭐ **进度环的诚实原则** ⭐⭐⭐⭐⭐
 //   原型那圈 62% 是**装饰**（虚构的书）⇒ 我们不能照抄一个假百分比 ⭐⭐⭐
-//   ⇒ 书架里**没有总章数**（`Book` 不带章节总数，要联网抓目录才有）⭐⭐⭐
-//   ⇒ 所以：**只有「已读完」才画满环**；在读就写「第 N 章」；没开始就写「还没开始」⭐⭐⭐
+//   ⇒ 2026-12-16 起：打开书/追更检查会记下**总章数**（knownChapterCount）
+//     ⇒ 有总章数就画**真比例**（readingProgress）；没有就环空着 + 写「第 N 章」⭐⭐⭐
 //   ⇒ 宁可环空着，也不给用户一个假的进度 ⭐⭐⭐
 // =============================================================================
 
@@ -20,36 +20,32 @@ struct BookshelfView: View {
     @EnvironmentObject private var sources: SourceStore
     /// ⭐⭐⭐ **追更检查**（2026-12-16 用户拍板：「书架追更通知」）⭐⭐⭐
     @ObservedObject private var updater = ShelfUpdateCenter.shared
+    /// ⭐⭐⭐ **书架直开正文**（2026-12-16 用户：「进出都会经过详情页」）：
+    ///   点书原地开阅读器，一个页面都不 push（详见 ShelfReaderLauncher）⭐⭐⭐
+    @StateObject private var launcher = ShelfReaderLauncher()
     @State private var search = ""
     @State private var showAdd = false
     @State private var editing = false
-    /// ⭐⭐⭐ 放大转场用的命名空间（书脊 / 藏书卡 → 书籍详情）⭐⭐⭐
+    /// ⭐⭐⭐ 放大转场用的命名空间（书源频道 / 快捷气泡 → 子页面）⭐⭐⭐
     @Namespace private var zoomNS
-
-    /// ⭐⭐⭐ 放大转场目的地（2026-12-06 用户：「多加一些动画效果」· 强度「明显」）⭐⭐⭐
-    ///   ⚠️ **sourceID 必须区分「最近阅读」和「我的藏书」**：同一本书可能同时出现在两处，
-    ///     共用一个 id 会让 matchedTransitionSource 撞车 ⇒ 转场直接失效 ⭐⭐⭐
-    @ViewBuilder
-    private func zoomDestination(_ item: LibraryItem, key: String) -> some View {
-        // ⭐⭐⭐ 书架点书直接进正文（2026-12-13 用户要求）：详情页只当跳板，
-        //   目录一就绪就按上次进度开书；合书直接回书架 ⭐⭐⭐
-        BookDetailView(book: item.book, autoOpen: true)
-            .navigationTransition(.zoom(sourceID: key, in: zoomNS))
-    }
 
     /// ⭐⭐⭐ **书架派生数据：整个视图只排一次序**（2026-12-13 性能优化）
     ///   ⇒ 以前 `shown` / `currentItem` / `recentItems` 各自 `sorted` 整个书库
     ///   ⇒ 书多+滚动时同一次 body 里排三遍。现在一次排完，四处共用 ⭐⭐⭐
     private struct ShelfData {
-        let shown: [LibraryItem]       // 搜索过滤后的列表（已去重、已排序）
+        let shown: [LibraryItem]       // 搜索过滤后的列表（已去重、已排序、不含私密书）
         let current: LibraryItem?      // 驾驶舱「当前在读」
         let recent: [LibraryItem]      // 最近阅读轨道（前 12 本）
+        let visibleCount: Int          // 普通书架本数（私密书不计数，不露存在感）
+        let privateCount: Int          // 私密书架本数（只给入口行用）
     }
 
     private func deriveShelf() -> ShelfData {
         // ForEach 的 id 撞了会直接闪退 ⇒ 排序时顺手去重
+        // ⭐⭐⭐ **私密书先剔掉**（2026-12-16 私密书架）：驾驶舱/最近阅读/搜索都不许露脸 ⭐⭐⭐
         var seen = Set<String>()
         let sorted = library.items
+            .filter { !$0.inPrivateShelf }
             .sorted { ($0.lastReadAt ?? $0.addedAt) > ($1.lastReadAt ?? $1.addedAt) }
             .filter { seen.insert($0.id).inserted }
         let shown = search.isEmpty
@@ -61,7 +57,9 @@ struct BookshelfView: View {
         // ⭐⭐⭐ **当前在读的那本**（最近读过、且没读完；都没有就取最近一本）⭐⭐⭐
         let current = sorted.first { !$0.finished && $0.lastChapterIndex > 0 } ?? sorted.first
         return ShelfData(shown: shown, current: current,
-                         recent: Array(sorted.prefix(12)))
+                         recent: Array(sorted.prefix(12)),
+                         visibleCount: sorted.count,
+                         privateCount: library.items.filter { $0.inPrivateShelf }.count)
     }
 
     var body: some View {
@@ -102,6 +100,33 @@ struct BookshelfView: View {
                     // ── ④ 最近阅读轨道（原型 `.rail`）──────────────────────────
                     recentRail(shelf.recent)
 
+                    // ── ④½ 私密书架入口（2026-12-16 用户拍板）─────────────────
+                    //   移进去的书在这页任何地方都不露脸；进去要过 Face ID/密码 ⭐⭐⭐
+                    NavigationLink {
+                        PrivateShelfView()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Terminal.cyan)
+                            Text("私密书架")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(Terminal.ink)
+                            Text("\(shelf.privateCount) 本")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Terminal.dim)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Terminal.dim)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .terminalCard(cornerRadius: 16)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+
                     // ── ⑤ 完整书库（原有功能全保留）────────────────────────────
                     HStack {
                         Text("我的藏书")
@@ -131,7 +156,7 @@ struct BookshelfView: View {
                         Spacer()
                         // ⭐⭐⭐ 数字滚动（藏书数量变化时上下翻滚）⭐⭐⭐
                         HStack(spacing: 3) {
-                            RollingNumber(value: library.items.count,
+                            RollingNumber(value: shelf.visibleCount,
                                           font: .system(size: 12),
                                           color: Terminal.dim)
                             Text("本")
@@ -150,6 +175,9 @@ struct BookshelfView: View {
             // ⭐⭐⭐ 滚动时冻结背景光球（松手无缝续播）⇒ 帧预算全留给滚动 ⭐⭐⭐
             .motionScrollGate()
         }
+        // ⭐⭐⭐ **书架直开正文**（2026-12-16）：阅读器盖在书架上（透明底），
+        //   合书动画把封面飞回书架卡片原位 ⇒ 进出都不经过详情页 ⭐⭐⭐
+        .shelfDirectReader(launcher)
         .searchable(text: $search, prompt: "搜书库里的书")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -193,16 +221,17 @@ struct BookshelfView: View {
                 .padding(.vertical, 46)
                 .terminalCard()
         } else if let item = item {
-            NavigationLink {
-                BookDetailView(book: item.book, autoOpen: true)
-                    .pageZoomDestination("cabin-" + item.id, in: zoomNS)
+            // ⭐⭐⭐ 继续阅读 = 原地开书（2026-12-16：不 push 任何页面，开书动画从这张封面原位开始）⭐⭐⭐
+            Button {
+                launcher.open(item.book, key: "cabin-" + item.id, sources: sources, library: library)
             } label: {
                 VStack(spacing: 12) {
                     // 进度环 + 封面（原型 `.cabin .ring`）
                     // ⚠️ `center` 是 **AnyView**（不是闭包）⇒ **不能用尾随闭包语法** ⭐⭐⭐
                     //   （`swiftc -parse` 只查语法、查不出这种「参数标签/尾随闭包」错 ⇒ 只有 Xcode 编译抓得到）⭐⭐⭐
+                    // ⭐⭐⭐ 进度环用真比例（2026-12-16：有总章数才画比例，没有就空着 —— 诚实原则不变）⭐⭐⭐
                     ProgressRing(
-                        progress: item.finished ? 1 : 0,
+                        progress: item.readingProgress,
                         size: 128,
                         center: AnyView(
                             CoverImage(url: item.book.cleanCover, width: 92, height: 92)
@@ -210,6 +239,16 @@ struct BookshelfView: View {
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                                         .stroke(Terminal.edge, lineWidth: 1)
+                                )
+                                // 记封面位置 ⇒ 开书动画从原位开始（写盒子不触发重算 ⇒ 零开销）⭐⭐⭐
+                                .background(
+                                    GeometryReader { geo in
+                                        Color.clear
+                                            .onAppear { launcher.frameBox(for: "cabin-" + item.id).frame = geo.frame(in: .global) }
+                                            .onChange(of: geo.frame(in: .global)) { _, f in
+                                                launcher.frameBox(for: "cabin-" + item.id).frame = f
+                                            }
+                                    }
                                 )
                         )
                     )
@@ -226,15 +265,15 @@ struct BookshelfView: View {
                         .foregroundStyle(Terminal.dim)
                         .lineLimit(1)
 
-                    // 进度条（**只在「已读完」时满**；在读时不给假百分比）⭐⭐⭐
-                    if item.finished {
+                    // 进度条（2026-12-16：有真比例才画；没有总章数就不画 —— 不给假百分比）⭐⭐⭐
+                    if item.readingProgress > 0 {
                         // ⚠️ **宽度必须用 GeometryReader 给** ⇒ 否则 overlay 里的 Capsule
                         //   会按「父视图整个宽度」铺满 ⇒ 永远是 100%（假进度）⭐⭐⭐
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Terminal.track)
                                 Capsule().fill(Terminal.gradient)
-                                    .frame(width: geo.size.width, height: 6)
+                                    .frame(width: geo.size.width * item.readingProgress, height: 6)
                             }
                         }
                         .frame(height: 6)
@@ -258,7 +297,6 @@ struct BookshelfView: View {
                 .terminalCard()
             }
             .buttonStyle(.plain)
-            .pageZoomSource("cabin-" + item.id, in: zoomNS)
         } else {
             // 空态也给一张玻璃卡（别让首页空荡荡）
             VStack(spacing: 10) {
@@ -309,13 +347,13 @@ struct BookshelfView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                        NavigationLink {
-                            zoomDestination(item, key: "rail-" + item.id)
+                        // ⭐⭐⭐ 点书脊 = 原地开书（不经过详情页）；开书动画从这张封面原位开始 ⭐⭐⭐
+                        Button {
+                            launcher.open(item.book, key: "rail-" + item.id, sources: sources, library: library)
                         } label: {
-                            RecentSpine(item: item)
+                            RecentSpine(item: item, coverBox: launcher.frameBox(for: "rail-" + item.id))
                         }
                         .buttonStyle(.plain)
-                        .matchedTransitionSource(id: "rail-" + item.id, in: zoomNS)
                         .cardAppear(i)
                     }
                 }
@@ -340,13 +378,13 @@ struct BookshelfView: View {
         } else {
             LazyVStack(spacing: 12) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                    NavigationLink {
-                        zoomDestination(item, key: "lib-" + item.id)
+                    // ⭐⭐⭐ 点藏书卡 = 原地开书（2026-12-16：进出都不经过详情页）⭐⭐⭐
+                    Button {
+                        launcher.open(item.book, key: "lib-" + item.id, sources: sources, library: library)
                     } label: {
-                        ShelfCard(item: item)
+                        ShelfCard(item: item, coverBox: launcher.frameBox(for: "lib-" + item.id))
                     }
                     .buttonStyle(.plain)
-                    .matchedTransitionSource(id: "lib-" + item.id, in: zoomNS)
                     .cardAppear(i)
                     // List 换成 ScrollView 后没有 swipeActions，
                     // 长按菜单是唯一入口 —— 空出来就是"能看不能删"，不可接受
@@ -361,6 +399,11 @@ struct BookshelfView: View {
                             Label(item.finished ? "标记为在读" : "标记已读完",
                                   systemImage: item.finished ? "book" : "checkmark.circle")
                         }
+                        // ⭐⭐⭐ 私密书架（2026-12-16）：移进去后这页任何地方都不露脸 ⭐⭐⭐
+                        Button {
+                            library.update(item.book.id) { $0.isPrivate = true }
+                            Toast.show("已移入私密书架（进书架的「私密书架」查看）")
+                        } label: { Label("移入私密书架", systemImage: "lock.fill") }
                     }
                 }
             }
@@ -432,6 +475,8 @@ struct QuickBubble: View {
 
 struct RecentSpine: View {
     let item: LibraryItem
+    /// ⭐⭐⭐ 封面位置盒（开书动画起点；写盒子不触发重算 ⇒ 滚动零开销）⭐⭐⭐
+    var coverBox: CoverFrameBox? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -447,6 +492,13 @@ struct RecentSpine: View {
                         .fill(Terminal.spine)
                         .frame(width: 5)
                 }
+                .background(
+                    GeometryReader { geo in
+                        Color.clear
+                            .onAppear { coverBox?.frame = geo.frame(in: .global) }
+                            .onChange(of: geo.frame(in: .global)) { _, f in coverBox?.frame = f }
+                    }
+                )
             Text(item.book.name)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Terminal.ink)

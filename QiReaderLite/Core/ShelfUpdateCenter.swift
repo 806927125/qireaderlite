@@ -88,7 +88,8 @@ final class ShelfUpdateCenter: ObservableObject {
         defer { isChecking = false; lastCheckAt = Date() }
 
         let jobs: [(id: String, book: Book, source: BookSource)] = library.items.compactMap { item in
-            guard let s = sources.source(id: item.book.origin) else { return nil }
+            // ⭐⭐⭐ 私密书跳过（2026-12-16 私密书架）：书名不许出现在通知/Toast 里 ⭐⭐⭐
+            guard !item.inPrivateShelf, let s = sources.source(id: item.book.origin) else { return nil }
             return (item.book.id, item.book, s)
         }
         var pending = jobs.makeIterator()

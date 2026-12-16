@@ -100,6 +100,10 @@ declare -a GATES=(
   #   ⇒ 订阅：archive:false 三态导入 + 启动自动刷 >24h + raw 域名提示
   #   ⇒ App 锁：冷启动/.inactive 即锁 + .deviceOwnerAuthentication 降级链 + 开关先验证 + 锁屏盖开屏 ★★★★★
   "shelf-features:test/shelf-features.test.js"
+  # ★★★★★ **私密书架 + 书架真进度**（2026-12-16 用户：「1.私密书架 2.书架上的书阅读进度不会动」）★★★★★
+  #   ⇒ 私密：Optional 字段 + 普通书架全剔掉 + 进门系统验证 + 离开重锁 + 追更通知不露书名
+  #   ⇒ 进度：以前书架卡百分比写死 0 ⇒ 现在 (读到章+1)/总章数，卡/环/条三处吃真值 ★★★★★
+  "private-shelf-and-progress:test/private-shelf-and-progress.test.js"
   # ★★★★★ **开屏动画必须照原型逐字还原**（2026-12-06 用户：「按照这个做个开屏动画，要青绿米白的这个」）★★★★★
   #   ⇒ 时间线表（delay/duration/曲线）+ 三套配色数值 + 书页线稿控制点，一个字不许改
   #   ⇒ 驱动方式必须是 TimelineView(.animation)：用 withAnimation 驱动时钟会丢中间关键帧 ★★★★★

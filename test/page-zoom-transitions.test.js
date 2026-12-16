@@ -67,9 +67,10 @@ console.log('\n── ③ 每个 push 点：来源 + 目的地必须成对 ─�
   ok(/BookDetailView\(book: b\)\s*\n\s*\.pageZoomDestination\(b\.id, in: zoomNS\)/.test(search)
      && /\.pageZoomSource\(b\.id, in: zoomNS\)/.test(search),
      '③ ⭐⭐⭐ 搜索页：书卡来源 + 详情页目的地');
-  ok(/\.pageZoomDestination\("cabin-" \+ item\.id, in: zoomNS\)/.test(shelf)
-     && /\.pageZoomSource\("cabin-" \+ item\.id, in: zoomNS\)/.test(shelf),
-     '③ ⭐⭐⭐ 书架驾驶舱：继续阅读那张卡');
+  // ⭐⭐⭐ 2026-12-16：书架驾驶舱「继续阅读」改为**原地开阅读器**（用户：「进出都会经过详情页」）
+  //   ⇒ 它不再 push 页面 ⇒ zoom 成对要求对它不适用（开书动画接管进出转场，见 motion-effects ③）
+  ok(/launcher\.open\(item\.book, key: "cabin-" \+ item\.id/.test(shelf),
+     '③ ⭐⭐⭐ 书架驾驶舱：继续阅读 = 原地开书（不 push，开书动画从封面原位开始）');
   ok(/\.pageZoomDestination\(id, in: zoomNS\)/.test(screens)
      && /\.pageZoomSource\(t\.id, in: zoomNS\)/.test(screens)
      && /Button \{ editingID = t\.id \} label: \{[\s\S]{0,400}?\.pageZoomSource\(t\.id, in: zoomNS\)/.test(screens),

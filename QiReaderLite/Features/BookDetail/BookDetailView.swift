@@ -6,7 +6,6 @@ import LegadoEngine
 struct BookDetailView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var sources: SourceStore
-    @Environment(\.dismiss) private var dismiss
 
     @State private var book: Book
     /// ⭐⭐⭐⭐⭐ **站方【目录脚本】写的书级形态**（2026-11-26 · 漫画 B 路）⭐⭐⭐⭐⭐
@@ -33,19 +32,11 @@ struct BookDetailView: View {
     ///   · `小说` / `漫画` = **手动盖过**站方判定 ⇒ 「开始阅读」进对应阅读器 ⭐⭐⭐
     ///   ⚠ **只本次**：是 `@State` ⇒ 退出详情页自动回「自动」（**不落盘**）⭐⭐⭐
     @State private var readMode: ReadModeChoice = .auto
-    /// ⭐⭐⭐ **书架点书直接进正文**（2026-12-13 用户：「书架的书本点击应该直接进书本正文」）⭐⭐⭐
-    ///   true = 目录一就绪就按上次进度自动开书；合书直接回书架（详情页只当跳板，不留人）
-    private let autoOpen: Bool
-    /// 自动开书只做一次（合书后别又自动弹开）
-    @State private var didAutoOpen = false
     /// ⭐⭐⭐ **一键换源**（2026-12-16 用户拍板）：候选搜索 + 进度迁移在 SourceSwitchSheet ⭐⭐⭐
     @State private var showSourceSwitch = false
 
-    init(book: Book, autoOpen: Bool = false) {
+    init(book: Book) {
         _book = State(initialValue: book)
-        self.autoOpen = autoOpen
-        // ⭐⭐⭐ 书架点书直接进正文：autoOpen 时第一帧就显示「正在打开」占位（别先闪一下详情页）⭐⭐⭐
-        _tocLoading = State(initialValue: autoOpen)
     }
 
     private var source: BookSource? { sources.source(id: book.origin) }
@@ -151,45 +142,10 @@ struct BookDetailView: View {
         }
     }
 
-    /// ⭐⭐⭐ 书架点书直接进正文：目录就绪前只显示「正在打开」占位，**详情页不露脸** ⭐⭐⭐
-    ///   目录一就绪 ⇒ 开书；加载失败 / 没有章节 ⇒ 退回详情页（错误要看得见、能诊断）
-    private var openingBook: Bool { autoOpen && !didAutoOpen && tocLoading }
-
-    /// 「正在打开」占位：封面 + 书名 + 转圈。也记封面位置 ⇒ 开书动画从这张封面原位开始
-    private var openingView: some View {
-        VStack(spacing: 14) {
-            CoverImage(url: book.cleanCover, width: 104, height: 140)
-                .background(
-                    GeometryReader { geo in
-                        Color.clear
-                            .onAppear { coverFrame = geo.frame(in: .global) }
-                            .onChange(of: geo.frame(in: .global)) { _, f in coverFrame = f }
-                    }
-                )
-            Text(book.name)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("正在打开…")
-                    .font(.caption)
-                    .foregroundStyle(Theme.sub)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
+    /// ⭐⭐⭐ 2026-12-16：书架点书已改为**原地开阅读器**（ShelfReaderLauncher），
+    ///   不再经过本页 ⇒ 原来的 autoOpen 跳板/「正在打开」占位整套删除 ⭐⭐⭐
     var body: some View {
-        Group {
-            if openingBook {
-                openingView
-            } else {
-                detailContent
-            }
-        }
+        detailContent
         .background {
             PageBackdrop()
         }
@@ -240,10 +196,6 @@ struct BookDetailView: View {
                 }
             }
             .presentationBackground(.clear)
-        }
-        // ⭐⭐⭐ 书架点书直接进正文：合书 ⇒ 直接回书架（别把用户留在详情页）⭐⭐⭐
-        .onChange(of: readerChapter?.id) { _, new in
-            if autoOpen, didAutoOpen, new == nil { dismiss() }
         }
         .alert("目录诊断", isPresented: Binding(
             get: { tocDiag != nil }, set: { if !$0 { tocDiag = nil } })) {
@@ -545,15 +497,6 @@ struct BookDetailView: View {
     private func loadDetail() async {
         guard let s = source else {
             statusText = "找不到这本书对应的书源了（可能导入时覆盖过）"
-            // ⭐⭐⭐ autoOpen 时 tocLoading 初始为 true ⇒ 这里要落下来，别卡在「正在打开」占位 ⭐⭐⭐
-            tocLoading = false
-            return
-        }
-        // ⭐⭐⭐ 书架点书直接进正文：不等详情刷新（最长 25 秒）⇒ 先取目录立刻开书；
-        //   详情刷新放后台（页面垫在阅读器下面，回来时已补好）⭐⭐⭐
-        if autoOpen {
-            Task { @MainActor in await refreshDetail(s) }
-            await loadToc(s)
             return
         }
         loading = true
@@ -631,14 +574,8 @@ struct BookDetailView: View {
                     errs.append("目录接口通了但一条章节都没解析出来（chapterList 规则没命中）")
                 }
             }
-            // ⭐⭐⭐ 书架点书直接进正文：目录一到手就按上次进度开书（只此一次；
-            //   关掉模态自己的上滑，开书动画从封面原位开始，与「开始阅读」一致）⭐⭐⭐
-            if autoOpen, !didAutoOpen, readerChapter == nil, let ch = resumeChapter {
-                didAutoOpen = true
-                var tx = Transaction()
-                tx.disablesAnimations = true
-                withTransaction(tx) { readerChapter = ch }
-            }
+            // ⭐⭐⭐ 2026-12-16：书架直开正文已移到 ShelfReaderLauncher（不经过本页）⇒
+            //   这里不再自动开书；本页只服务搜索/发现/失败回退的入口 ⭐⭐⭐
         } catch {
             errs.append("目录加载失败：\(error.localizedDescription)")
         }

@@ -221,22 +221,35 @@ struct BigTitle: View {
 
 struct ShelfCard: View {
     let item: LibraryItem
+    /// ⭐⭐⭐ 封面位置盒（书架直开正文的开书动画起点；写盒子不触发重算 ⇒ 滚动零开销）⭐⭐⭐
+    var coverBox: CoverFrameBox? = nil
 
-    /// 进度：没有总章数时降级成"未开始/在读"
-    private var progress: Double {
-        if item.finished { return 1 }
-        guard item.lastChapterIndex > 0 else { return 0 }
-        return 0   // 有总章数才能算准确比例，先不瞎猜
-    }
+    /// ⭐⭐⭐ **真进度**（2026-12-16 用户：「书架上的书阅读进度不会动」）：
+    ///   以前这里写死 0 ⇒ 读多久都不动。现在用 readingProgress（有总章数才算比例）⭐⭐⭐
+    private var progress: Double { item.readingProgress }
 
     private var progressText: String {
         if item.finished { return "读完" }
-        return "\(Int(progress * 100))%"
+        if item.hasStartedReading {
+            let ch = "第\(item.lastChapterIndex + 1)章"
+            if item.knownChapterCount != nil {
+                return ch + " · \(Int((progress * 100).rounded()))%"
+            }
+            return ch
+        }
+        return "未开始"
     }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             CoverImage(url: item.book.cleanCover, width: 92, height: 124)
+                .background(
+                    GeometryReader { geo in
+                        Color.clear
+                            .onAppear { coverBox?.frame = geo.frame(in: .global) }
+                            .onChange(of: geo.frame(in: .global)) { _, f in coverBox?.frame = f }
+                    }
+                )
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 8) {

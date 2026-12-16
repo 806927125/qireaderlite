@@ -9,10 +9,12 @@
  *      被柴阅的旧偏移盖回去 ⇒ 又跳回旧页 ⭐⭐⭐
  *    ⇒ 唯一调用方是退出回写 `writeBackProgress`（值恒 ≥ 0）⇒ 0 也是真实位置，必须写；
  *      恢复侧只有【没记录】才许退回柴阅那份 ⭐⭐⭐
- * ② 「书架的书本点击应该直接进书本正文」：
- *    ⇒ 书架三个入口（最近阅读轨道 / 我的藏书 / 驾驶舱继续阅读）都传 `autoOpen: true`
- *    ⇒ 详情页只当跳板：目录一就绪就按上次进度开书（不等详情刷新，最长 25 秒）
- *    ⇒ 合书直接回书架（onChange 里 dismiss），别把用户留在详情页 ⭐⭐⭐
+ * ② 「书架的书本点击应该直接进书本正文」（2026-12-13）→ 升级（2026-12-16 用户：
+ *    「书架上的书进出都会经过详情页，之前让你改还是经过详情页」）：
+ *    ⇒ autoOpen 跳板废弃（详情页垫在透明阅读器底下，进出都露脸）
+ *    ⇒ 改为 ShelfReaderLauncher：书架**原地**开阅读器（fullScreenCover 透明底盖在书架上）
+ *    ⇒ 三个入口（驾驶舱/最近阅读/我的藏书）+ 私密书架都走 launcher.open，一个页面都不 push
+ *    ⇒ 失败才退回详情页（错误要看得见、能诊断）⭐⭐⭐
  *
  * 跑法：node test/reader-shelf-direct-and-exact-resume.test.js
  */
@@ -70,66 +72,68 @@ console.log('\n── ② 恢复：显式 0 也是有效记录 ──');
   ok(!/if !haveOwnPos/.test(mutated), '② 变异：去掉 haveOwnPos 条件 ⇒ 上面那条会红');
 }
 
-// ── ③ 书架三个入口都直接进正文 ────────────────────────────────────
-console.log('\n── ③ 书架点书直接进正文 ──');
+// ── ③ 书架三个入口都【原地开书】（2026-12-16 用户：「进出都会经过详情页，之前让你改还是经过详情页」）──
+//   ⚠️ 上一版 autoOpen 跳板已废弃：详情页 push 出来垫在透明阅读器底下 ⇒ 进出都露详情页。
+//   本版 = ShelfReaderLauncher：点书 ⇒ 书架上小 HUD 取目录 ⇒ fullScreenCover 直接开阅读器
+//   ⇒ 透明底下面是书架本身 ⇒ 合书飞回书架卡片 ⇒ 一个页面都不 push ⭐⭐⭐
+console.log('\n── ③ 书架点书原地开正文（不经过详情页）──');
 {
-  const entries = (shelf.match(/BookDetailView\(book: item\.book, autoOpen: true\)/g) || []).length;
-  ok(entries >= 2, '③ ⭐⭐⭐⭐⭐ 书架入口传 autoOpen: true（zoomDestination=轨道+藏书、cabin=继续阅读）', '实际 ' + entries);
-  ok(!/BookDetailView\(book: item\.book\)\s*\n/.test(shelf),
-     '③ 书架不再有不带 autoOpen 的详情页入口');
-  // 搜索/发现的入口不受影响（那里还是先进详情页）
+  const launcher = strip(read('QiReaderLite/Features/Bookshelf/ShelfReaderLauncher.swift'));
+  ok(launcher.length > 0, '③ ⭐⭐⭐ ShelfReaderLauncher 存在');
+  const entries = (shelf.match(/launcher\.open\(item\.book, key: "(cabin|rail|lib)-" \+ item\.id/g) || []).length;
+  ok(entries === 3, '③ ⭐⭐⭐⭐⭐ 三个入口（驾驶舱/最近阅读/我的藏书）都走 launcher.open', '实际 ' + entries);
+  ok(!/BookDetailView\(book: item\.book/.test(shelf),
+     '③ ⭐⭐⭐⭐⭐ 书架不再 push 详情页当跳板（autoOpen 那套已删）');
+  ok(!/autoOpen/.test(shelf) && !/autoOpen/.test(detail),
+     '③ ⭐⭐⭐ autoOpen 跳板整套删除（书架和详情页都不留残骸）');
+  // 失败回退：详情页只服务「错误要看得见」的回退 + 搜索/发现入口
+  ok(/navigationDestination\(item: Binding\(\s*get: \{ launcher\.fallbackBook \}/.test(launcher),
+     '③ ⭐⭐⭐ 开书失败 ⇒ 退回详情页（错误看得见、能诊断）');
   const explore = strip(read('QiReaderLite/Features/Explore/ExploreView.swift'));
   ok(/BookDetailView\(book: b\)/.test(explore), '③ 发现页入口保持原样（先进详情页）');
+
+  const mutated = shelf.replace('launcher.open(item.book, key: "lib-" + item.id', 'fake.open(item.book, key: "lib-" + item.id');
+  ok((mutated.match(/launcher\.open\(item\.book, key: "(cabin|rail|lib)-" \+ item\.id/g) || []).length === 2,
+     '③ 变异：摘掉一个入口 ⇒ 上面那条会红');
 }
 
-// ── ④ 详情页的跳板行为 ────────────────────────────────────────────
-console.log('\n── ④ 详情页只当跳板 ──');
+// ── ④ 启动器：取目录 ⇒ 续读章 ⇒ 漫画分流 ⇒ 开书 ────────────────────
+console.log('\n── ④ 启动器的关键接线 ──');
 {
-  ok(/init\(book: Book, autoOpen: Bool = false\)/.test(detail),
-     '④ autoOpen 是初始化参数（默认 false ⇒ 搜索/发现行为不变）');
-  ok(/if autoOpen, !didAutoOpen, readerChapter == nil, let ch = resumeChapter/.test(detail),
-     '④ ⭐⭐⭐⭐⭐ 目录一就绪就按上次进度开书（resumeChapter；只做一次）');
-  const iToc = detail.indexOf('private func loadToc(');
-  const tocBody = detail.slice(iToc, iToc + 3000);
-  ok(/withTransaction\(tx\) \{ readerChapter = ch \}/.test(tocBody),
-     '④ 开书关掉模态自己的上滑（与「开始阅读」一致，开书动画从封面原位开始）');
-  ok(/if autoOpen \{\s*Task \{ @MainActor in await refreshDetail\(s\) \}\s*await loadToc\(s\)/.test(detail),
-     '④ ⭐⭐⭐ autoOpen 不等详情刷新（最长 25 秒）⇒ 先取目录立刻开书，详情放后台');
-  ok(/\.onChange\(of: readerChapter\?\.id\) \{ _, new in\s*if autoOpen, didAutoOpen, new == nil \{ dismiss\(\) \}/.test(detail),
-     '④ ⭐⭐⭐⭐⭐ 合书 ⇒ 直接回书架（别把用户留在详情页）');
+  const launcher = strip(read('QiReaderLite/Features/Bookshelf/ShelfReaderLauncher.swift'));
+  ok(/try await SourceService\.shared\.tocDetailed\(/.test(launcher)
+     && /Self\.withTimeout\(seconds: 60\)/.test(launcher),
+     '④ ⭐⭐⭐ 取目录带 60 秒 UI 级超时（HUD 不许一直转）');
+  ok(/let last = library\.item\(for: book\.id\)\?\.lastChapterIndex \?\? 0\s*let start = \(last > 0 && last < plain\.count\) \? plain\[last\] : first/.test(launcher),
+     '④ ⭐⭐⭐⭐⭐ 接着上次读的章（正章下标口径；没有记录从第一章开始）');
+  ok(/ShelfUpdateCenter\.shared\.markSeen\(bookId: book\.id, plainCount: plain\.count\)/.test(launcher),
+     '④ 目录到手 ⇒ 追更徽章清零（与详情页同一套）');
+  ok(/model\.mediaKind\(sourceType: source\.bookSourceType\) == \.comic/.test(launcher),
+     '④ ⭐⭐⭐ 漫画分流只用柴阅那一份真相（mediaKind）');
+  ok(/ChaiyueComicScreen\(book: r\.book, chapters: r\.chapters,\s*start: r\.start, origin: r\.origin\)/.test(launcher)
+     && /ChaiyueReaderScreen\(book: r\.book, chapters: r\.chapters,\s*start: r\.start, origin: r\.origin\)/.test(launcher),
+     '④ ⭐⭐⭐⭐⭐ 开书动画起点 = 被点那张封面（origin 一路传进阅读器，动画不许砍）');
+  ok(/\.presentationBackground\(\.clear\)/.test(launcher),
+     '④ ⭐⭐⭐ 透明底 ⇒ 阅读器底下是书架本身（合书飞回书架卡片，不是详情页）');
+  ok(/func cancel\(\) \{\s*work\?\.cancel\(\)/.test(launcher) && /Button\("取消"\) \{ launcher\.cancel\(\) \}/.test(launcher),
+     '④ HUD 可取消（取目录中途反悔能留在书架）');
+  ok(/final class CoverFrameBox \{\s*var frame: CGRect\?\s*\}/.test(launcher)
+     && !/@Published[^\n]*frame/.test(launcher),
+     '④ ⭐⭐⭐ 封面位置盒不是 @Published（滚动帧帧写也不触发重算 ⇒ 性能不吃回来）');
 
-  const mutated = detail.replace('if autoOpen, didAutoOpen, new == nil { dismiss() }', '');
-  ok(!/didAutoOpen, new == nil \{ dismiss\(\) \}/.test(mutated),
-     '④ 变异：合书不回书架 ⇒ 上面那条会红');
+  const mutated = launcher.split('start: r.start, origin: r.origin)').join('start: r.start, origin: nil)');
+  ok(!/ChaiyueReaderScreen\(book: r\.book, chapters: r\.chapters,\s*start: r\.start, origin: r\.origin\)/.test(mutated),
+     '④ 变异：origin 丢掉（开书动画退化成淡入）⇒ 上面那条会红');
 }
 
-// ── ⑤ 自动开书期间详情页不露脸（2026-12-13 用户：「你现在是先跳到详情页再自动进阅读界面的」）──
-console.log('\n── ⑤ 自动开书期间只显示「正在打开」占位 ──');
+// ── ⑤ 私密书架同样原地开书 ────────────────────────────────────────
+console.log('\n── ⑤ 私密书架共用同一套直开 ──');
 {
-  ok(/private var openingBook: Bool \{ autoOpen && !didAutoOpen && tocLoading \}/.test(detail),
-     '⑤ ⭐⭐⭐⭐⭐ 占位条件：autoOpen 且还没开书且目录在加载');
-  ok(/_tocLoading = State\(initialValue: autoOpen\)/.test(detail),
-     '⑤ ⭐⭐⭐⭐⭐ autoOpen 时第一帧就是占位（不先闪一下详情页）');
-  ok(/var body: some View \{\s*Group \{\s*if openingBook \{\s*openingView\s*\} else \{\s*detailContent\s*\}/.test(detail),
-     '⑤ ⭐⭐⭐⭐⭐ body 按 openingBook 分流：占位 / 详情内容');
-  ok(/private var openingView: some View[\s\S]{0,900}?coverFrame = geo\.frame\(in: \.global\)/.test(detail),
-     '⑤ 占位页也记封面位置 ⇒ 开书动画从这张封面原位开始');
-  // .task 必须挂在外层 body（占位状态下也要跑 loadDetail，否则永远开不了书）
-  const iDetail = detail.indexOf('private var detailContent');
-  const iBody = detail.indexOf('var body: some View');
-  ok(iDetail > 0 && iBody > iDetail, '⑤ detailContent 与 body 分开（详情内容只是 body 的一个分支）');
-  const detailBlock = detail.slice(iDetail, iBody);
-  ok(!/\.task\b/.test(detailBlock),
-     '⑤ ⭐⭐⭐⭐⭐ detailContent 不带 .task（否则占位状态下目录永远不加载 ⇒ 卡死在「正在打开」）');
-  ok(/\.task \{ await loadDetail\(\) \}/.test(detail.slice(iBody)),
-     '⑤ .task 挂在外层 body（占位状态下照常加载目录）');
-  const iGuard = detail.indexOf('guard let s = source else');
-  ok(/tocLoading = false/.test(detail.slice(iGuard, iGuard + 400)),
-     '⑤ 书源缺失时落下 tocLoading（退回详情页显示错误，不卡在占位）');
-
-  const mutated = detail.replace('if openingBook {', 'if false {');
-  ok(!/if openingBook \{\s*openingView/.test(mutated),
-     '⑤ 变异：占位分支失效（详情页又露脸）⇒ 上面那条会红');
+  const priv = strip(read('QiReaderLite/Features/Bookshelf/PrivateShelfView.swift'));
+  ok(/launcher\.open\(item\.book, key: "priv-" \+ item\.id/.test(priv)
+     && /\.shelfDirectReader\(launcher\)/.test(priv),
+     '⑤ ⭐⭐⭐ 私密书架点书也原地开（不经过详情页）');
+  ok(!/BookDetailView\(book: item\.book/.test(priv), '⑤ 私密书架不 push 详情页');
 }
 
 console.log(NL + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + NL);
