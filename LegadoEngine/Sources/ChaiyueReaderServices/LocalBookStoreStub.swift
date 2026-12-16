@@ -38,6 +38,20 @@ public final class LocalBookStore: @unchecked Sendable {
     /// loc_book:// 前缀 = 本地书资源地址（EPUB 插图）：bookUrl#包内路径
     public static func handles(_ url: String) -> Bool { url.hasPrefix("loc_book://") }
 
+    /// ⭐⭐⭐⭐⭐ **把存储的书籍路径解析成【当前沙盒】里真实存在的文件 URL**（2026-12-16 真机「本地书正文出不来」）⭐⭐⭐⭐⭐
+    ///   根因：导入时 bookUrl 记的是**绝对沙盒路径**（/var/mobile/Containers/Data/Application/<UUID>/…）
+    ///   ⇒ iOS **每次升级/重装 App，容器 UUID 会变** ⇒ 旧绝对路径失效 ⇒ 读文件抛错 ⇒ 目录/正文都出不来 ⭐⭐⭐
+    ///   ⇒ 文件其实一直在 root 里（按文件名拷进去的）⇒ 原路径不在就**按文件名回 root 兜底找回** ⭐⭐⭐
+    ///   ⚠️ 纯 Foundation ⇒ Linux 门禁能真编；不改 bookUrl 本身（它仍是缓存/身份键）⭐⭐⭐
+    func resolvedURL(_ bookPath: String) -> URL {
+        let direct = URL(fileURLWithPath: bookPath)
+        if FileManager.default.fileExists(atPath: direct.path) { return direct }
+        let name = (bookPath as NSString).lastPathComponent
+        let fallback = root.appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: fallback.path) { return fallback }
+        return direct  // 都不在 ⇒ 维持原路径（让上层抛出可读错误，不静默吞）
+    }
+
     public func isEpub(_ book: Book) -> Bool { book.bookUrl.lowercased().hasSuffix(".epub") }
     public func isTextBook(_ book: Book) -> Bool { book.isLocal && !isEpub(book) }
 
@@ -104,7 +118,7 @@ public final class LocalBookStore: @unchecked Sendable {
     /// 编码探测：UTF-8 严格解码 → GB18030（rawValue 直写，Linux 能编）→ UTF-16 BOM
     private func decodedText(_ book: Book) throws -> String {
         if let cached = textCache[book.bookUrl] { return cached }
-        let data = try Data(contentsOf: URL(fileURLWithPath: book.bookUrl))
+        let data = try Data(contentsOf: resolvedURL(book.bookUrl))
         var text = String(data: data, encoding: .utf8)
         if text == nil {
             // GB18030（kCFStringEncodingGB_18030_2000 = 0x0632 ⇒ NSStringEncoding 0x80000632）
@@ -305,7 +319,7 @@ public final class LocalBookStore: @unchecked Sendable {
     // MARK: - ZIP 读取
 
     private func archiveData(bookPath: String, entry: String) throws -> Data {
-        let archive = try Archive(url: URL(fileURLWithPath: bookPath), accessMode: .read)
+        let archive = try Archive(url: resolvedURL(bookPath), accessMode: .read)
         guard let entry = archive[entry] else { throw BookServiceError.localBooksUnavailable }
         var data = Data()
         _ = try archive.extract(entry) { data.append($0) }

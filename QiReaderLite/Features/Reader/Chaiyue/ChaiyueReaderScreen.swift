@@ -228,12 +228,13 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
     ///     ① 菜单（窗口）显示 ⇒ 底栏一排按钮会被热区吃掉点按
     ///     ② 朗读条在场 ⇒ 用户要求手势也不要生效
     var isEnabled: Bool
-    /// 底部热区高度（pt）
+    /// 底部热区基础高度（pt）
     var height: CGFloat = 36
-    /// ⭐⭐⭐ **热区底边离屏幕底的距离**（2026-12-06 用户：「上滑返回手势区域给我挪上面点」）⭐⭐⭐
-    ///   原来热区贴着屏幕底（0~36pt）⇒ 朗读条（底边距屏底 26pt、高 66pt）正好被它盖住
-    ///   ⇒ 按钮点不动（真机截图实证）
-    ///   ⇒ 挪到朗读条**上方**：26 + 66 = 92 ⇒ 取 96 ⭐⭐⭐
+    /// ⭐⭐⭐ **热区向底边额外延伸的量**（2026-12-16 改：热区贴底 0~(height+bottomInset)）⭐⭐⭐
+    ///   历史：2026-12-06 曾把它当「热区离屏底的距离」往上挪（怕盖住朗读条按钮）；
+    ///   893 又缩成窄带 ⇒ 真机「上滑返回没有了」（底边起手够不着）⭐⭐⭐
+    ///   ⇒ 现在：热区总高 = height + bottomInset = 132pt，**贴着屏幕底**（够得着底边起手）；
+    ///     「不盖控制条」改由 isEnabled 保证（控制条在场整条不挂）⇒ 不再靠挪位置避让 ⭐⭐⭐
     var bottomInset: CGFloat = 96
     /// 松手达到阈值 ⇒ 退出阅读器
     var onBack: () -> Void
@@ -269,15 +270,16 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
                 //   ⇒ 两者都不在场才挂，且热区**挪到朗读条上方**（bottomInset）做双保险 ⭐⭐⭐
                 if isEnabled {
                 // ⭐ 底部热区（透明）
-                // ⚠️⚠️⚠️ **contentShape 必须在 padding 之前**（2026-12-16 真机「自动翻页按钮点不了」）：
-                //   以前是 frame → padding → contentShape ⇒ contentShape 把命中区扩成
-                //   **整个含 padding 的矩形**（屏幕底 0~132pt）⇒ 自动翻页条（底 26~78pt）整条被盖住
-                //   ⇒ 点按全被热区吃掉 ⭐⭐⭐
-                //   ⇒ 现在 frame → contentShape → padding ⇒ 命中区只有 36pt 那一条（96~132pt）⭐⭐⭐
+                // ⚠️⚠️⚠️ **热区必须贴屏幕底、够得着底边**（2026-12-16 真机「上滑返回没有了」）：
+                //   893 为让自动翻页条按钮点得动，把热区缩成「底边上方 96~132pt 的窄带」
+                //   ⇒ 但用户上滑是从**屏幕最底边**起手（0~36pt）⇒ 那块不在热区里 ⇒ 手势起不来 ⭐⭐⭐
+                //   ⇒ 现在：热区 = 贴底 0~(height+bottomInset)=132pt（恢复底边起手）
+                //   ⇒ 而「控制条在场时整条不挂」由 isEnabled 保证（菜单/朗读条/自动翻页条任一在场 ⇒ false）
+                //     ⇒ 热区与控制条**永不共存** ⇒ 既够得着底边、又不会吃掉按钮 ⭐⭐⭐
+                // ⚠️ contentShape 紧跟 frame（命中区 = 这条 132pt 矩形）；不许再垫 padding 把命中区扩飞 ⭐⭐⭐
                 Color.clear
-                    .frame(height: height)
+                    .frame(height: height + bottomInset)
                     .contentShape(Rectangle())
-                    .padding(.bottom, bottomInset)
                     .gesture(
                         DragGesture(minimumDistance: 10)
                             .onChanged { v in

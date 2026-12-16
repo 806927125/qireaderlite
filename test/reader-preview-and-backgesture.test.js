@@ -78,12 +78,13 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   //   ⇒ 放到 9000（锚点是「换行 + 列首右花括号」⇒ 懒匹配到修饰器自己的结尾为止，不会吃到后面的 extension）⭐⭐⭐
   const mod = (reader.match(/struct ReaderSwipeUpBackModifier[\s\S]{0,9000}?\n\}/) || [''])[0];
   ok(mod.length > 0, '③ 能定位到修饰器');
-  ok(/\.overlay\(alignment: \.bottom\)[\s\S]{0,700}?Color\.clear[\s\S]{0,200}?\.frame\(height: height\)[\s\S]{0,200}?\.contentShape\(Rectangle\(\)\)/.test(mod),
-     '③ ⭐ 底部热区（通栏 + 透明 + contentShape）');
-  // ⭐⭐⭐ 2026-12-06 用户：「上滑返回手势区域给我挪上面点，而且只能在窗口隐藏的状态下生效」
-  //   ⇒ 原来热区贴屏幕底（0~36pt）⇒ 朗读条（底边距屏底 26pt、高 66pt）被它盖住 ⇒ 按钮点不动
-  ok(/var bottomInset: CGFloat = 96/.test(mod) && /\.padding\(\.bottom, bottomInset\)/.test(mod),
-     '③ ⭐⭐⭐ 热区必须挪到朗读条上方（bottomInset = 96）⇒ 不再盖住朗读条按钮');
+  ok(/\.overlay\(alignment: \.bottom\)[\s\S]{0,1200}?Color\.clear[\s\S]{0,900}?\.frame\(height: height \+ bottomInset\)[\s\S]{0,200}?\.contentShape\(Rectangle\(\)\)/.test(mod),
+     '③ ⭐ 底部热区（通栏 + 透明 + contentShape，贴底 0~height+bottomInset）');
+  // ⭐⭐⭐ 2026-12-16 用户：「文字阅读的上滑返回没有了」
+  //   893 把热区缩成「底边上方 96~132pt 窄带」⇒ 用户从屏幕最底边起手够不着 ⇒ 手势起不来
+  //   ⇒ 现在热区贴底 0~(height+bottomInset)=132pt（恢复底边起手）；不盖控制条由 isEnabled 保证 ⭐⭐⭐
+  ok(/var bottomInset: CGFloat = 96/.test(mod) && /\.frame\(height: height \+ bottomInset\)/.test(mod),
+     '③ ⭐⭐⭐ 热区贴底 0~(height+bottomInset)=132pt（够得着底边起手 ⇒ 上滑返回可用）');
   // ⭐⭐⭐⭐⭐ 2026-12-06 用户：「阅读器进不去了，点了闪退」（点「立即阅读」之后）⭐⭐⭐⭐⭐
   //   根因：修饰器里写 @Environment(AppModel.self) ⇒ 修饰器是 .environment(host.app) 的【外层】
   //     ⇒ SwiftUI 的环境**只往下传、不往上传** ⇒ 它读不到 AppModel ⇒ 首次渲染就 fatal error ⇒ 闪退
@@ -133,9 +134,9 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
                         .split('.onDisappear { app.readerSpeechVisible = false }').join('');
   ok(!/\.onAppear \{ app\.readerSpeechVisible = true \}/.test(mNoSync),
      '③ 变异：摘掉透出 ⇒ 会被上面那条抓住（真机上朗读条在场时手势仍生效）');
-  const mInset = mod.split('.padding(.bottom, bottomInset)').join('');
-  ok(!/\.padding\(\.bottom, bottomInset\)/.test(mInset),
-     '③ 变异：把热区挪回屏幕底 ⇒ 会被上面那条抓住（真机上就是朗读条按钮点不动）');
+  const mInset = mod.split('.frame(height: height + bottomInset)').join('.frame(height: height)');
+  ok(!/\.frame\(height: height \+ bottomInset\)/.test(mInset),
+     '③ 变异：热区缩回窄带（够不着底边）⇒ 会被上面那条抓住（真机上就是上滑返回没有了）');
   const mMenu = mod.split('if isEnabled {').join('if true {');
   ok(!/if isEnabled \{/.test(mMenu),
      '③ 变异：退回「什么都挂热区」⇒ 会被上面那条抓住');

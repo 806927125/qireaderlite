@@ -34,22 +34,24 @@ const appModel = read('LegadoEngine/Sources/ChaiyueReader/Shims/AppModel.swift')
 const chrome = read('LegadoEngine/Sources/ChaiyueReader/ReaderChrome.swift');
 const plist = read('Config/Info.plist');
 
-console.log('\n── ① 热区命中范围：contentShape 必须在 padding 之前 ──');
+console.log('\n── ① 热区命中范围：贴底够得着底边 + contentShape 不垫 padding ──');
 {
   const mod = (reader.match(/struct ReaderSwipeUpBackModifier[\s\S]{0,12000}?\n\}/) || [''])[0];
   ok(mod.length > 0, '① 能定位到上滑返回修饰器');
-  // ⭐⭐⭐ 正确顺序：frame → contentShape → padding ⇒ 命中区只有 36pt 热区本体
-  const orderRe = /\.frame\(height: height\)\s*\n\s*\.contentShape\(Rectangle\(\)\)\s*\n\s*\.padding\(\.bottom, bottomInset\)/;
+  // ⭐⭐⭐ 2026-12-16 修「上滑返回没有了」：热区贴底 0~(height+bottomInset)=132pt（底边起手够得着）
+  //   命中区 = frame → contentShape（紧跟）⇒ 不许再垫 padding 把命中区扩飞/挪位 ⭐⭐⭐
+  const orderRe = /\.frame\(height: height \+ bottomInset\)\s*\n\s*\.contentShape\(Rectangle\(\)\)\s*\n\s*\.gesture\(/;
   ok(orderRe.test(mod),
-     '① ⭐⭐⭐⭐⭐ frame → contentShape → padding（命中区 = 36pt 热区本体，不吞控制条按钮）');
-  // ⚠️ 旧写法（frame → padding → contentShape）命中区 = 含 padding 的整块（0~132pt）⇒ 不许复活
+     '① ⭐⭐⭐⭐⭐ frame(height+bottomInset) → contentShape → gesture（贴底 132pt，底边起手可用）');
+  const mShrink = mod.split('.frame(height: height + bottomInset)').join('.frame(height: height)');
+  ok(!orderRe.test(mShrink),
+     '① 变异：热区缩回 36pt 窄带（够不着底边）⇒ 会被上面那条抓住（真机「上滑返回没有了」）');
+  // ⚠️ 892 真凶（frame → padding → contentShape 把命中区扩成含 padding 整块）不许复活
   ok(!/\.padding\(\.bottom, bottomInset\)\s*\n\s*\.contentShape\(Rectangle\(\)\)/.test(mod),
-     '① ⭐⭐⭐ 不许把 contentShape 放回 padding 之后（build892 的真凶：自动翻页条整条被盖住）');
-  const mSwap = mod.replace(
-      '.frame(height: height)\n                    .contentShape(Rectangle())\n                    .padding(.bottom, bottomInset)',
-      '.frame(height: height)\n                    .padding(.bottom, bottomInset)\n                    .contentShape(Rectangle())');
-  ok(!orderRe.test(mSwap),
-     '① 变异：换回旧顺序（padding 在 contentShape 前）⇒ 会被上面那条抓住（真机上按钮点不了）');
+     '① ⭐⭐⭐ 不许把 contentShape 垫在 padding 之后（build892 的真凶：命中区扩飞盖住控制条）');
+  // ⚠️ 热区与控制条永不共存：靠 isEnabled（② 钉）⇒ 热区本体不许再靠 padding 挪位避让
+  ok(!/\.frame\(height: height \+ bottomInset\)[\s\S]{0,120}?\.padding\(\.bottom, bottomInset\)/.test(mod),
+     '① ⭐⭐ 热区贴底即可（不盖控制条由 isEnabled 保证，不再靠 padding 挪位）');
   ok(/DragGesture\(minimumDistance: 10\)/.test(mod),
      '① ⭐ 手势仍是拖动才触发（minimumDistance 10 ⇒ 不吃点击）');
 }

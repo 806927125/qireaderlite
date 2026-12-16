@@ -455,6 +455,9 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **横屏双页「开关直转」**（2026-12-16 用户：「开启直接进横屏双页，关掉回到竖屏」）⭐⭐⭐⭐⭐
   #   ① requestGeometryUpdate 开⇒横/关⇒竖 ② 开关变化/开书/合书三处接线 ③ 双栏判定与开关 UI 不坏
   "dualpage-orientation-switch:test/dualpage-orientation-switch.test.js"
+  # ⭐⭐⭐⭐⭐ **本地书路径「沙盒搬家」兜底**（2026-12-16 真机「本地阅读正文出不来」）⭐⭐⭐⭐⭐
+  #   升级/重装后容器 UUID 变 ⇒ 旧绝对路径失效 ⇒ resolvedURL 按文件名回 root 兜底
+  "local-book-path-relocate:test/local-book-path-relocate.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
