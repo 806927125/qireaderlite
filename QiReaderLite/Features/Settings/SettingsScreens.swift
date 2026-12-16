@@ -196,6 +196,8 @@ struct ReadingSettingsScreen: View {
     @AppStorage("reader.tapNext") private var tapNext: Bool = false
     /// ⭐⭐⭐ 音量键翻页（2026-12-16 用户拍板）：与柴阅 ReaderSettings.volumeTurn 同键同步 ⭐⭐⭐
     @AppStorage("reader.volumeTurn") private var volumeTurn: Bool = false
+    /// ⭐⭐⭐ 横屏双页（2026-12-16 用户拍板）：与柴阅 ReaderSettings.dualPage 同键同步 ⭐⭐⭐
+    @AppStorage("reader.dualPage") private var dualPage: Bool = false
     @AppStorage("reader.paragraphComments") private var paragraphComments: Bool = true
     @AppStorage("reader.autoAddToShelf") private var autoAddToShelf: Bool = true
     @AppStorage("reader.conversion") private var conversion: Int = 0
@@ -235,6 +237,10 @@ struct ReadingSettingsScreen: View {
                 SettingsToggleRow(icon: "speaker.wave.2", title: "音量键翻页",
                                   subtitle: "音量+ 下一页 / 音量- 上一页；朗读时不抢音量",
                                   isOn: $volumeTurn, tint: Theme.tagBlue)
+                divider
+                SettingsToggleRow(icon: "book.pages", title: "横屏双页",
+                                  subtitle: "横屏时一屏两栏并排、一次翻两页；竖屏不受影响",
+                                  isOn: $dualPage, tint: Theme.tagBlue)
             }
             .padding(.horizontal, 14)
             .glassCard(cornerRadius: 16, strong: true)

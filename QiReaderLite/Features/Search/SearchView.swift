@@ -30,6 +30,10 @@ struct SearchView: View {
     /// ⭐⭐⭐ **搜索历史**（2026-12-16 用户拍板）：最近 12 条，点击即搜、可清空 ⭐⭐⭐
     @State private var history: [String] = []
     private let historyKey = "search.history"
+    /// ⭐⭐⭐ **猜你喜欢**（2026-12-16 用户拍板 · 批4）：按最近读过的作者推荐 ⭐⭐⭐
+    @State private var guessBooks: [Book] = []
+    @State private var guessBusy = false
+    @State private var guessTried = false
     /// ⭐⭐⭐ 页面进出的放大转场（2026-12-06 用户：「页面进出动画也要有」）⭐⭐⭐
     @Namespace private var zoomNS
 
@@ -46,6 +50,8 @@ struct SearchView: View {
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { history = UserDefaults.standard.stringArray(forKey: historyKey) ?? [] }
+        // ⭐ 猜你喜欢：进页只算一次（失败/空结果不反复打引擎）
+        .task { await loadGuess(force: false) }
         .onSubmit(of: .search) { Task { await run() } }
         .navigationDestination(item: $pickedBook) { b in
             BookDetailView(book: b)
@@ -196,6 +202,10 @@ struct SearchView: View {
                 if !history.isEmpty {
                     historyPanel
                 }
+                // ⭐⭐⭐ 猜你喜欢（2026-12-16 用户拍板 · 批4）：按最近读过的作者推荐 ⭐⭐⭐
+                if guessBusy || !guessBooks.isEmpty {
+                    guessPanel
+                }
                 EmptyHint(icon: "magnifyingglass", title: "搜点什么",
                           subtitle: "单个书源搜得快；选「全部书源」会并发搜所有启用的源并去重")
             }
@@ -318,6 +328,53 @@ struct SearchView: View {
             }
         }
         .padding(.horizontal, 14)
+    }
+
+    // MARK: - ⭐⭐⭐ 猜你喜欢（2026-12-16 用户拍板 · 批4）
+
+    /// 推荐面板：最近读过的作者 → 同源搜书 → 剔书架已有（GuessYouLike.suggest）
+    private var guessPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("猜你喜欢", systemImage: "sparkles")
+                    .font(.system(size: 15, weight: .semibold, design: .serif))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                if guessBusy {
+                    ProgressView().scaleEffect(0.6)
+                } else {
+                    Button {
+                        Task { await loadGuess(force: true) }
+                    } label: {
+                        Label("换一批", systemImage: "arrow.clockwise")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.sub)
+                    }
+                    .buttonStyle(Pressable())
+                }
+            }
+            Text("根据你最近读过的作者推荐")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.sub)
+            LazyVStack(spacing: 12) {
+                ForEach(Array(guessBooks.enumerated()), id: \.element.id) { i, b in
+                    Button { pickedBook = b } label: { BookRow(book: b) }
+                        .buttonStyle(.plain)
+                        .pageZoomSource(b.id, in: zoomNS)
+                        // ⭐ 卡片逐个入场（与结果行同一套动效）
+                        .cardAppear(i)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+    }
+
+    private func loadGuess(force: Bool) async {
+        guard !guessBusy, force || !guessTried else { return }
+        guessBusy = true
+        guessTried = true
+        guessBooks = await GuessYouLike.suggest(library: library, sources: sources)
+        guessBusy = false
     }
 
     // MARK: - 搜索

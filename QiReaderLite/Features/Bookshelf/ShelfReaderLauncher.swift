@@ -59,6 +59,26 @@ final class ShelfReaderLauncher: ObservableObject {
         work = Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.openingName = nil; self.work = nil }
+            // ⭐⭐⭐ 本地书（2026-12-16 本地导入 TXT/EPUB）：不查书源、不联网 ⇒ 直接解析文件取目录 ⭐⭐⭐
+            //   失败只 Toast（本地书没有详情页可退 ⇒ 不走 fallbackBook）⭐⭐⭐
+            if book.origin == "loc_book" {
+                do {
+                    let chapters = try LocalBooksBridge.hostChapters(for: book)
+                    if Task.isCancelled { return }
+                    guard let first = chapters.first else {
+                        Toast.show("这本本地书解析不出目录")
+                        return
+                    }
+                    let last = library.item(for: book.id)?.lastChapterIndex ?? 0
+                    let start = (last > 0 && last < chapters.count) ? chapters[last] : first
+                    self.ready = Ready(id: book.id, book: book, chapters: chapters,
+                                       start: start, isComic: false, origin: origin)
+                } catch {
+                    if Task.isCancelled { return }
+                    Toast.show("打开本地书失败：\(error.localizedDescription)")
+                }
+                return
+            }
             guard let source = sources.source(id: book.origin) else {
                 self.fail(book, "找不到这本书对应的书源了（可能导入时覆盖过）")
                 return

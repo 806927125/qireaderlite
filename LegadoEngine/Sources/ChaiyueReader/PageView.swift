@@ -12,6 +12,9 @@ import UIKit
 final class PageView: UIView {
     private(set) var pointer: PagePointer?
     private var content: PageContent = .blank
+    /// ⭐⭐⭐ 【改造·新增】横屏双页（2026-12-16）：右栏画同一章的下一页（没有下一页 = 留白）⭐⭐⭐
+    private var rightPage: (ChapterLayout, Int)?
+    private var rightSpoken: [CGRect] = []
     private var theme: ReaderThemeSpec?
     private var metrics: PageMetrics?
     private var header = ReaderChromeText()
@@ -73,6 +76,13 @@ final class PageView: UIView {
             chrome = nil
         }
         fontSize = CGFloat(model.settings.fontSize)
+        // ⭐⭐⭐ 【改造】横屏双页：备好右栏（同章下一页）的排版与高亮 ⭐⭐⭐
+        rightPage = nil
+        rightSpoken = []
+        if model.dualActive, case .text(let layout, let page) = content, page + 1 < layout.pageCount {
+            rightPage = (layout, page + 1)
+            rightSpoken = model.spokenRects(chapter: layout.chapterIndex, page: page + 1)
+        }
         backgroundColor = model.theme.uiBackground
         updateStars(model.theme.skin == .xing)
         if case .loading = content {
@@ -93,8 +103,11 @@ final class PageView: UIView {
     func refreshSpoken(model: ReaderModel) {
         guard case .text(let layout, let page) = content else { return }
         let rects = model.spokenRects(chapter: layout.chapterIndex, page: page)
-        guard rects != spoken else { return }
+        // 【改造】双页：右栏的朗读/批注高亮也要跟着刷
+        let right = rightPage.map { model.spokenRects(chapter: layout.chapterIndex, page: $0.1) } ?? []
+        guard rects != spoken || right != rightSpoken else { return }
         spoken = rects
+        rightSpoken = right
         setNeedsDisplay()
     }
 
@@ -120,6 +133,20 @@ final class PageView: UIView {
         if case .text(let layout, let index) = content { page = (layout, index) }
         PagePainter.draw(in: context, bounds: bounds, theme: theme, metrics: metrics, header: header,
                          footer: page == nil ? ReaderChromeText() : footer, page: page, spoken: spoken)
+        // ⭐⭐⭐ 【改造】横屏双页：右栏平移绘制同章下一页 + 中缝细线 ⭐⭐⭐
+        if metrics.columnGap > 0 {
+            let stride = metrics.textFrame.width + metrics.columnGap
+            if let (layout, index) = rightPage {
+                context.saveGState()
+                context.translateBy(x: stride, y: 0)
+                SpokenMark.fill(rightSpoken, at: metrics.textFrame.origin, color: theme.uiMark)
+                layout.draw(page: index, at: metrics.textFrame.origin)
+                context.restoreGState()
+            }
+            let seamX = metrics.textFrame.maxX + metrics.columnGap / 2
+            theme.uiSecondary.withAlphaComponent(0.18).setFill()
+            context.fill(CGRect(x: seamX - 0.5, y: metrics.textFrame.minY, width: 1, height: metrics.textFrame.height))
+        }
         if case .failed(_, let message) = content {
             let style = NSMutableParagraphStyle()
             style.alignment = .center
@@ -147,6 +174,15 @@ final class PageView: UIView {
             }
             SpokenMark.fill(spoken, at: metrics.textFrame.origin, color: theme.uiMark)
             layout.draw(page: page, at: metrics.textFrame.origin)
+            // ⭐⭐⭐ 【改造】横屏双页：皮肤主题的右栏同样平移绘制 ⭐⭐⭐
+            if metrics.columnGap > 0, let (rightLayout, rightIndex) = rightPage,
+               let context = UIGraphicsGetCurrentContext() {
+                context.saveGState()
+                context.translateBy(x: metrics.textFrame.width + metrics.columnGap, y: 0)
+                SpokenMark.fill(rightSpoken, at: metrics.textFrame.origin, color: theme.uiMark)
+                rightLayout.draw(page: rightIndex, at: metrics.textFrame.origin)
+                context.restoreGState()
+            }
         case .failed(let title, let message):
             skin.drawChrome(.init(header: title, page: 0, pageCount: 0, progress: 0, percent: ""), metrics: metrics, theme: theme,
                             bounds: bounds)
@@ -220,7 +256,10 @@ enum PagePainter {
 
         let style = theme.style
         let x = metrics.textFrame.minX
-        let width = metrics.textFrame.width
+        // ⭐⭐⭐ 【改造】横屏双页：页眉页脚横跨两栏（正文仍是左栏框）⭐⭐⭐
+        let width = metrics.columnGap > 0
+            ? metrics.textFrame.width * 2 + metrics.columnGap
+            : metrics.textFrame.width
         if !header.isEmpty {
             drawChrome(header, style: style?.header ?? ReaderTextStyle(), theme: theme,
                        frame: CGRect(x: x, y: metrics.headerY, width: width, height: 14), digits: false)

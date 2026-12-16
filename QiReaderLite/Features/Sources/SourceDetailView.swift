@@ -38,6 +38,8 @@ struct SourceDetailView: View {
     @State private var checkNote: String? = nil
     /// 分享
     @State private var shareURL: URL? = nil
+    /// ⭐⭐⭐ 二维码分享（2026-12-16 用户拍板 · 批4）
+    @State private var showQR = false
     /// 删除
     @State private var showDelete = false
 
@@ -87,6 +89,10 @@ struct SourceDetailView: View {
             // 变量设置（站方变量 / 线路 / 番茄兜底）—— **书源级** ⇒ 不塞进登录表单
             ChaiyueSourceDetailRow(icon: "slider.horizontal.3", title: "变量设置") {
                 showVars = true
+            },
+            // ⭐⭐⭐ 二维码分享（2026-12-16 · 批4）：另一台手机扫码即导入 ⭐⭐⭐
+            ChaiyueSourceDetailRow(icon: "qrcode", title: "二维码") {
+                showQR = true
             }
         ]
         if hasLogin {
@@ -201,6 +207,12 @@ struct SourceDetailView: View {
             set: { if !$0 { shareURL = nil } })) {
             if let u = shareURL {
                 ShareSheet(items: [u])
+            }
+        }
+        // ── ⭐⭐⭐ 二维码分享（2026-12-16 · 批4）────────────────────
+        .sheet(isPresented: $showQR) {
+            if let s = source {
+                SourceQRCodeSheet(source: s)
             }
         }
     }

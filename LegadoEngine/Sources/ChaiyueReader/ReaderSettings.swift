@@ -139,6 +139,8 @@ final class ReaderSettings {
     var tapToTurnBothSides: Bool { didSet { defaults.set(tapToTurnBothSides, forKey: "reader.tapNext") } }
     /// ⭐⭐⭐ 【改造·新增】音量键翻页（2026-12-16 用户拍板）：音量+ 下一页 / 音量- 上一页 ⭐⭐⭐
     var volumeTurn: Bool { didSet { defaults.set(volumeTurn, forKey: "reader.volumeTurn") } }
+    /// ⭐⭐⭐ 【改造·新增】横屏双页（2026-12-16 用户拍板）：横屏时一屏两栏并排；竖屏不受影响 ⭐⭐⭐
+    var dualPage: Bool { didSet { defaults.set(dualPage, forKey: "reader.dualPage") } }
     /// 段末显示书源提供的段评气泡（全局开关）
     var paragraphComments: Bool { didSet { defaults.set(paragraphComments, forKey: "reader.paragraphComments") } }
     /// 读过的书自动放进书架。关闭后仍记住读到的章节
@@ -170,6 +172,7 @@ final class ReaderSettings {
         keepScreenOn = defaults.object(forKey: "reader.keepScreenOn") as? Bool ?? true
         tapToTurnBothSides = defaults.object(forKey: "reader.tapNext") as? Bool ?? false
         volumeTurn = defaults.object(forKey: "reader.volumeTurn") as? Bool ?? false
+        dualPage = defaults.object(forKey: "reader.dualPage") as? Bool ?? false
         paragraphComments = defaults.object(forKey: "reader.paragraphComments") as? Bool ?? true
         autoAddToShelf = defaults.object(forKey: "reader.autoAddToShelf") as? Bool ?? true
         conversion = ChineseConversion(rawValue: defaults.integer(forKey: "reader.conversion")) ?? .none
@@ -184,7 +187,7 @@ final class ReaderSettings {
     /// 参与备份的设置键
     static let backupKeys = [
         "reader.lightTheme", "reader.darkTheme", "reader.customTheme", "reader.font", "reader.customFont", "reader.fontSize", "reader.spacing", "reader.pageStyle",
-        "reader.brightness", "reader.keepScreenOn", "reader.tapNext", "reader.volumeTurn", "reader.paragraphComments", "reader.autoAddToShelf", "reader.conversion", "reader.preload",
+        "reader.brightness", "reader.keepScreenOn", "reader.tapNext", "reader.volumeTurn", "reader.dualPage", "reader.paragraphComments", "reader.autoAddToShelf", "reader.conversion", "reader.preload",
         "speech.rate", "speech.voice", "speech.engine", "speech.local",
     ]
 
@@ -203,6 +206,7 @@ final class ReaderSettings {
         keepScreenOn = fresh.keepScreenOn
         tapToTurnBothSides = fresh.tapToTurnBothSides
         volumeTurn = fresh.volumeTurn
+        dualPage = fresh.dualPage
         paragraphComments = fresh.paragraphComments
         autoAddToShelf = fresh.autoAddToShelf
         conversion = fresh.conversion

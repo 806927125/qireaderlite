@@ -206,8 +206,14 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     private func performTapTarget(_ recognizer: UITapGestureRecognizer) -> Bool {
         let page = pageVC.flatMap { ($0.viewControllers?.first as? PageController)?.pageView } ?? topPage
         guard let pointer = page.pointer, let metrics = model.metrics,
-              case .text(let layout, let index) = model.content(pointer) else { return false }
-        let location = recognizer.location(in: page)
+              case .text(let layout, var index) = model.content(pointer) else { return false }
+        var location = recognizer.location(in: page)
+        // ⭐⭐⭐ 【改造】横屏双页：点在右栏 ⇒ 坐标平移回左栏框、目标页 +1 ⭐⭐⭐
+        if model.dualActive, location.x > metrics.textFrame.maxX + metrics.columnGap / 2 {
+            location.x -= metrics.textFrame.width + metrics.columnGap
+            index += 1
+        }
+        guard index < layout.pageCount else { return false }
         let point = CGPoint(x: location.x - metrics.textFrame.minX, y: location.y - metrics.textFrame.minY)
         guard let target = layout.tapTarget(at: point, page: index) else { return false }
         model.perform(target, chapter: layout.chapterIndex)
@@ -222,8 +228,15 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     private func beginSelection(at location: (UIView) -> CGPoint) {
         guard !model.menuVisible, !busy, let metrics = model.metrics else { return }
         let page = pageVC.flatMap { ($0.viewControllers?.first as? PageController)?.pageView } ?? topPage
-        guard let pointer = page.pointer,
-              selection.begin(in: page, frame: metrics.textFrame, pointer: pointer, at: location(page)) else { return }
+        guard var pointer = page.pointer else { return }
+        var frame = metrics.textFrame
+        let point = location(page)
+        // ⭐⭐⭐ 【改造】横屏双页：长按右栏 ⇒ 选字框平移到右栏、选的是下一页 ⭐⭐⭐
+        if model.dualActive, point.x > frame.maxX + metrics.columnGap / 2 {
+            frame = frame.offsetBy(dx: frame.width + metrics.columnGap, dy: 0)
+            pointer.page += 1
+        }
+        guard selection.begin(in: page, frame: frame, pointer: pointer, at: point) else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 

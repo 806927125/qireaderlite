@@ -10,6 +10,8 @@ struct SourcesView: View {
     @State private var showDiag = false
     /// ⭐⭐⭐ 书源测速（2026-12-16 用户拍板）：全部启用源并发测延迟，红黄绿排序 ⭐⭐⭐
     @State private var showSpeedTest = false
+    /// ⭐⭐⭐ 扫码导入（2026-12-16 用户拍板 · 批4）：扫另一台手机展示的书源二维码 ⭐⭐⭐
+    @State private var showScan = false
     @State private var importError: String?
     @State private var netDiagText: String?
     @State private var netDiagBusy = false
@@ -78,6 +80,10 @@ struct SourcesView: View {
                     Button { showURLImport = true } label: {
                         Label("从链接导入", systemImage: "link")
                     }
+                    // ⭐⭐⭐ 扫码导入（2026-12-16 · 批4）：相机扫码 + 相册识码兜底 ⭐⭐⭐
+                    Button { showScan = true } label: {
+                        Label("扫码导入", systemImage: "qrcode.viewfinder")
+                    }
                     // ⭐⭐⭐ 书源订阅（2026-12-16）：与「从链接导入」的区别 = 记住这条链接，持续同步 ⭐⭐⭐
                     Button { showSubscriptions = true } label: {
                         Label("书源订阅", systemImage: "antenna.radiowaves.left.and.right")
@@ -132,6 +138,10 @@ struct SourcesView: View {
         }
         .sheet(isPresented: $showURLImport) {
             URLImportView { data in importData(data, from: "链接") }
+        }
+        // ⭐⭐⭐ 扫码导入（2026-12-16 · 批4）：与链接/文件导入同一条路
+        .sheet(isPresented: $showScan) {
+            SourceScanSheet { data in importData(data, from: "二维码") }
         }
         // ⭐⭐⭐ 书源订阅管理（2026-12-16）
         .sheet(isPresented: $showSubscriptions) {

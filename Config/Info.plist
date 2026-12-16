@@ -74,6 +74,9 @@
 	<!-- ⭐⭐⭐ 2026-12-16 应用锁（Face ID）：没有这条描述，LAContext 的 Face ID 请求会直接静默失败 ⭐⭐⭐ -->
 	<key>NSFaceIDUsageDescription</key>
 	<string>用于解锁轻阅应用锁，保护你的书架与阅读记录</string>
+	<!-- ⭐⭐⭐ 2026-12-16 书源二维码分享：扫码导入要开相机；没有这条描述 AVCaptureSession 直接崩 ⭐⭐⭐ -->
+	<key>NSCameraUsageDescription</key>
+	<string>用于扫描书源二维码，把别人分享的书源导入轻阅</string>
 	<!-- ⭐⭐⭐ 2026-12-16 书架追更通知：BGAppRefreshTask 的两条硬声明
 	     （标识符不在 PermittedIdentifiers 里 ⇒ register 直接抛异常；
 	      UIBackgroundModes 缺 fetch/processing ⇒ 系统根本不会唤醒）⭐⭐⭐ -->
@@ -151,6 +154,20 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.image</string>
+			</array>
+		</dict>
+		<!-- ⭐⭐⭐ 2026-12-16 本地导入：EPUB 电子书（TXT 走上面的 public.plain-text）
+		     不声明的话「文件」App 里点 .epub ⇒ 打开方式里没有轻阅 ⭐⭐⭐ -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>EPUB 电子书</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.idpf.epub-container</string>
 			</array>
 		</dict>
 	</array>

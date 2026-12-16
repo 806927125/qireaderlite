@@ -115,9 +115,11 @@ final class ChaiyueHostLibrary: ChaiyueReaderLibrary {
         //     漫画页一直转圈、**文字阅读器的正文插图也一样出不来** ⭐⭐⭐⭐⭐
         //   ⇒ 柴阅上游的 `LibraryServices.contentService(for:)` 是**传了** `images: images` 的
         //     ⇒ 我们把 `LibraryServices` 拆成门面协议时**把这个依赖丢了** ⭐⭐⭐
+        // ⭐⭐⭐ 【改造】本地导入（2026-12-16 用户拍板）：接上本地书仓 ⇒ isLocal 的书走文件解析 ⭐⭐⭐
         let service = BookContentService(source: source,
                                          environment: ChaiyueRuntime.environment,
                                          store: chapterStore,
+                                         localBooks: LocalBooksBridge.store,
                                          images: images)
         // ② 正文处理器：替换规则 + 简繁转换
         // ⭐⭐⭐ 【改造】2026-12-16 用户拍板「繁简转换」：以前这里写死 .none ⇒ 设置存了也白存 ⭐⭐⭐
@@ -146,9 +148,11 @@ final class ChaiyueHostLibrary: ChaiyueReaderLibrary {
         if let existing = mediaSessions[book.bookUrl] { return existing }
         let source = sources.source(for: book.origin)
         // ⚠️⭐⭐⭐ **同样必须传 `images:`**（漫画的图走这里取 ⇒ 不传就永远转圈）⭐⭐⭐⭐⭐
+        // ⭐⭐⭐ 【改造】本地书仓与文字会话同一份（2026-12-16 本地导入）⭐⭐⭐
         let service = BookContentService(source: source,
                                          environment: ChaiyueRuntime.environment,
                                          store: chapterStore,
+                                         localBooks: LocalBooksBridge.store,
                                          images: images)
         let processor = ContentProcessor(rules: replaceRules, conversion: .none)
         let session = MediaSession(book: book, shelf: shelf, service: service, processor: processor)

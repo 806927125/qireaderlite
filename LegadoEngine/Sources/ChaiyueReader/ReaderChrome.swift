@@ -213,6 +213,12 @@ struct ReaderChrome: View {
             Label(app.settings.volumeTurn ? "音量键翻页：开" : "音量键翻页：关",
                   icon: app.settings.volumeTurn ? "speaker.wave.2.fill" : "speaker.wave.2")
         }
+        // ⭐⭐⭐ 【改造·新增】横屏双页（2026-12-16 用户拍板）：横屏时一屏两栏；竖屏不受影响 ⭐⭐⭐
+        Button {
+            app.settings.dualPage.toggle()
+        } label: {
+            Label(app.settings.dualPage ? "横屏双页：开" : "横屏双页：关", icon: "book.pages")
+        }
         if !model.book.isLocal {
             Button {
                 app.settings.paragraphComments.toggle()

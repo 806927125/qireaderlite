@@ -31,6 +31,9 @@ struct PageMetrics: Equatable {
     var textFrame: CGRect
     var headerY: CGFloat
     var footerY: CGFloat
+    /// ⭐⭐⭐ 【改造·新增】横屏双页（2026-12-16 用户拍板）：>0 = 双栏模式，
+    ///   textFrame 是【左栏】的框，右栏 = 左栏右移 (width + columnGap)；0 = 单页（原样）⭐⭐⭐
+    var columnGap: CGFloat = 0
 }
 
 enum ReaderPanel: String, Identifiable {
@@ -94,6 +97,15 @@ final class ReaderModel {
 
     var book: Book { session.book }
     var chapterCount: Int { session.chapters.count }
+
+    /// ⭐⭐⭐ 【改造·新增】横屏双页生效中（2026-12-16）：metrics 带栏间距 = 双栏 ⭐⭐⭐
+    ///   翻页步长 2、页码对齐到偶数（一个跨页 = 偶数页 + 下一页）；滚动/网页/竖排不参与 ⭐⭐⭐
+    var dualActive: Bool { (metrics?.columnGap ?? 0) > 0 }
+
+    /// 双栏模式把页码对齐到跨页起点（偶数页）；单页模式原样返回
+    private func aligned(_ page: Int) -> Int {
+        dualActive && page > 0 ? page - page % 2 : page
+    }
 
     /// 目录加载完成：会话可能按章节名校正了当前章，按校正后的位置重新定位
     func sessionOpened() {
@@ -438,13 +450,15 @@ final class ReaderModel {
     private func resolvePending() {
         guard let layout = layout(pointer.chapter) else { return }
         if pointer.page == -1 {
-            pointer.page = max(0, layout.pageCount - 1)
+            // 【改造】双栏：章末定位对齐到最后一个跨页起点
+            pointer.page = aligned(max(0, layout.pageCount - 1))
             pendingOffset = nil
             savePosition()
             return
         }
         if let offset = pendingOffset {
-            let page = layout.pageIndex(forStableOffset: offset)
+            // 【改造】双栏：恢复偏移所在页对齐到跨页起点（偶数页）
+            let page = aligned(layout.pageIndex(forStableOffset: offset))
             pointer.page = page
             pendingOffset = nil
             // 恢复到了非首页 ⇒ 记下这一页，挡住视图摆好之前迟到的「第 0 页」回报
@@ -521,8 +535,10 @@ final class ReaderModel {
     }
 
     func next(after p: PagePointer) -> PagePointer? {
+        // ⭐⭐⭐ 【改造】横屏双页：一次翻一个跨页（步长 2）；只剩 1 页时翻到那页（右栏留白）⭐⭐⭐
+        let step = dualActive ? 2 : 1
         if let layout = layout(p.chapter), p.page >= 0, p.page + 1 < layout.pageCount {
-            return PagePointer(chapter: p.chapter, page: p.page + 1)
+            return PagePointer(chapter: p.chapter, page: min(p.page + step, layout.pageCount - 1))
         }
         guard session.chapters.indices.contains(p.chapter + 1) else { return nil }
         session.ensureLoaded(p.chapter + 1)
@@ -530,13 +546,15 @@ final class ReaderModel {
     }
 
     func previous(before p: PagePointer) -> PagePointer? {
+        // ⭐⭐⭐ 【改造】横屏双页：回退一个跨页并对齐到偶数页；跨章回退落在上一章最后一个跨页 ⭐⭐⭐
+        let step = dualActive ? 2 : 1
         if layout(p.chapter) != nil, p.page > 0 {
-            return PagePointer(chapter: p.chapter, page: p.page - 1)
+            return PagePointer(chapter: p.chapter, page: aligned(max(0, p.page - step)))
         }
         guard p.chapter > 0, session.chapters.indices.contains(p.chapter - 1) else { return nil }
         session.ensureLoaded(p.chapter - 1)
         if let layout = layout(p.chapter - 1) {
-            return PagePointer(chapter: p.chapter - 1, page: layout.pageCount - 1)
+            return PagePointer(chapter: p.chapter - 1, page: aligned(layout.pageCount - 1))
         }
         return PagePointer(chapter: p.chapter - 1, page: -1)
     }
@@ -567,7 +585,8 @@ final class ReaderModel {
             return
         }
         var resolved = p
-        resolved.page = p.page < 0 ? layout.pageCount - 1 : min(p.page, layout.pageCount - 1)
+        // 【改造】双栏：翻页回报的页码对齐到跨页起点（右半页的回报也归到本跨页）
+        resolved.page = aligned(p.page < 0 ? layout.pageCount - 1 : min(p.page, layout.pageCount - 1))
         pendingOffset = nil
         guard resolved != pointer else { return }
         pointer = resolved
@@ -739,7 +758,12 @@ final class ReaderModel {
     var currentRange: Range<Int>? {
         if theme.web, let webRange, webRange.chapter == pointer.chapter { return webRange.range }
         guard pointer.page >= 0, let layout = layouts[pointer.chapter] else { return nil }
-        return layout.stableRange(ofPage: pointer.page)
+        let range = layout.stableRange(ofPage: pointer.page)
+        // 【改造】双栏：跨页右半也在屏幕上 ⇒ 范围扩到右页末尾（书签/朗读判定覆盖整跨页）
+        if dualActive, pointer.page + 1 < layout.pageCount {
+            return range.lowerBound..<layout.stableRange(ofPage: pointer.page + 1).upperBound
+        }
+        return range
     }
 
     /// 朗读进行到某个偏移时，若已超出当前页则翻到所在页（下一页用翻页动画）
@@ -750,12 +774,13 @@ final class ReaderModel {
         }
         guard let layout = layouts[chapter] else { return }
         let page = layout.pageIndex(forStableOffset: offset)
-        if chapter == pointer.chapter, page == pointer.page { return }
-        if chapter == pointer.chapter, page == pointer.page + 1, let onTurnRequest {
+        // 【改造】双栏：同一跨页（左页或右页）不翻；下一跨页用翻页动画
+        if chapter == pointer.chapter, page == pointer.page || (dualActive && page == pointer.page + 1) { return }
+        if chapter == pointer.chapter, page == pointer.page + (dualActive ? 2 : 1), let onTurnRequest {
             onTurnRequest(true)
             return
         }
-        pointer = PagePointer(chapter: chapter, page: page)
+        pointer = PagePointer(chapter: chapter, page: aligned(page))
         savePosition()
         version += 1
     }

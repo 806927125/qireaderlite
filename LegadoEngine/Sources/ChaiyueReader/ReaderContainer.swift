@@ -372,11 +372,20 @@ struct ReaderStage: View {
         let s = app.settings
         let fonts = FontLibrary.shared
         return "\(s.fontSize)|\(s.font.rawValue)|\(s.importedFont?.id ?? "-")|\(s.spacing)|\(fonts.songtiReady)|\(fonts.kaitiReady)"
-            + "|\(s.paragraphComments)|\(s.pageStyle == .vertical)"
+            + "|\(s.paragraphComments)|\(s.pageStyle == .vertical)|\(s.dualPage)"
     }
 
     private func currentMetrics(_ size: CGSize) -> PageMetrics {
-        Self.metrics(size: size, insets: insets, fontSize: app.settings.fontSize, page: model.theme.style?.page)
+        var m = Self.metrics(size: size, insets: insets, fontSize: app.settings.fontSize, page: model.theme.style?.page)
+        // ⭐⭐⭐ 【改造·新增】横屏双页（2026-12-16 用户拍板）：横屏 + 开关开 + 翻页类版式 ⇒ 正文框减半成左栏 ⭐⭐⭐
+        //   右栏由 PageView 按 columnGap 平移绘制；竖屏 / 滚动 / 竖排 / 网页主题一律单页（columnGap = 0）⭐⭐⭐
+        if app.settings.dualPage, size.width > size.height, !model.theme.web,
+           app.settings.pageStyle != .vertical, m.textFrame.width > 320 {
+            let gap: CGFloat = 36
+            m.textFrame.size.width = (m.textFrame.width - gap) / 2
+            m.columnGap = gap
+        }
+        return m
     }
 
     /// 原型版式：页眉在安全区顶，正文距页眉 30，页脚贴着 Home 条上方。

@@ -436,6 +436,12 @@ declare -a GATES=(
   #   ⇒ 书源变量从「一整份 JSON map」改成**柴阅那样「每项一个键」** ⇒ 整份覆盖/截断/合并冲突**结构上消失**⭐⭐⭐
   #   ⇒ 顺带：① 保守合并**对凭据键让位**（换了令牌能写进盘）② 老键**自动迁移**（老用户不用重新登录）⭐⭐⭐
   "source-storage-unify:test/source-storage-unify.test.js"
+  # ⭐⭐⭐⭐⭐ **批4 四功能**（2026-12-16 用户「都要」）⭐⭐⭐⭐⭐
+  #   ① 本地导入 TXT/EPUB（编码探测/分章兜底/EPUB 解包/书架直读/文件分流）
+  #   ② 横屏双页（双栏排版/偶数页对齐/右栏绘制点击/设置暴露）
+  #   ③ 猜你喜欢（最近读过的作者→同源搜书→剔书架已有；行有 cardAppear）
+  #   ④ 书源二维码（生成容量守卫/相机扫码/相册识码兜底/导入同一条路）
+  "batch4-local-dual-guess-qr:test/batch4-local-dual-guess-qr.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

@@ -163,6 +163,32 @@ struct BookshelfView: View {
                     }
                     .buttonStyle(.plain)
 
+                    // ── ④⅞ 本地导入入口（2026-12-16 用户拍板：「本地导入 TXT/EPUB」）──
+                    //   拷进沙盒 → 解析验证 → 入书架；点书走书架直开（本地分支，不联网）⭐⭐⭐
+                    Button {
+                        LocalBooksBridge.pickAndImport(into: library)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "doc.badge.plus")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Terminal.cyan)
+                            Text("导入本地书")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(Terminal.ink)
+                            Text("TXT / EPUB")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Terminal.dim)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Terminal.dim)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .terminalCard(cornerRadius: 16)
+                    }
+                    .buttonStyle(.plain)
+
                     // ── ⑤ 完整书库（原有功能全保留）────────────────────────────
                     HStack {
                         Text("我的藏书")

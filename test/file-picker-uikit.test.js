@@ -103,7 +103,7 @@ console.log('\n── ③ 「文件」App 送进来的文件要按类型分流 �
      '③ ⭐⭐⭐ 主题包 / 图片 / 书源 三条路都在');
   ok(/startAccessingSecurityScopedResource/.test(router),
      '③ ⭐⭐ 整个处理过程都要开安全作用域');
-  ok(/IncomingFileRouter\.handle\(url, sources: sources\)/.test(app),
+  ok(/IncomingFileRouter\.handle\(url, sources: sources, library: library\)/.test(app),
      '③ ⭐⭐ App 的 onOpenURL 走分流器（以前一律当书源 JSON 解析 ⇒ 主题包只报「不是合法书源」）');
 }
 

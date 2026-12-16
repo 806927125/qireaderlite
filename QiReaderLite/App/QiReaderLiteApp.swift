@@ -134,7 +134,7 @@ struct QiReaderLiteApp: App {
                 //   ⇒ 现在：主题包 → 主题仓；图片 → 壁纸；其余 → 书源（见 Core/IncomingFileRouter.swift）⭐
                 .onOpenURL { url in
                     Task { @MainActor in
-                        IncomingFileRouter.handle(url, sources: sources)
+                        IncomingFileRouter.handle(url, sources: sources, library: library)
                     }
                 }
                 // 玻璃浓度注入 environment → 全站 25 处玻璃调用点自动跟随

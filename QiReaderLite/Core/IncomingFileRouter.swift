@@ -27,7 +27,10 @@ enum IncomingFileRouter {
     /// 主题包扩展名（走主题仓导入）
     private static let themeExtensions: Set<String> = ["chaiyuetheme", "zip"]
 
-    static func handle(_ url: URL, sources: SourceStore) {
+    /// ⭐⭐⭐ 本地书扩展名（2026-12-16 本地导入）：TXT/EPUB ⇒ 拷进沙盒解析入书架 ⭐⭐⭐
+    private static let bookExtensions: Set<String> = ["txt", "epub"]
+
+    static func handle(_ url: URL, sources: SourceStore, library: LibraryStore) {
         let ext = url.pathExtension.lowercased()
         engineLog("[文件打开] \(url.lastPathComponent)")
 
@@ -40,6 +43,9 @@ enum IncomingFileRouter {
             importThemePackage(url)
         } else if imageExtensions.contains(ext) {
             setWallpaper(url)
+        } else if bookExtensions.contains(ext) {
+            // ⭐⭐⭐ 本地书（2026-12-16）：以前 txt 会掉进书源解析 ⇒ 报「不是合法书源 JSON」⭐⭐⭐
+            LocalBooksBridge.importFile(url, into: library)
         } else {
             importBookSources(url, into: sources)
         }
