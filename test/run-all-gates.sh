@@ -94,6 +94,12 @@ declare -a GATES=(
   #   ⇒ ProMotion 120Hz（plist 键）+ 滚动闸门 ScrollGate（滚动冻结背景、松手无缝续播）
   #   ⇒ 发现页/书架/榜单三个主滚动容器都接上；onDisappear 必须解除计数 ★★★★★
   "motion-max:test/motion-max.test.js"
+  # ★★★★★ **四个新功能的关键接线**（2026-12-16 用户拍板：「1.书架追更通知 2.一键换源 3.书源订阅 4.app 锁（联通 faceid）」）★★★★★
+  #   ⇒ 追更：Optional 字段（旧库不炸）+ 首查只记基线 + 看书即消 + BG 注册在 App.init + plist 硬声明
+  #   ⇒ 换源：ChapterMatcher 进度迁移 + 正章⇄整表下标换算不许混 + 原地落库不清进度
+  #   ⇒ 订阅：archive:false 三态导入 + 启动自动刷 >24h + raw 域名提示
+  #   ⇒ App 锁：冷启动/.inactive 即锁 + .deviceOwnerAuthentication 降级链 + 开关先验证 + 锁屏盖开屏 ★★★★★
+  "shelf-features:test/shelf-features.test.js"
   # ★★★★★ **开屏动画必须照原型逐字还原**（2026-12-06 用户：「按照这个做个开屏动画，要青绿米白的这个」）★★★★★
   #   ⇒ 时间线表（delay/duration/曲线）+ 三套配色数值 + 书页线稿控制点，一个字不许改
   #   ⇒ 驱动方式必须是 TimelineView(.animation)：用 withAnimation 驱动时钟会丢中间关键帧 ★★★★★

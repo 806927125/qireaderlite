@@ -150,6 +150,18 @@ struct LibraryItem: Codable, Identifiable, Hashable {
     var lastChapterIndex: Int = 0
     var readChapters: [String: Int] = [:]   // chapter.url -> 读完的行位置，用于滚动续读
     var finished: Bool = false
+    /// ⭐⭐⭐ **追更：最近一次检查拉到的正章节总数**（2026-12-16 书架追更通知）
+    /// ⚠️ 必须是 **Optional**：`LibraryItem` 是合成 Codable ⇒ 非可选新字段会让
+    ///   **旧 library.json 整库解码失败**（Book.mediaType 那条注释同款坑）⇒ 可选字段缺键时解成 nil ⭐⭐⭐
+    var knownChapterCount: Int? = nil
+    /// ⭐⭐⭐ **追更：用户上次打开这本书时的正章节总数**（差值 = 没看的新章节）
+    var seenChapterCount: Int? = nil
+
+    /// 没看的新章节数（还没检查过 / 没增量 ⇒ 0）
+    var pendingUpdates: Int {
+        guard let known = knownChapterCount, let seen = seenChapterCount else { return 0 }
+        return max(0, known - seen)
+    }
 }
 
 // MARK: - 搜索/发现结果

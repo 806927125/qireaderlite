@@ -5,6 +5,8 @@ struct SourcesView: View {
     @EnvironmentObject private var store: SourceStore
     @State private var showPaste = false
     @State private var showURLImport = false
+    /// ⭐⭐⭐ **书源订阅**（2026-12-16 用户拍板）：远程 JSON 直链，一键/自动同步 ⭐⭐⭐
+    @State private var showSubscriptions = false
     @State private var showDiag = false
     @State private var importError: String?
     @State private var netDiagText: String?
@@ -74,6 +76,10 @@ struct SourcesView: View {
                     Button { showURLImport = true } label: {
                         Label("从链接导入", systemImage: "link")
                     }
+                    // ⭐⭐⭐ 书源订阅（2026-12-16）：与「从链接导入」的区别 = 记住这条链接，持续同步 ⭐⭐⭐
+                    Button { showSubscriptions = true } label: {
+                        Label("书源订阅", systemImage: "antenna.radiowaves.left.and.right")
+                    }
                     Divider()
                     Button { showDiag = true } label: {
                         Label("引擎自检", systemImage: "stethoscope")
@@ -120,6 +126,10 @@ struct SourcesView: View {
         }
         .sheet(isPresented: $showURLImport) {
             URLImportView { data in importData(data, from: "链接") }
+        }
+        // ⭐⭐⭐ 书源订阅管理（2026-12-16）
+        .sheet(isPresented: $showSubscriptions) {
+            SourceSubscriptionsView()
         }
         // 引擎自检：改成 sheet（alert 装不下日志，也没有复制按钮）
         .sheet(isPresented: $showDiag) {

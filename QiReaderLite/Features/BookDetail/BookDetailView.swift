@@ -38,6 +38,8 @@ struct BookDetailView: View {
     private let autoOpen: Bool
     /// 自动开书只做一次（合书后别又自动弹开）
     @State private var didAutoOpen = false
+    /// ⭐⭐⭐ **一键换源**（2026-12-16 用户拍板）：候选搜索 + 进度迁移在 SourceSwitchSheet ⭐⭐⭐
+    @State private var showSourceSwitch = false
 
     init(book: Book, autoOpen: Bool = false) {
         _book = State(initialValue: book)
@@ -208,6 +210,13 @@ struct BookDetailView: View {
                 withTransaction(tx) { readerChapter = ch }
             }
         }
+        // ⭐⭐⭐ **一键换源面板**（2026-12-16）：换完原地落库 + 刷新本页状态 ⭐⭐⭐
+        .sheet(isPresented: $showSourceSwitch) {
+            SourceSwitchSheet(book: book, chapters: chapters) { newBook, newChapters, plainIndex, bookType in
+                applySourceSwitch(newBook: newBook, newChapters: newChapters,
+                                  plainIndex: plainIndex, bookType: bookType)
+            }
+        }
         .fullScreenCover(item: $readerChapter) { ch in
             // ⭐⭐⭐⭐⭐ **柴阅的阅读界面**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
             //   以前这里开的是**我们自己手写**的那套阅读界面（WebView + 自研原生分页/滚动）⭐⭐⭐
@@ -351,6 +360,19 @@ struct BookDetailView: View {
             .liquidGlass(cornerRadius: 999)
             .disabled(chapters.isEmpty)
             .opacity(chapters.isEmpty ? 0.5 : 1)
+
+            // ⭐⭐⭐ **一键换源**（2026-12-16）：这本读不了/缺章 ⇒ 换个源接着读，进度不清零 ⭐⭐⭐
+            Button {
+                showSourceSwitch = true
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 50, height: 50)
+                    .foregroundStyle(Theme.ink)
+            }
+            .buttonStyle(.plain)
+            .liquidGlass(cornerRadius: 999)
+            .accessibilityLabel("一键换源")
         }
     }
 
@@ -593,6 +615,9 @@ struct BookDetailView: View {
             //   ⚠️ 柴阅自己会把目录解析出的 type 写进章节缓存（`ChapterStore.saveBookType`）
             //   ⇒ 缓存路径由柴阅负责还原；这里只管**宿主这一侧的分流判断** ⭐⭐⭐
             if let t = res.bookType, t != 0 { contentType = t }
+            // ⭐⭐⭐ **追更徽章清零**（2026-12-16）：目录到手 = 用户看到了最新章节总数 ⭐⭐⭐
+            ShelfUpdateCenter.shared.markSeen(bookId: book.id,
+                                              plainCount: list.filter { !$0.isVolume }.count)
             if list.isEmpty {
                 // ⚠️⚠️ **提示要说人话**（2026-10-22 真机「QQ 阅读目录出不来」）：
                 //   以前一律报「chapterList 规则没命中」⇒ **误导** ——
@@ -620,6 +645,30 @@ struct BookDetailView: View {
         if !errs.isEmpty {
             statusText = (statusText.isEmpty ? "" : statusText + "\n") + errs.joined(separator: "\n")
         }
+    }
+
+    // MARK: - 一键换源（2026-12-16）
+
+    /// 换源落库：书架条目**原地换书**（id 变了但条目还是那条）⇒ 进度迁到新源的正章下标；
+    /// 章内偏移表按旧源 URL 记的 ⇒ 新源用不上 ⇒ 清空（章号保住，章内从头，这是换源的合理代价）
+    private func applySourceSwitch(newBook: Book, newChapters: [Chapter], plainIndex: Int, bookType: Int?) {
+        let oldId = book.id
+        let plainCount = newChapters.filter { !$0.isVolume }.count
+        if library.contains(book) {
+            library.update(oldId) { item in
+                item.book = newBook
+                item.lastChapterIndex = plainIndex
+                item.readChapters = [:]
+                item.knownChapterCount = plainCount
+                item.seenChapterCount = plainCount
+            }
+        }
+        book = newBook
+        chapters = newChapters
+        contentType = bookType ?? 0
+        readerChapter = nil
+        statusText = ""
+        Toast.show("已换到「\(newBook.sourceName)」· 续读第 \(plainIndex + 1) 章")
     }
 }
 

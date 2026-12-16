@@ -71,6 +71,21 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>用于局域网内访问自建书源站点</string>
+	<!-- ⭐⭐⭐ 2026-12-16 应用锁（Face ID）：没有这条描述，LAContext 的 Face ID 请求会直接静默失败 ⭐⭐⭐ -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>用于解锁轻阅应用锁，保护你的书架与阅读记录</string>
+	<!-- ⭐⭐⭐ 2026-12-16 书架追更通知：BGAppRefreshTask 的两条硬声明
+	     （标识符不在 PermittedIdentifiers 里 ⇒ register 直接抛异常；
+	      UIBackgroundModes 缺 fetch/processing ⇒ 系统根本不会唤醒）⭐⭐⭐ -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.qireaderlite.shelfrefresh</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

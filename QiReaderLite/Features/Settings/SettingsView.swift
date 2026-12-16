@@ -19,6 +19,9 @@ enum AppBuildInfo {
 struct SettingsView: View {
     @EnvironmentObject private var store: SourceStore
     @EnvironmentObject private var library: LibraryStore
+    /// ⭐⭐⭐ **应用锁 / 追更通知**（2026-12-16 用户拍板）⭐⭐⭐
+    @ObservedObject private var appLock = AppLockController.shared
+    @ObservedObject private var shelfUpdater = ShelfUpdateCenter.shared
 
     // ⭐⭐⭐ **主题/字体都改成柴阅的槽位**（2026-11-25 接柴阅阅读器）⭐⭐⭐
     //   轻阅全局强制深色外观 ⇒ 阅读页里 `colorScheme == .dark`
@@ -143,6 +146,26 @@ struct SettingsView: View {
                         .pageZoomSource("set-about", in: zoomNS)
                     }
 
+                    // ⭐⭐⭐ **安全与提醒**（2026-12-16 用户拍板：「app 锁（Face ID）+ 书架追更通知」）⭐⭐⭐
+                    settingsGroup {
+                        SettingsToggleRow(icon: "faceid",
+                                          title: "应用锁（\(appLock.biometryName)）",
+                                          subtitle: "退到后台自动上锁，回来要验证才能进；开关本身也要验证",
+                                          isOn: appLockBinding, tint: Theme.tagGreen)
+                        Divider()
+                        SettingsToggleRow(icon: "bell.badge",
+                                          title: "书架追更通知",
+                                          subtitle: "后台定期检查书架，有新章节时通知你；书架上也会亮「N 章新」",
+                                          isOn: notifyBinding, tint: Theme.tagOrange)
+                    }
+                    .alert("应用锁", isPresented: Binding(
+                        get: { appLock.authError != nil },
+                        set: { if !$0 { appLock.authError = nil } })) {
+                        Button("好", role: .cancel) {}
+                    } message: {
+                        Text(appLock.authError ?? "")
+                    }
+
                     // ⭐⭐⭐ 全局主题：壁纸 + 强调色（2026-12-05）
                     settingsGroup {
                         NavigationLink {
@@ -227,6 +250,19 @@ struct SettingsView: View {
                 .padding(.bottom, 28)
             }
         }
+    }
+
+    /// ⭐⭐⭐ 应用锁开关：set 里先过系统验证（Face ID/密码），验证过了才真翻转 ⇒
+    ///   验证失败时 Binding.get 读回旧值 ⇒ 开关自动弹回，不会「看着开了其实没开」⭐⭐⭐
+    private var appLockBinding: Binding<Bool> {
+        Binding(get: { appLock.enabled },
+                set: { want in Task { await appLock.setEnabled(want) } })
+    }
+
+    /// ⭐⭐⭐ 追更通知开关：开之前先要通知权限，被拒了就 Toast 指路、开关弹回 ⭐⭐⭐
+    private var notifyBinding: Binding<Bool> {
+        Binding(get: { shelfUpdater.notificationsEnabled },
+                set: { want in Task { await shelfUpdater.setNotificationsEnabled(want) } })
     }
 
     private var summaryCard: some View {

@@ -1,0 +1,157 @@
+import SwiftUI
+
+// ⭐⭐⭐⭐⭐ **书源订阅管理页**（2026-12-16 用户拍板：「书源订阅」）⭐⭐⭐⭐⭐
+//   · 添加 = 贴书源 JSON 直链（GitHub 用 raw 直链）
+//   · 每条可单独刷新 / 左滑删除；顶部「全部刷新」
+//   · App 启动时自动把超过 24 小时没刷的订阅刷一遍（见 QiReaderLiteApp 的 .task）
+struct SourceSubscriptionsView: View {
+    @EnvironmentObject private var store: SourceStore
+    @ObservedObject private var subs = SourceSubscriptionStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var newURL = ""
+    @State private var addError: String?
+    @State private var busyID: String?
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                PageBackdrop()
+                ScrollView {
+                    VStack(spacing: 14) {
+                        addCard
+                        if subs.items.isEmpty {
+                            EmptyHint(icon: "antenna.radiowaves.left.and.right",
+                                      title: "还没有订阅",
+                                      subtitle: "贴一条书源 JSON 直链，站方更新规则后一键同步；每次启动也会自动同步超过一天没刷的订阅")
+                                .padding(.top, 30)
+                        } else {
+                            ForEach(subs.items) { sub in
+                                row(sub)
+                            }
+                        }
+                    }
+                    .padding(14)
+                }
+            }
+            .navigationTitle("书源订阅")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(subs.refreshing ? "刷新中…" : "全部刷新") {
+                        Task { await subs.refreshAll(into: store) }
+                    }
+                    .disabled(subs.refreshing || subs.items.isEmpty)
+                }
+            }
+            .alert("添加失败", isPresented: Binding(
+                get: { addError != nil }, set: { if !$0 { addError = nil } })) {
+                Button("好", role: .cancel) {}
+            } message: { Text(addError ?? "") }
+        }
+    }
+
+    private var addCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("https://…/sources.json", text: $newURL, axis: .vertical)
+                .font(.system(size: 13, design: .monospaced))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+            HStack {
+                Text("书源 JSON 直链；GitHub 用 raw.githubusercontent.com")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.sub)
+                Spacer()
+                Button {
+                    if let err = subs.add(url: newURL) {
+                        addError = err
+                    } else {
+                        let added = newURL
+                        newURL = ""
+                        // 订完立刻刷一次 ⇒ 用户马上看到「新增 N 个」而不是空订阅
+                        Task {
+                            let id = added.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let r = await subs.refresh(id, into: store)
+                            Toast.show("订阅已同步：\(r)")
+                        }
+                    }
+                } label: {
+                    Text("订阅")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .frame(height: 32)
+                        .background(Theme.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(newURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(14)
+        .glassCard(cornerRadius: 16)
+    }
+
+    private func row(_ sub: SourceSubscription) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: "antenna.radiowaves.left.and.right")
+                .font(.system(size: 17))
+                .foregroundStyle(Theme.tagBlue)
+                .frame(width: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(sub.displayName)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                Text(sub.url)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.sub.opacity(0.8))
+                    .lineLimit(1)
+                if let r = sub.lastResult {
+                    Text(statusLine(sub, result: r))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.sub)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 6)
+            if busyID == sub.id || subs.refreshing {
+                ProgressView().controlSize(.small)
+            } else {
+                Button {
+                    busyID = sub.id
+                    Task {
+                        let r = await subs.refresh(sub.id, into: store)
+                        busyID = nil
+                        Toast.show("\(sub.displayName)：\(r)")
+                    }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+                .liquidGlass(cornerRadius: 999)
+            }
+        }
+        .padding(12)
+        .glassCard(cornerRadius: 16)
+        .contextMenu {
+            Button(role: .destructive) {
+                subs.remove(sub.id)
+            } label: { Label("删除订阅", systemImage: "trash") }
+        }
+    }
+
+    private func statusLine(_ sub: SourceSubscription, result: String) -> String {
+        if let t = sub.lastRefreshAt {
+            let f = DateFormatter()
+            f.dateFormat = "MM-dd HH:mm"
+            return "\(f.string(from: t)) · \(result)"
+        }
+        return result
+    }
+}

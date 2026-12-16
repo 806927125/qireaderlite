@@ -18,6 +18,8 @@ import SwiftUI
 struct BookshelfView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var sources: SourceStore
+    /// ⭐⭐⭐ **追更检查**（2026-12-16 用户拍板：「书架追更通知」）⭐⭐⭐
+    @ObservedObject private var updater = ShelfUpdateCenter.shared
     @State private var search = ""
     @State private var showAdd = false
     @State private var editing = false
@@ -105,6 +107,27 @@ struct BookshelfView: View {
                         Text("我的藏书")
                             .font(.system(size: 17, weight: .bold, design: .serif))
                             .foregroundStyle(Terminal.ink)
+                        // ⭐⭐⭐ **追更检查**（2026-12-16）：手动刷全书架目录，有增量打徽章 + Toast ⭐⭐⭐
+                        Button {
+                            Task {
+                                let r = await updater.checkAndReport(notify: false)
+                                Toast.show(r.summary)
+                            }
+                        } label: {
+                            if updater.isChecking {
+                                ProgressView().controlSize(.mini)
+                                    .frame(width: 26, height: 26)
+                            } else {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Terminal.dim)
+                                    .frame(width: 26, height: 26)
+                                    .background(Terminal.glass2, in: Circle())
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(updater.isChecking || library.items.isEmpty)
+                        .accessibilityLabel("检查追更")
                         Spacer()
                         // ⭐⭐⭐ 数字滚动（藏书数量变化时上下翻滚）⭐⭐⭐
                         HStack(spacing: 3) {

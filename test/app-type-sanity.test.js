@@ -181,6 +181,8 @@ const SYSTEM_SHARED = new Set([
   'DateFormatter', 'NumberFormatter', 'JSONDecoder', 'JSONEncoder', 'Task', 'DispatchQueue',
   'NSUbiquitousKeyValueStore', 'CKContainer', 'CLLocationManager', 'UITableView', 'UIView',
   'HTTPCookieStorage', 'URLCache', 'UIScreen', 'UIWindow', 'WKUserContentController',
+  // 2026-12-16 书架追更：BackgroundTasks 框架的系统单例（BG 前缀不在 APPLE_SDK_PREFIX 里）
+  'BGTaskScheduler',
 ]);
 // ⭐⭐⭐⭐⭐ **Apple SDK 自带类型的白名单**（2026-11-25 实证）⭐⭐⭐⭐⭐
 //   柴阅的 `SpeechController.swift` 用了 **`MPRemoteCommandCenter.shared`**（MediaPlayer 框架）

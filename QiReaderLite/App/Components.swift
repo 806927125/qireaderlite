@@ -246,6 +246,10 @@ struct ShelfCard: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
+                    // ⭐⭐⭐ **追更徽章**（2026-12-16）：检查到的新章节还没看 ⇒ 亮出来；打开书即消 ⭐⭐⭐
+                    if item.pendingUpdates > 0 {
+                        PillTag(text: "\(item.pendingUpdates) 章新", color: Theme.tagOrange, filled: true)
+                    }
                     PillTag(text: progressText, color: Theme.accent, filled: true)
                 }
 

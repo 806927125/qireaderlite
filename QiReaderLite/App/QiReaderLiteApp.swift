@@ -11,6 +11,10 @@ struct QiReaderLiteApp: App {
     @StateObject private var splash = SplashPresenter.shared
     /// 液态玻璃浓度（用户可调）—— 0 最透，1 最实
     @AppStorage(GlassTintStore.key) private var glassTintPercent: Double = 45
+    /// ⭐⭐⭐ **应用锁**（2026-12-16 用户：「app 锁，这个要联通 faceid」）⭐⭐⭐
+    @StateObject private var appLock = AppLockController.shared
+    /// ⭐⭐⭐ 前后台切换（上锁 / 预约追更后台刷新都要看它）⭐⭐⭐
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         // ⭐⭐⭐ **build252：老 JS 引擎（WKWebView）退役**（用户明确要求：「老引擎给我去掉先」）
@@ -28,6 +32,10 @@ struct QiReaderLiteApp: App {
         //   ⇒ 聚合源的「🍅番茄登录 / 🔐注册书源 / 🏝用户后台」全是浏览器流程 ⭐⭐⭐
         // ⚠️⚠️ **`init()` 不是 MainActor 隔离的** ⇒ 用 Task 切主线程 ⭐⭐⭐
         Task { @MainActor in ChaiyueRuntime.installUI() }
+        // ⭐⭐⭐⭐⭐ **书架追更的后台任务注册**（2026-12-16 用户拍板：「书架追更通知」）⭐⭐⭐
+        //   ⚠️ BGTaskScheduler 硬性要求：注册必须在启动早期（App.init）⇒ 晚了直接抛异常 ⭐⭐⭐
+        //   ⇒ Info.plist 已声明 BGTaskSchedulerPermittedIdentifiers + UIBackgroundModes ⭐⭐⭐
+        ShelfUpdateCenter.registerBackgroundTask()
         // ⭐⭐⭐⭐⭐ **每次启动都报一次 build 号**（2026-10-28 教训）
         //   ⇒ 用户反馈「还是一样」时，**第一件事就是确认他装的到底是哪一版**
         //   ⇒ 之前就是因为跑的是 build271（没有探针的版本）⇒ 白猜了好几轮 ⇒
@@ -86,6 +94,20 @@ struct QiReaderLiteApp: App {
                 //   屏幕四周露出来的是 **window 的底色** ⇒ 浅色模式下系统默认是**白** ⇒ 真机一圈白框
                 //   ⇒ 这里把 window 底色设成 Terminal.pageTop（页面渐变的顶色）⇒ 露出来的是主题色 ⭐⭐⭐
                 .task { WindowBackdrop.apply() }
+                // ⭐⭐⭐ **追更中心挂上两个仓 + 订阅自动同步 + 冷启动解锁**（2026-12-16）⭐⭐⭐
+                .task {
+                    ShelfUpdateCenter.shared.attach(library: library, sources: sources)
+                    appLock.unlock()
+                    // 订阅自动刷新：只刷超过 24 小时没刷的（不挡启动）
+                    await SourceSubscriptionStore.shared.refreshDue(into: sources)
+                }
+                // ⭐⭐⭐ **前后台切换**：退后台上锁（快照拍到的是锁屏）+ 预约追更后台刷新 ⭐⭐⭐
+                .onChange(of: scenePhase) { _, phase in
+                    appLock.scenePhaseChanged(phase)
+                    if phase == .background {
+                        ShelfUpdateCenter.shared.scheduleBackgroundRefresh()
+                    }
+                }
                 // ⭐⭐⭐⭐⭐ **开屏动画盖在最上面**（2026-12-06）⭐⭐⭐⭐⭐
                 //   ⇒ 播完 / 点一下跳过 / 减弱动态效果开着 ⇒ 撤掉这一层露出首页
                 //   ⇒ 配色读设置（默认青瓷）；设置页里改了 + 点「重播开屏」立刻能看
@@ -95,6 +117,14 @@ struct QiReaderLiteApp: App {
                             splash.dismiss()
                         }
                         .transition(.opacity)
+                    }
+                }
+                // ⭐⭐⭐⭐⭐ **应用锁盖在一切之上**（2026-12-16）：开屏动画也在它下面 ⇒
+                //   锁着的时候连开屏都看不见内容；验证过了才露出来 ⭐⭐⭐
+                .overlay {
+                    if appLock.locked {
+                        AppLockScreen(lock: appLock)
+                            .transition(.opacity)
                     }
                 }
                 // ⭐⭐⭐ **文件 / 分享进来的书源**（2026-10-26）
