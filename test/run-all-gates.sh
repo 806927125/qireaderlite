@@ -110,6 +110,12 @@ declare -a GATES=(
   #   ⇒ 书架分组：Optional 字段 + 重命名同步成员书 + 删组不删书 + 仍只排一次序
   #   ⇒ 聚合搜索：全局去重后按书源分节 + 节 id 用 origin 不用源名 ★★★★★
   "auto-turn-stats-groups-search:test/auto-turn-stats-groups-search.test.js"
+  # ★★★★★ **批2 四功能**（2026-12-16 用户「都要」）★★★★★
+  #   ⇒ 划线批注：稳定偏移 + 长按菜单「划线」+ 批注面板跳页 + spokenRects 同一绘制通道
+  #   ⇒ 繁简转换：会话吃持久化选择（以前写死 .none）+ updateConversion 缓存重处理 + 三态循环
+  #   ⇒ 批量管理：编辑勾选 + 全选按筛选 + 批量移组/私密/读完 + 删除必须确认
+  #   ⇒ 搜索历史：去重置顶封顶 12 + 点击即搜 + 可清空 ★★★★★
+  "annotate-convert-batch-history:test/annotate-convert-batch-history.test.js"
   # ★★★★★ **开屏动画必须照原型逐字还原**（2026-12-06 用户：「按照这个做个开屏动画，要青绿米白的这个」）★★★★★
   #   ⇒ 时间线表（delay/duration/曲线）+ 三套配色数值 + 书页线稿控制点，一个字不许改
   #   ⇒ 驱动方式必须是 TimelineView(.animation)：用 withAnimation 驱动时钟会丢中间关键帧 ★★★★★

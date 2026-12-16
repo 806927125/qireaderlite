@@ -27,6 +27,9 @@ struct SearchView: View {
     /// 因为 List 行里的 NavigationLink 会被 SwiftUI 自动加上行尾的 ">" 箭头，
     /// 栖阅的书籍卡片没有箭头，iOS 26/27 上外面套 HStack 也压不住。
     @State private var pickedBook: Book?
+    /// ⭐⭐⭐ **搜索历史**（2026-12-16 用户拍板）：最近 12 条，点击即搜、可清空 ⭐⭐⭐
+    @State private var history: [String] = []
+    private let historyKey = "search.history"
     /// ⭐⭐⭐ 页面进出的放大转场（2026-12-06 用户：「页面进出动画也要有」）⭐⭐⭐
     @Namespace private var zoomNS
 
@@ -42,6 +45,7 @@ struct SearchView: View {
         }
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { history = UserDefaults.standard.stringArray(forKey: historyKey) ?? [] }
         .onSubmit(of: .search) { Task { await run() } }
         .navigationDestination(item: $pickedBook) { b in
             BookDetailView(book: b)
@@ -187,9 +191,15 @@ struct SearchView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 40)
         } else if !searched {
-            EmptyHint(icon: "magnifyingglass", title: "搜点什么",
-                      subtitle: "单个书源搜得快；选「全部书源」会并发搜所有启用的源并去重")
-                .padding(.top, 40)
+            VStack(spacing: 18) {
+                // ⭐⭐⭐ 搜索历史（2026-12-16 用户拍板）：点击即搜 ⭐⭐⭐
+                if !history.isEmpty {
+                    historyPanel
+                }
+                EmptyHint(icon: "magnifyingglass", title: "搜点什么",
+                          subtitle: "单个书源搜得快；选「全部书源」会并发搜所有启用的源并去重")
+            }
+            .padding(.top, 40)
         } else if results.isEmpty {
             EmptyHint(icon: "questionmark.folder", title: "没搜到书",
                       subtitle: "换个关键词，或者换个书源试试")
@@ -270,11 +280,56 @@ struct SearchView: View {
         .padding(.top, 8)
     }
 
+    // MARK: - 搜索历史（2026-12-16 用户拍板）
+
+    private var historyPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("搜索历史")
+                    .font(.system(size: 15, weight: .semibold, design: .serif))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                Button {
+                    history = []
+                    UserDefaults.standard.set(history, forKey: historyKey)
+                } label: {
+                    Label("清空", systemImage: "trash")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.sub)
+                }
+                .buttonStyle(Pressable())
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8)], alignment: .leading, spacing: 8) {
+                ForEach(history, id: \.self) { h in
+                    Button {
+                        keyword = h
+                        Task { await run() }
+                    } label: {
+                        Text(h)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .glassCapsule()
+                    }
+                    .buttonStyle(Pressable())
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+    }
+
     // MARK: - 搜索
 
     private func run() async {
         let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !kw.isEmpty else { return }
+        // ⭐⭐⭐ 记搜索历史：去重置顶、最多 12 条、立刻落盘 ⭐⭐⭐
+        history.removeAll { $0 == kw }
+        history.insert(kw, at: 0)
+        history = Array(history.prefix(12))
+        UserDefaults.standard.set(history, forKey: historyKey)
         busy = true
         statusText = ""
         let targets = sourceId.flatMap { id in sources.source(id: id).map { [$0] } } ?? sources.enabled

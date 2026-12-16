@@ -191,6 +191,19 @@ struct ReaderChrome: View {
             Button { splitting = true } label: { Label("重新分章", icon: "list.number") }
         }
         Button { model.retry(model.pointer.chapter) } label: { Label("刷新本章", icon: "arrow.clockwise") }
+        // ⭐⭐⭐ 【改造·新增】繁简转换（2026-12-16 用户拍板）：不转换 → 繁转简 → 简转繁 循环 ⭐⭐⭐
+        //   走 session.updateConversion ⇒ 从缓存重新处理（不重新下载），当前章立刻变字 ⭐⭐⭐
+        Button {
+            let current = app.settings.conversion
+            let next: ChineseConversion = current == .none ? .toSimplified
+                : (current == .toSimplified ? .toTraditional : .none)
+            app.settings.conversion = next
+            model.session.updateConversion(next)
+        } label: {
+            Label("繁简：\(app.settings.conversion.title)", icon: "character.book.closed")
+        }
+        // ⭐⭐⭐ 【改造·新增】批注列表（2026-12-16 用户拍板：「段落划线批注」）⭐⭐⭐
+        Button { model.panel = .notes } label: { Label("批注", icon: "highlighter") }
         if !model.book.isLocal {
             Button {
                 app.settings.paragraphComments.toggle()

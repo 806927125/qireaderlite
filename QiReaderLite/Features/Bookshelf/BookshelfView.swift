@@ -30,6 +30,9 @@ struct BookshelfView: View {
     @State private var newGroupName = ""
     @State private var renamingGroup: String? = nil
     @State private var renameText = ""
+    /// ⭐⭐⭐ **批量管理**（2026-12-16 用户拍板）：编辑模式下选中的书 id ⭐⭐⭐
+    @State private var selectedIds: Set<String> = []
+    @State private var confirmingDelete = false
     @State private var search = ""
     @State private var showAdd = false
     @State private var editing = false
@@ -211,6 +214,14 @@ struct BookshelfView: View {
             }
             // ⭐⭐⭐ 滚动时冻结背景光球（松手无缝续播）⇒ 帧预算全留给滚动 ⭐⭐⭐
             .motionScrollGate()
+
+            // ⭐⭐⭐ 批量管理操作栏（2026-12-16 用户拍板）：编辑模式才出现 ⭐⭐⭐
+            if editing {
+                VStack {
+                    Spacer()
+                    editBar(shelf.shown)
+                }
+            }
         }
         // ⭐⭐⭐ **书架直开正文**（2026-12-16）：阅读器盖在书架上（透明底），
         //   合书动画把封面飞回书架卡片原位 ⇒ 进出都不经过详情页 ⭐⭐⭐
@@ -249,6 +260,8 @@ struct BookshelfView: View {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
                     withAnimation { editing.toggle() }
+                    // 退出编辑清空勾选（下次进来从头选）
+                    if !editing { selectedIds = [] }
                 } label: {
                     Text(editing ? "完成" : "编辑")
                         .font(.system(size: 14, weight: .medium))
@@ -445,10 +458,24 @@ struct BookshelfView: View {
             LazyVStack(spacing: 12) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                     // ⭐⭐⭐ 点藏书卡 = 原地开书（2026-12-16：进出都不经过详情页）⭐⭐⭐
+                    // ⭐⭐⭐ 批量管理（2026-12-16 用户拍板）：编辑模式下点卡 = 勾选/取消，不开书 ⭐⭐⭐
                     Button {
-                        launcher.open(item.book, key: "lib-" + item.id, sources: sources, library: library)
+                        if editing {
+                            if selectedIds.contains(item.id) { selectedIds.remove(item.id) }
+                            else { selectedIds.insert(item.id) }
+                        } else {
+                            launcher.open(item.book, key: "lib-" + item.id, sources: sources, library: library)
+                        }
                     } label: {
                         ShelfCard(item: item, coverBox: launcher.frameBox(for: "lib-" + item.id))
+                            .overlay(alignment: .topTrailing) {
+                                if editing {
+                                    Image(systemName: selectedIds.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 22))
+                                        .foregroundStyle(selectedIds.contains(item.id) ? Terminal.cyan : Terminal.dim)
+                                        .padding(10)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                     .cardAppear(i)
@@ -496,6 +523,72 @@ struct BookshelfView: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: - 批量管理操作栏（2026-12-16 用户拍板）
+
+    private func editBar(_ shown: [LibraryItem]) -> some View {
+        HStack(spacing: 14) {
+            Button {
+                if selectedIds.count == shown.count { selectedIds = [] }
+                else { selectedIds = Set(shown.map(\.id)) }
+            } label: {
+                Text(selectedIds.count == shown.count && !shown.isEmpty ? "取消全选" : "全选")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Terminal.ink)
+            }
+            .buttonStyle(.plain)
+            Text("已选 \(selectedIds.count) 本")
+                .font(.system(size: 12))
+                .foregroundStyle(Terminal.dim)
+            Spacer()
+            Menu {
+                ForEach(groups.names, id: \.self) { g in
+                    Button("移入「\(g)」") {
+                        for id in selectedIds { library.update(id) { $0.shelfGroup = g } }
+                        Toast.show("已把 \(selectedIds.count) 本移入「\(g)」")
+                    }
+                }
+                Button("移入私密书架") {
+                    for id in selectedIds { library.update(id) { $0.isPrivate = true } }
+                    Toast.show("已把 \(selectedIds.count) 本移入私密书架")
+                    selectedIds = []
+                }
+                Button("标记已读完") {
+                    for id in selectedIds { library.update(id) { $0.finished = true } }
+                    Toast.show("已标记 \(selectedIds.count) 本读完")
+                }
+            } label: {
+                Text("移动/标记")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Terminal.ink)
+            }
+            .disabled(selectedIds.isEmpty)
+            Button(role: .destructive) {
+                confirmingDelete = true
+            } label: {
+                Text("删除")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(selectedIds.isEmpty ? Terminal.dim : Color.red)
+            }
+            .buttonStyle(.plain)
+            .disabled(selectedIds.isEmpty)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .terminalCard(cornerRadius: 20)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
+        // ⭐⭐⭐ 删除必须确认（批量删书不可逆）⭐⭐⭐
+        .confirmationDialog("移出 \(selectedIds.count) 本书？（阅读进度会一并删除）",
+                            isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("移出书库", role: .destructive) {
+                for id in selectedIds { library.remove(id) }
+                Toast.show("已移出 \(selectedIds.count) 本")
+                selectedIds = []
+            }
+            Button("取消", role: .cancel) {}
         }
     }
 

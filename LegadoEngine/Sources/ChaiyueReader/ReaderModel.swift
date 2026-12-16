@@ -34,7 +34,7 @@ struct PageMetrics: Equatable {
 }
 
 enum ReaderPanel: String, Identifiable {
-    case toc, style
+    case toc, style, notes
     var id: String { rawValue }
 }
 
@@ -768,20 +768,34 @@ final class ReaderModel {
     }
 
     /// 朗读句子落在该页的部分，每行一个矩形（正文区域坐标，高度取字面）
+    /// ⭐⭐⭐ 【改造】2026-12-16 划线批注：把本书本章的批注矩形并进同一条绘制通道
+    ///   ⇒ 翻页/滚动两种原生模式的绘制/刷新代码一行不用改 ⭐⭐⭐
     func spokenRects(chapter: Int, page: Int) -> [CGRect] {
-        guard let spoken, spoken.chapter == chapter, let layout = layouts[chapter], let text = texts[chapter],
+        var rects: [CGRect] = []
+        if let spoken, spoken.chapter == chapter {
+            rects = lineRects(range: spoken.range, chapter: chapter, page: page)
+        }
+        for mark in AnnotationStore.shared.marks(for: book.bookUrl, chapter: chapter) {
+            rects += lineRects(range: NSRange(location: mark.offset, length: mark.length), chapter: chapter, page: page)
+        }
+        return rects
+    }
+
+    /// 某个稳定偏移范围落在该页的行矩形（朗读高亮与批注高亮共用）
+    private func lineRects(range: NSRange, chapter: Int, page: Int) -> [CGRect] {
+        guard let layout = layouts[chapter], let text = texts[chapter],
               layout.pageRanges.indices.contains(page) else { return [] }
         let string = text.string as NSString
-        let start = layout.offsets.layoutOffset(forStable: spoken.range.location)
-        var end = min(layout.offsets.layoutOffset(forStable: NSMaxRange(spoken.range)), string.length)
+        let start = layout.offsets.layoutOffset(forStable: range.location)
+        var end = min(layout.offsets.layoutOffset(forStable: NSMaxRange(range)), string.length)
         while end > start, let scalar = UnicodeScalar(string.character(at: end - 1)),
               CharacterSet.whitespacesAndNewlines.contains(scalar) {
             end -= 1
         }
         guard end > start else { return [] }
-        let range = NSIntersectionRange(NSRange(location: start, length: end - start), layout.pageRanges[page])
-        guard range.length > 0 else { return [] }
-        return replica(chapter)?.lineRects(for: range, page: page) ?? []
+        let clipped = NSIntersectionRange(NSRange(location: start, length: end - start), layout.pageRanges[page])
+        guard clipped.length > 0 else { return [] }
+        return replica(chapter)?.lineRects(for: clipped, page: page) ?? []
     }
 
     func isBookmarked(in marks: [Bookmark]) -> Bool {

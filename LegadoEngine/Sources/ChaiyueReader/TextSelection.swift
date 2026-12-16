@@ -11,7 +11,7 @@ import ChaiyueReaderServices
 import UIKit
 
 enum TextAction {
-    case copy, bookmark, speak, lookUp, share
+    case copy, bookmark, speak, lookUp, share, annotate
 }
 
 /// 选中的文字及其在章内的位置（稳定偏移，朗读与书签使用）
@@ -19,6 +19,8 @@ struct TextPick {
     let text: String
     let chapter: Int
     let offset: Int
+    /// 【改造·新增】选区长度（稳定字符数；划线批注用）⭐⭐⭐
+    var length: Int = 0
 }
 
 /// 长按选字：在正文上盖一层与分页排版完全一致的透明 UITextView，选择手柄与编辑菜单都用系统的。
@@ -139,6 +141,8 @@ final class TextSelection: NSObject, UITextViewDelegate, UIEditMenuInteractionDe
         }
         return UIMenu(children: [
             item("复制", "doc.on.doc", .copy),
+            // 【改造·新增】划线批注（2026-12-16 用户拍板）⭐⭐⭐
+            item("划线", "highlighter", .annotate),
             item("书签", "bookmark", .bookmark),
             item("朗读", "headphones", .speak),
             item("查词", "character.book.closed", .lookUp),
@@ -153,7 +157,8 @@ final class TextSelection: NSObject, UITextViewDelegate, UIEditMenuInteractionDe
         // 图片、段评气泡是附件字符，不算选中的文字
         let text = (storage.string as NSString).substring(with: range).replacingOccurrences(of: InlineImage.inlineMark, with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let pick = TextPick(text: text, chapter: chapter, offset: layout.offsets.stableOffset(forLayout: range.location))
+        let pick = TextPick(text: text, chapter: chapter, offset: layout.offsets.stableOffset(forLayout: range.location),
+                            length: layout.offsets.stableOffset(forLayout: NSMaxRange(range)) - layout.offsets.stableOffset(forLayout: range.location))
         end()
         model.onTextAction?(action, pick)
     }
@@ -293,6 +298,15 @@ enum ReaderTextActions {
             top.present(UIReferenceLibraryViewController(term: pick.text), animated: true)
         case .share:
             Share.present([pick.text])
+        case .annotate:
+            // 【改造·新增】划线批注（2026-12-16 用户拍板）：存稳定偏移 ⇒ 换字号/重排版位置不漂 ⭐⭐⭐
+            let mark = ReaderAnnotation(chapter: pick.chapter, offset: pick.offset,
+                                        length: max(1, pick.length), text: pick.text)
+            AnnotationStore.shared.add(mark, for: model.book.bookUrl)
+            // 借朗读高亮的刷新通道让当前页立刻画出这条线（原生翻页/滚动模式）⭐⭐⭐
+            model.onSpokenChange?()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            app.island.show("highlighter", "已划线（菜单 · 批注里查看）")
         }
     }
 }

@@ -192,6 +192,15 @@ public final class ReaderSession {
         activate()
     }
 
+    /// ⭐⭐⭐ **【改造·新增】只切简繁转换**（2026-12-16 用户拍板：「繁简转换」）⭐⭐⭐
+    ///   复用现有 processor 的替换规则（宿主拿不到 rules ⇒ 不该在外面重建 processor）
+    ///   ⇒ 改 conversion 后从缓存重新处理（不重新下载）⭐⭐⭐
+    public func updateConversion(_ conversion: ChineseConversion) {
+        processor.conversion = conversion
+        resetLoadedChapters()
+        activate()
+    }
+
     /// 本书的阅读设置（是否启用替换净化等），保存到书架并重新处理正文
     public func updateReadConfig(_ body: (inout BookReadConfig) -> Void) {
         var config = book.readConfig ?? BookReadConfig()

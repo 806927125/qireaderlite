@@ -118,8 +118,11 @@ final class ChaiyueHostLibrary: ChaiyueReaderLibrary {
                                          environment: ChaiyueRuntime.environment,
                                          store: chapterStore,
                                          images: images)
-        // ② 正文处理器：替换规则 + 简繁转换（轻阅暂无替换规则 ⇒ 空；简繁转换走柴阅的 `ChineseConversion.none`）
-        let processor = ContentProcessor(rules: replaceRules, conversion: .none)
+        // ② 正文处理器：替换规则 + 简繁转换
+        // ⭐⭐⭐ 【改造】2026-12-16 用户拍板「繁简转换」：以前这里写死 .none ⇒ 设置存了也白存 ⭐⭐⭐
+        //   ⇒ 读 ReaderSettings 持久化的同一个键（reader.conversion）⇒ 重开书也保持上次的选择 ⭐⭐⭐
+        let conversion = ChineseConversion(rawValue: UserDefaults.standard.integer(forKey: "reader.conversion")) ?? .none
+        let processor = ContentProcessor(rules: replaceRules, conversion: conversion)
         // ③ 会话
         let session = ReaderSession(book: book, shelf: shelf, service: service,
                                     processor: processor, preloadCount: preloadCount)

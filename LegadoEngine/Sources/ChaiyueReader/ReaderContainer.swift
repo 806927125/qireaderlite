@@ -317,6 +317,9 @@ struct ReaderStage: View {
                 ReaderTocPanel(model: model)
             case .style:
                 StylePanel(model: model)
+            case .notes:
+                // 【改造·新增】划线批注列表（2026-12-16 用户拍板）⭐⭐⭐
+                ReaderAnnotationsPanel(model: model)
             }
         }
     }
