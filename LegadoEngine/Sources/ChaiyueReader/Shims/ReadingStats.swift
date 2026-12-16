@@ -36,6 +36,11 @@ final class ReadingStats {
         let elapsed = min(Date().timeIntervalSince(start), 3 * 3600)
         guard elapsed >= 1 else { return }
         seconds[Self.formatter.string(from: Date()), default: 0] += Int(elapsed)
+        // ⭐⭐⭐⭐⭐ **【改造】合书立刻落盘**（2026-12-16 阅读时长统计）⭐⭐⭐⭐⭐
+        //   原版只在 flush() 里写 UserDefaults，而**全工程没有任何地方调 flush()**
+        //   ⇒ 统计只活在内存里，App 一杀就全丢 ⇒ 宿主「阅读统计」页永远读到 0 ⭐⭐⭐
+        //   ⇒ end() 每次合书都会走 ⇒ 在这里落盘最稳（中途被杀最多丢当前这一场）⭐⭐⭐
+        UserDefaults.standard.set(seconds, forKey: Self.key)
     }
 
     func flush() {

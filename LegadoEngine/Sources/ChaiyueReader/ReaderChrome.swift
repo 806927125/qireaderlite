@@ -68,9 +68,21 @@ struct ReaderChrome: View {
                         .onDisappear { app.readerSpeechVisible = false }
                 }
             }
+            // ⭐⭐⭐⭐⭐ **【改造·新增】自动翻页控制条**（2026-12-16 用户拍板：「自动翻页」）⭐⭐⭐⭐⭐
+            //   开着自动翻页且菜单收起时显示：调速（±1 秒）+ 停止；朗读条在场时让位（不叠两条）⭐⭐⭐
+            if model.autoTurnSeconds != nil && !model.menuVisible && !speakingHere {
+                VStack {
+                    Spacer()
+                    AutoTurnBar(model: model)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 26)
+                        .transition(.offset(y: 30).combined(with: .opacity))
+                }
+            }
         }
         .animation(.snappy, value: model.scrubbing)
         .animation(.snappy, value: speakingHere)
+        .animation(.snappy, value: model.autoTurnSeconds != nil)
         .onChange(of: model.menuVisible) { _, on in
             toolsShown = false
             if on { DispatchQueue.main.async { toolsShown = true } }
@@ -255,6 +267,8 @@ struct ReaderChrome: View {
                 }
                 .readFrame($nightFrame)
                 tool("textformat", "外观", index: 3) { model.panel = .style }
+                // ⭐⭐⭐ 【改造·新增】自动翻页（2026-12-16 用户拍板）：开 ⇒ 收菜单开始翻；再点 ⇒ 停 ⭐⭐⭐
+                tool("play.circle", model.autoTurnSeconds == nil ? "自动" : "停止", index: 4) { toggleAutoTurn() }
             }
         }
         .padding(EdgeInsets(top: 8, leading: 10, bottom: 10, trailing: 10))
@@ -306,6 +320,53 @@ struct ReaderChrome: View {
         let start = model.currentRange?.lowerBound ?? 0
         ReaderSpeech.speak(app: app, model: model, text: text, from: start)
         withAnimation(.easeIn(duration: 0.2)) { model.menuVisible = false }
+    }
+
+    // MARK: - 自动翻页（【改造·新增】2026-12-16 用户拍板）
+
+    /// 开：默认 5 秒/页并收起菜单（跟朗读同一条收菜单路径）；再点：停 ⭐⭐⭐
+    private func toggleAutoTurn() {
+        if model.autoTurnSeconds != nil {
+            model.autoTurnSeconds = nil
+        } else {
+            model.autoTurnSeconds = 5
+            withAnimation(.easeIn(duration: 0.2)) { model.menuVisible = false }
+        }
+    }
+}
+
+/// ⭐⭐⭐⭐⭐ **【改造·新增】自动翻页控制条**（2026-12-16 用户拍板：「自动翻页」）⭐⭐⭐⭐⭐
+///   玻璃胶囊：当前速度（秒/页）+ 调慢/调快（±1，夹在 1...30）+ 停止 ⭐⭐⭐
+///   调速直接改 `model.autoTurnSeconds` ⇒ ReaderStage 的 `.task(id:)` 自动重启循环 ⭐⭐⭐
+private struct AutoTurnBar: View {
+    @Bindable var model: ReaderModel
+
+    var body: some View {
+        let seconds = model.autoTurnSeconds ?? 5
+        HStack(spacing: 10) {
+            Image(icon: "play.circle")
+                .font(.system(size: 16, weight: .medium))
+            Text("自动翻页")
+                .font(.ui(13, .medium))
+            Spacer(minLength: 4)
+            ReaderIconButton(system: "tortoise", size: 16, disabled: seconds >= 30) {
+                model.autoTurnSeconds = min(30, seconds + 1)
+            }
+            Text("\(Int(seconds)) 秒/页")
+                .font(.ui(13, .medium))
+                .monospacedDigit()
+                .frame(minWidth: 58)
+            ReaderIconButton(system: "hare", size: 16, disabled: seconds <= 1) {
+                model.autoTurnSeconds = max(1, seconds - 1)
+            }
+            ReaderIconButton(system: "xmark.circle.fill", size: 18) {
+                model.autoTurnSeconds = nil
+            }
+        }
+        .foregroundStyle(Tok.gFg)
+        .padding(.horizontal, 16)
+        .frame(height: 52)
+        .glassSurface(Capsule(), strong: true)
     }
 }
 

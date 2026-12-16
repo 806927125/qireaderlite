@@ -104,6 +104,12 @@ declare -a GATES=(
   #   ⇒ 私密：Optional 字段 + 普通书架全剔掉 + 进门系统验证 + 离开重锁 + 追更通知不露书名
   #   ⇒ 进度：以前书架卡百分比写死 0 ⇒ 现在 (读到章+1)/总章数，卡/环/条三处吃真值 ★★★★★
   "private-shelf-and-progress:test/private-shelf-and-progress.test.js"
+  # ★★★★★ **批1 四功能**（2026-12-16 用户「都要」⇒ 18 个功能分 5 批）★★★★★
+  #   ⇒ 自动翻页：.task(id:) 驱动 + onTurnRequest 共用钩子 + 菜单/朗读让路 + 1...30 秒夹取
+  #   ⇒ 时长统计：end() 立刻落盘（原版 flush 没人调）+ 两边日期口径一致 + 诚实热力图
+  #   ⇒ 书架分组：Optional 字段 + 重命名同步成员书 + 删组不删书 + 仍只排一次序
+  #   ⇒ 聚合搜索：全局去重后按书源分节 + 节 id 用 origin 不用源名 ★★★★★
+  "auto-turn-stats-groups-search:test/auto-turn-stats-groups-search.test.js"
   # ★★★★★ **开屏动画必须照原型逐字还原**（2026-12-06 用户：「按照这个做个开屏动画，要青绿米白的这个」）★★★★★
   #   ⇒ 时间线表（delay/duration/曲线）+ 三套配色数值 + 书页线稿控制点，一个字不许改
   #   ⇒ 驱动方式必须是 TimelineView(.animation)：用 withAnimation 驱动时钟会丢中间关键帧 ★★★★★

@@ -168,6 +168,10 @@ struct LibraryItem: Codable, Identifiable, Hashable {
     var isPrivate: Bool? = nil
     var inPrivateShelf: Bool { isPrivate == true }
 
+    /// ⭐⭐⭐ **书架分组**（2026-12-16 用户拍板：「书架分组/标签」）：nil = 未分组。
+    ///   ⚠️ 必须 Optional（合成 Codable，非可选新字段会炸旧 library.json —— isPrivate 同款坑）⭐⭐⭐
+    var shelfGroup: String? = nil
+
     /// 开始读过没有（读完第 1 章退出也算读过 ⇒ 不能只看 lastChapterIndex > 0）
     var hasStartedReading: Bool { lastReadAt != nil || lastChapterIndex > 0 }
 

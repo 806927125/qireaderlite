@@ -195,18 +195,79 @@ struct SearchView: View {
                       subtitle: "换个关键词，或者换个书源试试")
                 .padding(.top, 40)
         } else {
+            // ⭐⭐⭐⭐⭐ **聚合搜索按书源分组**（2026-12-16 用户拍板：「全局聚合搜索」）⭐⭐⭐⭐⭐
+            //   选「全部书源」⇒ 结果按书源分节（源名 + 本数）；单源搜索保持平铺 ⭐⭐⭐
+            //   去重仍是全局的（BookDedup.unique）⇒ 同一本书不会在两个源里重复出现 ⭐⭐⭐
             LazyVStack(spacing: 12) {
-                ForEach(Array(BookDedup.unique(results).enumerated()), id: \.element.id) { i, b in
-                    Button { pickedBook = b } label: { BookRow(book: b) }
-                        .buttonStyle(.plain)
-                        .pageZoomSource(b.id, in: zoomNS)
-                        // ⭐ 卡片逐个入场（发现页同一套动效，不新增语言）
-                        .cardAppear(i)
+                let unique = BookDedup.unique(results)
+                if sourceId == nil {
+                    ForEach(resultSections(unique)) { sec in
+                        sectionHeader(sec)
+                        ForEach(Array(sec.books.enumerated()), id: \.element.id) { i, b in
+                            resultRow(b, index: i)
+                        }
+                    }
+                } else {
+                    ForEach(Array(unique.enumerated()), id: \.element.id) { i, b in
+                        resultRow(b, index: i)
+                    }
                 }
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 24)
         }
+    }
+
+    /// 结果行（两种布局共用 ⇒ 转场/入场动画只写一处）
+    private func resultRow(_ b: Book, index i: Int) -> some View {
+        Button { pickedBook = b } label: { BookRow(book: b) }
+            .buttonStyle(.plain)
+            .pageZoomSource(b.id, in: zoomNS)
+            // ⭐ 卡片逐个入场（发现页同一套动效，不新增语言）
+            .cardAppear(i)
+    }
+
+    // MARK: - 按书源分组（全部书源时）
+
+    private struct ResultSection: Identifiable {
+        let id: String        // 书源 origin（唯一；用源名做 id 会撞车闪退）
+        let name: String
+        let books: [Book]
+    }
+
+    /// 按「结果里首次出现的顺序」分节（results 已按书源顺序排好 ⇒ 节序稳定不跳）
+    private func resultSections(_ books: [Book]) -> [ResultSection] {
+        var order: [String] = []
+        var byOrigin: [String: [Book]] = [:]
+        for b in books {
+            if byOrigin[b.origin] == nil { order.append(b.origin) }
+            byOrigin[b.origin, default: []].append(b)
+        }
+        return order.map { origin in
+            let list = byOrigin[origin] ?? []
+            let name = sources.source(id: origin)?.name
+                ?? list.first(where: { !$0.sourceName.isEmpty })?.sourceName
+                ?? "未知书源"
+            return ResultSection(id: origin, name: name, books: list)
+        }
+    }
+
+    private func sectionHeader(_ sec: ResultSection) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "dot.radiowaves.left.and.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.sub)
+            Text(sec.name)
+                .font(.system(size: 15, weight: .semibold, design: .serif))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+            Text("\(sec.books.count) 本")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.sub)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 8)
     }
 
     // MARK: - 搜索

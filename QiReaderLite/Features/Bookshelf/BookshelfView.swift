@@ -23,6 +23,13 @@ struct BookshelfView: View {
     /// ⭐⭐⭐ **书架直开正文**（2026-12-16 用户：「进出都会经过详情页」）：
     ///   点书原地开阅读器，一个页面都不 push（详见 ShelfReaderLauncher）⭐⭐⭐
     @StateObject private var launcher = ShelfReaderLauncher()
+    /// ⭐⭐⭐ **书架分组**（2026-12-16 用户拍板）：分组名列表 + 当前选中的组（nil = 全部）⭐⭐⭐
+    @ObservedObject private var groups = ShelfGroupStore.shared
+    @State private var selectedGroup: String? = nil
+    @State private var creatingGroup = false
+    @State private var newGroupName = ""
+    @State private var renamingGroup: String? = nil
+    @State private var renameText = ""
     @State private var search = ""
     @State private var showAdd = false
     @State private var editing = false
@@ -48,12 +55,13 @@ struct BookshelfView: View {
             .filter { !$0.inPrivateShelf }
             .sorted { ($0.lastReadAt ?? $0.addedAt) > ($1.lastReadAt ?? $1.addedAt) }
             .filter { seen.insert($0.id).inserted }
-        let shown = search.isEmpty
-            ? sorted
-            : sorted.filter {
-                $0.book.name.localizedCaseInsensitiveContains(search)
-                    || $0.book.author.localizedCaseInsensitiveContains(search)
-              }
+        // ⭐⭐⭐ 分组过滤 + 搜索过滤（2026-12-16 书架分组）：都只过滤，**不再排序**（全视图仍只排一次）⭐⭐⭐
+        let shown = sorted.filter { item in
+            (selectedGroup == nil || item.shelfGroup == selectedGroup)
+                && (search.isEmpty
+                    || item.book.name.localizedCaseInsensitiveContains(search)
+                    || item.book.author.localizedCaseInsensitiveContains(search))
+        }
         // ⭐⭐⭐ **当前在读的那本**（最近读过、且没读完；都没有就取最近一本）⭐⭐⭐
         let current = sorted.first { !$0.finished && $0.lastChapterIndex > 0 } ?? sorted.first
         return ShelfData(shown: shown, current: current,
@@ -127,6 +135,31 @@ struct BookshelfView: View {
                     .buttonStyle(.plain)
                     .padding(.top, 6)
 
+                    // ── ④¾ 阅读统计入口（2026-12-16 用户拍板：「阅读时长统计」）──
+                    NavigationLink {
+                        ReadingStatsView()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "chart.bar.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Terminal.cyan)
+                            Text("阅读统计")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(Terminal.ink)
+                            Text("今日 \(ReadingTimeLedger.todayMinutes) 分钟")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Terminal.dim)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Terminal.dim)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .terminalCard(cornerRadius: 16)
+                    }
+                    .buttonStyle(.plain)
+
                     // ── ⑤ 完整书库（原有功能全保留）────────────────────────────
                     HStack {
                         Text("我的藏书")
@@ -167,6 +200,10 @@ struct BookshelfView: View {
                     .padding(.horizontal, 2)
                     .padding(.top, 6)
 
+                    // ⭐⭐⭐ 分组胶囊行（2026-12-16 书架分组）：全部 + 各组 + 新建；
+                    //   长按组胶囊可重命名/删除（删除只清归属，不删书）⭐⭐⭐
+                    groupChips
+
                     shelfList(shelf.shown)
                 }
                 .padding(.horizontal, 14)
@@ -179,6 +216,35 @@ struct BookshelfView: View {
         //   合书动画把封面飞回书架卡片原位 ⇒ 进出都不经过详情页 ⭐⭐⭐
         .shelfDirectReader(launcher)
         .searchable(text: $search, prompt: "搜书库里的书")
+        // ⭐⭐⭐ 新建分组（2026-12-16 书架分组）⭐⭐⭐
+        .alert("新建分组", isPresented: $creatingGroup) {
+            TextField("分组名", text: $newGroupName)
+            Button("创建") {
+                if groups.add(newGroupName) {
+                    Toast.show("分组「\(newGroupName.trimmingCharacters(in: .whitespacesAndNewlines))」已创建（长按书 → 移入分组）")
+                } else {
+                    Toast.show("分组名不能为空或重复")
+                }
+                newGroupName = ""
+            }
+            Button("取消", role: .cancel) { newGroupName = "" }
+        }
+        // ⭐⭐⭐ 重命名分组：成员书的归属一起改（ShelfGroupStore.rename）⭐⭐⭐
+        .alert("重命名分组", isPresented: Binding(
+            get: { renamingGroup != nil },
+            set: { if !$0 { renamingGroup = nil } }
+        )) {
+            TextField("分组名", text: $renameText)
+            Button("保存") {
+                if let old = renamingGroup {
+                    let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    groups.rename(old, to: trimmed, library: library)
+                    if selectedGroup == old, groups.names.contains(trimmed) { selectedGroup = trimmed }
+                }
+                renamingGroup = nil
+            }
+            Button("取消", role: .cancel) { renamingGroup = nil }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
@@ -404,10 +470,92 @@ struct BookshelfView: View {
                             library.update(item.book.id) { $0.isPrivate = true }
                             Toast.show("已移入私密书架（进书架的「私密书架」查看）")
                         } label: { Label("移入私密书架", systemImage: "lock.fill") }
+                        // ⭐⭐⭐ 书架分组（2026-12-16 用户拍板）：移入/移出/新建 ⭐⭐⭐
+                        Menu {
+                            ForEach(groups.names, id: \.self) { g in
+                                Button {
+                                    library.update(item.book.id) { $0.shelfGroup = g }
+                                    Toast.show("已移入「\(g)」")
+                                } label: {
+                                    if item.shelfGroup == g {
+                                        Label(g, systemImage: "checkmark")
+                                    } else {
+                                        Text(g)
+                                    }
+                                }
+                            }
+                            if item.shelfGroup != nil {
+                                Button {
+                                    library.update(item.book.id) { $0.shelfGroup = nil }
+                                } label: { Label("移出分组", systemImage: "folder.badge.minus") }
+                            }
+                            Button {
+                                creatingGroup = true
+                            } label: { Label("新建分组…", systemImage: "plus") }
+                        } label: { Label("移入分组", systemImage: "folder") }
                     }
                 }
             }
         }
+    }
+
+    // MARK: - 分组胶囊行（2026-12-16 书架分组）
+
+    private var groupChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                groupChip("全部", group: nil)
+                ForEach(groups.names, id: \.self) { g in
+                    groupChip(g, group: g)
+                        .contextMenu {
+                            Button {
+                                renamingGroup = g
+                                renameText = g
+                            } label: { Label("重命名", systemImage: "pencil") }
+                            Button(role: .destructive) {
+                                groups.remove(g, library: library)
+                                if selectedGroup == g { selectedGroup = nil }
+                                Toast.show("分组已删除（书还在「全部」里）")
+                            } label: { Label("删除分组", systemImage: "trash") }
+                        }
+                }
+                Button {
+                    creatingGroup = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Terminal.dim)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .terminalCard(cornerRadius: 999)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 2)
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func groupChip(_ title: String, group: String?) -> some View {
+        let selected = selectedGroup == group
+        return Button {
+            withAnimation(Motion.spring(0.3, 0.8)) { selectedGroup = group }
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? Terminal.bg : Terminal.ink)
+                .padding(.horizontal, 14)
+                .frame(height: 30)
+                .background {
+                    if selected {
+                        Capsule().fill(Terminal.gradient)
+                    } else {
+                        Capsule().fill(Terminal.glass2)
+                            .overlay(Capsule().stroke(Terminal.edge, lineWidth: 1))
+                    }
+                }
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - ③ 快捷气泡

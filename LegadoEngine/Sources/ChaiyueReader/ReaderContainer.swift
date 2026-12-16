@@ -159,6 +159,8 @@ public struct ReaderContainer: View {
     private func close() {
         guard let model, !closing else { return }
         closing = true
+        // 【改造·新增】合书先停自动翻页（task 随 id 变化立刻取消）⭐⭐⭐
+        model.autoTurnSeconds = nil
         app.library.callBack(.endRead, book: model.session.book, chapter: currentChapter)
         model.panel = nil
         withAnimation(.snappy) { model.menuVisible = false }
@@ -304,6 +306,11 @@ struct ReaderStage: View {
             model.update(metrics: currentMetrics(size))
             model.typographyChanged()
         }
+        // ⭐⭐⭐⭐⭐ **【改造·新增】自动翻页驱动器**（2026-12-16 用户拍板：「自动翻页」）⭐⭐⭐⭐⭐
+        //   · `.task(id: autoTurnSeconds)`：开/关/调速都自动重启循环；视图离场自动取消 ⭐⭐⭐
+        //   · 走 `onTurnRequest`（仿真/滚动/网页三种模式都接了）⇒ 不另造翻页路径 ⭐⭐⭐
+        //   · 菜单/滑块/朗读在场时**跳过这一拍**（不跟用户抢页）⭐⭐⭐
+        .task(id: model.autoTurnSeconds) { await runAutoTurn() }
         .sheet(item: $model.panel) { panel in
             switch panel {
             case .toc:
@@ -311,6 +318,22 @@ struct ReaderStage: View {
             case .style:
                 StylePanel(model: model)
             }
+        }
+    }
+
+    /// ⭐⭐⭐ **【改造·新增】自动翻页循环**：每 interval 秒请求翻下一页 ⭐⭐⭐
+    private func runAutoTurn() async {
+        guard let interval = model.autoTurnSeconds, interval > 0 else { return }
+        // 自动翻页期间不让屏幕睡着；结束后还原成用户的「保持常亮」设置
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = app.settings.keepScreenOn }
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(interval)) } catch { return }
+            guard !Task.isCancelled, model.autoTurnSeconds != nil else { return }
+            // 菜单开着 / 正在拖滑块 / 正在朗读 ⇒ 这一拍不翻（不跟用户抢页）
+            if model.menuVisible || model.scrubbing != nil { continue }
+            if app.speech.state != .idle, app.speechBook?.bookUrl == model.book.bookUrl { continue }
+            model.onTurnRequest?(true)
         }
     }
 

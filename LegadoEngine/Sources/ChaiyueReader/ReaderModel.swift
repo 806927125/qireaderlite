@@ -50,6 +50,10 @@ final class ReaderModel {
     private(set) var theme: ReaderThemeSpec
     /// 目录滑块拖动中的预览章节
     var scrubbing: Int?
+    /// ⭐⭐⭐⭐⭐ **【改造·新增】自动翻页间隔（秒/页）**（2026-12-16 用户拍板：「自动翻页」）⭐⭐⭐⭐⭐
+    ///   nil = 关；有值 = 每隔这么多秒自动翻一页（ReaderStage 的 .task(id:) 驱动）
+    ///   ⇒ 走 `onTurnRequest`（翻页/滚动/网页三种模式都接了这个钩子）⇒ 不另造翻页路径 ⭐⭐⭐
+    var autoTurnSeconds: Double? = nil
 
     @ObservationIgnored private var layouts: [Int: ChapterLayout] = [:]
     @ObservationIgnored private(set) var metrics: PageMetrics?
