@@ -153,6 +153,11 @@ public final class AppModel {
     ///   ⇒ 不在别处再算一遍 speakingHere 条件 ⇒ 不会跟它漂移 ⭐⭐⭐
     /// ⚠️ **必须 public**：宿主侧的 readerSwipeUpBack 要读（跨模块）⭐⭐⭐
     public var readerSpeechVisible = false
+    /// ⭐⭐⭐⭐⭐ **阅读器「自动翻页条」是否在场**（2026-12-16 用户：「自动翻页生效但是按钮点不了」）⭐⭐⭐⭐⭐
+    ///   ⇒ 由**自动翻页条自己**在 onAppear / onDisappear 时透出来（ReaderChrome 里那个 AutoTurnBar）
+    ///   ⇒ 跟朗读条同一条规矩：控制条在场 ⇒ 上滑返回热区不挂 ⇒ 调速/停止按钮才点得动 ⭐⭐⭐
+    /// ⚠️ **必须 public**：宿主侧的 readerSwipeUpBack 要读（跨模块）⭐⭐⭐
+    public var readerAutoTurnVisible = false
     /// ⭐⭐⭐⭐⭐ **宿主请求「合书」**（2026-12-06 用户：「阅读页上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
     ///   ⇒ 宿主把它 +1 ⇒ ReaderContainer 走**自己的** close()：页面缩回封面 + 封面翻回去
     ///   ⚠️ 以前宿主是直接把 app.reader 置 nil ⇒ 阅读器被硬撤掉 ⇒ **没有任何合书动画** ⭐⭐⭐

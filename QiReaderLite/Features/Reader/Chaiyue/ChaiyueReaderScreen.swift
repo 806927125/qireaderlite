@@ -66,7 +66,9 @@ struct ChaiyueReaderScreen: View {
                     // ⭐⭐⭐⭐⭐ **上滑返回走柴阅自己的合书路径**（2026-12-06 用户：「上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
                     //   ⚠️ 以前是直接把 app.reader 置 nil ⇒ 阅读器被硬撤掉 ⇒ 没有任何退出动画
                     //   ⇒ 现在 readerCloseRequest += 1 ⇒ 柴阅的 close() 播「页面缩回封面 + 封面翻回去」⭐⭐⭐
-                    .readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible) { host.app.readerCloseRequest += 1 }
+                    // ⭐⭐⭐ 2026-12-16 用户：「自动翻页生效但是按钮点不了」⇒ 自动翻页条在场也不挂热区
+                    //   （跟朗读条同一条规矩：控制条在场 ⇒ 手势让位，按钮才点得动）⭐⭐⭐
+                    .readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible && !host.app.readerAutoTurnVisible) { host.app.readerCloseRequest += 1 }
             } else if let errorText {
                 failure(errorText)
             } else {
@@ -267,10 +269,15 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
                 //   ⇒ 两者都不在场才挂，且热区**挪到朗读条上方**（bottomInset）做双保险 ⭐⭐⭐
                 if isEnabled {
                 // ⭐ 底部热区（透明）
+                // ⚠️⚠️⚠️ **contentShape 必须在 padding 之前**（2026-12-16 真机「自动翻页按钮点不了」）：
+                //   以前是 frame → padding → contentShape ⇒ contentShape 把命中区扩成
+                //   **整个含 padding 的矩形**（屏幕底 0~132pt）⇒ 自动翻页条（底 26~78pt）整条被盖住
+                //   ⇒ 点按全被热区吃掉 ⭐⭐⭐
+                //   ⇒ 现在 frame → contentShape → padding ⇒ 命中区只有 36pt 那一条（96~132pt）⭐⭐⭐
                 Color.clear
                     .frame(height: height)
-                    .padding(.bottom, bottomInset)
                     .contentShape(Rectangle())
+                    .padding(.bottom, bottomInset)
                     .gesture(
                         DragGesture(minimumDistance: 10)
                             .onChanged { v in

@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+/**
+ * ⭐⭐⭐⭐⭐ **门禁：自动翻页条按钮点得动 + 横屏支持取证**（2026-12-16 build892 真机反馈）⭐⭐⭐⭐⭐
+ *
+ * 跑法：node test/autoturn-bar-hittable.test.js
+ *
+ * **用户报的两件事**：
+ *   ① 「自动翻页生效但是按钮点不了，是不是上滑返回手势挡住了」⇒ 正是：
+ *      热区写的是 frame → padding → contentShape ⇒ contentShape 把命中区扩成
+ *      **整个含 padding 的矩形**（屏幕底 0~132pt）⇒ 自动翻页条（底 26~78pt）整条被盖住
+ *      ⇒ 修法两条腿：
+ *        a. contentShape 挪到 padding **之前** ⇒ 命中区只有 36pt 那一条（96~132pt）
+ *        b. 仿朗读条加 readerAutoTurnVisible 标志 ⇒ 控制条在场干脆不挂热区（双保险）
+ *   ② 「横屏双页生效不了，是不是 app 不支持横屏模式」⇒ 取证结论：**支持**
+ *      Info.plist 两个 orientations 数组都含 LandscapeLeft/Right，且全仓 Swift 无运行时转向锁
+ *      ⇒ 这里把证据钉住（谁以后加了竖屏锁，门禁立刻红）
+ *
+ * ⚠️ 都在 SwiftUI/配置层（沙盒编不了）⇒ 静态断言 + 变异对照
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (p) => (fs.existsSync(path.join(ROOT, p)) ? fs.readFileSync(path.join(ROOT, p), 'utf8') : '');
+
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => {
+  if (c) { pass++; console.log('  ✓', m); }
+  else { fail++; console.log('  ✗', m, extra === undefined ? '' : '→ ' + extra); }
+};
+
+const reader = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderScreen.swift');
+const appModel = read('LegadoEngine/Sources/ChaiyueReader/Shims/AppModel.swift');
+const chrome = read('LegadoEngine/Sources/ChaiyueReader/ReaderChrome.swift');
+const plist = read('Config/Info.plist');
+
+console.log('\n── ① 热区命中范围：contentShape 必须在 padding 之前 ──');
+{
+  const mod = (reader.match(/struct ReaderSwipeUpBackModifier[\s\S]{0,12000}?\n\}/) || [''])[0];
+  ok(mod.length > 0, '① 能定位到上滑返回修饰器');
+  // ⭐⭐⭐ 正确顺序：frame → contentShape → padding ⇒ 命中区只有 36pt 热区本体
+  const orderRe = /\.frame\(height: height\)\s*\n\s*\.contentShape\(Rectangle\(\)\)\s*\n\s*\.padding\(\.bottom, bottomInset\)/;
+  ok(orderRe.test(mod),
+     '① ⭐⭐⭐⭐⭐ frame → contentShape → padding（命中区 = 36pt 热区本体，不吞控制条按钮）');
+  // ⚠️ 旧写法（frame → padding → contentShape）命中区 = 含 padding 的整块（0~132pt）⇒ 不许复活
+  ok(!/\.padding\(\.bottom, bottomInset\)\s*\n\s*\.contentShape\(Rectangle\(\)\)/.test(mod),
+     '① ⭐⭐⭐ 不许把 contentShape 放回 padding 之后（build892 的真凶：自动翻页条整条被盖住）');
+  const mSwap = mod.replace(
+      '.frame(height: height)\n                    .contentShape(Rectangle())\n                    .padding(.bottom, bottomInset)',
+      '.frame(height: height)\n                    .padding(.bottom, bottomInset)\n                    .contentShape(Rectangle())');
+  ok(!orderRe.test(mSwap),
+     '① 变异：换回旧顺序（padding 在 contentShape 前）⇒ 会被上面那条抓住（真机上按钮点不了）');
+  ok(/DragGesture\(minimumDistance: 10\)/.test(mod),
+     '① ⭐ 手势仍是拖动才触发（minimumDistance 10 ⇒ 不吃点击）');
+}
+
+console.log('\n── ② 自动翻页条在场 ⇒ 不挂热区（仿朗读条的双保险）──');
+{
+  ok(/public var readerAutoTurnVisible = false/.test(appModel),
+     '② ⭐⭐⭐ AppModel 上有 readerAutoTurnVisible 标志，且**必须 public**（宿主侧要读）');
+  const mInternal = appModel.replace('public var readerAutoTurnVisible = false', 'var readerAutoTurnVisible = false');
+  ok(!/public var readerAutoTurnVisible = false/.test(mInternal),
+     '② 变异：退回 internal ⇒ 会被上面那条抓住（跨模块读 ⇒ CI 编译错）');
+  ok(/AutoTurnBar\(model: model\)[\s\S]{0,900}?\.onAppear \{ app\.readerAutoTurnVisible = true \}[\s\S]{0,200}?\.onDisappear \{ app\.readerAutoTurnVisible = false \}/.test(chrome),
+     '② ⭐⭐⭐ 自动翻页条自己在场 / 离场时把标志透给宿主（onAppear/onDisappear，不重复算显示条件）');
+  const mNoSync = chrome.split('.onAppear { app.readerAutoTurnVisible = true }').join('')
+                        .split('.onDisappear { app.readerAutoTurnVisible = false }').join('');
+  ok(!/\.onAppear \{ app\.readerAutoTurnVisible = true \}/.test(mNoSync),
+     '② 变异：摘掉透出 ⇒ 会被上面那条抓住（标志恒 false ⇒ 热区一直挂着）');
+  const callRe = /\.readerSwipeUpBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible && !host\.app\.readerAutoTurnVisible\)/;
+  ok(callRe.test(reader),
+     '② ⭐⭐⭐ 宿主总开关纳入自动翻页条（菜单 / 朗读条 / 自动翻页条 任一在场 ⇒ 不挂热区）');
+  const mNoFlag = reader.split(' && !host.app.readerAutoTurnVisible').join('');
+  ok(!callRe.test(mNoFlag),
+     '② 变异：总开关漏掉自动翻页条 ⇒ 会被上面那条抓住');
+}
+
+console.log('\n── ③ 横屏支持取证：配置支持 + 无运行时转向锁 ──');
+{
+  // Info.plist 两个数组（iphone / ipad）都必须含左右横屏
+  const iphone = (plist.match(/<key>UISupportedInterfaceOrientations<\/key>\s*<array>[\s\S]*?<\/array>/) || [''])[0];
+  const ipad = (plist.match(/<key>UISupportedInterfaceOrientations~ipad<\/key>\s*<array>[\s\S]*?<\/array>/) || [''])[0];
+  ok(/UIInterfaceOrientationLandscapeLeft/.test(iphone) && /UIInterfaceOrientationLandscapeRight/.test(iphone),
+     '③ ⭐⭐⭐ iPhone 的 orientations 含左右横屏（app 支持横屏 ⇒ 横屏双页有舞台）');
+  ok(/UIInterfaceOrientationLandscapeLeft/.test(ipad) && /UIInterfaceOrientationLandscapeRight/.test(ipad),
+     '③ ⭐⭐ iPad 的 orientations 也含左右横屏');
+  const mNoLand = iphone.split('<string>UIInterfaceOrientationLandscapeLeft</string>').join('');
+  ok(!/UIInterfaceOrientationLandscapeLeft/.test(mNoLand),
+     '③ 变异：摘掉左横屏 ⇒ 会被上面那条抓住');
+  // 全仓 Swift 不许有运行时转向锁（有的话 plist 写了横屏也白写）
+  const swiftFiles = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const rel = dir + '/' + e.name;
+      if (e.isDirectory()) walk(rel);
+      else if (e.name.endsWith('.swift')) swiftFiles.push(rel);
+    }
+  };
+  walk('QiReaderLite');
+  walk('LegadoEngine/Sources');
+  ok(swiftFiles.length > 100, '③ 扫到全仓 Swift 文件（' + swiftFiles.length + ' 个）');
+  const lockRe = /supportedInterfaceOrientations|shouldAutorotate|requestGeometryUpdate|UIInterfaceOrientationMask\.portrait|attemptRotationToDeviceOrientation/;
+  const locked = swiftFiles.filter((f) => lockRe.test(read(f)));
+  ok(locked.length === 0,
+     '③ ⭐⭐⭐⭐⭐ 全仓无运行时转向锁（谁加了竖屏锁 ⇒ 横屏双页永远没舞台 ⇒ 这里立刻红）',
+     locked.join(', '));
+}
+
+console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
+process.exit(fail === 0 ? 0 : 1);

@@ -116,8 +116,8 @@ console.log('\n── ③ 不许把已有的东西改坏 ──');
      '③ 菜单可见性的同步还在（build422 起）');
   ok(/public var readerSpeechVisible = false/.test(appModel) && /public var readerMenuVisible = false/.test(appModel),
      '③ 两个标志都还在且是 public');
-  ok(/readerSwipeUpBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible\)/.test(reader),
-     '③ 上滑返回的总开关没变（菜单显示 / 朗读条在场 ⇒ 都不挂热区）');
+  ok(/readerSwipeUpBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible && !host\.app\.readerAutoTurnVisible\)/.test(reader),
+     '③ 上滑返回的总开关没变（菜单显示 / 朗读条在场 / 自动翻页条在场 ⇒ 都不挂热区）');
   ok(/func readerSwipeUpBack\(isEnabled: Bool,/.test(reader),
      '③ 手势扩展方法签名没变');
   ok(!/@Environment\(AppModel\.self\)/.test((reader.match(/struct ReaderSwipeUpBackModifier[\s\S]{0,4200}?\n\}/) || [''])[0]),

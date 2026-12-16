@@ -77,6 +77,11 @@ struct ReaderChrome: View {
                         .padding(.horizontal, 12)
                         .padding(.bottom, 26)
                         .transition(.offset(y: 30).combined(with: .opacity))
+                        // ⭐⭐⭐⭐⭐ **【改造点】把「自动翻页条在场」透给宿主**（2026-12-16 用户：「自动翻页生效但是按钮点不了」）⭐⭐⭐⭐⭐
+                        //   ⇒ 宿主侧的 readerSwipeUpBack 读 app.readerAutoTurnVisible ⇒ 控制条在场就不挂热区
+                        //   ⚠️ 用 onAppear/onDisappear（跟朗读条同款）⇒ 不自己再算一遍显示条件 ⇒ 不会漂移 ⭐⭐⭐
+                        .onAppear { app.readerAutoTurnVisible = true }
+                        .onDisappear { app.readerAutoTurnVisible = false }
                 }
             }
         }

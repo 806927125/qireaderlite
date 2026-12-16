@@ -449,6 +449,9 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **三条翻页 bug 修复**（2026-12-16 真机 build891「自动/音量键/横屏翻页不奏效」）⭐⭐⭐⭐⭐
   #   ① 翻页钩子防丢（原生 update 重接 + 网页拆毁不清钩子）② 音量键监听加固 ③ 诊断日志
   "turn-hook-volume-landscape-fix:test/turn-hook-volume-landscape-fix.test.js"
+  # ⭐⭐⭐⭐⭐ **自动翻页条按钮点得动 + 横屏支持取证**（2026-12-16 build892 真机反馈）⭐⭐⭐⭐⭐
+  #   ① 热区 contentShape 在 padding 之前（命中区不吞控制条）② readerAutoTurnVisible 双保险 ③ 横屏配置+无转向锁
+  "autoturn-bar-hittable:test/autoturn-bar-hittable.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
