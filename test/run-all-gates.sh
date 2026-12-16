@@ -458,6 +458,10 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **本地书路径「沙盒搬家」兜底**（2026-12-16 真机「本地阅读正文出不来」）⭐⭐⭐⭐⭐
   #   升级/重装后容器 UUID 变 ⇒ 旧绝对路径失效 ⇒ resolvedURL 按文件名回 root 兜底
   "local-book-path-relocate:test/local-book-path-relocate.test.js"
+  # ⭐⭐⭐⭐⭐ **全源搜索并发上限**（2026-12-16 真机「搜索全部书源死机闪退」）⭐⭐⭐⭐⭐
+  #   每源一 Task 全量并发 ⇒ 同步引擎阻塞几百条 GCD 线程 ⇒ 线程爆炸被系统杀
+  #   ⇒ 滑动窗口 3 并发 + 边搜边上屏 + 进度 x/y
+  "search-all-sources-concurrency:test/search-all-sources-concurrency.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

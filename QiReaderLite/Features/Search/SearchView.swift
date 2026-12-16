@@ -23,6 +23,9 @@ struct SearchView: View {
     @State private var busy = false
     @State private var searched = false
     @State private var statusText = ""
+    /// ⭐⭐⭐ **全源搜索进度**（2026-12-16 真机「搜索全部书源死机闪退」）：已完成/总数 ⭐⭐⭐
+    @State private var searchDone = 0
+    @State private var searchTotal = 0
     /// 点书籍卡片进详情。用 Button + navigationDestination(item:) 而不是 NavigationLink，
     /// 因为 List 行里的 NavigationLink 会被 SwiftUI 自动加上行尾的 ">" 箭头，
     /// 栖阅的书籍卡片没有箭头，iOS 26/27 上外面套 HStack 也压不住。
@@ -173,11 +176,16 @@ struct SearchView: View {
         if busy, !results.isEmpty {
             HStack(spacing: 6) {
                 ProgressView().scaleEffect(0.5).frame(width: 12, height: 12)
-                Text("搜索中…").font(.system(size: 12)).foregroundStyle(Theme.sub)
+                Text(searchProgressText).font(.system(size: 12)).foregroundStyle(Theme.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
         }
+    }
+
+    /// 搜索进度文案（全源时带 x/y，让用户知道没卡死）
+    private var searchProgressText: String {
+        searchTotal > 1 ? "搜索中…（\(searchDone)/\(searchTotal) 个书源）" : "搜索中…"
     }
 
     // MARK: - 内容
@@ -188,7 +196,7 @@ struct SearchView: View {
         if busy && results.isEmpty {
             VStack(spacing: 10) {
                 ProgressView()
-                Text("搜索中…").font(.system(size: 13)).foregroundStyle(Theme.sub)
+                Text(searchProgressText).font(.system(size: 13)).foregroundStyle(Theme.sub)
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 60)
@@ -395,12 +403,33 @@ struct SearchView: View {
             statusText = "没有启用的书源，先去「书源」页导入一个"
             return
         }
-        // 多源同时搜，单个源失败不影响其它源的结果。
-        // 注意：引擎跑在单个 WKWebView 里，HTTP 本身是串行的，别指望真的并发。
+        // ⭐⭐⭐⭐⭐ **并发上限 3：滑动窗口**（2026-12-16 真机「搜索全部书源死机闪退」根修）⭐⭐⭐⭐⭐
+        //   以前是**每个源一个 Task 全量并发**：引擎 invoke 是**全同步**的
+        //   （URLSession + 信号量把线程阻塞在 DispatchQueue.global 上）
+        //   ⇒ 几百个源 = 几百条被阻塞的线程 + 几百份 JSC 会话同时开工
+        //   ⇒ GCD 线程爆炸 + 内存/CPU 打满 ⇒ 主线程饿死 ⇒ 看门狗/热保护杀 App（死机闪退）⭐⭐⭐
+        //   ⇒ 改成**最多 3 个在跑**，完成一个补一个（与一键换源 searchAll 同一套已验证窗口）⭐⭐⭐
+        //   ⭐ 结果**边搜边上屏** + 进度 x/y ⇒ 慢源排队时用户也看得到动静，不像死了 ⭐⭐⭐
         var collected: [Book] = []
         var firstError: String?
+        // 以当前书源列表顺序排列，结果稳定不跳
+        // 不能用 Dictionary(uniqueKeysWithValues:) —— 遇到重复 key 会直接崩
+        var order: [String: Int] = [:]
+        for (i, t) in targets.enumerated() where order[t.bookSourceUrl] == nil {
+            order[t.bookSourceUrl] = i
+        }
+        func publish() {
+            results = BookDedup.merge(collected).sorted {
+                (order[$0.origin] ?? 999) < (order[$1.origin] ?? 999)
+            }
+        }
+        searchDone = 0
+        searchTotal = targets.count
+        searched = true
+        var pending = targets.makeIterator()
         await withTaskGroup(of: Result<[Book], Error>.self) { group in
-            for s in targets {
+            func addNext() -> Bool {
+                guard let s = pending.next() else { return false }
                 group.addTask {
                     // Result{...} 的初始化器收的是**同步**闭包，里面不能 await。
                     // 所以先 await 拿到值，再包成 Result。
@@ -411,24 +440,21 @@ struct SearchView: View {
                         return .failure(error)
                     }
                 }
+                return true
             }
-            for await r in group {
+            // 窗口上限 3：先放 3 个，之后每完成一个补一个
+            for _ in 0..<3 { if !addNext() { break } }
+            while let r = await group.next() {
+                _ = addNext()
                 switch r {
                 case .success(let list): collected.append(contentsOf: list)
                 case .failure(let e): if firstError == nil { firstError = e.localizedDescription }
                 }
+                searchDone += 1
+                publish()
             }
         }
-        // 以当前书源列表顺序排列，结果稳定不跳
-        // 不能用 Dictionary(uniqueKeysWithValues:) —— 遇到重复 key 会直接崩
-        var order: [String: Int] = [:]
-        for (i, t) in targets.enumerated() where order[t.bookSourceUrl] == nil {
-            order[t.bookSourceUrl] = i
-        }
-        results = BookDedup.merge(collected).sorted {
-            (order[$0.origin] ?? 999) < (order[$1.origin] ?? 999)
-        }
-        searched = true
+        publish()
         busy = false
         if results.isEmpty {
             statusText = firstError ?? "所有书源都没搜到结果"
