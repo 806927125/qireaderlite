@@ -125,6 +125,14 @@ console.log('\n── ② 桌面小组件 ──');
   ok(/INFOPLIST_FILE = QiReaderLiteWidget\/Info\.plist/.test(pbx)
      && /com\.qireaderlite\.app\.widget/.test(pbx),
      '② ⭐⭐ widget 有自己的 Info.plist 与 bundle id');
+  // ⚠️ CI 实证（批5首跑 build890）：同步组会把 Info.plist 再拷一次 ⇒
+  //   「Multiple commands produce …Info.plist」⇒ 必须 membershipExceptions 排除
+  ok(/PBXFileSystemSynchronizedBuildFileExceptionSet/.test(pbx)
+     && /membershipExceptions = \(\s*Info\.plist,/.test(pbx),
+     '② ⭐⭐⭐ 同步组排除 Info.plist（不排除 = Multiple commands produce 编译必挂）');
+  const m3 = pbx.split('membershipExceptions').join('x');
+  ok(!/membershipExceptions/.test(m3),
+     '② 变异：拆掉排除清单 ⇒ 会被上面那条抓住');
   ok(/com\.apple\.widgetkit-extension/.test(widgetPlist),
      '② ⭐⭐⭐ NSExtensionPointIdentifier = widgetkit-extension');
   ok(/group\.com\.qireaderlite\.shared/.test(appEnt)

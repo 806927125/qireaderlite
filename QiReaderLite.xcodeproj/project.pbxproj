@@ -46,6 +46,16 @@
 		};
 /* End XCRemoteSwiftPackageReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		FE000000000000000000004D /* Exceptions for "QiReaderLiteWidget" folder in "QingYueWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = FE0000000000000000000042 /* QingYueWidget */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		FE0000000000000000000004 /* QiReaderLite */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -54,6 +64,9 @@
 		};
 		FE0000000000000000000040 /* QiReaderLiteWidget */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				FE000000000000000000004D /* Exceptions for "QiReaderLiteWidget" folder in "QingYueWidget" target */,
+			);
 			path = QiReaderLiteWidget;
 			sourceTree = "<group>";
 		};
