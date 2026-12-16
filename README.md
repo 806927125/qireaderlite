@@ -1,308 +1,194 @@
-# 轻阅 Lite
+# 轻阅（QingYue）
 
-一个 iOS 阅读客户端，直接吃 **Legado / 阅读** 的书源 JSON。
+轻阅是一个 iOS 原生阅读客户端，界面使用 SwiftUI 编写，可直接导入并执行 Legado / 阅读书源 JSON。书源规则引擎位于仓库内的本地 Swift Package `LegadoEngine`，语义对齐 Legado 3.0，由柴阅（Chaiyue）引擎与阅读器源码移植整合而来。应用支持小说与漫画阅读、书架、发现、搜索、书源管理与订阅、朗读、WebDAV 备份以及桌面小组件。
 
-不是套壳，是把 Legado 的规则语言（Jsoup 选择器、正则、JSONPath、XPath、`@js:`、
-`&&`/`||` 回退链）实打实重新实现了一遍，然后原生地渲染。
+## 项目概览
 
----
+| 项目 | 当前实现 |
+| --- | --- |
+| 显示名称 | 轻阅（关于页称「轻阅 Lite」） |
+| Xcode 工程 / Scheme | `QiReaderLite.xcodeproj` / `QiReaderLite` |
+| App 产物 | `QingYue.app` |
+| Bundle ID | App `com.qireaderlite.app`；Widget `com.qireaderlite.app.widget` |
+| App Group | `group.com.qireaderlite.shared` |
+| 最低系统 | iOS 26.0 |
+| 主界面 | 终端（书架首页）、发现、搜索、设置 4 个标签页 |
+| 规则引擎 | 本地 Swift Package `LegadoEngine`（`ChaiyueModels`、`ChaiyueEngine`、`ChaiyueReaderKit`、`ChaiyueReaderServices`、`ChaiyueReader` 及宿主门面） |
+| 脚本运行时 | Apple 平台使用 JavaScriptCore；Linux 下为条件编译/桩实现 |
 
-## 架构
+## 主要功能
 
+### 书源与规则引擎
+
+- 导入方式：支持粘贴文本、文件、链接和二维码导入书源；支持订阅远程 JSON 直链，超过 24 小时自动刷新，也可手动刷新。
+- 书源管理：导入时区分新增、更新和未变化；支持启用/停用、搜索与发现开关、分组、变量设置、登录、校验、编辑、分享和删除；支持批量选择、导出以及二维码分享。
+- 书源诊断：书源测速（并发上限 4，按延迟排序并以颜色区分状态）、单源全链路测试、长按检测登录状态、引擎自检、日志与网络自检、HTTP 明文站检查。
+- 规则语义：兼容 Legado / 阅读书源 JSON，支持 Jsoup/CSS 选择器、XPath、JSONPath、正则、`@js:` / `<js>`、`&&` / `||` / `%%`、`{{...}}` 模板、`##` 替换，以及常用 `java.*`、`source.*`、`cookie.*`、`cache.*`、`book.*`、`chapter.*` 等脚本 API。
+- 登录支持：动态求值 `loginUi` / `loginUrl`，提供内置浏览器、验证码图片、Cookie 回收、登录态检测、登录头编辑/删除、日志脱敏、站方变量逐项操作，以及线路和 401 鉴权引导。
+
+### 阅读（小说与漫画）
+
+- 文字阅读与漫画阅读：使用移植自柴阅的阅读器；详情页按 `mediaKind` 判定或手动选择小说/漫画（仅对当次生效）。
+- 阅读控制：目录、书签、阅读进度与章内偏移持久化；自动翻页与调速条、音量键翻页、点击翻页、横屏双页；支持 `curl`、`wave`、`stagger`、`slide`、`scroll`、`none`、`vertical` 等翻页样式。
+- 排版与主题：字号、行距、宋体/苹方/楷体字体、亮度、常亮；10 个内置阅读主题、9 个内置 `.chaiyuetheme` 主题包以及自定义主题编辑器；支持繁简转换。
+- 正文处理：内置 5 条正文净化规则并支持自定义（非法正则会拒绝）；支持段评气泡、划线批注与批注面板；退出阅读时提示加入书架。
+- 朗读：支持系统语音、本地神经语音和在线 HTTP TTS 源；在线源可在「朗读设置」中新建或粘贴 JSON 导入，并支持定时关闭。
+- 本地书籍：支持导入 TXT 与 EPUB 文件（本地来源标识为 `loc_book`）。
+
+### 书架、发现与搜索
+
+- 终端首页（书架）：展示当前在读、继续阅读、快捷入口、最近阅读和完整书库；可从书架直接打开正文，不经过详情页。
+- 分组与批量管理：支持新建、重命名、筛选分组，删除分组不删除书籍；支持勾选、移组、私密、标记读完和确认删除。
+- 私密书架：使用 Face ID / Touch ID / 系统密码验证，开启后从普通书架隐藏。
+- 阅读统计与追更：今日/本周阅读统计、打卡与热力图；追更支持手动检查与 `BGAppRefreshTask` 后台刷新，可发送本地通知，并用「N 章新」徽章提示，打开书籍后消除，首次检查只记录基线。
+- 发现：书源列表仅显示已启用且带 `exploreUrl` 的书源，支持分组筛选、置顶、200ms 防抖搜索以及列表/网格切换；榜单页支持分类选择、悬浮筛选栏、站方筛选与平台切换、上拉加载更多、登录入口、空结果诊断等。
+- 搜索：并发搜索全部启用书源并去重，结果按书源分节，也可选择单个书源；搜索历史保留 12 条、去重置顶并支持清空；「猜你喜欢」按最近阅读作者在同源搜索，并剔除书架已有书籍。
+- 详情页：展示书籍信息，目录后台加载并提供诊断；支持开始/继续阅读、一键换源（章节匹配与进度迁移）、手动选择小说或漫画以及自动加入书架。
+
+### 设置、安全与数据
+
+- 外观：全局主题（壁纸、强调色）、外壳浅色/深色/跟随系统、开屏配色、液态玻璃通透度和动效设置（ProMotion 120Hz、开屏、页面放大转场、滚动闸门等，并遵循系统「减弱动态效果」）。
+- 数据与备份：缓存清理；WebDAV 备份（使用 PUT / PROPFIND / GET 和 Basic 认证，备份 library、sources、subscriptions、UserDefaults 等数据），支持二次确认、本地导出/导入兜底；从 WebDAV 恢复后需要重启 App 生效。
+- 安全：应用锁支持 Face ID / Touch ID / 系统密码，冷启动和退到后台时加锁，修改应用锁开关本身也需要验证。
+- 系统集成：支持 URL Scheme `qireaderlite`、`UIFileSharingEnabled`，可打开书源 JSON/纯文本、`.chaiyuetheme`/zip、CSS/HTML、图片以及 TXT/EPUB 等文件类型；`Info.plist` 开启 `NSAllowsArbitraryLoads` 以兼容 HTTP 明文书源站。
+- 桌面小组件：基于 WidgetKit 实现小号和中号尺寸，从 App Group 的 `widget-snapshot.json` 读取最近在读与书架统计；无法读取快照时显示引导占位。
+
+## 仓库结构
+
+```text
+.
+├── QiReaderLite/                  宿主 App 源码
+│   ├── App/                       应用入口、RootView、主题、开屏、液态玻璃、动效等
+│   ├── Core/                      书源、书籍、存储、SourceService、登录、WebDAV、
+│   │                              应用锁、追更中心、书源订阅、小组件快照、本地书籍等
+│   ├── Features/                  书架、发现、搜索、详情、书源、设置、浏览器、
+│   │                              阅读（Chaiyue 适配）等界面
+│   └── Resources/                 资源文件与 ChaiyueThemes.bundle（9 个 .chaiyuetheme）
+├── QiReaderLiteWidget/            WidgetKit 桌面小组件
+├── LegadoEngine/                  本地 Swift Package：柴阅引擎/阅读器移植与宿主门面
+├── Config/                        Info.plist、QiReaderLite.entitlements
+├── scripts/build-ipa.sh           本地免签 IPA 构建脚本
+├── test/                          Node 门禁、Swift 原生层测试、结构与 Linux 编译检查
+├── docs/                          书源制作/适配手册、引擎移植、架构设计与交付说明
+├── sources/                       适配与回归用书源 JSON（不打包进 App）
+├── tools/                         辅助工具脚本
+├── preview/                       预览页面
+├── ios-certificate/               签名证书与描述文件说明
+├── .github/workflows/build-ipa.yml GitHub Actions 出 IPA 流程
+├── codemagic.yaml                 Codemagic 云端构建配置
+├── package.json                   Node 门禁依赖与脚本
+└── QiReaderLite.xcodeproj         Xcode 工程
 ```
-┌─────────────────────────────────────────────┐
-│  SwiftUI 界面（书架/发现/搜索/详情/目录/阅读）  │  ← 全部原生
-├─────────────────────────────────────────────┤
-│  SourceService   异步调用 + JSON 编解码        │
-├─────────────────────────────────────────────┤
-│  RuleSandbox     WKWebView（隐藏，零 UI）      │
-│                  ↕ JS 消息                     │
-│  NativeBridge    HTTP / Cookie / 缓存 / 日志    │  ← 出网走原生
-├─────────────────────────────────────────────┤
-│  JS 规则引擎                                     │
-│   jsoup-compat  Jsoup 选择器 → WebKit DOM      │
-│   jsonpath       JSONPath 子集                  │
-│   org-jsoup      org.jsoup.* 兼容层              │
-│   java-api       java.* 70 个方法              │
-│   rule-analyzer  规则解释器                      │
-│   engine         搜索/发现/详情/目录/正文 调度     │
-└─────────────────────────────────────────────┘
-```
 
-**为什么不把 UI 也塞进 WebView**（栖阅走的路）：
+## 环境要求
 
-- 14MB JS 拖慢冷启动、常驻内存
-- 拿不到 UIKit，滚动/翻页/字体渲染全得在 HTML 里手搓
-  —— 栖阅为此得单独抽一个 `reader-scroll-core.js`
+- 运行 App：iOS 26.0 及以上。
+- 本地构建：macOS + Xcode 26 及以上（需要 iOS 26 SDK）；工程部署目标为 iOS 26.0。
+- Node 门禁：安装 Node.js 与 npm，并执行 `npm install` 安装 `package.json` 中的开发依赖。
+- 完整引擎测试：需要 macOS/Xcode 提供的 JavaScriptCore；Linux 环境只能覆盖部分 Core/引擎编译与静态、契约门禁。
 
-所以这里 WKWebView **只当 JS 虚拟机**，跑完规则吐 JSON 回来，界面全原生。
+## 构建与打包
 
-**为什么 HTML 解析不用 Kanna**：
-引擎直接用 WKWebView 自带的 `DOMParser`。只要补上 Jsoup 有、DOM 没有的那部分
-（`:contains()` / `:matches()` / `[attr^=]` / `class.x@tag.y` 简写），就够用了。
-Swift 侧一行 HTML 解析代码都不用写，零原生依赖。
-
----
-
-## 怎么编译出 IPA
-
-`.ipa` 本质是 Xcode 归档 + 签名的产物，**必须 macOS** —— 但你**不需要自己有一台**，
-云端 CI 会给你一台。
-
-### 路线 1 · Codemagic（最省事，推荐没 Mac 的走这条）
-
-1. 打开 [codemagic.io](https://codemagic.io)，用 GitHub 登录
-2. **Add application** → 选这个仓库 → 它会自己读 `codemagic.yaml`
-3. 右边点 **Start build**
-4. 跑完网页上直接下载 IPA
-
-全程网页点两下，不用碰任何配置文件。免费 500 分钟/月，一次构建 3~5 分钟。
-
-### 路线 2 · GitHub Actions
-
-推到 GitHub → **Actions** → 「出 IPA」→ Run workflow → Artifacts 下载。
-
-- 公开仓库：macOS runner 免费无限
-- 私有仓库：macOS 按 10 倍算，免费额度 2000 分钟 ≈ 200 次构建，够用
-
-### 路线 3 · 本地（你有 Mac 时）
+### 本地构建
 
 ```bash
 ./scripts/build-ipa.sh
 ```
 
-产物在 `build/轻阅-YYYYMMDD.ipa`，是**免签包**。
+脚本只能在 macOS 上运行，使用 Release 配置生成未签名 IPA，产物为 `build/QingYue-YYYYMMDD.ipa`。
 
-### 装到手机
+### GitHub Actions（出 IPA）
 
-免签包要用 AltStore / Sideloadly / 爱思 / 巨魔 之类导入。
-免费 Apple ID 签的 App **7 天要重签一次**。
+工作流 `.github/workflows/build-ipa.yml`（名称「出 IPA」）在推送到 `main` 或手动触发 `workflow_dispatch` 时运行；同一 ref 的新任务会取消旧任务。Runner 为 `macos-26`，固定使用 `Xcode_26.2`，构建流程包括：
 
-想和手机上的其它 App 共存，改 `project.pbxproj` 里的
-`PRODUCT_BUNDLE_IDENTIFIER = com.qireaderlite.app` 换成一个新值再签。
+1. 在 `LegadoEngine` 中运行权威测试 `swift test`，并依次运行 `ChaiyueProbe` 至 `ChaiyueProbe5` 探针（覆盖登录表单、登录面板、书山聚合全链、token 管道、发现页筛选 action 等；部分探针会访问真实站点）。
+2. 解析 Swift Package 依赖后，生成 `QiReaderLite/Core/EngineRevision.generated.swift`，写入当前 `HEAD` 的完整 40 位 SHA。
+3. 通过 `CURRENT_PROJECT_VERSION=${{ github.run_number }}` 覆写 build 号，执行 Release 免签编译。
+4. 打包 `QingYue.ipa`（带通配符占位 `embedded.mobileprovision`）和 `QingYue-noprov.ipa`（不含描述文件，供自签工具使用）。
+5. 上传 Artifacts：`QingYue-ipa`（`build/ipa/*.ipa`，保留 7 天）和 `build-log`（`b.log`）。
+6. 将两个 IPA 推送到独立分支 `ipa-build` 的 `out/QingYue.ipa` 与 `out/QingYue-noprov.ipa`，不会修改 `main`。
 
----
+下载地址：
 
-## 目录
+- `https://github.com/806927125/qireaderlite/blob/ipa-build/out/QingYue.ipa`
+- `https://github.com/806927125/qireaderlite/blob/ipa-build/out/QingYue-noprov.ipa`
 
-```
-QiReaderLite/
-├── App/            入口、主题、Tab 容器
-├── Core/
-│   ├── BookSource.swift    书源模型 + 容错解析（对象/数组/多对象拼接都吃）
-│   ├── Book.swift          书 / 章 / 书架条目
-│   ├── Store.swift         书源仓库、书架、正文磁盘缓存
-│   ├── RuleSandbox.swift   WKWebView 沙盒 + 原生桥
-│   └── SourceService.swift Swift ↔ 引擎 的唯一入口
-├── Features/       各界面
-└── Resources/
-    ├── Info.plist          ATS 全放开（书源大量是 HTTP 明文站）
-    └── engine/             JS 规则引擎
-```
+### Codemagic
 
----
+`codemagic.yaml` 提供两个 workflow：
 
-## 测试
+- `build_signed_ipa`：已签名 IPA，需要配置 Apple 证书与描述文件，说明见 `ios-certificate/README.md`，产物为 `build/QingYue-signed-YYYYMMDD.ipa`。
+- `build_unsigned_ipa`：免签 IPA，产物为 `build/ipa/QingYue.ipa`。
 
-引擎部分可以脱离设备跑（Node + jsdom）：
+两个 workflow 均使用 `mac_mini_m2` 与 Xcode 26.6，Artifacts 路径为 `build/*.ipa`。yaml 中显式指定的版本号与 GitHub Actions 通过 `run_number` 注入的 build 号相互独立。
+
+### 安装说明
+
+免签 IPA 需要使用自签工具安装；使用免费 Apple ID 签名通常需要每 7 天重签一次。修改 `PRODUCT_BUNDLE_IDENTIFIER` 后重新签名，可以与手机上已有的其他包共存。
+
+## 测试与门禁
+
+安装依赖后运行全部 Node 门禁与 Swift 原生层测试：
 
 ```bash
 npm install
-node test/rules.test.js           # 规则解释器 39 项
-node test/e2e.test.js             # 端到端全链路 37 项
-node test/explore-fallback.test.js # 发现页规则回退 19 项
-node test/explore-live.js         # 发现页真站实测（需能出网）
-node test/explore-probe.js 60     # 批量扫 60 个带发现规则的源
-
-# Swift 类型检查（Linux 上也能跑，见下）
-SWIFT_BIN=/path/to/swiftc ./test/linux-typecheck.sh
-python3 test/swift-structure.py   # Swift 结构校验
+npm test
+# 等价于
+bash test/run-all-gates.sh
 ```
 
-### Linux 上也能真编译 Swift
+`test/run-all-gates.sh` 注册了 100 余项 Node 门禁，覆盖宿主与引擎契约、Chaiyue 移植契约、登录/书源/状态/Cookie/导入导出、阅读器/漫画/进度/设置/主题/玻璃/动效、文件选择、workflow YAML、Linux 编译门禁等；其中包含变异对照脚本（`test/mutation-*.sh`，会临时修改源码，相关目录存在未提交改动时会跳过）。脚本末尾执行 `test/run-swift-tests.sh`，对 Core/引擎做 Swift 原生层真编真跑；环境中没有 `swiftc` 时跳过。旧版门禁已归档至 `test/retired/`。
 
-`.ipa` 需要 macOS，但**类型检查不需要**。`test/linux-typecheck.sh` 会用
-Linux 版 swiftc 真正检查 Foundation 层（书源模型、书籍模型、存储层、
-SourceService、RuleSandbox），配合 `test/linux-shims/` 里的最小替身模块。
-
-覆盖得到：类型不匹配、成员不存在、参数标签错、可选性用错、协议 conformance 漏写。
-覆盖不到：各 SwiftUI 页面（SwiftUI 的泛型修饰符链没法用假模块验），
-以及 WebKit API 用法本身（shim 签名是照记忆写的，不等于真实 SDK）。
-
-**这个门禁确实抓到了 6 个真编译错误**，都是 CI 第一次跑就会红的：
-`BookLite.id` 引用不存在的成员、`invoke` 参数标签多了 `payload:`、
-`evaluateJavaScript` 走 async 重载却漏 `await`、`httpAdditionalHeaders`
-可选属性直接下标赋值、`WKNavigationDelegate` 的 `@MainActor` 要求被
-`nonisolated` 实现、`WKScriptMessageHandler` conformance 漏声明。
-
-装了工具链之后：
+常用单项检查：
 
 ```bash
-curl -sL -o swift.tar.gz \
-  https://download.swift.org/swift-6.1.2-release/debian12/swift-6.1.2-RELEASE/swift-6.1.2-RELEASE-debian12.tar.gz
-tar xzf swift.tar.gz
-export SWIFT_BIN=$PWD/swift-6.1.2-RELEASE-debian12/usr/bin/swiftc
-export LD_LIBRARY_PATH=$PWD/swift-6.1.2-RELEASE-debian12/usr/lib/swift/linux:$LD_LIBRARY_PATH
+bash test/syntax-parse-gate.sh      # 使用 swiftc -parse 扫描 App 全部 Swift 源码
+bash test/linux-compile-gate.sh     # Linux 下用 swiftc 检查 Core 并链接引擎
+python3 test/swift-structure.py     # Swift 结构校验
 ```
 
-端到端测试用一套假站点 + 一份真实写法的书源，完整跑通
-**搜索 → 详情 → 目录（跨两页）→ 正文（含广告行过滤）→ 发现**，并断言请求序列。
+引擎权威测试与探针（完整运行需要 macOS，部分探针需要网络访问真实站点）：
 
----
-
-## 真实书源兼容性（实测数据）
-
-拿 [aoaostar/legado](https://github.com/aoaostar/legado) 的 **9060 个书源、156011 条规则**
-跑 `node test/compat-corpus.js` 体检：
-
-```
-有问题的规则 1206 / 156011 = 0.77%
+```bash
+cd LegadoEngine
+swift test
+swift run ChaiyueProbe
+swift run ChaiyueProbe2
+swift run ChaiyueProbe3
+swift run ChaiyueProbe4
+swift run ChaiyueProbe5
 ```
 
-已覆盖（按语料出现频次从高到低）：
+说明：Linux 环境没有 JavaScriptCore，涉及 JS 求值的完整测试需要在 macOS/CI 上运行；Linux 只能验证 Foundation/Core 层和静态、契约类门禁。
 
-| 语法 | 语料条数 |
-|---|---|
-| `a.1` / `span.0` / `dd.-1` 标签+下标索引 | 16881 |
-| `$1` / `$2` 跨字段捕获组 | 15502 |
-| JSONPath（含 `$..` 递归、切片、负下标、过滤） | 14954 |
-| 裸正则列表规则 `:<tr…>(.*?)</a>` | 13375 |
-| `\|\|` / `&&` 回退链 | 11182 |
-| `@js:` | 4214 |
-| URL 模板 / POST 搜索（`{"method":"POST","body":…}`） | 3099 |
-| `##正则##替换##` | 2732 |
-| `{{表达式}}` 插值（`java.put/get`、`$.x`、`book.x`、`Math.*`） | ~3000 |
-| XPath | 1160 |
-| `@css:` 前缀 | 533 |
+## 开发与贡献
 
-已知不支持（约 0.8%，都是长尾）：
+- 宿主 App 位于 `QiReaderLite/`，通过本地包门面 `LegadoEngine` 调用引擎；`LegadoEngine/Sources/Chaiyue*` 是柴阅源码的移植层。宿主侧引用引擎类型时使用 `LegadoEngineHost.*` 别名，避免与宿主自己的 `Book`、`Chapter`、`BookSource` 类型重名。
+- `QiReaderLite/Core/EngineRevision.generated.swift` 由 CI 在编译前覆写为当前 commit 的完整 SHA，仓库中的 `unknown` 只是占位，不要手改。
+- 调整书源规则适配时，可参考 `docs/` 下的书源制作与适配手册，并在 `sources/` 中放置测试书源；`sources/` 不会作为 App 资源打包。
+- 修改引擎或阅读器后，请同步检查 `LegadoEngine` 的测试与探针；提交前运行 `bash test/run-all-gates.sh` 及与改动相关的门禁。
 
-- `JavaImporter` / `java.util.*` —— JVM 专有，iOS 上没法也不该支持
-- `java.HMacHex` / `java.desEncodeToBase64String` / `java.setContent` 等个别冷门方法
-- XPath 命名空间 `::`
-- `loginUrl` / `loginUi` 登录流程
-- 书源自定义变量（`{{ho}}` 这种只在某个源内部定义的）
+## 已知限制与注意事项
 
----
+- App 最低要求 iOS 26.0；完整编译、SwiftUI/UIKit/WebKit/JavaScriptCore 相关测试需要 macOS 与 Xcode 26，Linux 环境无法覆盖 iOS 界面层与 JS 运行时测试。
+- 书源的实际可用性取决于站点结构变化与书源规则本身；仓库提供适配手册和测试书源，但不保证所有外部书源长期可用。
+- 宿主侧书源 `eventListener` 回调（`ChaiyueReaderHost.callBack`）目前仅记录日志，未实现业务回调。
+- WebDAV 恢复完成后需要重启 App 才能完全生效。
+- 小组件依赖 App Group 中的快照文件；如果重签后的包未保留 App Group 权限，或尚未打开过 App 生成快照，小组件显示引导占位。
+- 后台追更由系统 `BGAppRefreshTask` 调度，不是精确定时任务；本地通知需要用户授权。
+- 在线朗读源默认为空，需要在「朗读设置」中新增或导入 JSON 后才能使用；否则使用系统语音或本地神经语音。
+- 宿主能力声明、诊断粒度和跨宿主验证的已知缺口记录在 `docs/书源支持层设计.md`。
+- 仓库根目录当前没有 `LICENSE` 文件。`LegadoEngine/Sources/Chaiyue*` 是 GPL-3.0 的柴阅（Chaiyue）源码；自用且不分发不触发 GPL 分发义务，向外分发二进制或上架需整体以 GPL-3.0 发布并提供对应源码。宿主门面 `Sources/LegadoEngine` 与宿主 App 为项目自写代码。详见 `LegadoEngine/README.md` 与 `docs/移植-柴阅引擎.md`。
 
-## 引擎覆盖范围
+## 参考文档
 
-| Legado 特性 | 支持 |
-|---|---|
-| Jsoup 选择器（含 `:contains` `:matches` `[attr^=]`） | ✅ |
-| `class.x@tag.y@attr` 简写链、中文类名 | ✅ |
-| `##正则##替换##替换` | ✅ |
-| JSONPath（`$.a.b[0]`, `$..x`） | ✅ |
-| XPath（Safari `document.evaluate`） | ✅ |
-| `@js:` / `<js>` 表达式与 return 两种写法 | ✅ |
-| `&&` / `||` 回退链、数组多行规则 | ✅ |
-| `org.jsoup.*` 兼容层 | ✅ |
-| `java.*`（ajax/get/post/base64/md5/sha1/cacheFile…） | ✅ 常用 40+ |
-| 书源 `header`（含 `,{"headers":…}` 单 URL 挂头） | ✅ |
-| `jsLib` 自定义函数库 | ✅ |
-| `webJs` 正文解密 | ✅ |
-| 目录串行翻页 + 下标跨页累计 | ✅ |
-| 章节内分页自动续接 | ✅ |
-| `exploreUrl` 返回数组 / JSON 字符串 / 纯文本分类 | ✅ |
-| `exploreUrl` 直接是一段 JSON 数组 | ✅ |
-| 发现页规则为空时回退 `ruleSearch` | ✅ |
-| 登录 `loginUrl`、Cookie 罐、付费章节 | ❌ MVP 未做 |
-| 交互式浏览器（`java.webView`） | ❌ 明确报错，不假装成功 |
-
----
-
-## 发现页（Explore）是怎么对齐 Legado 的
-
-发现页踩过的坑比搜索多，因为「分类」和「书列表」是**两套独立规则**，
-而绝大多数书源只认真写了一套。照 Legado 的源码抄，三条规则缺一不可：
-
-### ① 分类从哪来
-
-Legado `BookSourceExtensions.exploreKinds()`：
-
-| `exploreUrl` 的写法 | 怎么解析 |
-|---|---|
-| `@js:` / `<js>` | 先跑 JS，再看结果是**JSON 数组**还是**纯文本** |
-| 一整段 JSON 数组 | 直接当 `ExploreKind[]` 解析（`[{"title":"玄幻","url":"…"}]`） |
-| 纯文本 | 按 `(&&|\n)+` 切开，每行 `分类名::URL` |
-
-漏掉「一整段 JSON 数组」这一支，症状是**只解析出 1 个分类**，
-而且那 1 个分类的标题是整段 JSON、URL 是空的 —— 点进去必然空列表。
-
-### ② 书列表用哪套规则 ★ 最关键
-
-Legado `BookList.kt`：
-
-```kotlin
-val bookListRule: BookListRule = when {
-    isSearch -> bookSource.getSearchRule()
-    bookSource.getExploreRule().bookList.isNullOrBlank() -> bookSource.getSearchRule()
-    else -> bookSource.getExploreRule()
-}
-```
-
-**回退换的是整份规则对象**，不是只换 `bookList` —— 名字、作者、封面、
-书籍 URL 全跟着换成 `ruleSearch` 的。只换 `bookList` 的话，
-列表能出来但每本书没名字，App 里就是一堆空行。
-
-语料里 4953 个源带 `exploreUrl`，其中大量 `ruleExplore` 就是 `{}`
-（写书源的人只填了分类 URL，忘了写发现规则）。不实现这条回退，
-这些源的发现页**永远是空的**。
-
-### ③ 分类 URL 里的 `{{page}}`
-
-`玄幻::/sort1/{{page}}/` 这种相对 URL 会被补成绝对地址，
-`{{page}}` 在发请求前展开 —— 注意 `new URL()` 会把 `{` `}` 百分号编码，
-所以补全绝对地址这步必须绕开 `URL` 构造函数。
-
-### 实测
-
-`node test/explore-live.js` 拿真站跑（沙盒在境外，部分站被墙）：
-
-```
-✓ 👍玄幻阁    (http://www.xuanhuange.net)   11 个分类 → 出书 30 本
-✓ 🔖玄幻阁    (http://www.xuankuge.com)     10 个分类 → 出书 30 本
-✓ 📚 玄幻文学  (https://m.xhwx3.com)         7 个分类 → 出书
-✓ 小说屋      (http://www.xiaoshuowu.com)   13 个分类 → 出书 30 本
-✗ 小说屋      (http://www.xs5.la/)          站方连接超时（不是引擎问题）
-✗ 闪舞小说    (https://www.35xss.com)       站方 503（不是引擎问题）
-```
-
----
-
-## HTTP 明文站（ATS）
-
-书源里大量是 `http://` 的老站（`http://www.xuanhuange.net` 这种），
-iOS 默认的 App Transport Security 会把它们全拦掉，症状是：
-
-> The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.
-
-**分类能出来、一点书就报这个错** —— 因为分类是纯本地解析的，不发请求。
-
-三道防线：
-
-1. `Config/Info.plist` 里 `NSAllowsArbitraryLoads` + `NSAllowsArbitraryLoadsInWebContent` 都开
-2. 请求被 ATS 拦时，**自动把 http 换成 https 再试一次**（有些站 http 挂 CDN 后面，https 反而通）
-3. 引擎自检里有一行「HTTP 明文站：已放开 / 未放开 → 你装的是旧包」
-
-> ⚠️ 如果你看到第 3 行写着「未放开」，说明装的是**旧包**，
-> 去 `ipa-build` 分支重新下载安装最新版。
-
-
----
-
-## 已知限制
-
-- **MVP 只做阅读链路**，没有 TTS、缓存整本、下载、书源设计器、云同步
-- 免签包 7 天过期，付费开发者账号可签 1 年
-- `org.jsoup.Connection` 只做了够用的一层，复杂的 Cookie 注入可能不够
-- 书源的 `loginUrl` 登录流程没实现，涉及登录的书源用不了
-
----
-
-## 授权
-
-- 引擎代码：原创
-- `sha1.js` 内联自 [js-sha1](https://github.com/emn178/js-sha1) 0.7.0（MIT）
-  —— 手写 SHA-1 时把 Ch 化简成 `d^(b&~d)` 这类错误会**静默**返回错值，
-  签名错的请求会被站方当反爬拦掉，症状是「搜不到书」，根因完全看不出来
+- [LegadoEngine/README.md](LegadoEngine/README.md)
+- [docs/轻阅Lite-书源制作手册.md](docs/轻阅Lite-书源制作手册.md)
+- [docs/书源适配手册-规则.md](docs/书源适配手册-规则.md)
+- [docs/书源支持层设计.md](docs/书源支持层设计.md)
+- [docs/移植-柴阅引擎.md](docs/移植-柴阅引擎.md)
+- [docs/柴阅阅读器-宿主接线.md](docs/柴阅阅读器-宿主接线.md)
+- [docs/柴阅阅读器移植-分工与地图.md](docs/柴阅阅读器移植-分工与地图.md)
+- [docs/引擎替换-阅读2.0架构结论.md](docs/引擎替换-阅读2.0架构结论.md)
+- [ios-certificate/README.md](ios-certificate/README.md)
+- [test/retired/README.md](test/retired/README.md)
