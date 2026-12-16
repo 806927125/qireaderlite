@@ -100,6 +100,34 @@ console.log('\n── ② 列表卡片入场（淡入 + 上浮 + 轻微放大 + 
   const m2 = discover.split('.cardAppear(i').join('');
   ok(!/\.cardAppear\(i/.test(m2), '② 变异：发现页摘掉 cardAppear ⇒ 会被上面那条抓住');
 
+  // ⭐⭐⭐ 2026-12-16 用户：「发现页有些书出现没有动画是直接出来的」⇒ 两个根因钉死
+  //   ① List 预渲染屏外行 ⇒ onAppear 在屏外触发 ⇒ 动画屏外播完 ⇒ 滚到时「直接出来」
+  //      ⇒ 主触发必须是 onScrollVisibilityChange（真进屏才播）
+  //   ② 滚动布局同一事务里 withAnimation 被吞 ⇒ 隔一帧（asyncAfter 0.02）再动
+  ok(/\.onScrollVisibilityChange\(threshold: 0\.2\) \{ visible in/.test(motion)
+     && /guard visible, !immediate else \{ return \}/.test(motion),
+     '② ⭐⭐⭐ 入场主触发是 onScrollVisibilityChange（List 预渲染屏外行 ⇒ onAppear 会在屏外把动画播完）');
+  const mVis = motion.split('.onScrollVisibilityChange(threshold: 0.2)').join('.onScrollVisibilityChange_DISABLED(threshold: 0.2)');
+  ok(!/\.onScrollVisibilityChange\(threshold: 0\.2\)/.test(mVis),
+     '② 变异：摘掉 visibility 触发 ⇒ 上面那条会红（书又会「直接出来」）');
+  ok(/@State private var born = Date\(\)/.test(motion)
+     && /let fresh = Date\(\)\.timeIntervalSince\(born\) < 0\.6/.test(motion)
+     && /let anim = fresh \? Motion\.enter\(index\) : Motion\.spring\(\)/.test(motion),
+     '② ⭐⭐⭐ 首屏保留错峰瀑布（born < 0.6s）；滚进来的卡无延迟立即播（不再等错峰）');
+  const mFresh = motion.split('let anim = fresh ? Motion.enter(index) : Motion.spring()')
+                       .join('let anim = Motion.enter(index)');
+  ok(!/fresh \? Motion\.enter\(index\) : Motion\.spring\(\)/.test(mFresh),
+     '② 变异：滚进来的卡也吃错峰延迟 ⇒ 上面那条会红（又是「顿一下才出来」）');
+  ok(/private func play\(\) \{[\s\S]*?DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.02\) \{[\s\S]*?guard !shown else \{ return \}[\s\S]*?withAnimation\(anim\) \{ shown = true \}/.test(motion),
+     '② ⭐⭐⭐ CardAppear 隔一帧再动（滚动布局同一事务里 withAnimation 会被吞，同 BlockAppear/tabBump）');
+  const mFrame = motion.split('withAnimation(anim) { shown = true }').join('shown = true');
+  ok(!/withAnimation\(anim\) \{ shown = true \}/.test(mFrame),
+     '② 变异：摘掉 withAnimation（裸赋值）⇒ 上面那条会红（卡片瞬现，没动画）');
+  ok(/let immediate: Bool/.test(motion)
+     && /immediate: Bool = false/.test(motion)
+     && /\.onAppear \{\s*guard immediate else \{ return \}\s*play\(\)/.test(motion),
+     '② ⭐⭐⭐ immediate 通道：非滚动容器（骨架卡那处 VStack）走 onAppear（visibility 在那里永不触发）');
+
   // ⭐⭐⭐ 2026-12-06 用户：「书源进去，书本出来的动画呢」⇒ 三处漏洞一起堵
   ok(/private struct BlockAppear: ViewModifier/.test(motion) && /func blockAppear\(_ token: String\)/.test(motion),
      '② ⭐⭐⭐ 有容器级入场 BlockAppear（List 里行级 onAppear 时序不可靠）');
@@ -172,8 +200,15 @@ console.log('\n── ④ 微交互 + 数字滚动 + 加载占位 ──');
      '④ ⭐⭐⭐ 数字滚动（藏书数量；2026-12-16 起用普通书架本数，私密书不计数）');
   ok(/struct ShimmerBlock: View/.test(motion) && /repeatForever\(autoreverses: false\)/.test(motion),
      '④ ⭐⭐⭐ 加载占位高光（只动位移 ⇒ 不重光栅）');
-  ok(/struct SkeletonCard: View/.test(motion) && /SkeletonCard\(\)\.cardAppear\(i\)/.test(explore),
+  ok(/struct SkeletonCard: View/.test(motion) && /SkeletonCard\(\)\.cardAppear\(i, immediate: true\)/.test(explore),
      '④ ⭐⭐ 发现子页加载时出骨架卡');
+  ok(/SkeletonCard\(\)\.cardAppear\(i, immediate: true\)/.test(explore)
+     && !/SkeletonCard\(\)\.cardAppear\(i\)/.test(explore),
+     '④ ⭐⭐⭐ 骨架卡必须 immediate: true（那里不是 ScrollView ⇒ visibility 永不触发 ⇒ 骨架会永远隐形）');
+  const mSkel = explore.split('SkeletonCard().cardAppear(i, immediate: true)').join('SkeletonCard().cardAppear(i)');
+  ok(/SkeletonCard\(\)\.cardAppear\(i\)/.test(mSkel)
+     && !/SkeletonCard\(\)\.cardAppear\(i, immediate: true\)/.test(mSkel),
+     '④ 变异：骨架卡摘掉 immediate ⇒ 上面那条会红（骨架永远隐形）');
   ok(/ForEach\(0\.\.<3, id: \\\.self\)/.test(explore),
      '④ ⭐ 骨架只放 3 张（那里不是 ScrollView，多了会被裁）');
 }

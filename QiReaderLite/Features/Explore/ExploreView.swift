@@ -451,7 +451,9 @@ struct ExploreView: View {
                 // ⚠️ 只放 3 张：这里不是 ScrollView，卡多了小屏会被裁掉半张
                 VStack(spacing: 12) {
                     ForEach(0..<3, id: \.self) { i in
-                        SkeletonCard().cardAppear(i)
+                        // ⚠️ 这里不是 ScrollView ⇒ onScrollVisibilityChange 永不触发
+                        //   ⇒ 必须 immediate: true 走 onAppear，否则骨架永远隐形 ⭐⭐⭐
+                        SkeletonCard().cardAppear(i, immediate: true)
                     }
                 }
                 .padding(.horizontal, 14)

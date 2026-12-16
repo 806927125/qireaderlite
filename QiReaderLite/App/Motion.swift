@@ -57,21 +57,48 @@ enum Motion {
 ///   ⇒ 曾试过「深处（index ≥ 10）的卡片不播入场」来省滚动开销 ⇒ **用户不要** ⇒ 已回退 ⭐⭐⭐
 ///   ⇒ 滚动卡顿改从**背景**下手：光球漂移降到 20fps 驱动（TerminalBackdrop）
 ///     ⇒ 动画观感不变，玻璃卡片逐帧重采样背景的开销降为 1/3 ⭐⭐⭐
+/// ⚠️⚠️⚠️ **2026-12-16 用户：「发现页有些书出现没有动画是直接出来的」** ⇒ 两个根因一起修 ⭐⭐⭐
+///   ① List 会**预渲染屏外的行** ⇒ onAppear 在屏外就触发 ⇒ 入场动画在屏外播完
+///      ⇒ 滚到时卡片「直接出来」。改用 onScrollVisibilityChange：**真进屏才播** ⭐⭐⭐
+///   ② 滚动布局的同一事务里 withAnimation 会被吞（BlockAppear/tabBump 同款先例）
+///      ⇒ 隔一帧（asyncAfter 0.02）再动 ⭐⭐⭐
+///   · 刚挂进视图树的（born < 0.6s，首屏）⇒ 保留 Motion.enter(index) 错峰瀑布；
+///     滚进来的老行 ⇒ 无延迟立即播（再等错峰就又是「顿一下才出来」）
+///   · immediate = true：调用点**不在滚动容器里**（骨架卡那处 VStack）
+///     ⇒ onScrollVisibilityChange 永不触发 ⇒ 必须走 onAppear ⭐⭐⭐
 private struct CardAppear: ViewModifier {
     let index: Int
     let rise: CGFloat
     let startScale: CGFloat
+    let immediate: Bool
     @State private var shown = false
+    @State private var born = Date()
 
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : rise)
             .scaleEffect(shown ? 1 : startScale)
-            .onAppear {
-                guard !shown else { return }
-                withAnimation(Motion.enter(index)) { shown = true }
+            .onScrollVisibilityChange(threshold: 0.2) { visible in
+                guard visible, !immediate else { return }
+                play()
             }
+            .onAppear {
+                guard immediate else { return }
+                play()
+            }
+    }
+
+    private func play() {
+        guard !shown else { return }
+        // 首屏（刚出生）保留错峰瀑布；滚进来的卡不再等错峰 ⇒ 进屏立刻播
+        let fresh = Date().timeIntervalSince(born) < 0.6
+        let anim = fresh ? Motion.enter(index) : Motion.spring()
+        // ⚠️ 必须隔一帧再动：滚动布局同一事务里 withAnimation 会被吞（同 BlockAppear/tabBump）⭐⭐⭐
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+            guard !shown else { return }
+            withAnimation(anim) { shown = true }
+        }
     }
 }
 
@@ -80,8 +107,9 @@ extension View {
     /// - Parameters:
     ///   - rise: 从下面多少 pt 浮上来（默认 26；主角卡片给 40 更明显）
     ///   - startScale: 起始缩放（默认 0.94；主角卡片给 0.90）
-    func cardAppear(_ index: Int = 0, rise: CGFloat = 26, startScale: CGFloat = 0.94) -> some View {
-        modifier(CardAppear(index: index, rise: rise, startScale: startScale))
+    ///   - immediate: 不在滚动容器里（普通 VStack 等）时传 true ⇒ 走 onAppear 立即播
+    func cardAppear(_ index: Int = 0, rise: CGFloat = 26, startScale: CGFloat = 0.94, immediate: Bool = false) -> some View {
+        modifier(CardAppear(index: index, rise: rise, startScale: startScale, immediate: immediate))
     }
 }
 
