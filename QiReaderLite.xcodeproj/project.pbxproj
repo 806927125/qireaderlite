@@ -6,8 +6,37 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		FE000000000000000000004C /* QingYueWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FE0000000000000000000041 /* QingYueWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		FE000000000000000000004A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FE0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FE0000000000000000000042;
+			remoteInfo = QingYueWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		FE0000000000000000000049 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				FE000000000000000000004C /* QingYueWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		FE0000000000000000000003 /* 轻阅.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "轻阅.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		FE0000000000000000000041 /* QingYueWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QingYueWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -23,10 +52,22 @@
 			path = QiReaderLite;
 			sourceTree = "<group>";
 		};
+		FE0000000000000000000040 /* QiReaderLiteWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = QiReaderLiteWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		FE0000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FE0000000000000000000044 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -40,6 +81,7 @@
 			isa = PBXGroup;
 			children = (
 				FE0000000000000000000004 /* QiReaderLite */,
+				FE0000000000000000000040 /* QiReaderLiteWidget */,
 				FE0000000000000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -48,6 +90,7 @@
 			isa = PBXGroup;
 			children = (
 				FE0000000000000000000003 /* 轻阅.app */,
+				FE0000000000000000000041 /* QingYueWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -62,10 +105,12 @@
 				FE0000000000000000000007 /* Sources */,
 				FE0000000000000000000008 /* Frameworks */,
 				FE0000000000000000000009 /* Resources */,
+				FE0000000000000000000049 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				FE000000000000000000004B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				FE0000000000000000000004 /* QiReaderLite */,
@@ -79,6 +124,26 @@
 			productReference = FE0000000000000000000003 /* 轻阅.app */;
 			productType = "com.apple.product-type.application";
 		};
+		FE0000000000000000000042 /* QingYueWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FE0000000000000000000046 /* Build configuration list for PBXNativeTarget "QingYueWidget" */;
+			buildPhases = (
+				FE0000000000000000000043 /* Sources */,
+				FE0000000000000000000044 /* Frameworks */,
+				FE0000000000000000000045 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				FE0000000000000000000040 /* QiReaderLiteWidget */,
+			);
+			name = QingYueWidget;
+			productName = QingYueWidget;
+			productReference = FE0000000000000000000041 /* QingYueWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -90,6 +155,9 @@
 				LastUpgradeCheck = 2650;
 				TargetAttributes = {
 					FE0000000000000000000002 = {
+						CreatedOnToolsVersion = 26.5;
+					};
+					FE0000000000000000000042 = {
 						CreatedOnToolsVersion = 26.5;
 					};
 				};
@@ -113,12 +181,20 @@
 			projectRoot = "";
 			targets = (
 				FE0000000000000000000002 /* 轻阅 */,
+				FE0000000000000000000042 /* QingYueWidget */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		FE0000000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FE0000000000000000000045 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -135,7 +211,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FE0000000000000000000043 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		FE000000000000000000004B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FE0000000000000000000042 /* QingYueWidget */;
+			targetProxy = FE000000000000000000004A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		FE0000000000000000000021 /* XCSwiftPackageProductDependency "LegadoEngine" */ = {
@@ -241,6 +332,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/QiReaderLite.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 459;
 				DEVELOPMENT_ASSET_PATHS = "";
@@ -264,6 +356,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/QiReaderLite.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 459;
 				DEVELOPMENT_ASSET_PATHS = "";
@@ -277,6 +370,50 @@
 				MARKETING_VERSION = 3.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.qireaderlite.app;
 				PRODUCT_NAME = QingYue;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FE0000000000000000000047 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = QiReaderLiteWidget/QiReaderLiteWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 459;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QiReaderLiteWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 3.6;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qireaderlite.app.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FE0000000000000000000048 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = QiReaderLiteWidget/QiReaderLiteWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 459;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QiReaderLiteWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 3.6;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qireaderlite.app.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -299,6 +436,15 @@
 			buildConfigurations = (
 				FE000000000000000000000E /* Debug */,
 				FE000000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FE0000000000000000000046 /* Build configuration list for PBXNativeTarget "QingYueWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FE0000000000000000000047 /* Debug */,
+				FE0000000000000000000048 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

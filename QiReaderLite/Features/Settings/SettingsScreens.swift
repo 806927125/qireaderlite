@@ -1038,21 +1038,183 @@ struct AboutScreen: View {
 
 // MARK: - ⑥ 备份（柴阅 BackupScreen）
 
-/// 柴阅的备份是 WebDAV；轻阅**还没接** ⇒ 灰态摆位（不假装能点）。
+/// ⭐⭐⭐ **WebDAV 备份恢复**（2026-12-16 用户拍板 · 批5）⭐⭐⭐
+///   · 配置：地址 / 账号 / 应用密码（alert 输入 ⇒ 不在玻璃里放 TextField，输入法安全）
+///   · 备份：PUT 到服务器 QingYueBackup/；恢复：PROPFIND 列表 → GET → 验明正身落盘
+///   · 本地兜底：导出备份文件（系统分享）/ 从文件导入（FilePicker）
+///   · 恢复后**重启 App 生效**（Store 是启动时异步加载，热替换会被内存旧值盖掉）
 struct BackupScreen: View {
+    @AppStorage(WebDAVBackup.urlKey) private var webURL = ""
+    @AppStorage(WebDAVBackup.userKey) private var webUser = ""
+    @AppStorage(WebDAVBackup.passKey) private var webPass = ""
+
+    /// 正在编辑哪一项（alert 输入）
+    @State private var editing: EditField?
+    @State private var editText = ""
+    @State private var busy = false
+    @State private var errText: String?
+    /// 恢复列表
+    @State private var showRestoreList = false
+    @State private var remoteFiles: [String] = []
+    @State private var listBusy = false
+    /// 要恢复的远端文件（二次确认）
+    @State private var restoreTarget: String?
+    /// 本地导出
+    @State private var exportURL: URL?
+
+    private enum EditField: String, Identifiable {
+        case url, user, pass
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .url: return "WebDAV 地址"
+            case .user: return "账号"
+            case .pass: return "应用密码"
+            }
+        }
+    }
+
     var body: some View {
         SettingsScreenScaffold(title: "备份",
-                               subtitle: "轻阅还没接云备份 —— 这里先占位") {
-            VStack(spacing: 0) {
-                SettingsRow(icon: "icloud", title: "WebDAV 备份",
-                            subtitle: "还没接", disabled: true)
-                divider
-                SettingsRow(icon: "square.and.arrow.up", title: "导出书源",
-                            subtitle: "还没接", disabled: true)
+                               subtitle: "WebDAV 云备份（坚果云 / Alist / Nextcloud）· 备份书架、进度、书源与阅读设置") {
+            VStack(spacing: 14) {
+                // ── 服务器配置 ──
+                VStack(spacing: 0) {
+                    SettingsRow(icon: "link", title: "服务器地址",
+                                subtitle: "例：https://dav.jianguoyun.com/dav/",
+                                value: webURL.isEmpty ? "未设置" : webURL) {
+                        editText = webURL; editing = .url
+                    }
+                    divider
+                    SettingsRow(icon: "person.crop.circle", title: "账号",
+                                value: webUser.isEmpty ? "未设置" : webUser) {
+                        editText = webUser; editing = .user
+                    }
+                    divider
+                    SettingsRow(icon: "key", title: "应用密码",
+                                subtitle: "坚果云等要用「应用密码」，不是登录密码",
+                                value: webPass.isEmpty ? "未设置" : "已设置") {
+                        editText = webPass; editing = .pass
+                    }
+                }
+                .padding(.horizontal, 14)
+                .glassCard(cornerRadius: 16, strong: true)
+                .cardAppear(0)
+
+                // ── 云备份动作 ──
+                VStack(spacing: 0) {
+                    SettingsRow(icon: "icloud.and.arrow.up", title: busy ? "备份中…" : "备份到 WebDAV",
+                                subtitle: "书架 + 阅读进度 + 书源 + 订阅 + 阅读设置",
+                                disabled: busy || !WebDAVBackup.isConfigured) {
+                        runUpload()
+                    }
+                    divider
+                    SettingsRow(icon: "icloud.and.arrow.down", title: "从 WebDAV 恢复",
+                                subtitle: "列出云端备份，选一份恢复（重启 App 生效）",
+                                disabled: busy || !WebDAVBackup.isConfigured) {
+                        runList()
+                    }
+                }
+                .padding(.horizontal, 14)
+                .glassCard(cornerRadius: 16, strong: true)
+                .cardAppear(1)
+
+                // ── 本地兜底 ──
+                VStack(spacing: 0) {
+                    SettingsRow(icon: "square.and.arrow.up", title: "导出备份文件",
+                                subtitle: "存到「文件」或发给别的设备") {
+                        runExport()
+                    }
+                    divider
+                    SettingsRow(icon: "folder", title: "从文件恢复",
+                                subtitle: "选轻阅备份 JSON（重启 App 生效）") {
+                        FilePicker.present(types: [.json], onPick: { urls in
+                            guard let u = urls.first else { return }
+                            do {
+                                let summary = try WebDAVBackup.restore(try Data(contentsOf: u))
+                                Toast.show("\(summary)，重启 App 生效")
+                            } catch {
+                                errText = error.localizedDescription
+                            }
+                        })
+                    }
+                }
+                .padding(.horizontal, 14)
+                .glassCard(cornerRadius: 16, strong: true)
+                .cardAppear(2)
             }
-            .padding(.horizontal, 14)
-            .glassCard(cornerRadius: 16, strong: true)
         }
+        // ── 配置输入（alert ⇒ 系统自己的输入框，不踩玻璃输入法坑）──
+        .alert(editing?.title ?? "", isPresented: Binding(
+            get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+            if editing == .pass {
+                SecureField("应用密码", text: $editText)
+            } else {
+                TextField(editing == .url ? "https://…" : "账号", text: $editText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            Button("取消", role: .cancel) {}
+            Button("保存") {
+                let v = editText.trimmingCharacters(in: .whitespacesAndNewlines)
+                switch editing {
+                case .url: webURL = v
+                case .user: webUser = v
+                case .pass: webPass = v
+                case nil: break
+                }
+            }
+        }
+        // ── 云端备份列表 ──
+        .sheet(isPresented: $showRestoreList) {
+            NavigationStack {
+                Group {
+                    if listBusy {
+                        ProgressView("读取云端列表…")
+                    } else if remoteFiles.isEmpty {
+                        EmptyHint(icon: "icloud", title: "云端还没有备份",
+                                  subtitle: "先点「备份到 WebDAV」传一份")
+                    } else {
+                        List(remoteFiles, id: \.self) { name in
+                            Button {
+                                restoreTarget = name
+                            } label: {
+                                Label(name, systemImage: "doc.zipper")
+                                    .font(.system(size: 14, design: .monospaced))
+                            }
+                        }
+                    }
+                }
+                .navigationTitle("云端备份")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { showRestoreList = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        // ── 恢复二次确认（会覆盖本机数据）──
+        .confirmationDialog("用「\(restoreTarget ?? "")」覆盖本机书架/书源/设置？",
+                            isPresented: Binding(
+                                get: { restoreTarget != nil },
+                                set: { if !$0 { restoreTarget = nil } }),
+                            titleVisibility: .visible) {
+            Button("恢复（重启 App 生效）", role: .destructive) {
+                if let name = restoreTarget { runRestore(name: name) }
+            }
+            Button("取消", role: .cancel) {}
+        }
+        // ── 本地导出走系统分享 ──
+        .sheet(isPresented: Binding(
+            get: { exportURL != nil }, set: { if !$0 { exportURL = nil } })) {
+            if let u = exportURL { ShareSheet(items: [u]) }
+        }
+        .alert("备份", isPresented: Binding(
+            get: { errText != nil }, set: { if !$0 { errText = nil } })) {
+            Button("知道了", role: .cancel) {}
+        } message: { Text(errText ?? "") }
     }
 
     private var divider: some View {
@@ -1060,5 +1222,61 @@ struct BackupScreen: View {
             .fill(Theme.ink.opacity(0.07))
             .frame(height: 1)
             .padding(.leading, 36)
+    }
+
+    private func runUpload() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let name = try await WebDAVBackup.upload()
+                Toast.show("已备份：\(name)")
+            } catch {
+                errText = error.localizedDescription
+            }
+        }
+    }
+
+    private func runList() {
+        showRestoreList = true
+        listBusy = true
+        Task {
+            defer { listBusy = false }
+            do {
+                remoteFiles = try await WebDAVBackup.list()
+            } catch {
+                showRestoreList = false
+                errText = error.localizedDescription
+            }
+        }
+    }
+
+    private func runRestore(name: String) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let data = try await WebDAVBackup.download(name: name)
+                let summary = try WebDAVBackup.restore(data)
+                showRestoreList = false
+                Toast.show("\(summary)，重启 App 生效")
+            } catch {
+                errText = error.localizedDescription
+            }
+        }
+    }
+
+    private func runExport() {
+        do {
+            let data = try WebDAVBackup.makePayload()
+            let fmt = DateFormatter()
+            fmt.dateFormat = "yyyyMMdd-HHmmss"
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("轻阅备份-\(fmt.string(from: Date())).json")
+            try data.write(to: url, options: .atomic)
+            exportURL = url
+        } catch {
+            errText = error.localizedDescription
+        }
     }
 }

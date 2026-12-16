@@ -442,6 +442,10 @@ declare -a GATES=(
   #   ③ 猜你喜欢（最近读过的作者→同源搜书→剔书架已有；行有 cardAppear）
   #   ④ 书源二维码（生成容量守卫/相机扫码/相册识码兜底/导入同一条路）
   "batch4-local-dual-guess-qr:test/batch4-local-dual-guess-qr.test.js"
+  # ⭐⭐⭐⭐⭐ **批5 两功能**（2026-12-16 用户「都要」）⭐⭐⭐⭐⭐
+  #   ① WebDAV 备份恢复（协议动作/信封验明正身/原子落盘/二次确认/本地兜底）
+  #   ② 桌面小组件（真 WidgetKit target/App Group 两侧一致/快照+重载/嵌入 PlugIns）
+  "batch5-webdav-widget:test/batch5-webdav-widget.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

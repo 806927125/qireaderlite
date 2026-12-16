@@ -276,6 +276,8 @@ final class LibraryStore: ObservableObject {
         mutatedBeforeLoad = false
         isLoaded = true
         if hadPendingWrite { persist() }
+        // ⭐ 桌面小组件：加载完成先喂一次快照（QiReaderLiteWidget 读 App Group）
+        WidgetSnapshot.update(items: items)
     }
 
     private func noteMutation() {
@@ -290,6 +292,8 @@ final class LibraryStore: ObservableObject {
             guard let d = try? AppEncoder.encode(snapshot) else { return }
             try? d.write(to: AppPaths.libraryFile, options: .atomic)
         }
+        // ⭐ 桌面小组件：每次书架落盘同步快照 + 重载时间线
+        WidgetSnapshot.update(items: snapshot)
     }
 }
 
