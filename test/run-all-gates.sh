@@ -446,6 +446,9 @@ declare -a GATES=(
   #   ① WebDAV 备份恢复（协议动作/信封验明正身/原子落盘/二次确认/本地兜底）
   #   ② 桌面小组件（真 WidgetKit target/App Group 两侧一致/快照+重载/嵌入 PlugIns）
   "batch5-webdav-widget:test/batch5-webdav-widget.test.js"
+  # ⭐⭐⭐⭐⭐ **三条翻页 bug 修复**（2026-12-16 真机 build891「自动/音量键/横屏翻页不奏效」）⭐⭐⭐⭐⭐
+  #   ① 翻页钩子防丢（原生 update 重接 + 网页拆毁不清钩子）② 音量键监听加固 ③ 诊断日志
+  "turn-hook-volume-landscape-fix:test/turn-hook-volume-landscape-fix.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

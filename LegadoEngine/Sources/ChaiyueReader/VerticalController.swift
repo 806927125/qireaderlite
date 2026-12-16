@@ -530,6 +530,9 @@ struct VerticalReaderView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: VerticalController, context: Context) {
         controller.onCenterTap = onCenterTap
+        // ⭐⭐⭐ 【改造·修复】每次刷新都重接翻页钩子（与 PagerView 同款，防网页主题拆毁清掉钩子）⭐⭐⭐
+        model.onTurnRequest = { [weak controller] forward in controller?.turn(forward: forward) }
+        model.onSpokenChange = { [weak controller] in controller?.refreshSpoken() }
         guard context.coordinator.version != version else { return }
         context.coordinator.version = version
         controller.reload()

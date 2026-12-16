@@ -355,6 +355,7 @@ struct ReaderStage: View {
     /// ⭐⭐⭐ **【改造·新增】自动翻页循环**：每 interval 秒请求翻下一页 ⭐⭐⭐
     private func runAutoTurn() async {
         guard let interval = model.autoTurnSeconds, interval > 0 else { return }
+        ChaiyueLogBridge.log("[自动翻页] 循环启动 · 间隔=\(interval)秒 · 模式=\(app.settings.pageStyle.label) · 网页主题=\(model.theme.web)")
         // 自动翻页期间不让屏幕睡着；结束后还原成用户的「保持常亮」设置
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = app.settings.keepScreenOn }
@@ -364,6 +365,10 @@ struct ReaderStage: View {
             // 菜单开着 / 正在拖滑块 / 正在朗读 ⇒ 这一拍不翻（不跟用户抢页）
             if model.menuVisible || model.scrubbing != nil { continue }
             if app.speech.state != .idle, app.speechBook?.bookUrl == model.book.bookUrl { continue }
+            // 【改造·诊断】钩子为空就明确报出来（自动/音量共用 onTurnRequest，空 = 翻不动）
+            if model.onTurnRequest == nil {
+                ChaiyueLogBridge.log("[自动翻页] 警告：翻页钩子为空（onTurnRequest=nil）⇒ 这一拍翻不动")
+            }
             model.onTurnRequest?(true)
         }
     }
@@ -384,6 +389,10 @@ struct ReaderStage: View {
             let gap: CGFloat = 36
             m.textFrame.size.width = (m.textFrame.width - gap) / 2
             m.columnGap = gap
+        }
+        // 【改造·诊断】开关开着时把判定依据写进日志（横屏翻页没用 ⇒ 一眼看出是没横屏还是被某条件挡掉）
+        if app.settings.dualPage {
+            ChaiyueLogBridge.log("[横屏双页] 尺寸=\(Int(size.width))x\(Int(size.height)) · 横屏=\(size.width > size.height) · 网页主题=\(model.theme.web) · 滚动=\(app.settings.pageStyle == .vertical) · 正文宽=\(Int(m.textFrame.width)) · 双栏=\(m.columnGap > 0)")
         }
         return m
     }

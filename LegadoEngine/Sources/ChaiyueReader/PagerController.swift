@@ -693,6 +693,13 @@ struct PagerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: PagerController, context: Context) {
         controller.onCenterTap = onCenterTap
+        // ⭐⭐⭐ 【改造·修复】每次刷新都重接翻页钩子（2026-12-16 真机「自动/音量键翻页不奏效」）⭐⭐⭐
+        //   网页主题拆毁时 WebReaderEngine.detach 会把 model.onTurnRequest 置 nil；
+        //   若它晚于原生 PagerView 的 make 执行 ⇒ 钩子被清掉 ⇒ 自动/音量键（都走 onTurnRequest）失灵，
+        //   而手点翻页走 handleTap→turn 不受影响 ⇒ 正是「手点能翻、自动/音量翻不动」⭐⭐⭐
+        //   ⇒ 原生视图每次 update 都把钩子接回来（幂等、[weak controller] 无泄漏）⭐⭐⭐
+        model.onTurnRequest = { [weak controller] forward in controller?.turn(forward: forward) }
+        model.onSpokenChange = { [weak controller] in controller?.refreshSpoken() }
         if controller.style != style {
             controller.setStyle(style)
             context.coordinator.version = version

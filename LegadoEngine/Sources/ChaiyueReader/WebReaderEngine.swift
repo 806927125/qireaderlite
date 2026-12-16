@@ -1246,7 +1246,9 @@ struct WebReaderView: UIViewControllerRepresentable {
             model.onWebFollow = nil
             model.commitVisible = nil
             model.onSpokenChange = nil
-            model.onTurnRequest = nil
+            // 【改造·修复】不再在这里清 onTurnRequest：原生 PagerView/VerticalReaderView 会在 update 时
+            //   重接钩子，但拆毁顺序不定 ⇒ 这里置 nil 可能把刚接好的原生钩子清掉 ⇒ 自动/音量键翻页失灵。
+            //   钩子闭包是 [weak self]，网页拆毁后调用自动空转，无需手动置 nil。
         }
 
         func sync() {
