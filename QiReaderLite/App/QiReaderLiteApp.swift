@@ -125,8 +125,10 @@ struct QiReaderLiteApp: App {
                 }
                 // ⭐⭐⭐⭐⭐ **应用锁盖在一切之上**（2026-12-16）：开屏动画也在它下面 ⇒
                 //   锁着的时候连开屏都看不见内容；验证过了才露出来 ⭐⭐⭐
+                // ⭐⭐⭐ covered = .inactive 的隐私遮罩（控制中心/切换器预览）⇒
+                //   快照不露内容，但回前台不用扫脸（2026-12-17 修「控制中心就要扫脸」）⭐⭐⭐
                 .overlay {
-                    if appLock.locked {
+                    if appLock.locked || appLock.covered {
                         AppLockScreen(lock: appLock)
                             .transition(.opacity)
                     }

@@ -5,8 +5,11 @@ import LocalAuthentication
 //
 // 设计（三条铁律）：
 //   ① **冷启动即锁**：开关开着 ⇒ init 里 locked = true ⇒ 首帧就是锁屏，内容一帧都不露 ⭐⭐⭐
-//   ② **退后台即锁**：scenePhase 到 .inactive 就上锁 ⇒ **App 切换器的系统快照拍到的也是锁屏**
-//     （只等 .background 就晚了：快照在 resignActive 前后拍 ⇒ 书架内容会留在切换器里）⭐⭐⭐
+//   ② **遮罩与锁分开**（2026-12-17 用户：「打开个控制中心就要扫脸」）：
+//     · .inactive（控制中心/通知中心/来电横幅/切换器预览）⇒ 只盖**隐私遮罩** covered ⇒
+//       切换器快照拍到的仍是锁屏，但回前台**不用验证**（这些场景根本没离开 App）⭐⭐⭐
+//     · .background（真退后台）⇒ locked = true ⇒ 回前台才要 Face ID ⭐⭐⭐
+//     · 旧版在 .inactive 就 locked=true ⇒ 拉一下控制中心回来就弹扫脸 ⇒ 烦死 ⭐⭐⭐
 //   ③ **验证走 `.deviceOwnerAuthentication`**：系统自动 Face ID → 失败退 Touch ID → 再退锁屏密码，
 //     不用自己管降级链；开/关开关本身也要先验证一次（防止别人拿到已解锁的手机直接关掉锁）⭐⭐⭐
 //
@@ -20,6 +23,8 @@ final class AppLockController: ObservableObject {
     @Published private(set) var enabled: Bool
     /// 当前是否盖着锁屏
     @Published private(set) var locked: Bool
+    /// 隐私遮罩（.inactive 就盖 ⇒ 切换器快照不露内容；回前台自动撤，不用验证）
+    @Published private(set) var covered = false
     /// 开/关失败的原因（设置页弹 alert）
     @Published var authError: String?
     /// 正在弹系统验证（防止 .active 连发把验证弹两层）
@@ -57,7 +62,7 @@ final class AppLockController: ObservableObject {
         guard ok else { return }
         enabled = want
         UserDefaults.standard.set(want, forKey: Self.enabledKey)
-        if !want { locked = false }
+        if !want { locked = false; covered = false }
     }
 
     /// 系统验证（Face ID → Touch ID → 锁屏密码，系统自己降级）
@@ -84,13 +89,18 @@ final class AppLockController: ObservableObject {
 
     /// 场景切换（App 层 onChange(of: scenePhase) 转发进来）
     func scenePhaseChanged(_ phase: ScenePhase) {
-        guard enabled else { return }
         switch phase {
-        case .inactive, .background:
-            // ⭐⭐⭐ .inactive 就上锁 ⇒ 切换器快照拍到的是锁屏，不是书架内容 ⭐⭐⭐
-            locked = true
+        case .inactive:
+            // ⭐⭐⭐ 只盖遮罩不上锁 ⇒ 控制中心/通知中心/来电横幅回来不用扫脸 ⭐⭐⭐
+            //   （切换器快照在退后台前拍 ⇒ 拍到的已是遮罩 ⇒ 内容不露）⭐⭐⭐
+            if enabled { covered = true }
+        case .background:
+            // ⭐⭐⭐ 真退后台才上锁 ⇒ 回前台要验证 ⭐⭐⭐
+            if enabled { covered = true; locked = true }
         case .active:
-            unlock()
+            // ⚠️ 遮罩无论开关都要撤（验证弹窗期间关掉锁 ⇒ 别让遮罩卡死）⭐⭐⭐
+            covered = false
+            if locked { unlock() }
         @unknown default:
             break
         }

@@ -11,7 +11,7 @@
  *    （正章下标 ⇄ 整表下标，混了 = 续读跳错章）+ 换完原地落库 ⭐⭐⭐
  * ③ 订阅：archive:false（先比后存，「未变」判定才成立）+ 复用 importSources 三态
  *    + 启动自动刷 >24h 的 + GitHub 网页直链要说人话 ⭐⭐⭐
- * ④ App 锁：冷启动即锁 + .inactive 即锁（切换器快照不露内容）+
+ * ④ App 锁：冷启动即锁 + .inactive 盖遮罩/.background 才上锁（快照不露内容，控制中心回来免扫脸）+
  *    .deviceOwnerAuthentication（系统自动 Face ID→密码降级）+ 开关本身先验证 +
  *    plist NSFaceIDUsageDescription（没有它 Face ID 静默失败）+ 锁屏盖在开屏之上 ⭐⭐⭐
  *
@@ -189,10 +189,22 @@ console.log('\n── ④ App 锁（联通 Face ID）──');
   ok(!coldRe.test(lock.replace('locked = on', 'locked = false')),
      '④ 变异：冷启动不锁 ⇒ 会红（重启绕过锁）');
 
-  const inactiveRe = /case \.inactive, \.background:\s*\/\/[^\n]*\n\s*locked = true/;
-  ok(inactiveRe.test(lock), '④ ⭐⭐⭐ .inactive 就上锁（只等 .background ⇒ 切换器快照露书架）');
-  ok(!inactiveRe.test(lock.replace('case .inactive, .background:', 'case .background:')),
-     '④ 变异：去掉 .inactive ⇒ 会红（系统快照拍到内容）');
+  // ⭐⭐⭐ 2026-12-17 修「打开个控制中心就要扫脸」：遮罩与锁分开 ⇒
+  //   .inactive 只盖 covered（快照不露内容，回来免验证）；.background 才 locked=true ⭐⭐⭐
+  const inactiveRe = /case \.inactive:\s*(\/\/[^\n]*\n\s*)*if enabled \{ covered = true \}/;
+  ok(inactiveRe.test(lock), '④ ⭐⭐⭐ .inactive 只盖隐私遮罩 covered（控制中心回来不用扫脸）');
+  ok(!inactiveRe.test(lock.replace('if enabled { covered = true }', 'if enabled { covered = true; locked = true }')),
+     '④ 变异：.inactive 也上锁 ⇒ 会红（拉控制中心回来就弹扫脸）');
+  const bgRe = /case \.background:\s*(\/\/[^\n]*\n\s*)*if enabled \{ covered = true; locked = true \}/;
+  ok(bgRe.test(lock), '④ ⭐⭐⭐ .background 才真上锁（退后台回来要验证）');
+  ok(!bgRe.test(lock.replace('if enabled { covered = true; locked = true }', 'if enabled { covered = true }')),
+     '④ 变异：退后台不上锁 ⇒ 会红（别人切回来直接看内容）');
+  const activeRe = /case \.active:\s*(\/\/[^\n]*\n\s*)*covered = false\s*if locked \{ unlock\(\) \}/;
+  ok(activeRe.test(lock), '④ ⭐⭐⭐ .active 撤遮罩；只有真锁着才弹验证（纯遮罩回来免验证）');
+  ok(!activeRe.test(lock.replace('covered = false\n            if locked { unlock() }', 'covered = false\n            unlock()')),
+     '④ 变异：.active 无条件 unlock ⇒ 会红（遮罩场景也弹扫脸）');
+  ok(/if !want \{ locked = false; covered = false \}/.test(lock),
+     '④ 关锁连遮罩一起清（验证弹窗期间关锁不会把遮罩卡死）');
 
   const policyRe = /ctx\.evaluatePolicy\(\.deviceOwnerAuthentication, localizedReason: reason\)/;
   ok(policyRe.test(lock), '④ ⭐⭐⭐ 验证走 .deviceOwnerAuthentication（系统自动 Face ID→Touch ID→密码降级）');
@@ -208,11 +220,11 @@ console.log('\n── ④ App 锁（联通 Face ID）──');
 
   ok(/appLock\.scenePhaseChanged\(phase\)/.test(app),
      '④ App 的 scenePhase 真的转发给锁（不转发 = 退后台不锁）');
-  const lockOverlay = /if appLock\.locked \{\s*AppLockScreen\(lock: appLock\)/;
-  ok(lockOverlay.test(app), '④ ⭐⭐⭐ 锁屏 overlay 挂在 App 根视图');
+  const lockOverlay = /if appLock\.locked \|\| appLock\.covered \{\s*AppLockScreen\(lock: appLock\)/;
+  ok(lockOverlay.test(app), '④ ⭐⭐⭐ 锁屏/遮罩 overlay 挂在 App 根视图（locked || covered）');
   ok(app.indexOf('if splash.visible') < app.search(lockOverlay),
      '④ 锁屏在开屏 overlay 之后（盖在一切之上，锁着时连开屏都看不见）');
-  const mNoOverlay = app.replace(/if appLock\.locked \{\s*AppLockScreen\(lock: appLock\)/, 'if false { AppLockScreen(lock: appLock)');
+  const mNoOverlay = app.replace(/if appLock\.locked \|\| appLock\.covered \{\s*AppLockScreen\(lock: appLock\)/, 'if false { AppLockScreen(lock: appLock)');
   ok(!lockOverlay.test(mNoOverlay), '④ 变异：overlay 永不显示 ⇒ 会红（锁形同虚设）');
 
   ok(/Binding\(get: \{ appLock\.enabled \},\s*set: \{ want in Task \{ await appLock\.setEnabled\(want\) \} \}\)/.test(settings)
