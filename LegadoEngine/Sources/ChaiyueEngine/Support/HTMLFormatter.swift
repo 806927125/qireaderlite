@@ -12,6 +12,13 @@ public enum HTMLFormatter {
     private static let otherHtml = "</?[a-zA-Z]+(?=[ >])[^<>]*>"
     private static let imagePattern =
         #"<img[^>]*\ssrc\s*=\s*['"]([^'"{>]*\{(?:[^{}]|\{[^}>]+\})+\})['"][^>]*>|<img[^>]*\s(?:data-src|src)\s*=\s*['"]([^'">]+)['"][^>]*>|<img[^>]*\sdata-[^=>]*=\s*['"]([^'">]*)['"][^>]*>"#
+    /// ⭐⭐⭐ **【改造·完整移植 Leaflow 段评系统 · 引擎联动】img 上的点按属性**（2026-12-17 用户：「段评还是一样，有没有跟引擎联动」）⭐⭐⭐
+    ///   旧版 formatKeepImg 重建 `<img src="…">` 时把 onClick/onPress **整个丢掉** ⇒ 起点系神评/本章说卡片
+    ///   （`<img src="data:svg" onClick="java.startBrowser(…)">`）的点按脚本在**引擎排版前**就被剥掉 ⇒
+    ///   后面 InlineImage/状态机解析得再对也拿不到脚本 ⇒ 「点了没反应」。Leaflow 的 JVM 引擎保留原始 <img> ⇒
+    ///   这里把点按属性原样带过去（与 ,{click/js} 选项同等待遇）⭐⭐⭐
+    private static let imgActionAttr = try! NSRegularExpression(
+        pattern: #"\s(?:onClick|onPress)\s*=\s*(?:"[^"]*"|'[^']*')"#, options: .caseInsensitive)
 
     public static func format(_ html: String?) -> String {
         format(html, otherRegex: otherHtml)
@@ -55,7 +62,15 @@ public enum HTMLFormatter {
                 src = keepImg.group(m, 2) ?? keepImg.group(m, 3) ?? ""
             }
             src = URLUtils.absoluteURL(base: baseURL, relative: src)
-            out += "<img src=\"\(src)\(param)\">"
+            // ⭐⭐⭐ 【改造·引擎联动】把原标签上的 onClick/onPress 原样带进重建的 <img>（不丢点按脚本）⭐⭐⭐
+            var actions = ""
+            if let orig = keepImg.group(m, 0) {
+                let ons = orig as NSString
+                for am in imgActionAttr.matches(in: orig, range: orig.fullRange) {
+                    actions += ons.substring(with: am.range)
+                }
+            }
+            out += "<img src=\"\(src)\(param)\"\(actions)>"
             appendPos = m.range.location + m.range.length
         }
         if appendPos < ns.length {

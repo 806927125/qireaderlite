@@ -427,5 +427,58 @@ console.log('\n── ⑪ 移植 Leaflow：按书源持久 WK 罐 + 显式 JS + 
      '⑪ ⭐⭐ Swift 侧键归一化同构（host 小写 + 补 scheme 兜底）');
 }
 
+console.log('\n── ⑫ 引擎联动：formatKeepImg 不丢 img 的 onClick/onPress（段评还是一样·根因） ──');
+{
+  const formatter = read('LegadoEngine/Sources/ChaiyueEngine/Support/HTMLFormatter.swift');
+  ok(/private static let imgActionAttr = try! NSRegularExpression\(/.test(formatter)
+     && /\(\?:onClick\|onPress\)/.test(formatter),
+     '⑫ ⭐⭐⭐ 有 img 点按属性抽取器（onClick/onPress，大小写不敏感）');
+  ok(/if let orig = keepImg\.group\(m, 0\) \{/.test(formatter)
+     && /for am in imgActionAttr\.matches\(in: orig, range: orig\.fullRange\)/.test(formatter)
+     && /out \+= "<img src=\\"\\\(src\)\\\(param\)\\"\\\(actions\)>"/.test(formatter),
+     '⑫ ⭐⭐⭐ 重建 <img> 时把原标签的 onClick/onPress 原样带上（引擎排版前不再剥掉点按脚本）');
+  const mNoAct = formatter.replace('out += "<img src=\\"\\(src)\\(param)\\"\\(actions)>"', 'out += "<img src=\\"\\(src)\\(param)\\">"');
+  ok(!/\\\(actions\)>"/.test(mNoAct),
+     '⑫ 变异：重建不带点按属性（旧丢脚本行为）⇒ 会被那条抓住');
+  // 行为模拟：照搬 formatKeepImg 的 img 重建 + 点按属性携带，跑 qimo 神评卡（onClick 在 img 上）
+  const wrapHtml = /<\/?(?:div|p|br|hr|h\d|article|dd|dl)[^>]*>/gi;
+  const notImgHtml = /<\/?(?!img|comment\b)[a-zA-Z]+(?=[ >])[^<>]*>/gi;
+  const imagePattern = /<img[^>]*\ssrc\s*=\s*['"]([^'"{>]*\{(?:[^{}]|\{[^}>]+\})+\})['"][^>]*>|<img[^>]*\s(?:data-src|src)\s*=\s*['"]([^'">]+)['"][^>]*>|<img[^>]*\sdata-[^=>]*=\s*['"]([^'">]*)['"][^>]*>/gi;
+  const paramPattern = /\s*,\s*(?=\{)/;
+  const imgActionAttr = /\s(?:onClick|onPress)\s*=\s*(?:"[^"]*"|'[^']*')/gi;
+  const formatKeepImg = (html) => {
+    let s = html.replace(/(&nbsp;)+/g, ' ').replace(wrapHtml, '\n').replace(/<!--[^>]*-->/g, '').replace(notImgHtml, '')
+      .replace(/\s*\n+\s*/g, '\n\u3000\u3000').replace(/^[\n\s]+/, '\u3000\u3000').replace(/[\n\s]+$/, '');
+    let out = '', pos = 0, m; imagePattern.lastIndex = 0;
+    while ((m = imagePattern.exec(s))) {
+      out += s.slice(pos, m.index);
+      let param = '', src;
+      if (m[1] !== undefined) { const pm = m[1].match(paramPattern); if (pm) { param = ',' + m[1].slice(pm.index + pm[0].length); src = m[1].slice(0, pm.index); } else src = m[1]; }
+      else src = m[2] ?? m[3] ?? '';
+      let actions = '', am; imgActionAttr.lastIndex = 0;
+      while ((am = imgActionAttr.exec(m[0]))) actions += am[0];
+      out += `<img src="${src}${param}"${actions}>`;
+      pos = m.index + m[0].length;
+    }
+    return out + s.slice(pos);
+  };
+  const qimo = `<img src="data:image/svg+xml;base64,PHN2Zz4=" onClick="java.startBrowser('https://qdgo.qimo.host/reviews?bookId=1','起点段评')"/>`;
+  const kept = formatKeepImg(qimo);
+  ok(/onClick="java\.startBrowser\('https:\/\/qdgo\.qimo\.host\/reviews\?bookId=1','起点段评'\)"/.test(kept),
+     '⑫ ⭐⭐⭐ qimo 神评卡：onClick 脚本穿过引擎排版仍在（旧版这里被剥成 <img src> ⇒ 点了没反应）');
+  const attrRe = /([A-Za-z_][\w-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  const vals = {}; let mm; const tag = kept.replace(/^\u3000\u3000/, '');
+  while ((mm = attrRe.exec(tag))) vals[mm[1].toLowerCase()] = mm[2] ?? mm[3];
+  ok(vals.onclick === "java.startBrowser('https://qdgo.qimo.host/reviews?bookId=1','起点段评')",
+     '⑫ ⭐⭐⭐ 排版后仍抽得出完整 onClick 脚本 ⇒ InlineImage/状态机接得上点按链');
+  // NovelHub 本章说卡（,{click} 在 src 里）与气泡（<comment onPress>）不受影响
+  const nh = `<img src="data:image/svg+xml;base64,PHN2Zz4=,{"style":"FULL","click":"nhShowReviewComment('https://x','本章说')"}">`;
+  ok(formatKeepImg(nh).includes('"click":"nhShowReviewComment'),
+     '⑫ ⭐⭐ NovelHub 本章说卡 ,{click} 选项仍保留');
+  const bub = `<div rs-native>正文<comment count="12" onPress="java.showReadingBrowser('https://x','番茄段评')"></div>`;
+  ok(formatKeepImg(bub).includes('<comment count="12" onPress='),
+     '⑫ ⭐⭐ NovelHub 段评气泡 <comment onPress> 仍保留');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);
