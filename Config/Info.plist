@@ -54,8 +54,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<key>UIUserInterfaceStyle</key>
-	<string>Light</string>
+	<!-- ⭐⭐⭐ 【改造】UIUserInterfaceStyle=Light 删了（2026-12-17 真机「跟随系统不跟随」根修）：
+	     plist 钉死 Light ⇒ 整个 App 的 trait 永远浅色 ⇒ preferredColorScheme(nil) 也救不回来。
+	     不写这个键 = Automatic ⇒ 「跟随系统」才真的跟随系统 ⭐⭐⭐ -->
 	<!-- 书源大量是 HTTP 明文站，必须放开 ATS。
 	     ⚠️ 这里**只能留 NSAllowsArbitraryLoads 一个键**。
 	     Apple 文档（NSAllowsArbitraryLoads 条目）明写：

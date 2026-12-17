@@ -465,6 +465,9 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **批6 三件套**（2026-12-17 用户拍板：点击区域自定义 / 书源健康看板 / 页眉页脚自定义）⭐⭐⭐⭐⭐
   #   ① 三区动作按设置分发（老开关优先）② 健康档案+3并发检测+搜索跳过失效源 ③ 槽位组合（脚本优先）④ 同键零桥接
   "batch6-tapzones-health-chrome:test/batch6-tapzones-health-chrome.test.js"
+  # ⭐⭐⭐⭐⭐ **批6 真机两条回归**（2026-12-17：网页主题点击区域不生效 / 跟随系统不跟随）⭐⭐⭐⭐⭐
+  #   ① 三区设置下发进 JS cfg，R.hit/tap 都按 zoneAct 分发 ② plist 删 UIUserInterfaceStyle=Light ③ runtime JS 语法
+  "batch6fix-webtap-systemscheme:test/batch6fix-webtap-systemscheme.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

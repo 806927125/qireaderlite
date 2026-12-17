@@ -408,6 +408,10 @@ final class WebPageCurl: NSObject, UIPageViewControllerDataSource, UIPageViewCon
             pageVC?.dataSource = menuOpen ? nil : self
         }
     }
+    /// ⭐⭐⭐ 【改造】点击区域自定义（2026-12-17 真机「网页主题不生效」）：
+    ///   左/中/右动作 + 「两侧都翻页」开关，由 Coordinator 按设置下发；
+    ///   主路径是 JS 的 R.hit（cfg 里同一套值），这里只兜「JS 还没就绪」的点按 ⭐⭐⭐
+    var tapZones: (left: TapZoneAction, center: TapZoneAction, right: TapZoneAction, both: Bool) = (.previous, .menu, .next, false)
 
     private var pageVC: UIPageViewController?
     private weak var current: ShotPage?
@@ -1011,11 +1015,19 @@ final class WebPageCurl: NSObject, UIPageViewControllerDataSource, UIPageViewCon
             case "next": self.turn(forward: true)
             case "prev": self.turn(forward: false)
             case "menu": self.onMenu()
-            case "used", "scrub": break
+            case "used", "scrub", "none": break
             default:
+                // ⭐⭐⭐ 【改造】JS 未就绪的兜底也按设置分发（与原生同一套口径，不再写死三等分）⭐⭐⭐
                 let width = self.host?.view.bounds.width ?? 1
-                if point.x > width / 3, point.x < width * 2 / 3 { self.onMenu() }
-                else { self.turn(forward: point.x >= width * 2 / 3) }
+                let z = self.tapZones
+                let action: TapZoneAction = point.x < width / 3 ? (z.both ? .next : z.left)
+                    : (point.x < width * 2 / 3 ? z.center : (z.both ? .next : z.right))
+                switch action {
+                case .menu: self.onMenu()
+                case .previous: self.turn(forward: false)
+                case .next: self.turn(forward: true)
+                case .none: break
+                }
             }
         }
     }
@@ -1284,15 +1296,21 @@ struct WebReaderView: UIViewControllerRepresentable {
 
             pageCurl.menuOpen = menuVisible
             pageCurl.setEnabled(settings.pageStyle == .curl)
+            // ⭐ 【改造】点击区域设置同步给卷页控制器（兜底路径用；主路径走 cfg 下发）⭐
+            pageCurl.tapZones = (settings.tapLeft, settings.tapCenter, settings.tapRight, settings.tapToTurnBothSides)
             let config: [String: Any] = [
                 "mode": settings.pageStyle == .vertical ? "scroll" : "page",
                 // 覆盖（.slide）单独一档：build325 起它和「平移」都映射成 slide，网页主题上两者看着一样
                 "turn": settings.pageStyle == .curl ? "curl" : (settings.pageStyle == .none ? "none" : (settings.pageStyle == .wave ? "wave" : (settings.pageStyle == .stagger ? "stagger" : (settings.pageStyle == .slide ? "cover" : "slide")))),
                 "safeTop": insets.top, "safeBottom": insets.bottom,
                 "menu": menuVisible, "tapBoth": settings.tapToTurnBothSides, "interactive": true,
+                // ⭐⭐⭐ 【改造】点击区域自定义进网页主题（2026-12-17 真机「网页主题不生效」）：
+                //   左/中/右动作随配置下发 ⇒ JS 的 R.hit / tap 都按它分发（与原生同一套设置）⭐⭐⭐
+                "tapLeft": settings.tapLeft.rawValue, "tapCenter": settings.tapCenter.rawValue,
+                "tapRight": settings.tapRight.rawValue,
                 "vars": WebReaderDocument.variables(typography: typography, theme: theme),
             ]
-            let key = "\(config["mode"]!)|\(config["turn"]!)|\(size)|\(insets.top)|\(insets.bottom)|\(settings.tapToTurnBothSides)|\(config["vars"]!)"
+            let key = "\(config["mode"]!)|\(config["turn"]!)|\(size)|\(insets.top)|\(insets.bottom)|\(settings.tapToTurnBothSides)|\(settings.tapLeft.rawValue)|\(settings.tapCenter.rawValue)|\(settings.tapRight.rawValue)|\(config["vars"]!)"
             if key != configKey {
                 configKey = key
                 pageCurl.contentWillChange { [weak self] in

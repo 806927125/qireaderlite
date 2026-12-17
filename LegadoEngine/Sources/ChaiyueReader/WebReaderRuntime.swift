@@ -163,7 +163,7 @@ enum WebReaderRuntime {
       /// 停在章末的稳定偏移（原生按「超过章长」处理）
       const END = 1 << 30;
       let page, viewport, track, snaps, headerEl, footerEl, fontStyle, decorEl;
-      let cfg = { mode: 'page', turn: 'slide', safeTop: 47, safeBottom: 34, menu: false, tapBoth: false, interactive: true, vars: {} };
+      let cfg = { mode: 'page', turn: 'slide', safeTop: 47, safeBottom: 34, menu: false, tapBoth: false, interactive: true, tapLeft: 'previous', tapCenter: 'menu', tapRight: 'next', vars: {} };
       /// 仿真翻页截下一页时为 true：滚动只为截图，不上报阅读位置，也不改当前章
       let quiet = false;
       /// 仍有效的截图代号。作废后，晚到的 arm / hold / jump 不准再把正文拖走
@@ -938,6 +938,14 @@ enum WebReaderRuntime {
         endQuiet();
       };
       R.edgeGo = function (forward) { post('edge', { dir: forward ? 'next' : 'prev' }); };
+      /// 【改造】点击区域自定义（2026-12-17 真机「网页主题不生效」）：
+      /// 左/中/右按 cfg.tapLeft/Center/Right 分发（原生同一套设置）；tapBoth 开着左右强制下一页
+      function zoneAct(cx) {
+        const a = cx < W / 3 ? (cfg.tapBoth ? 'next' : cfg.tapLeft)
+                : cx < W * 2 / 3 ? cfg.tapCenter
+                : (cfg.tapBoth ? 'next' : cfg.tapRight);
+        return a === 'previous' ? 'prev' : a === 'next' ? 'next' : a === 'menu' ? 'menu' : 'none';
+      }
       /// 点在系统卷页上时，先问网页这下是翻页、菜单，还是贴纸
       R.hit = function (x, y) {
         const target = document.elementFromPoint(x, y);
@@ -952,8 +960,8 @@ enum WebReaderRuntime {
           return 'used';
         }
         if (closest('a, button, input')) return 'used';
-        if (cfg.menu || (x > W / 3 && x < W * 2 / 3)) return 'menu';
-        return (cfg.tapBoth || x >= W * 2 / 3) ? 'next' : 'prev';
+        if (cfg.menu) return 'menu';
+        return zoneAct(x);
       };
       /// 长按选词：交给系统的词粒度，选中后网页自己弹出选区
       R.selectWord = function (x, y) {
@@ -980,11 +988,13 @@ enum WebReaderRuntime {
         return s && !s.isCollapsed && s.toString().length > 0;
       }
 
-      /// 与原生一致：左三分之一上一页、右三分之一下一页、中间呼出菜单
+      /// 【改造】点按分发与原生一致：左/中/右按设置选动作（zoneAct）；滚动模式仍点按出菜单
       function tap(cx) {
         if (cfg.menu || !paged()) return post('menu');
-        if (cx > W / 3 && cx < W * 2 / 3) return post('menu');
-        turn(cfg.tapBoth || cx >= W * 2 / 3);
+        const a = zoneAct(cx);
+        if (a === 'menu') return post('menu');
+        if (a === 'none') return;
+        turn(a === 'next');
       }
 
       let touch = null;
