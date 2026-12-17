@@ -191,20 +191,26 @@ final class ReaderModel {
     func perform(_ target: ReaderTapTarget, chapter: Int) {
         let script: String
         let failure: String
+        // ⭐⭐⭐ **【改造·完整移植 Leaflow 段评系统 · 2/3】图片点按绑定 result=图片原始地址**（2026-12-17「段评完整移植」）⭐⭐⭐
+        //   Leaflow executeParagraphImageAction：result: comment.imageSource（含 ,{选项}）⇒
+        //   点按脚本里引用 result 的书源能拿到地址。段评气泡（.comment）result 为 nil ⭐⭐⭐
+        let result: String?
         switch target {
         case .comment(let comment):
             guard let action = comment.action else { return }
             script = action
             failure = "无法打开段评"
-        case .image(_, let action):
+            result = nil
+        case .image(let source, let action):
             script = action
             failure = "图片动作执行失败"
+            result = source
         }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         let session = session
         Task { [weak self] in
             do {
-                try await session.runContentAction(script, chapter: chapter)
+                try await session.runContentAction(script, chapter: chapter, result: result)
             } catch {
                 self?.onNotice?("\(failure)：\(error.localizedDescription)")
             }

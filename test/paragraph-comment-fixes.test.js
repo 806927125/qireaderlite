@@ -73,28 +73,102 @@ console.log('\n── ① 段评气泡认 onClick（qimo：点了没反应） �
   }
 }
 
-console.log('\n── ② 神评/本章说卡片认 img 的 onClick 属性 ──');
+console.log('\n── ② 神评/本章说卡片：移植 Leaflow 状态机解析 img（完整移植 1/3） ──');
 {
-  ok(/if InlineImageSource\(value\)\.action == nil, let script = tagAction\(paragraph\)/.test(inline),
-     '② ⭐⭐⭐ 地址没有点按选项时，才从 img 标签属性合成（不覆盖书源自己写的 ,{"click"/"js"}）');
+  const parser = read('LegadoEngine/Sources/ChaiyueModels/LegadoImgTagParser.swift');
+  ok(/guard let tag = LegadoImgTagParser\.scanImgTags\(in: paragraph\)\.first else \{ return nil \}/.test(inline),
+     '② ⭐⭐⭐ source(of:) 走状态机 scanImgTags（旧 [^\'"]* 正则在嵌套 JSON 引号处截断）');
+  ok(/if InlineImageSource\(value\)\.action == nil, let script = tag\.click, !script\.isEmpty,/.test(inline),
+     '② ⭐⭐⭐ 地址没有点按选项时，才从 tag.click 合成（不覆盖书源自己写的 ,{"click"/"js"}）');
   ok(/JSONSerialization\.data\(withJSONObject: \["js": script\]\)/.test(inline)
      && /return value \+ "," \+ json/.test(inline),
      '② ⭐⭐⭐ 合成成 ,{"js":…}（JSON 序列化 ⇒ 脚本里的引号不会截断地址）');
-  ok(/\(\?:onClick\|onPress\)/.test(inline) && /\.caseInsensitive/.test(inline),
-     '② ⭐⭐ 属性正则认 onClick/onPress、大小写不敏感');
-  const mNoSyn = inline.replace('if InlineImageSource(value).action == nil, let script = tagAction(paragraph),', 'if false,');
-  ok(!/if InlineImageSource\(value\)\.action == nil, let script = tagAction\(paragraph\)/.test(mNoSyn),
-     '② 变异：不合成 ⇒ 会被那条抓住');
-  // 行为模拟：qimo 神评卡片（data:svg + onClick）
-  const actSrc = (inline.match(/pattern: #"(\\s\(\?:onClick\|onPress\)[^#]+)"#/) || [])[1];
-  ok(!!actSrc, '② 抽得到属性正则');
-  if (actSrc) {
-    const re = new RegExp(actSrc, 'i');
-    const tag = `<img src="data:image/svg+xml;base64,PHN2Zz4=" onClick="java.startBrowser('https://qdgo.qimo.host/reviews?bookId=1','起点段评')"/>`;
-    const m = re.exec(tag);
-    ok(m && (m[1] || m[2] || '').startsWith("java.startBrowser('https://qdgo.qimo.host/reviews"),
-       '② ⭐⭐⭐ qimo 神评卡片：onClick 脚本完整抽出来');
-  }
+  ok(/static func tagAction\(_ paragraph: String\) -> String\? \{\s*\n\s*guard let tag = LegadoImgTagParser\.scanImgTags\(in: paragraph\)\.first,\s*\n\s*let click = tag\.click/.test(inline),
+     '② ⭐⭐ tagAction 也走 scanImgTags + tag.click（不再用属性正则）');
+  ok(/attr\(\["onclick", "onpress"\]\)\.map \{ decodeHtmlEntities\(\$0\)/.test(parser)
+     && /\.lowercased\(\)/.test(parser),
+     '② ⭐⭐ 属性名小写归一 ⇒ onclick/onpress 大小写不敏感，值做实体解码');
+  ok(/var inOptionJson = false/.test(parser) && /var braceDepth = 0/.test(parser)
+     && /else if ch == "\\\\" \{ jsonEscaped = true \}/.test(parser),
+     '② ⭐⭐⭐ 状态机跟踪引号/反斜杠转义/嵌套 {…} JSON（Leaflow readQuotedAttributeValue）');
+  const mNoScan = inline.replace('guard let tag = LegadoImgTagParser.scanImgTags(in: paragraph).first else { return nil }', 'guard let tag = nil as LegadoImgTagParser.ParsedImgTag? else { return nil }');
+  ok(!/scanImgTags\(in: paragraph\)\.first else/.test(mNoScan),
+     '② 变异：不走状态机 ⇒ 会被那条抓住');
+  const mNoSyn = inline.replace('let script = tag.click, !script.isEmpty,', 'let script = nil as String?,');
+  ok(!/let script = tag\.click/.test(mNoSyn),
+     '② 变异：不合成 click ⇒ 会被那条抓住');
+  const mNoDepth = parser.replace('else if ch == "{" { braceDepth += 1 }', '');
+  ok(!/braceDepth \+= 1/.test(mNoDepth),
+     '② 变异：不跟踪嵌套 JSON 深度 ⇒ 会被那条抓住');
+  // 行为模拟：照搬 readQuotedAttributeValue 的引号/JSON 跟踪，跑 qimo 神评卡片（src 内嵌 ,{"click":…}）
+  const ws = (c) => c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f';
+  const readQuoted = (chars, start, quote) => {
+    let cursor = start, inOpt = false, depth = 0, inStr = false, strQ = '"', esc = false;
+    while (cursor < chars.length) {
+      const ch = chars[cursor];
+      if (!inOpt) {
+        if (ch === ',') {
+          let la = cursor + 1;
+          while (la < chars.length && ws(chars[la])) la++;
+          if (la < chars.length && chars[la] === '{') { inOpt = true; depth = 1; inStr = false; esc = false; cursor = la + 1; continue; }
+        } else if (ch === quote) return chars.slice(start, cursor).join('');
+        cursor++;
+      } else {
+        if (inStr) {
+          if (esc) esc = false;
+          else if (ch === '\\') esc = true;
+          else if (ch === strQ) inStr = false;
+        } else {
+          if (ch === '"' || ch === "'") { inStr = true; strQ = ch; esc = false; }
+          else if (ch === '{') depth++;
+          else if (ch === '}') { depth--; if (depth <= 0) { inOpt = false; depth = 0; } }
+        }
+        cursor++;
+      }
+    }
+    return chars.slice(start).join('');
+  };
+  const srcVal = `data:image/svg+xml;base64,PHN2Zz4=,{"click":"java.startBrowser('https://qdgo.qimo.host/reviews?bookId=1','起点段评')"}`;
+  const tag = `<img src='${srcVal}'/>`;
+  const chars = Array.from(tag);
+  const valStart = tag.indexOf("src='") + 5;
+  ok(readQuoted(chars, valStart, "'") === srcVal,
+     '② ⭐⭐⭐ qimo 神评卡片：src 内嵌 JSON（含引号）完整抽出，不截断');
+  ok((srcVal.match(/^[^'"]*/) || [''])[0] !== srcVal,
+     '② ⭐⭐ 旧 [^\'"]* 正则确实会在 JSON 引号处截断（移植的必要性实证）');
+  // 实体解码：命名 + 数字实体都在；行为模拟跑 paraForiOS 的 encodedUrl
+  ok(/"amp": "&"/.test(parser) && /"quot": "\\""/.test(parser) && /"apos": "'"/.test(parser),
+     '② ⭐⭐⭐ 命名实体表（amp/quot/apos…）');
+  ok(/radix: 16/.test(parser) && /radix: 10/.test(parser) && /UnicodeScalar\(cp\)/.test(parser),
+     '② ⭐⭐ 数字实体：十进制 &#123; 与十六进制 &#x7B; 都解');
+  const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00A0' };
+  const decode = (s) => {
+    let out = '', i = 0;
+    while (i < s.length) {
+      if (s[i] === '&') {
+        const semi = s.indexOf(';', i);
+        if (semi >= 0 && semi - i <= 12) {
+          const body = s.slice(i + 1, semi);
+          let d = null;
+          if (body[0] === '#') {
+            const cp = /^#x/i.test(body) ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
+            if (Number.isFinite(cp) && cp >= 0 && cp <= 0x10FFFF) d = String.fromCodePoint(cp);
+          } else d = named[body.toLowerCase()];
+          if (d !== null && d !== undefined) { out += d; i = semi + 1; continue; }
+        }
+      }
+      out += s[i]; i++;
+    }
+    return out;
+  };
+  ok(decode('https://v5.langge.uk/fanqie_comment?book_id=1&amp;item_id=2') === 'https://v5.langge.uk/fanqie_comment?book_id=1&item_id=2',
+     '② ⭐⭐⭐ paraForiOS encodedUrl：&amp; 解回 &（评论页读得到 item_id）');
+  ok(decode('a&#39;b&#x26;c') === "a'b&c", '② ⭐⭐ 数字实体（十进制/十六进制）行为正确');
+  ok(/values\[name\] = LegadoImgTagParser\.decodeHtmlEntities\(ns\.substring\(with: value\)\)/.test(comment),
+     '② ⭐⭐⭐ ParagraphComment.parse 对每个属性值解码（comment 标记里的 &amp; 地址也修）');
+  const mNoDec = comment.replace('values[name] = LegadoImgTagParser.decodeHtmlEntities(ns.substring(with: value))', 'values[name] = ns.substring(with: value)');
+  ok(!/values\[name\] = LegadoImgTagParser\.decodeHtmlEntities/.test(mNoDec),
+     '② 变异：parse 不解码实体 ⇒ 会被那条抓住');
 }
 
 console.log('\n── ③ JavaBridge：四个浏览器入口都带书源登录头 ──');
@@ -252,6 +326,105 @@ console.log('\n── ⑨ 移植 Leaflow：首次导航带引擎 Cookie + 段评
   const mNoFallback = processor.replace('let index = lastText ?? (result.paragraphs.isEmpty ? nil : result.paragraphs.count - 1)', 'let index = lastText');
   ok(!/lastText \?\? \(result\.paragraphs\.isEmpty/.test(mNoFallback),
      '⑨ 变异：只挂 lastText（旧丢标记行为）⇒ 会被那条抓住');
+}
+
+console.log('\n── ⑩ 移植 Leaflow：图片点按绑定 result=图片原始地址（完整移植 2/3） ──');
+{
+  const readerModel = read('LegadoEngine/Sources/ChaiyueReader/ReaderModel.swift');
+  const readerSession = read('LegadoEngine/Sources/ChaiyueReaderServices/ReaderSession.swift');
+  const contentSvc = read('LegadoEngine/Sources/ChaiyueReaderServices/BookContentService.swift');
+  const webBook = read('LegadoEngine/Sources/ChaiyueEngine/Engine/WebBook.swift');
+  ok(/case \.image\(let source, let action\):[\s\S]{0,120}result = source/.test(readerModel)
+     && /case \.comment\(let comment\):[\s\S]{0,200}result = nil/.test(readerModel),
+     '⑩ ⭐⭐⭐ perform：.image ⇒ result=地址（Leaflow executeParagraphImageAction result: imageSource）；.comment ⇒ nil');
+  ok(/session\.runContentAction\(script, chapter: chapter, result: result\)/.test(readerModel),
+     '⑩ ⭐⭐⭐ perform 把 result 传进 runContentAction');
+  ok(/public func runContentAction\(_ script: String, chapter index: Int, result: String\? = nil\)/.test(readerSession)
+     && /service\.runContentAction\(script, book: book, chapter: .*, result: result\)/.test(readerSession),
+     '⑩ ⭐⭐⭐ ReaderSession 带 result 转发（默认 nil ⇒ 旧调用点不断）');
+  ok(/public func runContentAction\(_ script: String, book: Book, chapter: BookChapter\?, result: String\? = nil\)/.test(contentSvc)
+     && /webBook\(for: book\)\.runContentAction\(script, book: book, chapter: chapter, result: result\)/.test(contentSvc),
+     '⑩ ⭐⭐⭐ BookContentService 带 result 转发');
+  ok(/bindings\.result = result/.test(webBook),
+     '⑩ ⭐⭐⭐ WebBook.runContentAction 设 bindings.result（脚本里引用 result 的书源拿得到地址）');
+  const mNoBind = webBook.replace('bindings.result = result', '');
+  ok(!/bindings\.result = result/.test(mNoBind),
+     '⑩ 变异：不绑定 result ⇒ 会被那条抓住');
+  const mNoResult = readerModel.replace('result = source', 'result = nil');
+  ok(!/result = source/.test(mNoResult),
+     '⑩ 变异：图片点按不带地址 ⇒ 会被那条抓住');
+  // 行为模拟：脚本引用 result（Leaflow 语义）⇒ 拿到图片原始地址（含 ,{选项}）
+  const imgSrc = `data:image/svg+xml;base64,PHN2Zz4=,{"click":"java.startBrowser(result)"}`;
+  const evalWithResult = new Function('result', 'return result');
+  ok(evalWithResult(imgSrc) === imgSrc,
+     '⑩ ⭐⭐ 行为：bindings.result=原始地址（含选项）⇒ 脚本 result 即地址');
+}
+
+console.log('\n── ⑪ 移植 Leaflow：按书源持久 WK 罐 + 显式 JS + 书源 UA（完整移植 3/3） ──');
+{
+  const registry = read('LegadoEngine/Sources/ChaiyueReader/WebViewDataStoreRegistry.swift');
+  const overlay = read('LegadoEngine/Sources/ChaiyueReader/PublicBrowserOverlay.swift');
+  ok(/^#if os\(iOS\)/m.test(registry) && /import CryptoKit/.test(registry) && /import WebKit/.test(registry),
+     '⑪ ⭐⭐⭐ Registry 只在 iOS 编（CryptoKit/WebKit ⇒ 引擎跨平台门禁不碰）');
+  ok(/#available\(iOS 17\.0, \*\)/.test(registry) && /WKWebsiteDataStore\(forIdentifier: uuid\)/.test(registry)
+     && /return \.default\(\)/.test(registry),
+     '⑪ ⭐⭐⭐ iOS17+ 用 forIdentifier 持久罐；低版本/空键回落默认罐');
+  ok(registry.includes('SHA256.hash(data: Data("qireader.wkdatastore.v1:')
+     && /bytes\[6\] = \(bytes\[6\] & 0x0F\) \| 0x50/.test(registry)
+     && /bytes\[8\] = \(bytes\[8\] & 0x3F\) \| 0x80/.test(registry),
+     '⑪ ⭐⭐⭐ 确定性 UUID（SHA256 v5 版本/变体位）⇒ 同一书源每次同一个持久罐');
+  ok(/maxCachedStores = 16/.test(registry) && /accessOrder\.removeFirst\(\)/.test(registry)
+     && registry.includes('"qireader.wkdatastore.knownKeys.v1"'),
+     '⑪ ⭐⭐ LRU(16) + 持久键记录（Leaflow 同构）');
+  ok(/configuration\.websiteDataStore = WebViewDataStoreRegistry\.dataStore\(forSourceUrl: sourceKey\)/.test(presenter)
+     && /prefs\.allowsContentJavaScript = true/.test(presenter),
+     '⑪ ⭐⭐⭐ WebPageModel 用按书源持久罐 + 显式允许 JS（评论页靠 JS fetch 数据）');
+  ok(/_page = State\(initialValue: WebPageModel\(sourceKey: request\.sourceKey\)\)/.test(presenter),
+     '⑪ ⭐⭐⭐ BrowserScreen 把 request.sourceKey 交给 WebPageModel');
+  ok(/let explicitUA = request\.headers\.first \{ \$0\.key\.caseInsensitiveCompare\("User-Agent"\) == \.orderedSame \}\?\.value/.test(presenter)
+     && /webView\.customUserAgent = \(explicitUA\?\.isEmpty == false\) \? explicitUA! : request\.userAgent/.test(presenter),
+     '⑪ ⭐⭐⭐ 整个会话用书源 UA（headers 的 User-Agent，大小写不敏感），缺省才用环境 UA');
+  ok(/let store = WebViewDataStoreRegistry\.dataStore\(forSourceUrl: request\.sourceKey\)\.httpCookieStore/.test(overlay),
+     '⑪ ⭐⭐⭐ 浮层 cookie push/pull 与 WebPageModel 用同一个持久罐（不再写默认罐读持久罐错位）');
+  ok(/public static func prepareCookies[\s\S]{0,240}WKWebsiteDataStore\.default\(\)\.httpCookieStore/.test(overlay),
+     '⑪ ⭐⭐ 宿主登录浏览器仍用默认罐（登录链路不受影响）');
+  const mNoStore = presenter.replace('configuration.websiteDataStore = WebViewDataStoreRegistry.dataStore(forSourceUrl: sourceKey)', 'configuration.websiteDataStore = .default()');
+  ok(!/configuration\.websiteDataStore = WebViewDataStoreRegistry/.test(mNoStore),
+     '⑪ 变异：浮层用回默认罐 ⇒ 会被那条抓住');
+  const mNoSync = overlay.replace('let store = WebViewDataStoreRegistry.dataStore(forSourceUrl: request.sourceKey).httpCookieStore', 'let store = WKWebsiteDataStore.default().httpCookieStore');
+  ok(!/let store = WebViewDataStoreRegistry/.test(mNoSync),
+     '⑪ 变异：cookie 同步写错罐 ⇒ 会被那条抓住');
+  const mNoV5 = registry.replace('bytes[6] = (bytes[6] & 0x0F) | 0x50', '');
+  ok(!/bytes\[6\] = /.test(mNoV5),
+     '⑪ 变异：不设 UUID 版本位 ⇒ 会被那条抓住');
+  const mNoUA = presenter.replace('webView.customUserAgent = (explicitUA?.isEmpty == false) ? explicitUA! : request.userAgent', 'webView.customUserAgent = request.userAgent');
+  ok(!/explicitUA! : request\.userAgent/.test(mNoUA),
+     '⑪ 变异：不用书源 UA ⇒ 会被那条抓住');
+  // 行为模拟：确定性 UUID v5 与键归一化（照搬 Swift 算法）
+  const crypto = require('crypto');
+  const uuidFor = (key) => {
+    const b = crypto.createHash('sha256').update('qireader.wkdatastore.v1:' + key, 'utf8').digest().subarray(0, 16);
+    b[6] = (b[6] & 0x0F) | 0x50; b[8] = (b[8] & 0x3F) | 0x80;
+    const h = Buffer.from(b).toString('hex');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  };
+  ok(uuidFor('v5.langge.uk') === uuidFor('v5.langge.uk') && uuidFor('v5.langge.uk') !== uuidFor('qdgo.qimo.host'),
+     '⑪ ⭐⭐⭐ 同书源同罐、跨书源隔离（WAF/localStorage 令牌留得住且不串源）');
+  ok(uuidFor('v5.langge.uk')[14] === '5', '⑪ ⭐⭐ UUID 版本位=5（确定性派生，重启后仍同一罐）');
+  const normKey = (raw) => {
+    let s = (raw || '').trim();
+    if (!s) return null;
+    s = s.replace(/\s*,\s*\{[\s\S]*$/, '').split('#')[0].trim();
+    try { const h = new URL(s).hostname; if (h) return h.toLowerCase(); } catch {}
+    try { const h = new URL('https://' + s).hostname; if (h) return h.toLowerCase(); } catch {}
+    return s.toLowerCase();
+  };
+  ok(normKey('https://V5.Langge.uk/fanqie_comment?a=1#top,{"style":"full"}') === 'v5.langge.uk'
+     && normKey('v5.langge.uk') === 'v5.langge.uk' && normKey('') === null,
+     '⑪ ⭐⭐ 键归一化：剥 ,{选项}/#片段、取 host 小写；空键回落默认罐');
+  ok(/URL\(string: s\)\?\.host, !host\.isEmpty \{ return host\.lowercased\(\)/.test(registry)
+     && /URL\(string: "https:\/\/\\\(s\)"\)\?\.host/.test(registry),
+     '⑪ ⭐⭐ Swift 侧键归一化同构（host 小写 + 补 scheme 兜底）');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

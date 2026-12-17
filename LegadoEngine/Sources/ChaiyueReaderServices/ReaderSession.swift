@@ -73,8 +73,10 @@ public final class ReaderSession {
     }
 
     /// 执行正文里的点按脚本（段评气泡、带 click/js 的图片），在书源环境里带上本书与该章
-    public func runContentAction(_ script: String, chapter index: Int) async throws {
-        try await service.runContentAction(script, book: book, chapter: chapters.indices.contains(index) ? chapters[index] : nil)
+    /// - Parameter result: 【改造·移植 Leaflow】图片点按时绑定 `result` 为图片原始地址（含选项），
+    ///   与 Leaflow executeParagraphImageAction（result: comment.imageSource）一致；段评气泡为 nil
+    public func runContentAction(_ script: String, chapter index: Int, result: String? = nil) async throws {
+        try await service.runContentAction(script, book: book, chapter: chapters.indices.contains(index) ? chapters[index] : nil, result: result)
     }
 
     // MARK: - 目录

@@ -2,8 +2,6 @@ import Foundation
 
 /// 正文里的图片段落 `<img src="地址">`。地址可以带 Legado 的 `,{选项}`，选项中的引号不会截断地址
 public enum InlineImage {
-    private static let sourcePattern = try! NSRegularExpression(
-        pattern: #"\ssrc\s*=\s*(['"])([^'"]*(?:['"][^>]+\})?)\1"#, options: .caseInsensitive)
     private static let tagPattern = try! NSRegularExpression(pattern: #"<img\b[^>]*>"#, options: .caseInsensitive)
 
     /// 行内小图在段落文字中的占位字符（排版时换成图片）
@@ -16,17 +14,15 @@ public enum InlineImage {
     /// 图片段落中的地址（原样，未补全）；不是图片段落或没有地址时为 nil
     public static func source(of paragraph: String) -> String? {
         guard isImage(paragraph) else { return nil }
-        let ns = paragraph as NSString
-        guard let match = sourcePattern.firstMatch(in: paragraph, range: NSRange(location: 0, length: ns.length)) else {
-            return nil
-        }
-        let value = ns.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespaces)
+        // ⭐⭐⭐ **【改造·完整移植 Leaflow 段评系统 · 1/3】用状态机解析 + 实体解码**（2026-12-17「段评完整移植」）⭐⭐⭐
+        //   旧版 `[^'"]*` 正则在神评卡片地址内嵌 JSON 的引号处截断 ⇒ 地址/点按脚本残缺；
+        //   且不解码 `&amp;` ⇒ 段评地址带 `&amp;` 打开后评论页读不到参数。Leaflow 用逐字符状态机
+        //   （LegadoImgTagParser）跟踪引号/转义/嵌套 JSON 并解码实体 ⇒ 这里照搬 ⭐⭐⭐
+        guard let tag = LegadoImgTagParser.scanImgTags(in: paragraph).first else { return nil }
+        let value = tag.rawSource
         guard !value.isEmpty else { return nil }
-        // ⭐⭐⭐ **【改造】认 img 标签上的 onClick/onPress 属性**（2026-12-17 用户：「段评有些书源点了没反应」）⭐⭐⭐
-        //   起点系（qimo 等）的神评/本章说卡片写 `<img src="…" onClick="java.startBrowser(…)">` ⇒
-        //   旧版只认地址里的 `,{"click"/"js"}` 选项 ⇒ 卡片画得出来、点按脚本却是 nil ⇒ 点了没反应 ⭐⭐⭐
-        //   ⇒ 把属性合成进地址选项（与 dahlang 的 createSvg 输出同形）⇒ 渲染/点按走原有链路 ⭐⭐⭐
-        if InlineImageSource(value).action == nil, let script = tagAction(paragraph),
+        // 地址选项里没有点按脚本时，把 img 标签上的 onClick/onPress 属性合成进 ,{"js":…}（与 dahlang createSvg 同形）
+        if InlineImageSource(value).action == nil, let script = tag.click, !script.isEmpty,
            let data = try? JSONSerialization.data(withJSONObject: ["js": script]),
            let json = String(data: data, encoding: .utf8) {
             return value + "," + json
@@ -34,19 +30,11 @@ public enum InlineImage {
         return value
     }
 
-    /// img 标签上的点按属性（onClick/onPress，大小写不敏感）；没有或为空时 nil
-    private static let actionAttribute = try! NSRegularExpression(
-        pattern: #"\s(?:onClick|onPress)\s*=\s*(?:"([^"]*)"|'([^']*)')"#, options: .caseInsensitive)
-
+    /// img 标签上的点按属性（onClick/onPress，大小写不敏感、实体解码）；没有或为空时 nil
     static func tagAction(_ paragraph: String) -> String? {
-        let ns = paragraph as NSString
-        guard let match = actionAttribute.firstMatch(in: paragraph, range: NSRange(location: 0, length: ns.length)) else {
-            return nil
-        }
-        let range = match.range(at: 1).location != NSNotFound ? match.range(at: 1) : match.range(at: 2)
-        guard range.location != NSNotFound else { return nil }
-        let value = ns.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
+        guard let tag = LegadoImgTagParser.scanImgTags(in: paragraph).first,
+              let click = tag.click, !click.isEmpty else { return nil }
+        return click
     }
 
     /// 地址选项带 click / js 的图片是点按动作（段评气泡、神评论卡片、本章说卡片）。Legado 的 js 选项本是请求前改写地址，

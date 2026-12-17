@@ -427,12 +427,15 @@ public final class WebBook: Sendable {
     }
 
     /// 正文里的点按脚本（段评气泡的 onPress、图片选项的 click/js），可用 book、chapter 与 jsLib
-    public func runContentAction(_ script: String, book: Book, chapter: BookChapter?) async throws {
+    /// - Parameter result: 【改造·移植 Leaflow executeParagraphImageAction】图片点按时把 `result` 绑定为图片原始地址
+    ///   （含 `,{选项}`，与安卓 clickImg 一致）⇒ 点按脚本里引用 `result` 的书源能拿到地址；段评气泡为 nil
+    public func runContentAction(_ script: String, book: Book, chapter: BookChapter?, result: String? = nil) async throws {
         _ = try await run { session -> Bool in
             var bindings = JSBindings(host: nil)
             bindings.baseUrl = chapter?.absoluteURL ?? session.source.key
             bindings.book = BookRef(book)
             bindings.chapter = chapter.map(ChapterRef.init)
+            bindings.result = result
             _ = try session.evalJS(script, bindings: bindings)
             return true
         }

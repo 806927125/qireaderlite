@@ -130,8 +130,8 @@ public final class BookContentService: Sendable {
     }
 
     /// 正文里的点按脚本，见 `WebBook.runContentAction`
-    public func runContentAction(_ script: String, book: Book, chapter: BookChapter?) async throws {
-        try await webBook(for: book).runContentAction(script, book: book, chapter: chapter)
+    public func runContentAction(_ script: String, book: Book, chapter: BookChapter?, result: String? = nil) async throws {
+        try await webBook(for: book).runContentAction(script, book: book, chapter: chapter, result: result)
     }
 
     /// 只读本机已有的插图（磁盘缓存、本地书文件），不联网

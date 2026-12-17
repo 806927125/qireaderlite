@@ -149,8 +149,16 @@ private final class BrowserCompletion: NSObject, UIAdaptivePresentationControlle
 private struct BrowserScreen: View {
     let request: BrowserRequest
     let onClose: (BrowserResult?) -> Void
-    @State private var page = WebPageModel()
+    @State private var page: WebPageModel
     @State private var closing = false
+
+    // ⭐⭐⭐ 【改造·移植 Leaflow】把书源标识交给 WebPageModel ⇒ 用该书源的持久 WK 罐（留 WAF/localStorage 令牌）⭐⭐⭐
+    @MainActor
+    init(request: BrowserRequest, onClose: @escaping (BrowserResult?) -> Void) {
+        self.request = request
+        self.onClose = onClose
+        _page = State(initialValue: WebPageModel(sourceKey: request.sourceKey))
+    }
 
     var body: some View {
         NavigationStack {
@@ -209,6 +217,7 @@ private struct BrowserScreen: View {
 //   不搬 ⇒ `cannot find 'WebPageModel' in scope` ⇒ **浏览器页与验证码页都编不出来** ⭐⭐⭐
 //   ⇒ 与「换源面板」「TXT 分章」那类**功能面板**不同：这四个是**阅读器浏览器的实现件** ⇒ 必须搬 ⭐⭐⭐
 @Observable
+@MainActor
 private final class WebPageModel: NSObject, WKNavigationDelegate {
     @ObservationIgnored let webView: WKWebView
     var title = ""
@@ -216,9 +225,19 @@ private final class WebPageModel: NSObject, WKNavigationDelegate {
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var pendingJS: String?
 
-    override init() {
+    convenience override init() { self.init(sourceKey: nil) }
+
+    // ⭐⭐⭐ **【改造·完整移植 Leaflow 段评系统 · 3/3】按书源持久罐 + 显式 JS + 书源 UA**（2026-12-17「段评完整移植」）⭐⭐⭐
+    //   Leaflow InteractiveBrowserWebView.makeUIView：
+    //   · config.websiteDataStore = WebViewDataStoreRegistry.dataStore(forSourceUrl:)（同源共享持久罐，留 WAF/localStorage 令牌）
+    //   · prefs.allowsContentJavaScript = true（评论页靠 JS fetch 数据）
+    //   · customUserAgent = 请求头里的 User-Agent（书源 UA），否则默认 UA ⭐⭐⭐
+    init(sourceKey: String?) {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = WebViewDataStoreRegistry.dataStore(forSourceUrl: sourceKey)
+        let prefs = WKWebpagePreferences()
+        prefs.allowsContentJavaScript = true
+        configuration.defaultWebpagePreferences = prefs
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         webView.navigationDelegate = self
@@ -238,7 +257,11 @@ private final class WebPageModel: NSObject, WKNavigationDelegate {
     }
 
     func load(_ request: BrowserRequest) {
-        webView.customUserAgent = request.userAgent
+        // ⭐⭐⭐ 【改造·移植 Leaflow explicitUA】整个会话用书源 UA（请求头里的 User-Agent），缺省才用环境 UA ⭐⭐⭐
+        //   旧版强制 iPhone Safari UA ⇒ 页内 fetch 也用 Safari UA；Leaflow 用书源 UA（NovelHub 是安卓 UA）⇒
+        //   站方按 UA 特化的接口/校验与书源一致 ⇒ 评论数据加载得出 ⭐⭐⭐
+        let explicitUA = request.headers.first { $0.key.caseInsensitiveCompare("User-Agent") == .orderedSame }?.value
+        webView.customUserAgent = (explicitUA?.isEmpty == false) ? explicitUA! : request.userAgent
         pendingJS = request.js
         if let html = request.html, !html.isEmpty {
             webView.loadHTMLString(html, baseURL: URL(string: request.url))

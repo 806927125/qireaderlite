@@ -49,7 +49,11 @@ public struct ParagraphComment: Hashable, Sendable {
         for match in attributePattern.matches(in: attributes, range: NSRange(location: 0, length: ns.length)) {
             let name = ns.substring(with: match.range(at: 1)).lowercased()
             let value = match.range(at: 2).location != NSNotFound ? match.range(at: 2) : match.range(at: 3)
-            values[name] = ns.substring(with: value)
+            // ⭐⭐⭐ **【改造·完整移植 Leaflow 段评系统 · 1/3】属性值解码 HTML 实体**（2026-12-17「段评完整移植」）⭐⭐⭐
+            //   书源把段评地址里的 `&` 写成 `&amp;`（paraForiOS：encodedUrl=url.replace(/&/g,'&amp;')）⇒
+            //   旧版原样取出 ⇒ onPress 脚本里地址带 `&amp;` ⇒ 浏览器打开后评论页读不到 item_id ⇒「加载不了」。
+            //   Leaflow 对每个属性做 decodeHtmlEntities ⇒ 这里照搬（count/onpress/onclick/ident 都解码）⭐⭐⭐
+            values[name] = LegadoImgTagParser.decodeHtmlEntities(ns.substring(with: value))
         }
         let count = (values["count"] ?? "").trimmingCharacters(in: .whitespaces)
         guard !count.isEmpty, count != "0" else { return nil }
