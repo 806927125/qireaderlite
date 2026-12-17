@@ -472,6 +472,7 @@ declare -a GATES=(
   #   起点 ywkey/ywguid 是会话 cookie ⇒ HTTPCookieStorage 只存内存 ⇒ 重启即失
   #   ⇒ 每次写罐后整罐序列化落盘（persist）+ 启动回灌（restore）⇒ 门禁 + 变异一起钉住 ⭐⭐⭐
   "cookie-jar-persistence:test/cookie-jar-persistence.test.js"
+  "cookie-pin-csrf:test/cookie-pin-csrf.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

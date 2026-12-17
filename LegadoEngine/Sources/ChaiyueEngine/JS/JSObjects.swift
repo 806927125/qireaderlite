@@ -333,7 +333,7 @@ final class JSCookie: NSObject, JSCookieExports {
     func getCookie(_ url: String) -> String { store.getCookie(url: url) }
     func getKey(_ url: String, _ key: String) -> String { store.getKey(url: url, key: key) }
     func setCookie(_ url: String, _ cookie: JSValue) { store.setCookie(url: url, cookie: JSRuntime.stringArgument(cookie) ?? "") }
-    func replaceCookie(_ url: String, _ cookie: JSValue) { store.replaceCookie(url: url, cookie: JSRuntime.stringArgument(cookie) ?? "") }
+    func replaceCookie(_ url: String, _ cookie: JSValue) { store.replaceCookieBySource(url: url, cookie: JSRuntime.stringArgument(cookie) ?? "") }
     func removeCookie(_ url: String) { store.removeCookie(url: url) }
     func getCookieNoSession(_ url: String) -> String { store.getCookie(url: url) }
 }

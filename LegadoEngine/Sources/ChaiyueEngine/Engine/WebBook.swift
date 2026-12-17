@@ -157,7 +157,9 @@ public final class WebBook: Sendable {
     public func exploreKinds(refresh: Bool = false) async throws -> [ExploreKind] {
         guard let exploreUrl = source.exploreUrl, !exploreUrl.isBlank else { return [] }
         let cacheKey = "exploreKinds_" + Hex.encode(Digests.digest("MD5", Data((source.bookSourceUrl + exploreUrl).utf8)) ?? Data())
-        let stamp = environment.loginStamp(source.bookSourceUrl) + "\u{2}"
+        // ⭐⭐⭐ stamp 带版本盐（2026-12-17 cookie 钉住修复）：升级后强制重跑一次发现页 JS ⇒
+        //   站方 `cookie.setCookie` 重新种下并钉住配套 cookie ⇒ 修复旧版被宿主快照污染的罐 ⭐⭐⭐
+        let stamp = environment.loginStamp(source.bookSourceUrl) + "\u{2}ck2\u{2}"
         return try await run { session in
             var ruleStr = exploreUrl
             if exploreUrl.startsWith("<js>", ignoreCase: true) || exploreUrl.startsWith("@js:", ignoreCase: true) {
