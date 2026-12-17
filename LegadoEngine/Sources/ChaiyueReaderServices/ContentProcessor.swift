@@ -116,8 +116,15 @@ public struct ContentProcessor: Sendable {
             if !image.isEmpty { result.paragraphs.append(image) }
         }
         flush()
-        if let comment, let index = lastText {
-            result.extras[index, default: ParagraphExtras()].comment = comment
+        // ⭐⭐⭐ 【改造·移植 Leaflow 思路】段评标记不再因「本行没有文字段」而丢（2026-12-17「其他有段评的书源没有显示段评」）⭐⭐⭐
+        //   旧版只挂到 lastText（本行最后一个文字段）⇒ 书源把 <comment> 单独成行、或跟在整段图片后面时
+        //   lastText 为 nil ⇒ 标记被静默丢弃 ⇒ 气泡/段评标识根本不画。Leaflow 在渲染期按占位符把评论挂回所在段，
+        //   不依赖「必须有文字」。这里兜底挂到当前最后一段（含上一行的段）⇒ 单独成行的段评也能显示 ⭐⭐⭐
+        if let comment {
+            let index = lastText ?? (result.paragraphs.isEmpty ? nil : result.paragraphs.count - 1)
+            if let index {
+                result.extras[index, default: ParagraphExtras()].comment = comment
+            }
         }
     }
 

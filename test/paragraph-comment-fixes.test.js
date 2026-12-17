@@ -134,7 +134,8 @@ console.log('\n── ⑤ 地址归一：剥 ,{选项} + 百分号编码兜底 �
      '⑤ ⭐⭐⭐ 剥掉 Legado 的 ,{选项}（WKWebView 会把它当地址的一部分）');
   ok(/if URL\(string: address\) == nil \{\s*\n\s*address = address\.addingPercentEncoding\(withAllowedCharacters: \.urlQueryAllowed\) \?\? address/.test(platform),
      '⑤ ⭐⭐⭐ URL(string:) 失败 ⇒ 百分号编码兜底（中文/空格不再白屏）');
-  ok(/BrowserRequest\(url: Self\.loadableURL\(url\)/.test(platform),
+  ok(/let address = Self\.loadableURL\(url\)/.test(platform)
+     && /BrowserRequest\(url: address,/.test(platform),
      '⑤ ⭐⭐⭐ makeRequest 用归一后的地址（cookie push/pull 也用它）');
   const mNoStrip = platform.replace('address = String(address[..<option.lowerBound])', '');
   ok(!/address = String\(address\[..<option\.lowerBound\]\)/.test(mNoStrip),
@@ -199,7 +200,7 @@ console.log('\n── ⑧ 浏览器导航头净化（nove 段评能点开但是�
      '⑧ ⭐⭐⭐ 剥掉 X-Requested-With（站方对 XHR 头回 JSON 壳页）+ timeout/version/X-device/X-User-Agent 控制键');
   ok(/headers\.filter \{ !drop\.contains\(\$0\.key\.lowercased\(\)\) \}/.test(platform),
      '⑧ ⭐⭐ 大小写不敏感过滤（书源头大小写不定）');
-  ok(/headers: Self\.browserHeaders\(headers\)/.test(platform),
+  ok(/var navHeaders = Self\.browserHeaders\(headers\)/.test(platform),
      '⑧ ⭐⭐⭐ makeRequest 用净化后的头（浮层与完整浏览器都经它）');
   // 行为模拟：NovelHub 源级 header 的真实键集 ⇒ 净化后只剩登录/浏览器头
   const src = {
@@ -213,12 +214,44 @@ console.log('\n── ⑧ 浏览器导航头净化（nove 段评能点开但是�
      '⑧ ⭐⭐⭐ NovelHub 真实头：XHR/控制键被剥掉（不再触发 JSON 壳页）');
   ok(out.Authorization === 'Bearer tk' && out.Cookie === 'a=1' && out.Referer === 'https://x/' && out['User-Agent'] === 'UA',
      '⑧ ⭐⭐⭐ Authorization/Cookie/Referer/User-Agent 保留（qimo 登录头不受影响）');
-  const mNo = platform.replace('headers: Self.browserHeaders(headers)', 'headers: headers');
-  ok(!/headers: Self\.browserHeaders\(headers\)/.test(mNo),
+  const mNo = platform.replace('var navHeaders = Self.browserHeaders(headers)', 'var navHeaders = headers');
+  ok(!/var navHeaders = Self\.browserHeaders\(headers\)/.test(mNo),
      '⑧ 变异：不净化直接塞头 ⇒ 会被那条抓住');
   const mNoXHR = platform.replace('"x-requested-with", ', '');
   ok(!/"x-requested-with", /.test(mNoXHR),
      '⑧ 变异：漏剥 X-Requested-With ⇒ 会被那条抓住');
+}
+
+console.log('\n── ⑨ 移植 Leaflow：首次导航带引擎 Cookie + 段评标记不丢 ──');
+{
+  const processor = read('LegadoEngine/Sources/ChaiyueReaderServices/ContentProcessor.swift');
+  ok(/let engineCookie = environment\.cookies\.getCookie\(url: address\)/.test(platform)
+     && /navHeaders\["Cookie"\] = Self\.mergeCookie\(navHeaders\["Cookie"\], engineCookie\)/.test(platform),
+     '⑨ ⭐⭐⭐ 首次导航把引擎 cookie jar 的 Cookie 合并进请求头（Leaflow：直接在 URLRequest 上设 Cookie，不依赖 WK 罐时序）');
+  ok(/static func mergeCookie\(_ a: String\?, _ b: String\) -> String/.test(platform)
+     && /seen\.insert\(name\)\.inserted/.test(platform),
+     '⑨ ⭐⭐ mergeCookie 同名去重（先出现的为准）');
+  const mNoCookie = platform.replace('navHeaders["Cookie"] = Self.mergeCookie(navHeaders["Cookie"], engineCookie)', '');
+  ok(!/navHeaders\["Cookie"\] = Self\.mergeCookie/.test(mNoCookie),
+     '⑨ 变异：首帧不带 Cookie ⇒ 会被那条抓住');
+  // 行为模拟：mergeCookie 同名去重、跨段合并
+  const merge = (a, b) => {
+    const seen = new Set(); const pairs = [];
+    for (const chunk of [a || '', b]) for (const p of chunk.split(';')) {
+      const t = p.trim(); const name = t.split('=', 1)[0];
+      if (name && !seen.has(name)) { seen.add(name); pairs.push(t); }
+    }
+    return pairs.join('; ');
+  };
+  ok(merge('a=1; b=2', 'b=9; c=3') === 'a=1; b=2; c=3',
+     '⑨ ⭐⭐⭐ 合并去重：已有 b=2 不被 jar 的 b=9 顶掉，新增 c=3');
+  ok(merge('', 'PHPSESSID=xyz') === 'PHPSESSID=xyz',
+     '⑨ ⭐⭐ 头里没 Cookie ⇒ 直接用 jar 的会话 cookie（评论页首帧带登录态）');
+  ok(/let index = lastText \?\? \(result\.paragraphs\.isEmpty \? nil : result\.paragraphs\.count - 1\)/.test(processor),
+     '⑨ ⭐⭐⭐ 段评标记兜底挂到最后一段（单独成行/跟图片后的 <comment> 不再被丢）');
+  const mNoFallback = processor.replace('let index = lastText ?? (result.paragraphs.isEmpty ? nil : result.paragraphs.count - 1)', 'let index = lastText');
+  ok(!/lastText \?\? \(result\.paragraphs\.isEmpty/.test(mNoFallback),
+     '⑨ 变异：只挂 lastText（旧丢标记行为）⇒ 会被那条抓住');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

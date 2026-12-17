@@ -178,8 +178,33 @@ public final class PlatformSourceUI: SourceUIDelegate, @unchecked Sendable {
         //   ① 书源地址常带 Legado 的 `,{选项}` ⇒ WKWebView 会把选项当地址的一部分 ⇒ 404/打不开 ⭐⭐⭐
         //   ② 地址里有中文/空格等未转义字符 ⇒ URL(string:) 直接 nil ⇒ 弹窗白屏 ⭐⭐⭐
         //   ⇒ 先剥选项、再做百分号编码兜底 ⇒ cookie 同步（push/pull）也用这个干净地址 ⭐⭐⭐
-        BrowserRequest(url: Self.loadableURL(url), title: title, html: html, js: js, sourceKey: sourceKey, style: style,
-                       waitsForResult: waits, userAgent: environment.webViewUserAgent, headers: Self.browserHeaders(headers))
+        let address = Self.loadableURL(url)
+        // ⭐⭐⭐ 【改造·移植 Leaflow】首次导航直接把引擎 Cookie 写进请求头（2026-12-17「nove 段评还是加载不出来」）⭐⭐⭐
+        //   Leaflow 的 InteractiveBrowserWebView：「关键：直接在 URLRequest 上设置 Cookie 头，并在 cookieStore 写完后再 load」。
+        //   旧版只靠 CookieSync.push 往 WK cookie 罐写——setCookie 是异步的，WKWebView 首帧请求可能赶在写入生效前发出
+        //   ⇒ 评论页（fanqie_comment/get_para_review）拿不到站方会话 cookie ⇒ 页面骨架在、评论数据加载不出。
+        //   这里把引擎 cookie jar 里该地址的 Cookie 直接合并进首次 URLRequest 头 ⇒ 首帧就带登录态，不依赖罐的时序 ⭐⭐⭐
+        var navHeaders = Self.browserHeaders(headers)
+        let engineCookie = environment.cookies.getCookie(url: address)
+        if !engineCookie.isEmpty {
+            navHeaders["Cookie"] = Self.mergeCookie(navHeaders["Cookie"], engineCookie)
+        }
+        return BrowserRequest(url: address, title: title, html: html, js: js, sourceKey: sourceKey, style: style,
+                              waitsForResult: waits, userAgent: environment.webViewUserAgent, headers: navHeaders)
+    }
+
+    /// 【改造·移植 Leaflow】合并两段 Cookie 头（同名以先出现的为准，去重；对应 CookiePersistenceService.mergeCookieStrings）
+    static func mergeCookie(_ a: String?, _ b: String) -> String {
+        var seen: Set<String> = []
+        var pairs: [String] = []
+        for chunk in [a ?? "", b] {
+            for pair in chunk.split(separator: ";") {
+                let trimmed = pair.trimmingCharacters(in: .whitespaces)
+                guard let name = trimmed.split(separator: "=", maxSplits: 1).first.map(String.init), !name.isEmpty else { continue }
+                if seen.insert(name).inserted { pairs.append(trimmed) }
+            }
+        }
+        return pairs.joined(separator: "; ")
     }
 
     /// ⭐⭐⭐ **【改造】浏览器导航头净化**（2026-12-17 真机「nove 段评能点开但是加载不了」）⭐⭐⭐
