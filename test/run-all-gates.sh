@@ -477,6 +477,10 @@ declare -a GATES=(
   #   ⇒ 明文/双密文就地归一；readSlot 透传密文给引擎；writeSlot 先解再写穿；
   #   ⇒ loginInfo(for:) 解密后解析；setLoginInfoValue 加密落盘（正则钉 + 变异8全红）⭐⭐⭐
   "login-info-cipher-form:test/login-info-cipher-form.test.js"
+  # ⭐⭐⭐⭐⭐ **进源上锁（app 锁）**（2026-12-17 build907 用户：「我想要进源上锁，app锁」）⭐⭐⭐⭐⭐
+  #   ⇒ 发现页点书源卡片 ⇒ 锁门（SourceEntryLockView）⇒ 应用锁开着先过 Face ID/Touch ID/密码；
+  #   ⇒ 没过验证 ExploreView 不实例化；zoom/cardAppear 原样；退后台重新上锁（正则钉 + 变异11全红）⭐⭐⭐
+  "source-entry-lock:test/source-entry-lock.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

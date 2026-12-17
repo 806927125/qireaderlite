@@ -137,9 +137,11 @@ struct DiscoverView: View {
 
     /// ⭐⭐⭐ 进入书源榜单的**放大转场**（卡片自己放大成页面，2026-12-06 用户：「多加一些动画效果」）⭐⭐⭐
     ///   ⚠️ 强度「明显」：用 iOS 18+ 的 navigationTransition(.zoom) ⇒ 卡片原位放大成榜单页
+    /// ⭐⭐⭐ 2026-12-17 用户：「我想要进源上锁，app锁」⇒ 目的地包一层**进源锁门**（SourceEntryLockView）
+    ///   ⇒ 卡片放大成的是这层门（锁面板 / 榜单）⇒ zoom 转场链原样保留 ⭐⭐⭐
     @ViewBuilder
     private func zoomDestination(_ s: BookSource) -> some View {
-        ExploreView(source: s)
+        SourceEntryLockView(s: s)
             .navigationTransition(.zoom(sourceID: s.id, in: zoomNS))
     }
 
@@ -368,6 +370,89 @@ struct DiscoverView: View {
 
     private func hostOf(_ s: BookSource) -> String {
         URL(string: s.bookSourceUrl)?.host ?? s.bookSourceUrl
+    }
+}
+
+/// ⭐⭐⭐⭐⭐ **进源锁门**（2026-12-17 用户：「我想要进源上锁，app锁」）⭐⭐⭐⭐⭐
+///
+/// 规则：
+///   ① 应用锁开着（AppLockController.enabled）⇒ 从发现页点书源卡片进来，先过
+///     **Face ID / Touch ID / 锁屏密码**（AppLockController.authenticate，与 App 锁同一条系统降级链）⭐⭐⭐
+///   ② 应用锁没开 ⇒ 直接进榜单，行为与原来完全一致（不加新开关，就认应用锁那一个）⭐⭐⭐
+///   ③ 验证没过 ⇒ ExploreView **根本不渲染**（不实例化 ⇒ 不发请求、榜单内容一帧都不露）⭐⭐⭐
+///   ④ 返回发现页再进来 ⇒ 重新验证（视图销毁 ⇒ @State 归零，同私密书架）；
+///     进书页详情再返回 ⇒ **不**重复弹（push 盖上来不算离开）；
+///     真退后台（lock.locked = true）⇒ 重新上锁，回前台解完 App 锁还要再过这道门 ⭐⭐⭐
+///   ⚠️ 不在 onDisappear 里重置：NavigationStack push 详情也会触发 onDisappear，
+///     在那儿重置会导致「看一本书返回就要再扫一次脸」⭐⭐⭐
+private struct SourceEntryLockView: View {
+    let s: BookSource
+    @ObservedObject private var lock = AppLockController.shared
+    @State private var unlocked = false
+    @State private var verifying = false
+    @State private var failed = false
+
+    var body: some View {
+        ZStack {
+            PageBackdrop()
+            if !lock.enabled || unlocked {
+                ExploreView(source: s)
+            } else {
+                lockPanel
+            }
+        }
+        // ⭐⭐⭐ 真退后台才重新上锁（App 锁自己也会盖锁屏；这道门跟着一起锁）⭐⭐⭐
+        .onChange(of: lock.locked) { _, locked in
+            if locked { unlocked = false; failed = false }
+        }
+    }
+
+    // MARK: - 验证门（照私密书架那套面板）
+
+    private var lockPanel: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 40))
+                .foregroundStyle(Terminal.cyan)
+            Text("书源已上锁")
+                .font(.system(size: 18, weight: .bold, design: .serif))
+                .foregroundStyle(Terminal.ink)
+            Text(failed
+                 ? "验证没过（设备没设锁屏密码的话，先去系统设置设一个）"
+                 : "验证 \(lock.biometryName) 后进入「\(s.bookSourceName)」")
+                .font(.system(size: 13))
+                .foregroundStyle(Terminal.dim)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+            if verifying {
+                ProgressView()
+            } else {
+                Button {
+                    Task { await verify() }
+                } label: {
+                    Label(failed ? "重试验证" : "立即验证", systemImage: "faceid")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Terminal.bg)
+                        .padding(.horizontal, 26)
+                        .padding(.vertical, 11)
+                        .terminalGradientButton()
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // ⭐⭐⭐ 一进这页就自动弹系统验证（不用先点一下按钮）⭐⭐⭐
+        .task { await verify() }
+    }
+
+    private func verify() async {
+        guard !unlocked, !verifying else { return }
+        verifying = true
+        defer { verifying = false }
+        let ok = await lock.authenticate(reason: "进入书源「\(s.bookSourceName)」")
+        unlocked = ok
+        failed = !ok
     }
 }
 
