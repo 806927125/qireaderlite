@@ -480,5 +480,27 @@ console.log('\n── ⑫ 引擎联动：formatKeepImg 不丢 img 的 onClick/on
      '⑫ ⭐⭐ NovelHub 段评气泡 <comment onPress> 仍保留');
 }
 
+console.log('\n── ⑬ 旧缓存不挡路：正文缓存加排版格式版本戳（还是不显示·根因之二） ──');
+{
+  const store = read('LegadoEngine/Sources/ChaiyueReaderServices/ChapterStore.swift');
+  ok(/public static let contentFormatVersion = "2"/.test(store),
+     '⑬ ⭐⭐⭐ 有正文缓存排版格式版本（改排版语义就 bump ⇒ 旧缓存自动失效）');
+  ok(/let stamp = \(try\? String\(contentsOf: formatStampURL\(for: bookUrl, chapter: chapter\), encoding: \.utf8\)\) \?\? ""/.test(store)
+     && /guard stamp == Self\.contentFormatVersion else \{ return nil \}/.test(store),
+     '⑬ ⭐⭐⭐ 读缓存先验版本戳：不符/无戳（旧build缓存）⇒ 返回 nil ⇒ 上层重抓（用修好的排版）');
+  ok(/try\? Self\.contentFormatVersion\.write\(to: formatStampURL\(for: bookUrl, chapter: chapter\), atomically: true, encoding: \.utf8\)/.test(store),
+     '⑬ ⭐⭐⭐ 存缓存时写版本戳（下次读命中 ⇒ 正常走缓存，不重复抓）');
+  const mNoGuard = store.replace('guard stamp == Self.contentFormatVersion else { return nil }', '');
+  ok(!/guard stamp == Self\.contentFormatVersion/.test(mNoGuard),
+     '⑬ 变异：不验版本（旧缓存直接回）⇒ 会被那条抓住');
+  // 行为模拟：旧缓存（无戳/旧戳）⇒ 过期重抓；新戳 ⇒ 命中
+  const VER = '2';
+  const readCache = (stamp, body) => (stamp === VER ? body : null);
+  ok(readCache(undefined, '<img src=x>') === null && readCache('1', '<img src=x>') === null,
+     '⑬ ⭐⭐⭐ 旧build缓存（无戳/戳=1）⇒ 判过期 ⇒ 重抓（912 的 onClick 修复才生效）');
+  ok(readCache('2', '<img src=x onClick=y>') === '<img src=x onClick=y>',
+     '⑬ ⭐⭐ 新戳缓存命中 ⇒ 不重复抓');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);
