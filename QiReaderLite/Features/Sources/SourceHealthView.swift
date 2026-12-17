@@ -16,15 +16,16 @@ struct SourceHealthView: View {
 
     /// 排序：失效的排最前（要处理）→ 没测过的 → 健康的按延迟升序
     private var ordered: [BookSource] {
-        sources.sorted { a, b in
-            func rank(_ s: BookSource) -> (Int, Int) {
-                let r = health.records[s.bookSourceUrl]
-                if health.isDead(s.bookSourceUrl) { return (0, -(r?.failStreak ?? 0)) }
-                guard let r else { return (1, 0) }
-                return (2, r.latencyMs ?? 999_999)
-            }
-            return rank(a) < rank(b)
-        }
+        sources.sorted { rank($0) < rank($1) }
+    }
+
+    /// ⚠️ 排序键必须是**方法**不能是排序闭包里的嵌套 func：
+    ///   嵌套 func 不继承 View 的 MainActor 隔离 ⇒ 读 health.records 编译报错（build899 教训）
+    private func rank(_ s: BookSource) -> (Int, Int) {
+        let r = health.records[s.bookSourceUrl]
+        if health.isDead(s.bookSourceUrl) { return (0, -(r?.failStreak ?? 0)) }
+        guard let r else { return (1, 0) }
+        return (2, r.latencyMs ?? 999_999)
     }
 
     private var deadCount: Int { sources.filter { health.isDead($0.bookSourceUrl) }.count }

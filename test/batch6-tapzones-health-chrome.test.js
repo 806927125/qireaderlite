@@ -126,6 +126,14 @@ console.log('\n── ② 书源健康看板：档案 + 失效判定 + 3 并发 
      '② ⭐⭐⭐ 红=失效 / 黄=没测过 / 绿=正常');
   ok(/if health\.isDead\(s\.bookSourceUrl\) \{ return \(0,/.test(healthView),
      '② ⭐⭐ 失效源排最前（要处理的先看到）');
+  ok(/private func rank\(_ s: BookSource\) -> \(Int, Int\)/.test(healthView)
+     && !/sources\.sorted \{ a, b in\s*func rank/.test(healthView),
+     '② ⭐⭐⭐ 排序键是 View 方法（嵌套 func 不继承 MainActor 隔离 ⇒ 编译报错，build899 教训）');
+  const mNestedRank = healthView
+    .split('sources.sorted { rank($0) < rank($1) }')
+    .join('sources.sorted { a, b in\n            func rank(_ s: BookSource) -> (Int, Int) { (0, 0) }\n            return rank(a) < rank(b)\n        }');
+  ok(!/sources\.sorted \{ a, b in\s*func rank/.test(mNestedRank) === false,
+     '② 变异：排序键退回嵌套 func ⇒ 会被上面那条抓住（macOS 编译直接红）');
   ok(healthView.includes('立即检测') && healthView.includes('停止')
      && healthView.includes('搜索跳过失效源') && healthView.includes('连续失败自动禁用'),
      '② ⭐⭐ 看板四件控件齐全：立即检测/停止 + 两个开关');
