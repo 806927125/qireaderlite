@@ -21,6 +21,9 @@ public struct BrowserRequest: Sendable, Equatable {
     /// 书源在等待页面关闭后的结果（startBrowserAwait），界面需要提供明确的完成操作
     public var waitsForResult: Bool
     public var userAgent: String
+    /// ⭐⭐⭐ **【改造】书源请求头（含登录头）**（2026-12-17 段评「弹窗加载不了」）⭐⭐⭐
+    ///   界面层把它放进首次加载的 URLRequest（评论页要 Authorization 这类书源头）⭐⭐⭐
+    public var headers: [String: String] = [:]
 }
 
 /// 需要用户参与的交互，由界面层实现。回调必须且只调用一次
@@ -96,13 +99,20 @@ public final class PlatformSourceUI: SourceUIDelegate, @unchecked Sendable {
     }
 
     public func startBrowser(url: String, title: String, html: String?, sourceKey: String) {
-        let request = makeRequest(url: url, title: title, html: html, js: nil, sourceKey: sourceKey, style: .page, waits: false)
+        startBrowser(url: url, title: title, html: html, sourceKey: sourceKey, headers: [:])
+    }
+
+    /// ⭐⭐⭐ **【改造】带书源请求头**（2026-12-17 段评「弹窗加载不了」）⭐⭐⭐
+    public func startBrowser(url: String, title: String, html: String?, sourceKey: String, headers: [String: String]) {
+        let request = makeRequest(url: url, title: title, html: html, js: nil, sourceKey: sourceKey, style: .page, waits: false,
+                                  headers: headers)
         Task { @MainActor in present(request) { _ in } }
     }
 
     public func showBrowser(_ sheet: BrowserSheet) {
         let request = makeRequest(url: sheet.url, title: sheet.title ?? "", html: sheet.html, js: sheet.js,
-                                  sourceKey: sheet.sourceKey, style: .sheet(optionsJSON: sheet.optionsJSON), waits: false)
+                                  sourceKey: sheet.sourceKey, style: .sheet(optionsJSON: sheet.optionsJSON), waits: false,
+                                  headers: sheet.headers)
         Task { @MainActor in present(request) { _ in } }
     }
 
@@ -163,9 +173,25 @@ public final class PlatformSourceUI: SourceUIDelegate, @unchecked Sendable {
     // MARK: - 内部
 
     private func makeRequest(url: String, title: String, html: String?, js: String?, sourceKey: String,
-                             style: BrowserRequest.Style, waits: Bool) -> BrowserRequest {
-        BrowserRequest(url: url, title: title, html: html, js: js, sourceKey: sourceKey, style: style,
-                       waitsForResult: waits, userAgent: environment.webViewUserAgent)
+                             style: BrowserRequest.Style, waits: Bool, headers: [String: String] = [:]) -> BrowserRequest {
+        // ⭐⭐⭐ **【改造】地址先归一**（2026-12-17 段评「弹窗加载不了」）⭐⭐⭐
+        //   ① 书源地址常带 Legado 的 `,{选项}` ⇒ WKWebView 会把选项当地址的一部分 ⇒ 404/打不开 ⭐⭐⭐
+        //   ② 地址里有中文/空格等未转义字符 ⇒ URL(string:) 直接 nil ⇒ 弹窗白屏 ⭐⭐⭐
+        //   ⇒ 先剥选项、再做百分号编码兜底 ⇒ cookie 同步（push/pull）也用这个干净地址 ⭐⭐⭐
+        BrowserRequest(url: Self.loadableURL(url), title: title, html: html, js: js, sourceKey: sourceKey, style: style,
+                       waitsForResult: waits, userAgent: environment.webViewUserAgent, headers: headers)
+    }
+
+    /// 【改造】浏览器可加载的地址：剥 `,{选项}` + 百分号编码兜底（见 makeRequest 注释）
+    static func loadableURL(_ url: String) -> String {
+        var address = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let option = address.range(of: #",\s*\{"#, options: .regularExpression) {
+            address = String(address[..<option.lowerBound])
+        }
+        if URL(string: address) == nil {
+            address = address.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? address
+        }
+        return address
     }
 
     /// 打开前写入引擎 Cookie，关闭后把页面里的 Cookie（如登录态）合并回引擎

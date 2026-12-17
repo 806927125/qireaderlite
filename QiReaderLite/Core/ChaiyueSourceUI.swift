@@ -43,12 +43,14 @@ final class BrowserPresenter: ObservableObject {
     @Published var readerPresented = false
 
     /// ⭐⭐⭐ 呈现一个浏览器页面；关闭时把 (html, url, cookie) 交回去 ⭐⭐⭐
+    ///   ⭐⭐⭐ 2026-12-17 段评「弹窗加载不了」⇒ 多了 headers（书源请求头，含登录头；默认空 ⇒ 旧调用点不断）⭐⭐⭐
     func present(url: String, title: String,
+                 headers: [String: String] = [:],
                  onFinish: @escaping (String, String, String) -> Void,
                  onCookieObserved: @escaping (String) -> Void = { _ in }) {
         // ⚠️ **阅读器在场 ⇒ 由阅读器承载**（否则会被阅读器盖住 ⇒ 看不见）⭐⭐⭐
         item = BrowserItem(url: url, title: title, onReader: readerPresented,
-                           onFinish: onFinish, onCookieObserved: onCookieObserved)
+                           headers: headers, onFinish: onFinish, onCookieObserved: onCookieObserved)
     }
 
     /// ⭐⭐⭐ **阅读器消失时**（用户直接关阅读器，浏览器还开着）⇒ 把浏览器收掉并**回调 nil** ⭐⭐⭐
@@ -69,6 +71,8 @@ struct BrowserItem: Identifiable {
     ///   · `true`  ⇒ 阅读器在场 ⇒ 由**阅读器那层**的 `.sheet` 呈现（浮在阅读器之上）⭐⭐⭐
     ///   · `false` ⇒ 没有阅读器 ⇒ 由 **App 根 View** 的 `.sheet` 呈现（详情页/书架等场景）⭐⭐⭐
     let onReader: Bool
+    /// ⭐⭐⭐ **书源请求头（含登录头）**（2026-12-17 段评「弹窗加载不了」）⇒ 首次加载带进 URLRequest ⭐⭐⭐
+    let headers: [String: String]
     /// 关闭时回传：页面 HTML / 当前 URL / cookie 串
     let onFinish: (String, String, String) -> Void
     /// ⭐⭐⭐ **每观察到一次 Cookie 变化就回传 Cookie 头**（2026-12-11 · 照抄 Leaflow）⭐⭐⭐
@@ -139,7 +143,7 @@ final class ChaiyueInteractionPresenter: NSObject, LegadoEngineHost.InteractionP
         let environment = ChaiyueRuntime.environment
         Task { @MainActor in
             await ChaiyueBrowserOverlayBridge.prepareCookies(url: request.url, environment: environment)
-            BrowserPresenter.shared.present(url: request.url, title: request.title, onFinish: { html, url, _ in
+            BrowserPresenter.shared.present(url: request.url, title: request.title, headers: request.headers, onFinish: { html, url, _ in
                 Task { @MainActor in
                     await ChaiyueBrowserOverlayBridge.collectCookies(url: url.isEmpty ? request.url : url,
                                                             environment: environment,

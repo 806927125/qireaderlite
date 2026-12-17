@@ -481,6 +481,10 @@ declare -a GATES=(
   #   ⇒ 发现页点书源卡片 ⇒ 锁门（SourceEntryLockView）⇒ 应用锁开着先过 Face ID/Touch ID/密码；
   #   ⇒ 没过验证 ExploreView 不实例化；zoom/cardAppear 原样；退后台重新上锁（正则钉 + 变异11全红）⭐⭐⭐
   "source-entry-lock:test/source-entry-lock.test.js"
+  # ⭐⭐⭐⭐⭐ **段评三症修复**（2026-12-17 build908 用户：「点了没反应 / 弹窗加载不了 / 标识都没有」）⭐⭐⭐⭐⭐
+  #   ⇒ 气泡认 onClick、img 的 onClick 属性合成点按脚本；浏览器首次加载带书源登录头（浮层+完整两条链）；
+  #   ⇒ 地址剥 ,{选项} + 百分号编码兜底（正则钉 + 行为模拟 + 变异9全红）⭐⭐⭐
+  "paragraph-comment-fixes:test/paragraph-comment-fixes.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

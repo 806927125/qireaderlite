@@ -32,14 +32,20 @@ public struct BrowserSheet: Sendable {
     /// 书源传入的浮层配置 JSON（高度比例、圆角等）
     public var optionsJSON: String?
     public var sourceKey: String
+    /// ⭐⭐⭐ **【改造】书源请求头（含登录头）**（2026-12-17 用户：「段评弹窗出来但是加载不了」）⭐⭐⭐
+    ///   起点系（qimo 等）的评论页要 Authorization Bearer Token ⇒ WKWebView 不带书源头 ⇒
+    ///   页面打开却是空的/跳登录 ⇒ 现在把 headerMap 一路带到首次加载的 URLRequest ⭐⭐⭐
+    public var headers: [String: String]
 
-    public init(url: String, title: String?, html: String?, js: String?, optionsJSON: String?, sourceKey: String) {
+    public init(url: String, title: String?, html: String?, js: String?, optionsJSON: String?, sourceKey: String,
+                headers: [String: String] = [:]) {
         self.url = url
         self.title = title
         self.html = html
         self.js = js
         self.optionsJSON = optionsJSON
         self.sourceKey = sourceKey
+        self.headers = headers
     }
 }
 
@@ -57,6 +63,9 @@ public struct BrowserResult: Sendable {
 public protocol SourceUIDelegate: AnyObject, Sendable {
     func renderWebView(_ request: WebViewRequest) throws -> String
     func startBrowser(url: String, title: String, html: String?, sourceKey: String)
+    /// ⭐⭐⭐ **【改造】带书源请求头的 startBrowser**（2026-12-17 段评「弹窗加载不了」）⭐⭐⭐
+    ///   默认实现转发到无头版 ⇒ 旧实现（HeadlessSourceUI 等）不用改 ⭐⭐⭐
+    func startBrowser(url: String, title: String, html: String?, sourceKey: String, headers: [String: String])
     func startBrowserAwait(url: String, title: String, html: String?, sourceKey: String) throws -> BrowserResult
     func showBrowser(_ sheet: BrowserSheet)
     func verificationCode(imageURL: String, sourceKey: String) throws -> String
@@ -73,6 +82,10 @@ public extension SourceUIDelegate {
     func copyText(_ text: String) {}
     func openURL(_ url: String, mimeType: String?, sourceKey: String) {}
     func openVideoPlayer(url: String, title: String?, floating: Bool, sourceKey: String) {}
+    /// 【改造】带头版默认转发无头版（旧实现不受影响）
+    func startBrowser(url: String, title: String, html: String?, sourceKey: String, headers: [String: String]) {
+        startBrowser(url: url, title: title, html: html, sourceKey: sourceKey)
+    }
 }
 
 /// 书源发出的通知（刷新发现页、跳转搜索、打开登录页等）

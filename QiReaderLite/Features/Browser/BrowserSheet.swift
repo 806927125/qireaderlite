@@ -29,6 +29,9 @@ struct BrowserSheet: View {
     ///   ⇒ 以前只有「关闭时」才交 ⇒ 登录面板**看不到**浏览器里到底拿到了什么 ⭐⭐⭐
     ///   ⇒ 现在：**每加载完一页就报一次** ⇒ 登录面板能实时显示「浏览器里观察到的 Cookie」⭐⭐⭐
     var onCookieObserved: (String) -> Void = { _ in }
+    /// ⭐⭐⭐ **书源请求头（含登录头）**（2026-12-17 用户：「段评有些书源点开弹窗出来但是加载不了」）⭐⭐⭐
+    ///   起点系（qimo 等）评论页要 Authorization Bearer Token ⇒ 首次加载带进 URLRequest ⭐⭐⭐
+    var headers: [String: String] = [:]
 
     @Environment(\.dismiss) private var dismiss
     @State private var webView: WKWebView?
@@ -55,6 +58,7 @@ struct BrowserSheet: View {
                 Divider()
                 BrowserWebView(url: url,
                                webView: $webView,
+                               headers: headers,
                                onNav: { back, fwd in canGoBack = back; canGoForward = fwd },
                                onLoaded: { refreshCookies() })
             }
@@ -249,6 +253,8 @@ struct BrowserSheet: View {
 private struct BrowserWebView: UIViewRepresentable {
     let url: String
     @Binding var webView: WKWebView?
+    /// ⭐⭐⭐ 书源请求头（含登录头）⇒ 首次加载带上（2026-12-17 段评「弹窗加载不了」）⭐⭐⭐
+    var headers: [String: String] = [:]
     var onNav: (Bool, Bool) -> Void
     /// ⭐ 每加载完一页（登录跳转回来也算）⇒ 让外面数一次 cookie
     var onLoaded: () -> Void = {}
@@ -262,7 +268,12 @@ private struct BrowserWebView: UIViewRepresentable {
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator
         webView = wv
-        if let u = URL(string: url) { wv.load(URLRequest(url: u)) }
+        if let u = URL(string: url) {
+            // ⭐⭐⭐ 首次请求带书源头（Authorization 这类登录头）；后续跳转靠共享 cookie 罐 ⭐⭐⭐
+            var req = URLRequest(url: u)
+            for (name, value) in headers { req.setValue(value, forHTTPHeaderField: name) }
+            wv.load(req)
+        }
         return wv
     }
 

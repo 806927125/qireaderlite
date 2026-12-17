@@ -24,6 +24,9 @@ struct DiscoverView: View {
     @State private var grid = false
     /// 置顶的书源（截图里名字后面那个 📌）
     @AppStorage("discover.pinned") private var pinnedRaw: String = ""
+    /// ⭐⭐⭐ **锁定的书源**（2026-12-17 用户：「这个锁我要自定义，可以在发现页长按源弹出的框里加，设置置顶那里」）
+    ///   ⇒ 长按卡片 →「锁定书源」⇒ 进这个源要过 Face ID/Touch ID/密码；没锁的源直接进 ⭐⭐⭐
+    @AppStorage("discover.locked") private var lockedRaw: String = ""
     /// 齿轮 / 加号 ⇒ 书源管理页（导入、启用、分组都在那儿）
     @State private var showSources = false
     /// ⭐⭐⭐ 放大转场用的命名空间（卡片 → 书源榜单，2026-12-06 用户：「多加一些动画效果」）⭐⭐⭐
@@ -50,6 +53,11 @@ struct DiscoverView: View {
 
     private var pinned: Set<String> {
         Set(pinnedRaw.split(separator: "\n").map(String.init))
+    }
+
+    /// 锁定的书源集合（长按菜单里设的；进这些源要过系统验证）
+    private var lockedSet: Set<String> {
+        Set(lockedRaw.split(separator: "\n").map(String.init))
     }
 
     /// 只列「启用 + **真的有**发现页」的源（判据同旧版：去掉空白后还剩东西才算有）
@@ -139,9 +147,10 @@ struct DiscoverView: View {
     ///   ⚠️ 强度「明显」：用 iOS 18+ 的 navigationTransition(.zoom) ⇒ 卡片原位放大成榜单页
     /// ⭐⭐⭐ 2026-12-17 用户：「我想要进源上锁，app锁」⇒ 目的地包一层**进源锁门**（SourceEntryLockView）
     ///   ⇒ 卡片放大成的是这层门（锁面板 / 榜单）⇒ zoom 转场链原样保留 ⭐⭐⭐
+    /// ⭐⭐⭐ 同日用户：「这个锁我要自定义…长按源弹出的框里加」⇒ 锁哪些源由长按菜单决定（lockedSet）⭐⭐⭐
     @ViewBuilder
     private func zoomDestination(_ s: BookSource) -> some View {
-        SourceEntryLockView(s: s)
+        SourceEntryLockView(s: s, locked: lockedSet.contains(s.bookSourceUrl))
             .navigationTransition(.zoom(sourceID: s.id, in: zoomNS))
     }
 
@@ -282,12 +291,42 @@ struct DiscoverView: View {
             Label(pin.contains(s.bookSourceUrl) ? "取消置顶" : "置顶",
                   systemImage: pin.contains(s.bookSourceUrl) ? "pin.slash" : "pin")
         }
+        // ⭐⭐⭐ **进源锁自定义**（2026-12-17 用户：「这个锁我要自定义…设置置顶那里」）⭐⭐⭐
+        //   锁定：立刻生效（上锁不需要验证）；取消锁定：先过系统验证（防止别人拿到手机直接解锁）⭐⭐⭐
+        if lockedSet.contains(s.bookSourceUrl) {
+            Button {
+                Task {
+                    let ok = await AppLockController.shared.authenticate(reason: "取消锁定「\(s.bookSourceName)」")
+                    if ok {
+                        toggleLock(s.bookSourceUrl)
+                        Toast.show("已取消锁定")
+                    } else {
+                        Toast.show("验证没过，保持锁定")
+                    }
+                }
+            } label: {
+                Label("取消锁定", systemImage: "lock.open")
+            }
+        } else {
+            Button {
+                toggleLock(s.bookSourceUrl)
+                Toast.show("已锁定，进入需验证")
+            } label: {
+                Label("锁定书源", systemImage: "lock.fill")
+            }
+        }
     }
 
     private func togglePin(_ url: String) {
         var set = pinned
         if set.contains(url) { set.remove(url) } else { set.insert(url) }
         pinnedRaw = set.sorted().joined(separator: "\n")
+    }
+
+    private func toggleLock(_ url: String) {
+        var set = lockedSet
+        if set.contains(url) { set.remove(url) } else { set.insert(url) }
+        lockedRaw = set.sorted().joined(separator: "\n")
     }
 
     // MARK: - 卡片（截图那套：彩色方图标 + 名字 + 📌 + 分组/站点行 + 箭头）
@@ -373,12 +412,12 @@ struct DiscoverView: View {
     }
 }
 
-/// ⭐⭐⭐⭐⭐ **进源锁门**（2026-12-17 用户：「我想要进源上锁，app锁」）⭐⭐⭐⭐⭐
+/// ⭐⭐⭐⭐⭐ **进源锁门**（2026-12-17 用户：「我想要进源上锁，app锁」+「这个锁我要自定义…长按源弹出的框里加」）⭐⭐⭐⭐⭐
 ///
 /// 规则：
-///   ① 应用锁开着（AppLockController.enabled）⇒ 从发现页点书源卡片进来，先过
-///     **Face ID / Touch ID / 锁屏密码**（AppLockController.authenticate，与 App 锁同一条系统降级链）⭐⭐⭐
-///   ② 应用锁没开 ⇒ 直接进榜单，行为与原来完全一致（不加新开关，就认应用锁那一个）⭐⭐⭐
+///   ① 这个源被长按菜单锁了（locked）⇒ 进来先过 **Face ID / Touch ID / 锁屏密码**
+///     （AppLockController.authenticate，与 App 锁同一条系统降级链；App 锁开关没开也能用，同私密书架）⭐⭐⭐
+///   ② 没锁的源 ⇒ 直接进榜单，行为与原来完全一致 ⭐⭐⭐
 ///   ③ 验证没过 ⇒ ExploreView **根本不渲染**（不实例化 ⇒ 不发请求、榜单内容一帧都不露）⭐⭐⭐
 ///   ④ 返回发现页再进来 ⇒ 重新验证（视图销毁 ⇒ @State 归零，同私密书架）；
 ///     进书页详情再返回 ⇒ **不**重复弹（push 盖上来不算离开）；
@@ -387,6 +426,8 @@ struct DiscoverView: View {
 ///     在那儿重置会导致「看一本书返回就要再扫一次脸」⭐⭐⭐
 private struct SourceEntryLockView: View {
     let s: BookSource
+    /// 这个源是否被锁定（发现页长按卡片 →「锁定书源」；存 discover.locked）
+    let locked: Bool
     @ObservedObject private var lock = AppLockController.shared
     @State private var unlocked = false
     @State private var verifying = false
@@ -395,7 +436,7 @@ private struct SourceEntryLockView: View {
     var body: some View {
         ZStack {
             PageBackdrop()
-            if !lock.enabled || unlocked {
+            if !locked || unlocked {
                 ExploreView(source: s)
             } else {
                 lockPanel

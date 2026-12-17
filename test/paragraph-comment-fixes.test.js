@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+/**
+ * ⭐⭐⭐⭐⭐ **门禁：段评三症修复**（2026-12-17 用户：「段评有些书源点了没反应，有些书源点开弹窗出来
+ *   但是加载不了，有些书源支持段评但是段评标识都没有」）⭐⭐⭐⭐⭐
+ *
+ * 跑法：node test/paragraph-comment-fixes.test.js
+ *
+ * 根因与修法（真源实锤：qimo 源 / dahlang / 大灰狼）：
+ *   ① **点了没反应**：qimo 的段评气泡写 `<comment count onClick="java.startBrowser(…)">`、
+ *     神评/本章说卡片写 `<img src="…" onClick="…">` ⇒ 旧版只认 onPress / 地址里的 ,{"click"/"js"}
+ *     ⇒ 气泡/卡片画得出来、点按脚本却是 nil ⇒ ReaderModel.perform 静默 return ⭐⭐⭐
+ *     ⇒ ParagraphComment.parse 认 onclick；InlineImage.source(of:) 把 onClick/onPress 属性
+ *       合成进地址选项（与 dahlang createSvg 输出同形）⇒ 走原有点按链路 ⭐⭐⭐
+ *   ② **弹窗出来加载不了**：评论页（qdgo.qimo.host/reviews 等）要 Authorization Bearer Token
+ *     这类书源登录头 ⇒ WKWebView 裸请求 ⇒ 页面空/跳登录；地址带 ,{选项}/未转义字符也会白屏 ⭐⭐⭐
+ *     ⇒ headerMap(hasLoginHeader:true) 从 JavaBridge 一路带到首次加载的 URLRequest
+ *       （浮层：BrowserSheet→BrowserRequest→WebPageModel；完整浏览器：BrowserItem→BrowserSheet→BrowserWebView）；
+ *       PlatformSourceUI.loadableURL 剥 ,{选项} + 百分号编码兜底 ⭐⭐⭐
+ *   ③ **标识都没有**：qimo 的气泡数来自 /api/summary（要 Token ⇒ build906 的两槽自愈负责）；
+ *     NovelHub 轻阅适配版在正文 JS 里主动清掉 <comment> 标记（书源行为，引擎无法恢复）⇒ 不在本门禁范围 ⭐⭐⭐
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (p) => (fs.existsSync(path.join(ROOT, p)) ? fs.readFileSync(path.join(ROOT, p), 'utf8') : '');
+
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => {
+  if (c) { pass++; console.log('  ✓', m); }
+  else { fail++; console.log('  ✗', m, extra === undefined ? '' : '→ ' + extra); }
+};
+
+const comment = read('LegadoEngine/Sources/ChaiyueModels/ParagraphComment.swift');
+const inline = read('LegadoEngine/Sources/ChaiyueModels/InlineImage.swift');
+const bridge = read('LegadoEngine/Sources/ChaiyueEngine/JS/JavaBridge.swift');
+const sourceUI = read('LegadoEngine/Sources/ChaiyueEngine/Engine/SourceUI.swift');
+const platform = read('LegadoEngine/Sources/ChaiyueEngine/Platform/PlatformSourceUI.swift');
+const presenter = read('LegadoEngine/Sources/ChaiyueReader/Shims/SourcePresenter.swift');
+const hostUI = read('QiReaderLite/Core/ChaiyueSourceUI.swift');
+const hostSheet = read('QiReaderLite/Features/Browser/BrowserSheet.swift');
+const app = read('QiReaderLite/App/QiReaderLiteApp.swift');
+const readerScreen = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderScreen.swift');
+const comicScreen = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueComicScreen.swift');
+
+console.log('\n── ① 段评气泡认 onClick（qimo：点了没反应） ──');
+{
+  ok(/\(values\["onpress"\] \?\? values\["onclick"\]\)/.test(comment),
+     '① ⭐⭐⭐ parse 先认 onPress、再认 onClick（起点系书源写的是 onClick）');
+  ok(/values\["ident"\]/.test(comment),
+     '① ⭐⭐ ident 兜底还在（没经过 paraForiOS 转换的原始标记）');
+  const mNoClick = comment.replace(' ?? values["onclick"]', '');
+  ok(!/\(values\["onpress"\] \?\? values\["onclick"\]\)/.test(mNoClick),
+     '① 变异：摘掉 onclick ⇒ 会被那条抓住');
+  // 行为模拟：用 Swift 里那条属性正则（原样抽出）跑 qimo 的真实标记
+  const attrSrc = (comment.match(/pattern: #"(\(\[A-Za-z_\][^#]+)"#/) || [])[1];
+  ok(!!attrSrc, '① 抽得到属性正则');
+  if (attrSrc) {
+    const re = new RegExp(attrSrc, 'g');
+    const tag = `<comment count="12" onClick="java.startBrowser('https://qdgo.qimo.host/reviews?bookId=1&chapterId=2&paragraphId=3','起点段评')"/>`;
+    const values = {};
+    let m;
+    while ((m = re.exec(tag))) values[m[1].toLowerCase()] = m[2] !== undefined ? m[2] : m[3];
+    ok(values.count === '12' && /^java\.startBrowser\('https:\/\/qdgo\.qimo\.host\/reviews/.test(values.onclick || ''),
+       '① ⭐⭐⭐ qimo 真实标记：count=12 且 onClick 脚本完整抽出来（含单引号参数）');
+    const tag2 = `<comment count="5" onPress="java.showReadingBrowser('u','段评')"/>`;
+    const v2 = {};
+    re.lastIndex = 0;
+    while ((m = re.exec(tag2))) v2[m[1].toLowerCase()] = m[2] !== undefined ? m[2] : m[3];
+    ok(v2.onpress === "java.showReadingBrowser('u','段评')", '① ⭐⭐ 源阅读系 onPress 不受影响');
+  }
+}
+
+console.log('\n── ② 神评/本章说卡片认 img 的 onClick 属性 ──');
+{
+  ok(/if InlineImageSource\(value\)\.action == nil, let script = tagAction\(paragraph\)/.test(inline),
+     '② ⭐⭐⭐ 地址没有点按选项时，才从 img 标签属性合成（不覆盖书源自己写的 ,{"click"/"js"}）');
+  ok(/JSONSerialization\.data\(withJSONObject: \["js": script\]\)/.test(inline)
+     && /return value \+ "," \+ json/.test(inline),
+     '② ⭐⭐⭐ 合成成 ,{"js":…}（JSON 序列化 ⇒ 脚本里的引号不会截断地址）');
+  ok(/\(\?:onClick\|onPress\)/.test(inline) && /\.caseInsensitive/.test(inline),
+     '② ⭐⭐ 属性正则认 onClick/onPress、大小写不敏感');
+  const mNoSyn = inline.replace('if InlineImageSource(value).action == nil, let script = tagAction(paragraph),', 'if false,');
+  ok(!/if InlineImageSource\(value\)\.action == nil, let script = tagAction\(paragraph\)/.test(mNoSyn),
+     '② 变异：不合成 ⇒ 会被那条抓住');
+  // 行为模拟：qimo 神评卡片（data:svg + onClick）
+  const actSrc = (inline.match(/pattern: #"(\\s\(\?:onClick\|onPress\)[^#]+)"#/) || [])[1];
+  ok(!!actSrc, '② 抽得到属性正则');
+  if (actSrc) {
+    const re = new RegExp(actSrc, 'i');
+    const tag = `<img src="data:image/svg+xml;base64,PHN2Zz4=" onClick="java.startBrowser('https://qdgo.qimo.host/reviews?bookId=1','起点段评')"/>`;
+    const m = re.exec(tag);
+    ok(m && (m[1] || m[2] || '').startsWith("java.startBrowser('https://qdgo.qimo.host/reviews"),
+       '② ⭐⭐⭐ qimo 神评卡片：onClick 脚本完整抽出来');
+  }
+}
+
+console.log('\n── ③ JavaBridge：四个浏览器入口都带书源登录头 ──');
+{
+  const n = (bridge.match(/headers: \(try\? session\.headerMap\(hasLoginHeader: true\)\) \?\? \[:\]/g) || []).length;
+  ok(n >= 4, '③ ⭐⭐⭐ startBrowser / startBrowserDp / showReadingBrowser / showBrowser 都带 headerMap（含登录头）', '实际 ' + n);
+  const mNo = bridge.replace('headers: (try? session.headerMap(hasLoginHeader: true)) ?? [:]', 'headers: [:]');
+  ok((mNo.match(/headers: \(try\? session\.headerMap\(hasLoginHeader: true\)\) \?\? \[:\]/g) || []).length === n - 1,
+     '③ 变异：摘掉一处 ⇒ 会被计数那条抓住');
+}
+
+console.log('\n── ④ 引擎链：头一路传到浮层的 URLRequest ──');
+{
+  ok(/public var headers: \[String: String\]\s*\n\s*public init\(url: String, title: String\?, html: String\?, js: String\?, optionsJSON: String\?, sourceKey: String,\s*\n\s*headers: \[String: String\] = \[:\]\)/.test(sourceUI),
+     '④ ⭐⭐⭐ BrowserSheet 带 headers（默认空 ⇒ 旧调用点不断）');
+  ok(/func startBrowser\(url: String, title: String, html: String\?, sourceKey: String, headers: \[String: String\]\)/.test(sourceUI),
+     '④ ⭐⭐⭐ SourceUIDelegate 有带头版 startBrowser（协议要求 ⇒ 动态分发到 PlatformSourceUI）');
+  ok(/func startBrowser\(url: String, title: String, html: String\?, sourceKey: String, headers: \[String: String\]\) \{\s*\n\s*startBrowser\(url: url, title: title, html: html, sourceKey: sourceKey\)/.test(sourceUI),
+     '④ ⭐⭐ 默认实现转发无头版（HeadlessSourceUI 等旧实现不用改）');
+  ok(/public var headers: \[String: String\] = \[:\]/.test(platform),
+     '④ ⭐⭐⭐ BrowserRequest 带 headers');
+  ok(/headers: sheet\.headers/.test(platform),
+     '④ ⭐⭐⭐ showBrowser 把 sheet.headers 传进请求');
+  ok(/for \(name, value\) in request\.headers \{ req\.setValue\(value, forHTTPHeaderField: name\) \}/.test(presenter),
+     '④ ⭐⭐⭐ 浮层首次加载把书源头放进 URLRequest（WebPageModel.load）');
+  const mNoHdr = presenter.replace('for (name, value) in request.headers { req.setValue(value, forHTTPHeaderField: name) }', '');
+  ok(!/for \(name, value\) in request\.headers/.test(mNoHdr),
+     '④ 变异：浮层不带头 ⇒ 会被那条抓住');
+}
+
+console.log('\n── ⑤ 地址归一：剥 ,{选项} + 百分号编码兜底 ──');
+{
+  ok(/static func loadableURL\(_ url: String\) -> String/.test(platform),
+     '⑤ ⭐⭐⭐ 有 loadableURL');
+  ok(/address\.range\(of: #",\\s\*\\\{"#, options: \.regularExpression\)/.test(platform)
+     && /address = String\(address\[..<option\.lowerBound\]\)/.test(platform),
+     '⑤ ⭐⭐⭐ 剥掉 Legado 的 ,{选项}（WKWebView 会把它当地址的一部分）');
+  ok(/if URL\(string: address\) == nil \{\s*\n\s*address = address\.addingPercentEncoding\(withAllowedCharacters: \.urlQueryAllowed\) \?\? address/.test(platform),
+     '⑤ ⭐⭐⭐ URL(string:) 失败 ⇒ 百分号编码兜底（中文/空格不再白屏）');
+  ok(/BrowserRequest\(url: Self\.loadableURL\(url\)/.test(platform),
+     '⑤ ⭐⭐⭐ makeRequest 用归一后的地址（cookie push/pull 也用它）');
+  const mNoStrip = platform.replace('address = String(address[..<option.lowerBound])', '');
+  ok(!/address = String\(address\[..<option\.lowerBound\]\)/.test(mNoStrip),
+     '⑤ 变异：不剥选项 ⇒ 会被那条抓住');
+  const mNoEnc = platform.replace('address.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)', 'address');
+  ok(!/addingPercentEncoding/.test(mNoEnc),
+     '⑤ 变异：不做编码兜底 ⇒ 会被那条抓住');
+}
+
+console.log('\n── ⑥ 宿主链：完整浏览器（java.startBrowser）也带头 ──');
+{
+  ok(/let headers: \[String: String\]/.test(hostUI),
+     '⑥ ⭐⭐⭐ BrowserItem 带 headers');
+  ok(/headers: \[String: String\] = \[:\],\s*\n\s*onFinish: @escaping \(String, String, String\) -> Void/.test(hostUI),
+     '⑥ ⭐⭐⭐ BrowserPresenter.present 带 headers（默认空 ⇒ 登录面板等旧调用点不断）');
+  ok(/BrowserPresenter\.shared\.present\(url: request\.url, title: request\.title, headers: request\.headers,/.test(hostUI),
+     '⑥ ⭐⭐⭐ 引擎浏览器请求把 headers 交给宿主浏览器');
+  ok(/var headers: \[String: String\] = \[:\]/.test(hostSheet),
+     '⑥ ⭐⭐⭐ 宿主 BrowserSheet / BrowserWebView 带 headers');
+  ok(/for \(name, value\) in headers \{ req\.setValue\(value, forHTTPHeaderField: name\) \}/.test(hostSheet),
+     '⑥ ⭐⭐⭐ 完整浏览器首次加载把书源头放进 URLRequest');
+  const points = [app, readerScreen, comicScreen].filter(f => f.includes('onCookieObserved: item.onCookieObserved, headers: item.headers')).length;
+  ok(points === 3, '⑥ ⭐⭐⭐ App 根 / 阅读器 / 漫画三个呈现点都把 headers 传进 BrowserSheet', '实际 ' + points);
+  const mNo = hostSheet.replace('for (name, value) in headers { req.setValue(value, forHTTPHeaderField: name) }', '');
+  ok(!/for \(name, value\) in headers/.test(mNo),
+     '⑥ 变异：完整浏览器不带头 ⇒ 会被那条抓住');
+}
+
+console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
+process.exit(fail === 0 ? 0 : 1);

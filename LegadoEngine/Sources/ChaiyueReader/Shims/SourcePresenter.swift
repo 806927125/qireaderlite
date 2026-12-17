@@ -243,7 +243,13 @@ private final class WebPageModel: NSObject, WKNavigationDelegate {
         if let html = request.html, !html.isEmpty {
             webView.loadHTMLString(html, baseURL: URL(string: request.url))
         } else if let url = URL(string: request.url) {
-            webView.load(URLRequest(url: url))
+            // ⭐⭐⭐ **【改造】首次加载带上书源请求头**（2026-12-17 用户：「段评弹窗出来但是加载不了」）⭐⭐⭐
+            //   起点系评论页要 Authorization Bearer Token 这类书源头 ⇒ 旧版裸 URLRequest ⇒
+            //   页面打开却是空的/跳登录 ⇒ 现在把 headerMap（含登录头）放进首次请求 ⭐⭐⭐
+            //   ⚠️ 只对首次请求生效（WKWebView 的限制）；后续跳转靠共享 cookie 罐里的登录态 ⭐⭐⭐
+            var req = URLRequest(url: url)
+            for (name, value) in request.headers { req.setValue(value, forHTTPHeaderField: name) }
+            webView.load(req)
         }
     }
 

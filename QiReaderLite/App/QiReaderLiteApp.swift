@@ -159,7 +159,7 @@ struct QiReaderLiteApp: App {
                     set: { browserPresenter.item = $0 }
                 )) { item in
                     BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish,
-                                      onCookieObserved: item.onCookieObserved)
+                                      onCookieObserved: item.onCookieObserved, headers: item.headers)
                 }
         }
     }

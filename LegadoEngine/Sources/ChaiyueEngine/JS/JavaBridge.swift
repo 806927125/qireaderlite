@@ -145,22 +145,27 @@ final class JavaBridge {
             )
         }
         d("startBrowser") { [unowned self] args in
-            session.env.ui.startBrowser(url: s(args, 0) ?? "", title: s(args, 1) ?? "", html: s(args, 2), sourceKey: session.source.key)
+            // 【改造】带上书源请求头（2026-12-17 段评「弹窗加载不了」：评论页要 Authorization 这类登录头）⭐⭐⭐
+            session.env.ui.startBrowser(url: s(args, 0) ?? "", title: s(args, 1) ?? "", html: s(args, 2), sourceKey: session.source.key,
+                                        headers: (try? session.headerMap(hasLoginHeader: true)) ?? [:])
             return nil
         }
         d("startBrowserDp") { [unowned self] args in
-            session.env.ui.startBrowser(url: s(args, 0) ?? "", title: s(args, 1) ?? "", html: nil, sourceKey: session.source.key)
+            session.env.ui.startBrowser(url: s(args, 0) ?? "", title: s(args, 1) ?? "", html: nil, sourceKey: session.source.key,
+                                        headers: (try? session.headerMap(hasLoginHeader: true)) ?? [:])
             return nil
         }
         d("showReadingBrowser") { [unowned self] args in
             session.env.ui.showBrowser(BrowserSheet(url: s(args, 0) ?? "", title: s(args, 1), html: nil, js: nil, optionsJSON: nil,
-                                                    sourceKey: session.source.key))
+                                                    sourceKey: session.source.key,
+                                                    headers: (try? session.headerMap(hasLoginHeader: true)) ?? [:]))
             return nil
         }
         d("showBrowser") { [unowned self] args in
             // showBrowser(url, html, js, options)
             session.env.ui.showBrowser(BrowserSheet(url: s(args, 0) ?? "", title: nil, html: s(args, 1), js: s(args, 2),
-                                                    optionsJSON: s(args, 3), sourceKey: session.source.key))
+                                                    optionsJSON: s(args, 3), sourceKey: session.source.key,
+                                                    headers: (try? session.headerMap(hasLoginHeader: true)) ?? [:]))
             return nil
         }
         d("startBrowserAwait") { [unowned self] args in

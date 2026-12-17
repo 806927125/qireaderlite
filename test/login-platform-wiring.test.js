@@ -88,7 +88,8 @@ console.log('\n=== 4. 浏览器真的能弹出来（App 根接线） ===');
      || (/\.sheet\(item:\s*Binding\(/.test(app) && /browserPresenter\.item/.test(app)),
      '★ 挂了 .sheet(item:)（引擎 → 主线程 → SwiftUI 的桥梁）');
   // ⚠️ 2026-12-11：BrowserSheet 多了 `onCookieObserved`（网页登录观察 Cookie）⇒ 断言跟着放宽 ⭐⭐⭐
-ok(/BrowserSheet\(url: item\.url, title: item\.title, onFinish: item\.onFinish,\s*onCookieObserved: item\.onCookieObserved\)/.test(app),
+  // ⚠️ 2026-12-17：段评「弹窗加载不了」⇒ 呈现点把书源请求头（含登录头）也传进 BrowserSheet ⭐⭐⭐
+ok(/BrowserSheet\(url: item\.url, title: item\.title, onFinish: item\.onFinish,\s*onCookieObserved: item\.onCookieObserved, headers: item\.headers\)/.test(app),
      '★ sheet 里用轻阅的 BrowserSheet（它早就写好、一直没人调用）');
 }
 

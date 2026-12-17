@@ -53,7 +53,10 @@ public struct ParagraphComment: Hashable, Sendable {
         }
         let count = (values["count"] ?? "").trimmingCharacters(in: .whitespaces)
         guard !count.isEmpty, count != "0" else { return nil }
-        var action = values["onpress"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        // ⭐⭐⭐ **【改造】认 onClick**（2026-12-17 用户：「段评有些书源点了没反应」）⭐⭐⭐
+        //   源阅读系书源写 onPress，但起点系（qimo 等）写的是 onClick ⇒
+        //   旧版只认 onPress/ident ⇒ 气泡画得出来、点按脚本却是 nil ⇒ 点了没反应 ⭐⭐⭐
+        var action = (values["onpress"] ?? values["onclick"])?.trimmingCharacters(in: .whitespacesAndNewlines)
         if action?.isEmpty != false, let url = values["ident"], !url.isEmpty {
             // 没经过 paraForiOS 转换的原始标记只有评论页地址
             let escaped = url.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")

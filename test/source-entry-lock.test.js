@@ -6,7 +6,8 @@
  *
  * 规则（DiscoverView.swift 里的 SourceEntryLockView）：
  *   ① 发现页点书源卡片 ⇒ 目的地必须是**锁门**（SourceEntryLockView），不许直连 ExploreView ⭐⭐⭐
- *   ② 应用锁开着才拦：`if !lock.enabled || unlocked` 才渲染 ExploreView，否则 lockPanel ⭐⭐⭐
+ *   ② 自定义：长按卡片菜单（置顶那里）「锁定书源 / 取消锁定」⇒ discover.locked 名单；
+ *     `if !locked || unlocked` 才渲染 ExploreView，否则 lockPanel；取消锁定要先过系统验证 ⭐⭐⭐
  *   ③ 验证走 AppLockController.authenticate（与 App 锁同一条 Face ID → Touch ID → 密码降级链），
  *     不许自己拿 LAContext 另起炉灶 ⭐⭐⭐
  *   ④ 验证没过 ExploreView 不实例化（不发请求、内容不露）⇒ ExploreView 只许出现在解锁分支里 ⭐⭐⭐
@@ -14,7 +15,7 @@
  *     ⇒ 不许在 onDisappear 里重置 unlocked（push 也触发 onDisappear）⭐⭐⭐
  *   ⑥ 真退后台（lock.locked）⇒ onChange 重置 unlocked，回前台还要再过这道门 ⭐⭐⭐
  *   ⑦ zoom 放大转场保留：navigationTransition(.zoom) 挂在锁门上；cardAppear / matchedTransitionSource 不动 ⭐⭐⭐
- *   ⑧ 不加新开关：认 AppLockController.enabled 那一个（applock.enabled）⭐⭐⭐
+ *   ⑧ 验证与 App 锁同一条降级链（AppLockController.authenticate）；App 锁开关没开也能用（同私密书架）⭐⭐⭐
  */
 const fs = require('fs');
 const path = require('path');
@@ -37,33 +38,46 @@ console.log('\n── ① 接线：卡片 ⇒ 锁门 ⇒ 榜单 ──');
 {
   ok(/private struct SourceEntryLockView: View \{/.test(discover),
      '① ⭐⭐⭐ 有进源锁门 SourceEntryLockView');
-  ok(/SourceEntryLockView\(s: s\)\s*\n\s*\.navigationTransition\(\.zoom\(sourceID: s\.id, in: zoomNS\)\)/.test(discover),
-     '① ⭐⭐⭐ zoomDestination 的目的地 = 锁门（zoom 转场挂在门上，转场链没断）');
+  ok(/SourceEntryLockView\(s: s, locked: lockedSet\.contains\(s\.bookSourceUrl\)\)\s*\n\s*\.navigationTransition\(\.zoom\(sourceID: s\.id, in: zoomNS\)\)/.test(discover),
+     '① ⭐⭐⭐ zoomDestination 的目的地 = 锁门（锁哪些源由 lockedSet 决定；zoom 转场挂在门上）');
   ok((discover.match(/NavigationLink \{ zoomDestination\(s\) \}/g) || []).length === 2,
      '① ⭐⭐⭐ 列表 / 网格两条入口都还走 zoomDestination');
   ok(/ExploreView\(source: s\)/.test(gate),
      '① ⭐⭐⭐ 榜单页在锁门里面（验证过了才见得到）');
-  const mDirect = discover.replace('SourceEntryLockView(s: s)', 'ExploreView(source: s)');
-  ok(!/SourceEntryLockView\(s: s\)\s*\n\s*\.navigationTransition/.test(mDirect),
+  const mDirect = discover.replace('SourceEntryLockView(s: s, locked: lockedSet.contains(s.bookSourceUrl))', 'ExploreView(source: s)');
+  ok(!/SourceEntryLockView\(s: s, locked:/.test(mDirect),
      '① 变异：绕过锁门直连榜单 ⇒ 会被「目的地 = 锁门」那条抓住');
 }
 
-console.log('\n── ② 条件：应用锁开着才拦 ──');
+console.log('\n── ② 自定义：长按菜单里锁（设置置顶那里） ──');
 {
-  ok(/if !lock\.enabled \|\| unlocked \{\s*\n\s*ExploreView\(source: s\)\s*\n\s*\} else \{\s*\n\s*lockPanel/.test(gate),
-     '② ⭐⭐⭐ 应用锁没开 / 已验证 ⇒ 榜单；否则 ⇒ 锁面板');
-  ok(/@ObservedObject private var lock = AppLockController\.shared/.test(gate),
-     '② ⭐⭐⭐ 认 AppLockController.shared（不加新开关）');
+  ok(/@AppStorage\("discover\.locked"\) private var lockedRaw: String = ""/.test(discover),
+     '② ⭐⭐⭐ 锁定名单落 discover.locked（与置顶 discover.pinned 同一套存法）');
+  ok(/private var lockedSet: Set<String> \{\s*\n\s*Set\(lockedRaw\.split\(separator: "\\n"\)\.map\(String\.init\)\)/.test(discover),
+     '② ⭐⭐⭐ lockedSet 从名单拆出来');
+  ok(/Label\("锁定书源", systemImage: "lock\.fill"\)/.test(discover)
+     && /Label\("取消锁定", systemImage: "lock\.open"\)/.test(discover),
+     '② ⭐⭐⭐ 长按菜单有「锁定书源 / 取消锁定」（就在置顶那条旁边）');
+  ok(/private func toggleLock\(_ url: String\) \{[\s\S]{0,220}?lockedRaw = set\.sorted\(\)\.joined\(separator: "\\n"\)/.test(discover),
+     '② ⭐⭐⭐ toggleLock 整份写回（与 togglePin 同形）');
+  // 取消锁定要先过系统验证（防止别人拿到已解锁的手机直接关掉锁）；上锁不需要验证
+  ok(/let ok = await AppLockController\.shared\.authenticate\(reason: "取消锁定「\\\(s\.bookSourceName\)」"\)\s*\n\s*if ok \{\s*\n\s*toggleLock\(s\.bookSourceUrl\)/.test(discover),
+     '② ⭐⭐⭐ 取消锁定先过 Face ID/Touch ID/密码，过了才移除');
+  ok(/if !locked \|\| unlocked \{\s*\n\s*ExploreView\(source: s\)\s*\n\s*\} else \{\s*\n\s*lockPanel/.test(gate),
+     '② ⭐⭐⭐ 没锁 / 已验证 ⇒ 榜单；锁着 ⇒ 锁面板');
+  ok(/let locked: Bool/.test(gate),
+     '② ⭐⭐ 锁门只收一个 locked 标志（名单归发现页管）');
   ok(!/AppStorage|UserDefaults/.test(gate),
-     '② ⭐⭐ 锁门自己不另存开关（就认 applock.enabled 那一个）');
-  ok(/static let enabledKey = "applock\.enabled"/.test(appLock),
-     '② ⭐⭐ App 锁开关钥匙没被改名');
-  const mAlways = gate.replace('if !lock.enabled || unlocked {', 'if true {');
-  ok(!/if !lock\.enabled \|\| unlocked \{/.test(mAlways),
-     '② 变异：不判应用锁开关（恒放行）⇒ 会被条件那条抓住');
+     '② ⭐⭐ 锁门自己不另存开关');
+  const mAlways = gate.replace('if !locked || unlocked {', 'if true {');
+  ok(!/if !locked \|\| unlocked \{/.test(mAlways),
+     '② 变异：不判锁定标志（恒放行）⇒ 会被条件那条抓住');
   const mNever = gate.replace('|| unlocked', '');
-  ok(!/if !lock\.enabled \|\| unlocked \{/.test(mNever),
+  ok(!/if !locked \|\| unlocked \{/.test(mNever),
      '② 变异：验证过了也不放行 ⇒ 会被条件那条抓住');
+  const mAuth = discover.replace('await AppLockController.shared.authenticate(reason: "取消锁定', 'await fakePass(reason: "取消锁定');
+  ok(!/await AppLockController\.shared\.authenticate\(reason: "取消锁定/.test(mAuth),
+     '② 变异：取消锁定不过验证 ⇒ 会被那条抓住');
 }
 
 console.log('\n── ③ 验证：与 App 锁同一条系统降级链 ──');
@@ -91,13 +105,13 @@ console.log('\n── ④ 隐私：没过验证榜单不渲染 ──');
 {
   const uses = (gate.match(/ExploreView\(source: s\)/g) || []).length;
   ok(uses === 1, '④ ⭐⭐⭐ ExploreView 在锁门里只出现一次（只在解锁分支）', '实际 ' + uses);
-  ok(/if !lock\.enabled \|\| unlocked \{\s*\n\s*ExploreView\(source: s\)/.test(gate),
+  ok(/if !locked \|\| unlocked \{\s*\n\s*ExploreView\(source: s\)/.test(gate),
      '④ ⭐⭐⭐ 那一次就在解锁分支里（锁着时不实例化 ⇒ 不发请求、内容不露）');
   ok(!/\.opacity\(unlocked \? 1 : 0\)|\.hidden\(\)/.test(gate),
      '④ ⭐⭐ 不许用「渲染了再藏起来」那套（请求已经发出去了）');
-  const mLeak = gate.replace('if !lock.enabled || unlocked {\n                ExploreView(source: s)\n            } else {\n                lockPanel\n            }',
+  const mLeak = gate.replace('if !locked || unlocked {\n                ExploreView(source: s)\n            } else {\n                lockPanel\n            }',
                              'ExploreView(source: s)\n            lockPanel.opacity(unlocked ? 0 : 1)');
-  ok(!/if !lock\.enabled \|\| unlocked \{\s*\n\s*ExploreView/.test(mLeak),
+  ok(!/if !locked \|\| unlocked \{\s*\n\s*ExploreView/.test(mLeak),
      '④ 变异：锁着也渲染榜单 ⇒ 会被「只在解锁分支」那条抓住');
 }
 

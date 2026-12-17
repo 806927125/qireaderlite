@@ -21,6 +21,31 @@ public enum InlineImage {
             return nil
         }
         let value = ns.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespaces)
+        guard !value.isEmpty else { return nil }
+        // ⭐⭐⭐ **【改造】认 img 标签上的 onClick/onPress 属性**（2026-12-17 用户：「段评有些书源点了没反应」）⭐⭐⭐
+        //   起点系（qimo 等）的神评/本章说卡片写 `<img src="…" onClick="java.startBrowser(…)">` ⇒
+        //   旧版只认地址里的 `,{"click"/"js"}` 选项 ⇒ 卡片画得出来、点按脚本却是 nil ⇒ 点了没反应 ⭐⭐⭐
+        //   ⇒ 把属性合成进地址选项（与 dahlang 的 createSvg 输出同形）⇒ 渲染/点按走原有链路 ⭐⭐⭐
+        if InlineImageSource(value).action == nil, let script = tagAction(paragraph),
+           let data = try? JSONSerialization.data(withJSONObject: ["js": script]),
+           let json = String(data: data, encoding: .utf8) {
+            return value + "," + json
+        }
+        return value
+    }
+
+    /// img 标签上的点按属性（onClick/onPress，大小写不敏感）；没有或为空时 nil
+    private static let actionAttribute = try! NSRegularExpression(
+        pattern: #"\s(?:onClick|onPress)\s*=\s*(?:"([^"]*)"|'([^']*)')"#, options: .caseInsensitive)
+
+    static func tagAction(_ paragraph: String) -> String? {
+        let ns = paragraph as NSString
+        guard let match = actionAttribute.firstMatch(in: paragraph, range: NSRange(location: 0, length: ns.length)) else {
+            return nil
+        }
+        let range = match.range(at: 1).location != NSNotFound ? match.range(at: 1) : match.range(at: 2)
+        guard range.location != NSNotFound else { return nil }
+        let value = ns.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty ? nil : value
     }
 
