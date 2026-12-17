@@ -468,6 +468,10 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **批6 真机两条回归**（2026-12-17：网页主题点击区域不生效 / 跟随系统不跟随）⭐⭐⭐⭐⭐
   #   ① 三区设置下发进 JS cfg，R.hit/tap 都按 zoneAct 分发 ② plist 删 UIUserInterfaceStyle=Light ③ runtime JS 语法
   "batch6fix-webtap-systemscheme:test/batch6fix-webtap-systemscheme.test.js"
+  # ⭐⭐⭐⭐⭐ **宿主 cookie 罐落盘 + 启动回灌**（2026-12-17 真机「网页登录重启掉登录」真凶）⭐⭐⭐⭐⭐
+  #   起点 ywkey/ywguid 是会话 cookie ⇒ HTTPCookieStorage 只存内存 ⇒ 重启即失
+  #   ⇒ 每次写罐后整罐序列化落盘（persist）+ 启动回灌（restore）⇒ 门禁 + 变异一起钉住 ⭐⭐⭐
+  "cookie-jar-persistence:test/cookie-jar-persistence.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

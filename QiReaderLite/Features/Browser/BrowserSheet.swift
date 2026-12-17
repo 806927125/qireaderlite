@@ -221,6 +221,8 @@ struct BrowserSheet: View {
             parts.append("\(c.name)=\(c.value)")
             if !names.contains(c.name) { names.append(c.name) }
         }
+        // ⭐⭐⭐ **写罐后落盘**（2026-12-17）⇒ 会话 cookie（起点 ywkey/ywguid）重启不丢 ⭐⭐⭐
+        CookieJar.persist()
         return (parts.joined(separator: "; "), names)
     }
 

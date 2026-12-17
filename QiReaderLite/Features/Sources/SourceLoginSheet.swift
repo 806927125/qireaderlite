@@ -752,6 +752,7 @@ struct SourceLoginSheet: View {
             .expires: Date().addingTimeInterval(60 * 60 * 24 * 30)
         ]) {
             HTTPCookieStorage.shared.setCookie(c)
+            CookieJar.persist()
         }
     }
 

@@ -21,6 +21,12 @@ enum AppPaths {
     /// 「3.6 (build 173)」这种一眼能看的写法
     static var appVersionLine: String { "\(appVersion) (build \(appBuild))" }
     static var libraryFile: URL { documents.appendingPathComponent("library.json") }
+    /// ⭐⭐⭐ **宿主 cookie 罐的落盘文件**（2026-12-17 修「网页登录重启掉登录」）⭐⭐⭐
+    ///
+    /// ⚠️ `HTTPCookieStorage.shared` 对**会话 cookie**（无 expiresDate，如起点 ywkey/ywguid）
+    ///   **只存内存** ⇒ 重启即失 ⇒ 站方认不出人 ⇒ 掉登录 ⭐⭐⭐
+    ///   ⇒ 这里把整罐序列化落盘 ⇒ 启动时回灌（见 `CookieJar.persist/restore`）⭐⭐⭐
+    static var cookieJarFile: URL { documents.appendingPathComponent("cookie_jar.plist") }
     /// ⭐⭐⭐ **柴阅阅读器的数据目录**（2026-11-25 接柴阅阅读器）⭐⭐⭐
     ///
     /// ⚠️ 柴阅的阅读链路要落盘的东西（书架 / 书源副本 / 章节缓存 / 阅读记录 / 书签）

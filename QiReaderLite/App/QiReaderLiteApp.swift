@@ -22,6 +22,10 @@ struct QiReaderLiteApp: App {
         //   · 旧的一次性迁移键（曾把主链路强制切回老引擎）⇒ **彻底清掉**（否则会一直把开关写回 false）⭐⭐⭐
         // ⭐⭐⭐ 引擎日志出口挂上面板（诊断要用户「复制日志」就能看到 ⇒ 不用去 Xcode 看控制台）
         EngineLogBootstrap.install()
+        // ⭐⭐⭐⭐⭐ **回灌宿主 cookie 罐**（2026-12-17 修「网页登录重启掉登录」）⭐⭐⭐⭐⭐
+        //   ⇒ 会话 cookie（起点 ywkey/ywguid）只存内存 ⇒ 重启即失 ⇒ 这里启动时从落盘文件回灌 ⭐⭐⭐
+        //   ⇒ 必须在任何引擎 op（读 CookieJar.snapshot）之前 ⇒ App.init 最早期 ⭐⭐⭐
+        CookieJar.restore()
         // ⭐⭐⭐ **URL 缓存扩容**（2026-12-13 性能优化）：系统默认 4MB 内存 / 20MB 磁盘
         //   ⇒ 封面动辄几百 KB，几十本就把默认缓存挤爆 ⇒ 滚动书架反复重新下载。
         //   扩到 16MB / 128MB ⇒ 封面磁盘命中率大幅提高（内存里另有 CoverLoader 的缩样缓存）

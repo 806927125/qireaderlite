@@ -84,6 +84,7 @@ enum CookieJar {
         // 新 SDK 的 setCookies 多了第三个参数 mainDocumentURL，不给编译不过
         HTTPCookieStorage.shared.setCookies(cookies(from: cookie, host: u.host ?? ""),
                                             for: u, mainDocumentURL: nil)
+        persist()
     }
 
     /// 删某个站点下的 cookie（站方的「退出登录」用）
@@ -104,6 +105,7 @@ enum CookieJar {
                 HTTPCookieStorage.shared.deleteCookie(c)
             }
         }
+        persist()
     }
     static func cookies(from header: String, host: String) -> [HTTPCookie] {
         var out: [HTTPCookie] = []
@@ -116,6 +118,48 @@ enum CookieJar {
             out.append(c)
         }
         return out
+    }
+
+    // MARK: - ⭐⭐⭐⭐⭐ 落盘 / 回灌（2026-12-17 修「网页登录重启掉登录」）⭐⭐⭐⭐⭐
+    //
+    // ⚠️⚠️⚠️ **真凶**：`HTTPCookieStorage.shared` 对**会话 cookie**（无 `expiresDate`）
+    //   **只存内存** ⇒ 起点网页登录拿到的 `ywkey`/`ywguid` 正是会话 cookie ⭐⭐⭐
+    //   ⇒ 本次会话里 `BrowserSheet.syncCookies` 把它们写进罐、`snapshot()` 灌给引擎 ⇒ 一切正常 ⭐⭐⭐
+    //   ⇒ **重启 App** ⇒ 内存罐清空 ⇒ `snapshot()` 再也带不出登录 cookie ⇒ 站方认不出人 ⇒ 掉登录 ⭐⭐⭐
+    //   ⇒ 正解：**每次写罐后把整罐序列化落盘**（`persist`）⇒ **启动时回灌**（`restore`）⭐⭐⭐
+    //   ⇒ 会话 cookie 落盘后**没有 expiresDate** ⇒ 回灌仍是会话 cookie ⇒ 一直留到站方 logout（`remove`）⭐⭐⭐
+    // ⚠️ **已过期的不存也不灌**（带 expiresDate 且已过期 ⇒ 跳过）⇒ 不会把死 cookie复活 ⭐⭐⭐
+
+    /// 把当前整罐 cookie 序列化落盘（原子写 ⇒ 不会读到半截文件）
+    static func persist() {
+        let now = Date()
+        var rows: [[String: Any]] = []
+        for c in HTTPCookieStorage.shared.cookies ?? [] {
+            if let exp = c.expiresDate, exp <= now { continue }
+            guard let props = c.properties else { continue }
+            var row: [String: Any] = [:]
+            for (k, v) in props { row[k.rawValue] = v }
+            rows.append(row)
+        }
+        guard let data = try? PropertyListSerialization.data(
+            fromPropertyList: rows, format: .binary, options: 0) else { return }
+        try? data.write(to: AppPaths.cookieJarFile, options: .atomic)
+    }
+
+    /// 启动时把落盘的 cookie 回灌进内存罐（跳过已过期）⇒ 重启后登录态还在
+    static func restore() {
+        guard let data = try? Data(contentsOf: AppPaths.cookieJarFile),
+              let rows = try? PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil) as? [[String: Any]]
+        else { return }
+        let now = Date()
+        for row in rows {
+            var props: [HTTPCookiePropertyKey: Any] = [:]
+            for (k, v) in row { props[HTTPCookiePropertyKey(rawValue: k)] = v }
+            guard let c = HTTPCookie(properties: props) else { continue }
+            if let exp = c.expiresDate, exp <= now { continue }
+            HTTPCookieStorage.shared.setCookie(c)
+        }
     }
 }
 
