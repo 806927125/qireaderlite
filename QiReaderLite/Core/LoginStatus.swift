@@ -68,7 +68,21 @@ enum LoginStatus {
         let loginMap = SourceVariables.loginInfo(for: source.bookSourceUrl)
         let email = loginMap["邮箱"] ?? ""
         let key = loginMap["密钥"] ?? ""
-        lines.append("本地登录信息：" + describe(email: email, key: key))
+        // ⭐⭐⭐ **别只认 邮箱/密钥**（2026-12-17 build906）：qimo 这类源用 `Token` 键 ⭐⭐⭐
+        //   ⇒ 以前只查 邮箱/密钥 ⇒ Token 源永远显示「本地登录信息（空）」⇒ 误导用户以为没存 ⭐⭐⭐
+        //   ⇒ 现在：列出登录信息槽的**真实键** + Token 是否有值（掩码）⇒ 一眼看清两槽是否同步 ⭐⭐⭐
+        let token = loginMap["Token"] ?? ""
+        let formMap = SourceVariables.loginFormValues(for: source.bookSourceUrl)
+        let formToken = formMap["Token"] ?? ""
+        var localLine = "本地登录信息：" + describe(email: email, key: key)
+        if !loginMap.isEmpty {
+            localLine += "  键[\(loginMap.keys.sorted().joined(separator: ","))]"
+        }
+        if !token.isEmpty || !formToken.isEmpty {
+            localLine += "  Token=" + (token.isEmpty ? "（loginInfo 空）" : mask(token))
+                + "/表单" + (formToken.isEmpty ? "（空）" : mask(formToken))
+        }
+        lines.append(localLine)
 
         let vars = SourceVariables.vars(for: source.bookSourceUrl)
         var varServer = ""

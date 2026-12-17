@@ -651,12 +651,45 @@ enum SourceVariables {
         engineLog("[变量] 登录信息槽已归一为单密文（双密文自愈）· \(sourceUrl)")
     }
 
+    /// ⭐⭐⭐⭐⭐ **表单值回灌登录信息**（2026-12-17 · build906「Token 栏重启仍丢」真凶）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **真机实证（qimo 源 · build905 面板诊断）**：
+    ///   `槽位：登录信息 2 项 · 表单值 1 项`，但 Token 栏空、站方回「非法请求，请先登录」⭐⭐⭐
+    ///   ⇒ 用户填的 Token 落在 **sourceform 槽**（表单值），而引擎读的 **loginInfo 槽**里
+    ///     Token 是**空**（被 loginUi 非按钮行的默认值派生 `{Token:""}` 盖掉）⭐⭐⭐
+    ///   ⇒ qimo 的 header `source.getLoginInfoMap().get('Token')` 读到空 ⇒ 不带 Authorization
+    ///     ⇒ 详情/目录全失败（「内容不可空」/「BookId 解构 null」）⭐⭐⭐
+    /// ⇒ 正解：**读 loginInfo 时，把 sourceform 里非空、而 loginInfo 里空/缺的键回灌进去**⭐⭐⭐
+    ///   ⇒ 只补【空键】（绝不覆盖引擎已有的非空值 ⇒ 站方自己写的 token/uid 不动）⭐⭐⭐
+    ///   ⇒ 用户填过的 Token 永远能被引擎读到 ⇒ 重启也不丢（sourceform 是明文持久槽）⭐⭐⭐
+    static func backfillLoginFormIntoLoginInfo(for sourceUrl: String) {
+        guard !sourceUrl.isEmpty else { return }
+        let form = loginFormValues(for: sourceUrl)
+        guard !form.isEmpty else { return }
+        let key = loginPrefix + sourceUrl
+        let stored = UserDefaults.standard.string(forKey: key) ?? ""
+        let plain = stored.isEmpty ? "" : loginInfoDecrypt(stored)
+        var map: [String: String] = [:]
+        if let d = plain.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: d) as? [String: String] { map = obj }
+        var changed = false
+        for (k, v) in form where !k.isEmpty && !v.isEmpty {
+            if (map[k] ?? "").isEmpty { map[k] = v; changed = true }
+        }
+        guard changed else { return }
+        guard let d = try? JSONSerialization.data(withJSONObject: map),
+              let json = String(data: d, encoding: .utf8) else { return }
+        UserDefaults.standard.set(loginInfoEncrypt(json), forKey: key)
+        engineLog("[变量] 登录信息回灌表单值（Token 等空键自愈）· \(sourceUrl)")
+    }
+
     /// ⭐⭐⭐ **读物理槽的【原始单密文】**（给引擎 ⇒ 柴阅 `SourceState.loginInfo` 自己解）⭐⭐⭐
     ///   ⚠️ 绝不能给引擎明文 ⇒ 它再解失败 ⇒ 派生默认值写回 ⇒ Token 被空值覆盖（见上）⭐⭐⭐
     static func loginInfoStored(for sourceUrl: String) -> String {
         guard !sourceUrl.isEmpty else { return "" }
         migrateLegacyVarsIfNeeded(for: sourceUrl)
         normalizeLoginInfoIfNeeded(for: sourceUrl)
+        backfillLoginFormIntoLoginInfo(for: sourceUrl)
         return UserDefaults.standard.string(forKey: loginPrefix + sourceUrl) ?? ""
     }
 

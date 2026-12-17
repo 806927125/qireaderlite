@@ -139,5 +139,43 @@ for (const [name, fn] of mutants) {
   ok(caught, `★ 变异「${name}」⇒ 被抓住`);
 }
 
+console.log('\n── ⑥ 表单值回灌登录信息（build906 · Token 两槽不同步自愈）──');
+const status = read('QiReaderLite/Core/LoginStatus.swift');
+const backfill = fnBody(vars, 'backfillLoginFormIntoLoginInfo');
+ok(backfill.length > 0, '⑥ 有 backfillLoginFormIntoLoginInfo');
+ok(/let form = loginFormValues\(for: sourceUrl\)/.test(backfill),
+   '⑥ 回灌源头 = sourceform 槽（用户填的明文持久值）');
+ok(/if \(map\[k\] \?\? ""\)\.isEmpty \{ map\[k\] = v; changed = true \}/.test(backfill),
+   '⑥ ⭐ 只补【空/缺键】（绝不覆盖引擎已有的非空值 ⇒ 站方 token/uid 不动）');
+ok(/for \(k, v\) in form where !k\.isEmpty && !v\.isEmpty/.test(backfill),
+   '⑥ 只用表单里【非空】的值回灌（空值不填 ⇒ 不会拿空盖非空）');
+ok(/UserDefaults\.standard\.set\(loginInfoEncrypt\(json\), forKey: key\)/.test(backfill),
+   '⑥ 回灌后加密一次落盘（单密文形态不破坏）');
+ok(/backfillLoginFormIntoLoginInfo\(for: sourceUrl\)/.test(stored),
+   '⑥ ⭐ loginInfoStored 读时真的调回灌（引擎读到的就是补好的 Token）');
+ok(/loginMap\["Token"\]/.test(status) && /formMap\["Token"\]/.test(status),
+   '⑥ ⭐ 探针认 Token 键（不再只查 邮箱/密钥 ⇒ Token 源不再假报「本地登录信息（空）」）');
+ok(/loginMap\.keys\.sorted\(\)\.joined/.test(status),
+   '⑥ 探针列出登录信息槽真实键（两槽是否同步一眼可见）');
+
+const pins6 = [
+  (v) => /if \(map\[k\] \?\? ""\)\.isEmpty \{ map\[k\] = v; changed = true \}/.test(fnBody(v, 'backfillLoginFormIntoLoginInfo')),
+  (v) => /backfillLoginFormIntoLoginInfo\(for: sourceUrl\)/.test(fnBody(v, 'loginInfoStored')),
+  (v) => /for \(k, v\) in form where !k\.isEmpty && !v\.isEmpty/.test(fnBody(v, 'backfillLoginFormIntoLoginInfo')),
+];
+const mutants6 = [
+  ['回灌改成无条件覆盖（站方非空 token 被表单旧值吃掉）',
+    () => vars.replace('if (map[k] ?? "").isEmpty { map[k] = v; changed = true }', 'map[k] = v; changed = true')],
+  ['loginInfoStored 不调回灌（Token 两槽永不同步）',
+    () => vars.replace('        backfillLoginFormIntoLoginInfo(for: sourceUrl)\n', '')],
+  ['回灌连空值也填（拿空盖非空 ⇒ Token 被清）',
+    () => vars.replace('for (k, v) in form where !k.isEmpty && !v.isEmpty', 'for (k, v) in form')],
+];
+for (const [name, fn] of mutants6) {
+  const mv = fn();
+  ok(mv !== vars, `变异「${name}」：锚点命中`);
+  ok(pins6.some((p) => p(vars) && !p(mv)), `★ 变异「${name}」⇒ 被抓住`);
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);
