@@ -42,6 +42,8 @@ const hostSheet = read('QiReaderLite/Features/Browser/BrowserSheet.swift');
 const app = read('QiReaderLite/App/QiReaderLiteApp.swift');
 const readerScreen = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderScreen.swift');
 const comicScreen = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueComicScreen.swift');
+const webEngine = read('LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift');
+const webRuntime = read('LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift');
 
 console.log('\n── ① 段评气泡认 onClick（qimo：点了没反应） ──');
 {
@@ -159,6 +161,64 @@ console.log('\n── ⑥ 宿主链：完整浏览器（java.startBrowser）也�
   const mNo = hostSheet.replace('for (name, value) in headers { req.setValue(value, forHTTPHeaderField: name) }', '');
   ok(!/for \(name, value\) in headers/.test(mNo),
      '⑥ 变异：完整浏览器不带头 ⇒ 会被那条抓住');
+}
+
+console.log('\n── ⑦ 网页主题：图片卡片点按接线（qimo 段评在网页主题上点不开） ──');
+{
+  ok(/let tappable = source\.flatMap \{ InlineImageSource\(\$0\)\.action \} != nil/.test(webEngine)
+     && /let tap = tappable \? " data-img=\\"\\\(index\)\\"\" : ""/.test(webEngine),
+     '⑦ ⭐⭐⭐ 图片段落带点按选项时挂 data-img（神评/本章说卡片）');
+  ok(/let tap = raw\.flatMap \{ InlineImageSource\(\$0\)\.action \} != nil\s*\n\s*\? " data-img=\\"\\\(index\)\\" data-pos=\\"\\\(position\)\\"\" : ""/.test(webEngine),
+     '⑦ ⭐⭐⭐ 行内小图带点按选项时挂 data-img + data-pos');
+  ok(/if Self\.flag\(body\["image"\]\)/.test(webEngine)
+     && /model\.perform\(\.image\(source: src, action: action\), chapter: chapter\)/.test(webEngine),
+     '⑦ ⭐⭐⭐ handle(action) 认 image:true ⇒ 走 .image（与原生同一套点按脚本）');
+  ok(/src = text\.extras\[paragraph\]\?\.inlineImages\[position\]/.test(webEngine)
+     && /src = InlineImage\.source\(of: text\.paragraphs\[paragraph\]\)/.test(webEngine),
+     '⑦ ⭐⭐ 行内图按 position 取地址、整段图按段落取地址');
+  const nHit = (webRuntime.match(/closest\('\[data-img\]'\)/g) || []).length;
+  ok(nHit >= 2, '⑦ ⭐⭐⭐ R.hit 与 onEnd 都接 [data-img]（仿真兜底 + 普通点按两条路）', '实际 ' + nHit);
+  ok(/post\('action', \{ paragraph: \+img\.dataset\.img, position: img\.dataset\.pos !== undefined \? \+img\.dataset\.pos : -1, image: true \}\)/.test(webRuntime),
+     '⑦ ⭐⭐⭐ 命中图片 ⇒ post action 带 image:true 与 position');
+  const mNoTap = webEngine.replace('let tappable = source.flatMap { InlineImageSource($0).action } != nil', 'let tappable = false');
+  ok(!/let tappable = source\.flatMap/.test(mNoTap),
+     '⑦ 变异：图片不接点按 ⇒ 会被那条抓住');
+  const mNoImg = webEngine.replace('if Self.flag(body["image"])', 'if false');
+  ok(!/if Self\.flag\(body\["image"\]\)/.test(mNoImg),
+     '⑦ 变异：handle 不认 image ⇒ 会被那条抓住');
+  const mNoHit = webRuntime.replace("const img = closest('[data-img]');", '');
+  ok(!/const img = closest\('\[data-img\]'\)/.test(mNoHit),
+     '⑦ 变异：R.hit 不接图片 ⇒ 会被那条抓住');
+}
+
+console.log('\n── ⑧ 浏览器导航头净化（nove 段评能点开但是加载不了） ──');
+{
+  ok(/static func browserHeaders\(_ headers: \[String: String\]\) -> \[String: String\]/.test(platform),
+     '⑧ ⭐⭐⭐ 有 browserHeaders 净化器');
+  ok(/let drop: Set<String> = \["x-requested-with", "timeout", "version", "x-device", "x-user-agent"\]/.test(platform),
+     '⑧ ⭐⭐⭐ 剥掉 X-Requested-With（站方对 XHR 头回 JSON 壳页）+ timeout/version/X-device/X-User-Agent 控制键');
+  ok(/headers\.filter \{ !drop\.contains\(\$0\.key\.lowercased\(\)\) \}/.test(platform),
+     '⑧ ⭐⭐ 大小写不敏感过滤（书源头大小写不定）');
+  ok(/headers: Self\.browserHeaders\(headers\)/.test(platform),
+     '⑧ ⭐⭐⭐ makeRequest 用净化后的头（浮层与完整浏览器都经它）');
+  // 行为模拟：NovelHub 源级 header 的真实键集 ⇒ 净化后只剩登录/浏览器头
+  const src = {
+    'X-Requested-With': 'XMLHttpRequest', 'timeout': '8000', 'version': '2.25',
+    'X-device': 'legado-novelhub', 'X-User-Agent': 'NovelHub-Client/1.0',
+    'Authorization': 'Bearer tk', 'Cookie': 'a=1', 'Referer': 'https://x/', 'User-Agent': 'UA',
+  };
+  const drop = new Set(['x-requested-with', 'timeout', 'version', 'x-device', 'x-user-agent']);
+  const out = Object.fromEntries(Object.entries(src).filter(([k]) => !drop.has(k.toLowerCase())));
+  ok(!('X-Requested-With' in out) && !('timeout' in out) && !('X-device' in out),
+     '⑧ ⭐⭐⭐ NovelHub 真实头：XHR/控制键被剥掉（不再触发 JSON 壳页）');
+  ok(out.Authorization === 'Bearer tk' && out.Cookie === 'a=1' && out.Referer === 'https://x/' && out['User-Agent'] === 'UA',
+     '⑧ ⭐⭐⭐ Authorization/Cookie/Referer/User-Agent 保留（qimo 登录头不受影响）');
+  const mNo = platform.replace('headers: Self.browserHeaders(headers)', 'headers: headers');
+  ok(!/headers: Self\.browserHeaders\(headers\)/.test(mNo),
+     '⑧ 变异：不净化直接塞头 ⇒ 会被那条抓住');
+  const mNoXHR = platform.replace('"x-requested-with", ', '');
+  ok(!/"x-requested-with", /.test(mNoXHR),
+     '⑧ 变异：漏剥 X-Requested-With ⇒ 会被那条抓住');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

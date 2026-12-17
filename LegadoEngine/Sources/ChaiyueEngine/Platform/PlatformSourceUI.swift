@@ -179,7 +179,18 @@ public final class PlatformSourceUI: SourceUIDelegate, @unchecked Sendable {
         //   ② 地址里有中文/空格等未转义字符 ⇒ URL(string:) 直接 nil ⇒ 弹窗白屏 ⭐⭐⭐
         //   ⇒ 先剥选项、再做百分号编码兜底 ⇒ cookie 同步（push/pull）也用这个干净地址 ⭐⭐⭐
         BrowserRequest(url: Self.loadableURL(url), title: title, html: html, js: js, sourceKey: sourceKey, style: style,
-                       waitsForResult: waits, userAgent: environment.webViewUserAgent, headers: headers)
+                       waitsForResult: waits, userAgent: environment.webViewUserAgent, headers: Self.browserHeaders(headers))
+    }
+
+    /// ⭐⭐⭐ **【改造】浏览器导航头净化**（2026-12-17 真机「nove 段评能点开但是加载不了」）⭐⭐⭐
+    ///   908 把书源 headerMap 原样塞进 WKWebView 首次请求 ⇒ NovelHub 源级 header 无条件带
+    ///   `X-Requested-With: XMLHttpRequest`（全本小说防盗链用）+ `timeout/version/X-device/X-User-Agent`
+    ///   这些 ajax/控制键。站方实锤（源里 nhOpenLogin 注释）：**带 XHR 头返回 JSON 壳页而非 HTML**
+    ///   ⇒ 评论页弹窗白屏/加载不了。浏览器导航要像真浏览器 ⇒ 剥掉 ajax 专用头与非 HTTP 控制键，
+    ///   保留 Authorization / Cookie / Referer / User-Agent 这类真正有用的登录头 ⭐⭐⭐
+    static func browserHeaders(_ headers: [String: String]) -> [String: String] {
+        let drop: Set<String> = ["x-requested-with", "timeout", "version", "x-device", "x-user-agent"]
+        return headers.filter { !drop.contains($0.key.lowercased()) }
     }
 
     /// 【改造】浏览器可加载的地址：剥 `,{选项}` + 百分号编码兜底（见 makeRequest 注释）

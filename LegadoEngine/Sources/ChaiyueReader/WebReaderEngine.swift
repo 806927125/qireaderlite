@@ -333,8 +333,15 @@ enum WebReaderDocument {
             let length = (paragraph as NSString).length
             let attrs = "data-i=\"\(index)\" data-o=\"\(offset)\" data-len=\"\(length)\""
             if InlineImage.isImage(paragraph) {
-                let img = InlineImage.source(of: paragraph).map { "<img src=\"\(imageURL($0))\" alt=\"\">" } ?? ""
-                html += "<figure \(attrs)>\(img)</figure>"
+                // ⭐⭐⭐ 【改造】图片段落的点按接线（2026-12-17 真机「qimo 段评在网页主题上点不开」）：
+                //   神评/本章说卡片是图片段落（onClick / ,{"click"/"js"}）⇒ 原生走 ReaderTapTarget.image，
+                //   网页主题旧版只画 <img>、不接点按 ⇒ 卡片点了没反应。这里给可点按的图挂 data-img，
+                //   运行时 R.hit / onEnd 命中后 post('action', {image:true}) ⇒ handle 走 .image ⭐⭐⭐
+                let source = InlineImage.source(of: paragraph)
+                let img = source.map { "<img src=\"\(imageURL($0))\" alt=\"\">" } ?? ""
+                let tappable = source.flatMap { InlineImageSource($0).action } != nil
+                let tap = tappable ? " data-img=\"\(index)\"" : ""
+                html += "<figure \(attrs)\(tap)>\(img)</figure>"
             } else {
                 var body = ""
                 let inline = extras[index]?.inlineImages ?? [:]
@@ -344,8 +351,12 @@ enum WebReaderDocument {
                     body += escape(part)
                     position += (part as NSString).length
                     if i < parts.count - 1 {
-                        let src = inline[position].map { " src=\"\(imageURL($0))\"" } ?? ""
-                        body += "<img class=\"inline\"\(src) alt=\"\">"
+                        let raw = inline[position]
+                        let src = raw.map { " src=\"\(imageURL($0))\"" } ?? ""
+                        // ⭐⭐⭐ 【改造】行内小图同样接点按（带 click/js 选项的才可点）⭐⭐⭐
+                        let tap = raw.flatMap { InlineImageSource($0).action } != nil
+                            ? " data-img=\"\(index)\" data-pos=\"\(position)\"" : ""
+                        body += "<img class=\"inline\"\(src)\(tap) alt=\"\">"
                         position += 1
                     }
                 }
@@ -1461,7 +1472,22 @@ struct WebReaderView: UIViewControllerRepresentable {
             case "action":
                 let chapter = model.pointer.chapter
                 guard let paragraph = body["paragraph"] as? Int,
-                      let comment = model.session.text(of: chapter)?.extras[paragraph]?.comment else { return }
+                      let text = model.session.text(of: chapter) else { return }
+                // ⭐⭐⭐ 【改造】图片点按（神评/本章说卡片、行内小图）⇒ 走 .image（2026-12-17 qimo 网页主题）⭐⭐⭐
+                if Self.flag(body["image"]) {
+                    let src: String?
+                    if let position = body["position"] as? Int, position >= 0 {
+                        src = text.extras[paragraph]?.inlineImages[position]
+                    } else if text.paragraphs.indices.contains(paragraph) {
+                        src = InlineImage.source(of: text.paragraphs[paragraph])
+                    } else {
+                        src = nil
+                    }
+                    guard let src, let action = InlineImageSource(src).action else { return }
+                    model.perform(.image(source: src, action: action), chapter: chapter)
+                    return
+                }
+                guard let comment = text.extras[paragraph]?.comment else { return }
                 model.perform(.comment(comment), chapter: chapter)
             case "retry":
                 windowKey = ""

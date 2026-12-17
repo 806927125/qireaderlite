@@ -953,6 +953,9 @@ enum WebReaderRuntime {
         if (closest('#scrub-hit, [data-scrub]')) return 'scrub';
         const comment = closest('[data-comment]');
         if (comment) { post('action', { paragraph: +comment.dataset.comment }); return 'used'; }
+        // ⭐⭐⭐ 【改造】图片卡片点按（神评/本章说/行内小图）⇒ image:true（2026-12-17 qimo 网页主题）⭐⭐⭐
+        const img = closest('[data-img]');
+        if (img) { post('action', { paragraph: +img.dataset.img, position: img.dataset.pos !== undefined ? +img.dataset.pos : -1, image: true }); return 'used'; }
         if (closest('[data-retry]')) { post('retry'); return 'used'; }
         const tap = closest('[data-tap]');
         if (tap) {
@@ -1126,6 +1129,11 @@ enum WebReaderRuntime {
         const target = e.target;
         if (target.closest && target.closest('[data-comment]')) {
           return post('action', { paragraph: +target.closest('[data-comment]').dataset.comment });
+        }
+        // ⭐⭐⭐ 【改造】图片卡片点按（神评/本章说/行内小图）⇒ image:true（2026-12-17 qimo 网页主题）⭐⭐⭐
+        if (target.closest && target.closest('[data-img]')) {
+          const el = target.closest('[data-img]');
+          return post('action', { paragraph: +el.dataset.img, position: el.dataset.pos !== undefined ? +el.dataset.pos : -1, image: true });
         }
         if (target.closest && target.closest('[data-retry]')) return post('retry');
         if (target.closest && target.closest('a, button, input, [data-tap]')) return;
