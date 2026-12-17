@@ -205,7 +205,12 @@ enum ChaiyueRuntime {
             let v = SourceVariables.varsMap(for: sourceKey)[name] ?? ""
             return v.isEmpty ? nil : v
         case .loginInfo(let sourceKey):
-            let v = SourceVariables.loginInfoJSON(for: sourceKey)
+            // ⭐⭐⭐⭐⭐ **给引擎【原始单密文】**（2026-12-17 build905「Token 那栏会掉」真凶）⭐⭐⭐⭐⭐
+            //   ⚠️ 以前给 `loginInfoJSON` = **明文** ⇒ 柴阅 `SourceState.loginInfo` 再 AES 解明文
+            //     ⇒ 失败 ⇒ nil ⇒ `loginInfoMap()` 派生 loginUi 默认 `{Token:""}` 并**写回**
+            //     ⇒ 引擎加密 + 门面再加密 ⇒ **双密文** ⇒ 用户 Token 被空值覆盖 💥⭐⭐⭐
+            //   ⇒ 正解：透传物理层的**单密文** ⇒ 引擎自解（适配器仍不加解密 ⇒ 不双重）⭐⭐⭐
+            let v = SourceVariables.loginInfoStored(for: sourceKey)
             return v.isEmpty ? nil : v
         case .loginHeader(let sourceKey):
             let v = SourceVariables.loginHeader(for: sourceKey)
@@ -230,9 +235,13 @@ enum ChaiyueRuntime {
             // ⚠️⚠️ **单写一项**（保留其它项 ⇒ 走 SourceVariables 的专用方法）⭐⭐⭐
             SourceVariables.setSourceVarItem(name, value ?? "", for: sourceKey)
         case .loginInfo(let sourceKey):
-            // ⚠️⭐⭐⭐⭐⭐ **按键级【保守】合并**（不是整份覆盖）⭐⭐⭐⭐⭐
-            //   ⇒ 同上：旧快照不能吃掉新登录态 ⇒ 但站方 logout（整份清空）**仍然生效** ⭐⭐⭐
-            SourceVariables.mergeLoginInfoJSON(value ?? "", for: sourceKey)
+            // ⭐⭐⭐⭐⭐ **引擎回传的是【密文】**（柴阅 setter 自己 AES 加密）⭐⭐⭐⭐⭐
+            //   ⇒ 先解成**明文**再写穿门面（门面落盘时加密一次 ⇒ 物理层永远单密文）⭐⭐⭐
+            //   ⚠️ 以前把密文直接灌 `mergeLoginInfoJSON` ⇒ 门面再加密 ⇒ **双密文** ⇒
+            //     UI 解一次仍是密文 ⇒ 登录面板 0 项 / Token 栏丢（build905 真凶之一）⭐⭐⭐
+            //   ⚠️ 这是在 writeSlot 里**显式调用**转换 ⇒ 不是给 makeStore 注入闭包
+            //     （适配器仍透传 ⇒ 引擎侧不会双重加解密）⭐⭐⭐
+            SourceVariables.mergeLoginInfoJSON(value.map { loginInfoFromChaiyue($0) } ?? "", for: sourceKey)
         case .loginHeader(let sourceKey):
             SourceVariables.setLoginHeader(value ?? "", for: sourceKey)
         case .deviceID:

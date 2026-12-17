@@ -473,6 +473,10 @@ declare -a GATES=(
   #   ⇒ 每次写罐后整罐序列化落盘（persist）+ 启动回灌（restore）⇒ 门禁 + 变异一起钉住 ⭐⭐⭐
   "cookie-jar-persistence:test/cookie-jar-persistence.test.js"
   "cookie-pin-csrf:test/cookie-pin-csrf.test.js"
+  # ⭐⭐⭐⭐⭐ **loginInfo 槽物理形态 = 单密文**（2026-12-17 build905「Token 那栏会掉」）⭐⭐⭐⭐⭐
+  #   ⇒ 明文/双密文就地归一；readSlot 透传密文给引擎；writeSlot 先解再写穿；
+  #   ⇒ loginInfo(for:) 解密后解析；setLoginInfoValue 加密落盘（正则钉 + 变异8全红）⭐⭐⭐
+  "login-info-cipher-form:test/login-info-cipher-form.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

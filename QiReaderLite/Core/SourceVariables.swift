@@ -614,13 +614,56 @@ enum SourceVariables {
     static var loginInfoEncrypt: (String) -> String = { $0 }
     static var loginInfoDecrypt: (String) -> String = { $0 }
 
-    /// ⭐⭐⭐ **读 loginInfo 的 JSON 串**（UI/宿主要原文 ⇒ 不能只给字典）⭐⭐⭐
-    static func loginInfoJSON(for sourceUrl: String) -> String {
+    // MARK: - ⭐⭐⭐⭐⭐ **loginInfo 槽形态归一**（2026-12-17 · build905「Token 那栏会掉」真凶）⭐⭐⭐⭐⭐
+    //
+    // ⚠️⚠️⚠️ **根因链（真机实证）**：物理槽历史上被三条路径写成**三种形态**⭐⭐⭐
+    //   ① `setLoginInfoJSON` ⇒ 加密一次（**单密文** = 柴阅规范形态）⭐⭐⭐
+    //   ② 旧 `setLoginInfoValue` ⇒ **直写明文 JSON**（没走加密）⭐⭐⭐
+    //   ③ 旧 `readSlot(.loginInfo)` 给引擎的是**明文** ⇒ 柴阅 `SourceState.loginInfo`
+    //      再解一次失败 ⇒ nil ⇒ `loginInfoMap()` 派生 loginUi 默认值 `{Token:""}` 并**写回**
+    //      ⇒ 引擎加密 + 门面再加密 ⇒ **双密文** ⇒ ⇒ **用户 Token 被空值覆盖** 💥⭐⭐⭐
+    // ⇒ 正解：**物理层永远是【单密文】**（引擎自解、门面解一次给 UI）⭐⭐⭐
+    //   ⇒ 读到明文/双密文 ⇒ **就地归一**（升级自愈 ⇒ 用户不用重登）⭐⭐⭐
+
+    /// ⭐⭐⭐ **是不是明文登录 JSON**（`{` 开头且能解成 JSON ⇒ 明文；密文是 Base64 ⇒ 不会命中）⭐⭐⭐
+    static func isPlainLoginJSON(_ s: String) -> Bool {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.hasPrefix("{"), let d = t.data(using: .utf8) else { return false }
+        return (try? JSONSerialization.jsonObject(with: d)) != nil
+    }
+
+    /// ⭐⭐⭐ **把物理槽归一成【单密文】**（明文 ⇒ 加密一次；双密文 ⇒ 剥一层；单密文 ⇒ 不动）⭐⭐⭐
+    static func normalizeLoginInfoIfNeeded(for sourceUrl: String) {
+        guard !sourceUrl.isEmpty else { return }
+        let key = loginPrefix + sourceUrl
+        guard let stored = UserDefaults.standard.string(forKey: key), !stored.isEmpty else { return }
+        if isPlainLoginJSON(stored) {
+            // 形态②：旧 setLoginInfoValue 直写的明文 ⇒ 补加密一次 ⭐⭐⭐
+            UserDefaults.standard.set(loginInfoEncrypt(stored), forKey: key)
+            return
+        }
+        let once = loginInfoDecrypt(stored)
+        if isPlainLoginJSON(once) { return }   // 单密文 = 规范形态 ⇒ 不动（不反复重写）⭐⭐⭐
+        let twice = loginInfoDecrypt(once)
+        guard isPlainLoginJSON(twice) else { return }  // 解不出 ⇒ 不是认识的形态 ⇒ 保守不动 ⭐⭐⭐
+        // 形态③：双密文 ⇒ 剥到明文再加密一次（★ 用户已填的 Token 若还在里面 ⇒ 就地救回）⭐⭐⭐
+        UserDefaults.standard.set(loginInfoEncrypt(twice), forKey: key)
+        engineLog("[变量] 登录信息槽已归一为单密文（双密文自愈）· \(sourceUrl)")
+    }
+
+    /// ⭐⭐⭐ **读物理槽的【原始单密文】**（给引擎 ⇒ 柴阅 `SourceState.loginInfo` 自己解）⭐⭐⭐
+    ///   ⚠️ 绝不能给引擎明文 ⇒ 它再解失败 ⇒ 派生默认值写回 ⇒ Token 被空值覆盖（见上）⭐⭐⭐
+    static func loginInfoStored(for sourceUrl: String) -> String {
         guard !sourceUrl.isEmpty else { return "" }
         migrateLegacyVarsIfNeeded(for: sourceUrl)
-        guard let stored = UserDefaults.standard.string(forKey: loginPrefix + sourceUrl), !stored.isEmpty else {
-            return ""
-        }
+        normalizeLoginInfoIfNeeded(for: sourceUrl)
+        return UserDefaults.standard.string(forKey: loginPrefix + sourceUrl) ?? ""
+    }
+
+    /// ⭐⭐⭐ **读 loginInfo 的 JSON 串**（UI/宿主要原文 ⇒ 不能只给字典）⭐⭐⭐
+    static func loginInfoJSON(for sourceUrl: String) -> String {
+        let stored = loginInfoStored(for: sourceUrl)
+        guard !stored.isEmpty else { return "" }
         // ⭐⭐⭐ **物理层是密文 ⇒ 门面给 UI 明文**（引擎侧由柴阅自己解密 ⇒ 这里不能替它解）⭐⭐⭐
         return loginInfoDecrypt(stored)
     }
@@ -945,10 +988,12 @@ enum SourceVariables {
     // MARK: 登录信息
 
     /// 读某个源的登录信息（map）
+    /// ⭐⭐⭐ **必须经 `loginInfoJSON`（解密后）解析**（2026-12-17 build905）⭐⭐⭐
+    ///   ⚠️ 以前直接 JSON 解**原始串** ⇒ 真机物理层是密文 ⇒ 恒 `[:]` ⇒
+    ///     登录面板「槽位：登录信息 0 项」、番茄 token 回显空、合并写把已有键当不存在 ⭐⭐⭐
     static func loginInfo(for sourceUrl: String) -> [String: String] {
-        guard !sourceUrl.isEmpty else { return [:] }
-        guard let raw = UserDefaults.standard.string(forKey: loginPrefix + sourceUrl),
-              let data = raw.data(using: .utf8),
+        let raw = loginInfoJSON(for: sourceUrl)
+        guard !raw.isEmpty, let data = raw.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: String]
         else { return [:] }
         return obj
@@ -1059,7 +1104,9 @@ enum SourceVariables {
         }
         if let data = try? JSONSerialization.data(withJSONObject: map),
            let json = String(data: data, encoding: .utf8) {
-            UserDefaults.standard.set(json, forKey: loginPrefix + sourceUrl)
+            // ⭐⭐⭐ **必须走 `setLoginInfoJSON`（加密落盘）**（2026-12-17 build905）⭐⭐⭐
+            //   ⚠️ 以前直写明文 ⇒ 物理槽形态分裂 ⇒ 引擎/门面各解各的 ⇒ Token 栏重启就丢 ⭐⭐⭐
+            setLoginInfoJSON(json, for: sourceUrl)
         }
         return map
     }
