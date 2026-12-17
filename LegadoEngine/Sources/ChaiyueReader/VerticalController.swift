@@ -302,15 +302,32 @@ final class VerticalController: UIViewController, UICollectionViewDataSource, UI
         if !model.menuVisible, performTapTarget(at: recognizer.location(in: collection)) { return }
         let y = recognizer.location(in: view).y
         let height = view.bounds.height
-        if model.menuVisible || (y > height / 3 && y < height * 2 / 3) {
+        // ⭐⭐⭐ 【改造】点击区域自定义（2026-12-17）：滚动模式按 上/中/下 三区，
+        //   与翻页模式同一套设置（上一页=上滚一屏、下一页=下滚一屏）；菜单在场点按收菜单 ⭐⭐⭐
+        if model.menuVisible {
             onCenterTap?()
             return
         }
-        userMoved = true
-        let step = (height - Self.topInset - Self.bottomInset) * (y >= height * 2 / 3 ? 1 : -1)
-        let maxY = max(-Self.topInset, collection.contentSize.height - height + Self.bottomInset)
-        let target = min(maxY, max(-Self.topInset, collection.contentOffset.y + step))
-        collection.setContentOffset(CGPoint(x: 0, y: target), animated: true)
+        let action: TapZoneAction
+        if y < height / 3 {
+            action = model.settings.tapLeft
+        } else if y < height * 2 / 3 {
+            action = model.settings.tapCenter
+        } else {
+            action = model.settings.tapRight
+        }
+        switch action {
+        case .menu:
+            onCenterTap?()
+        case .previous, .next:
+            userMoved = true
+            let step = (height - Self.topInset - Self.bottomInset) * (action == .next ? 1 : -1)
+            let maxY = max(-Self.topInset, collection.contentSize.height - height + Self.bottomInset)
+            let target = min(maxY, max(-Self.topInset, collection.contentOffset.y + step))
+            collection.setContentOffset(CGPoint(x: 0, y: target), animated: true)
+        case .none:
+            break
+        }
     }
 
     /// 点在段评气泡或带点按脚本的图片上时执行它（`point` 为 collection 坐标）

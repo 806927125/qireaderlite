@@ -194,12 +194,26 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         if !model.menuVisible, !busy, performTapTarget(recognizer) { return }
         let x = recognizer.location(in: view).x
         let width = view.bounds.width
-        if model.menuVisible || (x > width / 3 && x < width * 2 / 3) {
+        // ⭐⭐⭐ 【改造】点击区域自定义（2026-12-17）：左/中/右各按设置的动作分发；
+        //   菜单在场时任何点按都收菜单（原行为）；「两侧都翻页」开着 ⇒ 左右强制下一页 ⭐⭐⭐
+        if model.menuVisible {
             onCenterTap?()
             return
         }
-        let forward = model.settings.tapToTurnBothSides ? true : x >= width * 2 / 3
-        turn(forward: forward)
+        let action: TapZoneAction
+        if x < width / 3 {
+            action = model.settings.tapToTurnBothSides ? .next : model.settings.tapLeft
+        } else if x < width * 2 / 3 {
+            action = model.settings.tapCenter
+        } else {
+            action = model.settings.tapToTurnBothSides ? .next : model.settings.tapRight
+        }
+        switch action {
+        case .menu: onCenterTap?()
+        case .previous: turn(forward: false)
+        case .next: turn(forward: true)
+        case .none: break
+        }
     }
 
     /// 点在段评气泡或带点按脚本的图片上时执行它

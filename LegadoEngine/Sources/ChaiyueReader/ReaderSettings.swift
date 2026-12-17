@@ -119,6 +119,45 @@ extension PageTurnStyle {
     static let ordered: [PageTurnStyle] = [.curl, .wave, .stagger, .slide, .scroll, .none, .vertical]
 }
 
+/// ⭐⭐⭐⭐⭐ **【改造·新增】点击区域动作**（2026-12-17 用户拍板：「点击区域自定义」）⭐⭐⭐⭐⭐
+///   屏幕横三等分（左/中/右），每区可选：上一页 / 下一页 / 菜单 / 无动作
+///   滚动模式同口径：上/中/下 三区（上一页=上滚一屏、下一页=下滚一屏）⭐⭐⭐
+public enum TapZoneAction: String, CaseIterable, Identifiable {
+    case previous, next, menu, none
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .previous: "上一页"
+        case .next: "下一页"
+        case .menu: "菜单"
+        case .none: "无动作"
+        }
+    }
+}
+
+/// ⭐⭐⭐⭐⭐ **【改造·新增】页眉页脚槽位内容**（2026-12-17 用户拍板：「页眉页脚自定义」）⭐⭐⭐⭐⭐
+///   页眉左/右、页脚左/右各选一槽；主题脚本自带 header/footer 时仍优先脚本 ⭐⭐⭐
+public enum ReaderChromeSlot: String, CaseIterable, Identifiable {
+    case none, title, bookName, chapterTitle, pageProgress, bookPercent, time, battery
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .none: "不显示"
+        case .title: "书名·章名"
+        case .bookName: "书名"
+        case .chapterTitle: "章名"
+        case .pageProgress: "页码 x/y"
+        case .bookPercent: "全书进度"
+        case .time: "时间"
+        case .battery: "电量"
+        }
+    }
+}
+
 @Observable
 final class ReaderSettings {
     private let defaults = UserDefaults.standard
@@ -137,6 +176,16 @@ final class ReaderSettings {
     var brightness: Double? { didSet { defaults.set(brightness ?? -1, forKey: "reader.brightness") } }
     var keepScreenOn: Bool { didSet { defaults.set(keepScreenOn, forKey: "reader.keepScreenOn") } }
     var tapToTurnBothSides: Bool { didSet { defaults.set(tapToTurnBothSides, forKey: "reader.tapNext") } }
+    /// ⭐⭐⭐ 【改造·新增】点击区域自定义（2026-12-17）：左/中/右各选动作；
+    ///   「点击两侧都翻页」开着时左右两区强制下一页（老开关优先，不破坏既有习惯）⭐⭐⭐
+    var tapLeft: TapZoneAction { didSet { defaults.set(tapLeft.rawValue, forKey: "reader.tapLeft") } }
+    var tapCenter: TapZoneAction { didSet { defaults.set(tapCenter.rawValue, forKey: "reader.tapCenter") } }
+    var tapRight: TapZoneAction { didSet { defaults.set(tapRight.rawValue, forKey: "reader.tapRight") } }
+    /// ⭐⭐⭐ 【改造·新增】页眉页脚槽位（2026-12-17）：默认与原版一致（页眉左=书名·章名，页脚=页码+进度）⭐⭐⭐
+    var headerLeft: ReaderChromeSlot { didSet { defaults.set(headerLeft.rawValue, forKey: "reader.headerLeft") } }
+    var headerRight: ReaderChromeSlot { didSet { defaults.set(headerRight.rawValue, forKey: "reader.headerRight") } }
+    var footerLeft: ReaderChromeSlot { didSet { defaults.set(footerLeft.rawValue, forKey: "reader.footerLeft") } }
+    var footerRight: ReaderChromeSlot { didSet { defaults.set(footerRight.rawValue, forKey: "reader.footerRight") } }
     /// ⭐⭐⭐ 【改造·新增】音量键翻页（2026-12-16 用户拍板）：音量+ 下一页 / 音量- 上一页 ⭐⭐⭐
     var volumeTurn: Bool { didSet { defaults.set(volumeTurn, forKey: "reader.volumeTurn") } }
     /// ⭐⭐⭐ 【改造·新增】横屏双页（2026-12-16 用户拍板）：横屏时一屏两栏并排；竖屏不受影响 ⭐⭐⭐
@@ -171,6 +220,13 @@ final class ReaderSettings {
         brightness = bright < 0 ? nil : bright
         keepScreenOn = defaults.object(forKey: "reader.keepScreenOn") as? Bool ?? true
         tapToTurnBothSides = defaults.object(forKey: "reader.tapNext") as? Bool ?? false
+        tapLeft = TapZoneAction(rawValue: defaults.string(forKey: "reader.tapLeft") ?? "") ?? .previous
+        tapCenter = TapZoneAction(rawValue: defaults.string(forKey: "reader.tapCenter") ?? "") ?? .menu
+        tapRight = TapZoneAction(rawValue: defaults.string(forKey: "reader.tapRight") ?? "") ?? .next
+        headerLeft = ReaderChromeSlot(rawValue: defaults.string(forKey: "reader.headerLeft") ?? "") ?? .title
+        headerRight = ReaderChromeSlot(rawValue: defaults.string(forKey: "reader.headerRight") ?? "") ?? .none
+        footerLeft = ReaderChromeSlot(rawValue: defaults.string(forKey: "reader.footerLeft") ?? "") ?? .pageProgress
+        footerRight = ReaderChromeSlot(rawValue: defaults.string(forKey: "reader.footerRight") ?? "") ?? .bookPercent
         volumeTurn = defaults.object(forKey: "reader.volumeTurn") as? Bool ?? false
         dualPage = defaults.object(forKey: "reader.dualPage") as? Bool ?? false
         paragraphComments = defaults.object(forKey: "reader.paragraphComments") as? Bool ?? true
@@ -188,6 +244,7 @@ final class ReaderSettings {
     static let backupKeys = [
         "reader.lightTheme", "reader.darkTheme", "reader.customTheme", "reader.font", "reader.customFont", "reader.fontSize", "reader.spacing", "reader.pageStyle",
         "reader.brightness", "reader.keepScreenOn", "reader.tapNext", "reader.volumeTurn", "reader.dualPage", "reader.paragraphComments", "reader.autoAddToShelf", "reader.conversion", "reader.preload",
+        "reader.tapLeft", "reader.tapCenter", "reader.tapRight", "reader.headerLeft", "reader.headerRight", "reader.footerLeft", "reader.footerRight",
         "speech.rate", "speech.voice", "speech.engine", "speech.local",
     ]
 
@@ -205,6 +262,13 @@ final class ReaderSettings {
         brightness = fresh.brightness
         keepScreenOn = fresh.keepScreenOn
         tapToTurnBothSides = fresh.tapToTurnBothSides
+        tapLeft = fresh.tapLeft
+        tapCenter = fresh.tapCenter
+        tapRight = fresh.tapRight
+        headerLeft = fresh.headerLeft
+        headerRight = fresh.headerRight
+        footerLeft = fresh.footerLeft
+        footerRight = fresh.footerRight
         volumeTurn = fresh.volumeTurn
         dualPage = fresh.dualPage
         paragraphComments = fresh.paragraphComments

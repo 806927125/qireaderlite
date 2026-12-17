@@ -712,21 +712,41 @@ final class ReaderModel {
         return ("\(page + 1) / \(layout.pageCount)", String(format: "%.1f%%", min(100, fraction * 100)))
     }
 
-    /// 页眉：主题脚本的 `header(ctx)`，没有时为书名 / 章名
+    /// 页眉：主题脚本的 `header(ctx)`，没有时按用户槽位组合（默认左=书名·章名）
     func headerText(for p: PagePointer, layout: ChapterLayout, page: Int) -> ReaderChromeText {
         if let script = themeScript, script.hasHeader, let value = script.header(scriptContext(layout: layout, page: page)) {
             return value
         }
-        return ReaderChromeText(left: header(for: p, page: page))
+        // ⭐⭐⭐ 【改造】页眉页脚自定义（2026-12-17）：槽位由设置选（书名/章名/页码/进度/时间/电量）⭐⭐⭐
+        let ctx = scriptContext(layout: layout, page: page)
+        return ReaderChromeText(left: chromeSlotText(settings.headerLeft, ctx: ctx, pointer: p, page: page),
+                                right: chromeSlotText(settings.headerRight, ctx: ctx, pointer: p, page: page))
     }
 
-    /// 页脚：主题脚本的 `footer(ctx)`，没有时左边页码、右边全书进度
+    /// 页脚：主题脚本的 `footer(ctx)`，没有时按用户槽位组合（默认左=页码、右=全书进度）
     func footerText(for layout: ChapterLayout, page: Int) -> ReaderChromeText {
         if let script = themeScript, script.hasFooter, let value = script.footer(scriptContext(layout: layout, page: page)) {
             return value
         }
-        let value = footer(for: layout, page: page)
-        return ReaderChromeText(left: value.0, right: value.1)
+        // ⭐⭐⭐ 【改造】页眉页脚自定义（2026-12-17）：与页眉同一套槽位 ⭐⭐⭐
+        let ctx = scriptContext(layout: layout, page: page)
+        return ReaderChromeText(left: chromeSlotText(settings.footerLeft, ctx: ctx, pointer: pointer, page: page),
+                                right: chromeSlotText(settings.footerRight, ctx: ctx, pointer: pointer, page: page))
+    }
+
+    /// ⭐⭐⭐ 【改造·新增】槽位 → 显示文本（2026-12-17 页眉页脚自定义）⭐⭐⭐
+    ///   `.title` = 原版口径（本章第一页书名、其余章名）；电量未知（-1）不显示 ⭐⭐⭐
+    func chromeSlotText(_ slot: ReaderChromeSlot, ctx: ReaderScriptContext, pointer p: PagePointer, page: Int) -> String {
+        switch slot {
+        case .none: return ""
+        case .title: return header(for: p, page: page)
+        case .bookName: return book.name
+        case .chapterTitle: return ctx.chapter
+        case .pageProgress: return "\(ctx.page) / \(ctx.pages)"
+        case .bookPercent: return String(format: "%.1f%%", ctx.percent)
+        case .time: return ctx.time
+        case .battery: return ctx.battery < 0 ? "" : "\(ctx.battery)%"
+        }
     }
 
     private static let clock: DateFormatter = {

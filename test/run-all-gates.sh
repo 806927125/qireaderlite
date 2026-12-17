@@ -462,6 +462,9 @@ declare -a GATES=(
   #   每源一 Task 全量并发 ⇒ 同步引擎阻塞几百条 GCD 线程 ⇒ 线程爆炸被系统杀
   #   ⇒ 滑动窗口 3 并发 + 边搜边上屏 + 进度 x/y
   "search-all-sources-concurrency:test/search-all-sources-concurrency.test.js"
+  # ⭐⭐⭐⭐⭐ **批6 三件套**（2026-12-17 用户拍板：点击区域自定义 / 书源健康看板 / 页眉页脚自定义）⭐⭐⭐⭐⭐
+  #   ① 三区动作按设置分发（老开关优先）② 健康档案+3并发检测+搜索跳过失效源 ③ 槽位组合（脚本优先）④ 同键零桥接
+  "batch6-tapzones-health-chrome:test/batch6-tapzones-health-chrome.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

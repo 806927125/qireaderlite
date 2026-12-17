@@ -194,6 +194,15 @@ struct ReadingSettingsScreen: View {
     @AppStorage("reader.brightness") private var brightness: Double = -1
     @AppStorage("reader.keepScreenOn") private var keepScreenOn: Bool = true
     @AppStorage("reader.tapNext") private var tapNext: Bool = false
+    /// ⭐⭐⭐ 点击区域自定义（2026-12-17 用户拍板）：与柴阅 ReaderSettings.tapLeft/Center/Right 同键同步 ⭐⭐⭐
+    @AppStorage("reader.tapLeft") private var tapLeft: String = "previous"
+    @AppStorage("reader.tapCenter") private var tapCenter: String = "menu"
+    @AppStorage("reader.tapRight") private var tapRight: String = "next"
+    /// ⭐⭐⭐ 页眉页脚自定义（2026-12-17 用户拍板）：与柴阅 ReaderSettings.headerLeft/… 同键同步 ⭐⭐⭐
+    @AppStorage("reader.headerLeft") private var headerLeft: String = "title"
+    @AppStorage("reader.headerRight") private var headerRight: String = "none"
+    @AppStorage("reader.footerLeft") private var footerLeft: String = "pageProgress"
+    @AppStorage("reader.footerRight") private var footerRight: String = "bookPercent"
     /// ⭐⭐⭐ 音量键翻页（2026-12-16 用户拍板）：与柴阅 ReaderSettings.volumeTurn 同键同步 ⭐⭐⭐
     @AppStorage("reader.volumeTurn") private var volumeTurn: Bool = false
     /// ⭐⭐⭐ 横屏双页（2026-12-16 用户拍板）：与柴阅 ReaderSettings.dualPage 同键同步 ⭐⭐⭐
@@ -245,6 +254,20 @@ struct ReadingSettingsScreen: View {
             .padding(.horizontal, 14)
             .glassCard(cornerRadius: 16, strong: true)
 
+            // ⭐⭐⭐ 点击区域自定义（2026-12-17 用户拍板）：左/中/右各选动作 ⭐⭐⭐
+            VStack(spacing: 0) {
+                sectionTitle("点击区域")
+                tapZoneRow(icon: "arrow.left.to.line", title: "左侧（滚动模式=上区）", selection: $tapLeft)
+                divider
+                tapZoneRow(icon: "square.center.inset.filled", title: "中间", selection: $tapCenter)
+                divider
+                tapZoneRow(icon: "arrow.right.to.line", title: "右侧（滚动模式=下区）", selection: $tapRight)
+                divider
+                tapZoneHint
+            }
+            .padding(.horizontal, 14)
+            .glassCard(cornerRadius: 16, strong: true)
+
             VStack(spacing: 0) {
                 sectionTitle("正文")
                 SettingsToggleRow(icon: "text.bubble", title: "显示段评气泡",
@@ -260,7 +283,97 @@ struct ReadingSettingsScreen: View {
             }
             .padding(.horizontal, 14)
             .glassCard(cornerRadius: 16, strong: true)
+
+            // ⭐⭐⭐ 页眉页脚自定义（2026-12-17 用户拍板）：四个槽位各选内容 ⭐⭐⭐
+            VStack(spacing: 0) {
+                sectionTitle("页眉页脚")
+                chromeSlotRow(icon: "text.alignleft", title: "页眉左", selection: $headerLeft)
+                divider
+                chromeSlotRow(icon: "text.alignright", title: "页眉右", selection: $headerRight)
+                divider
+                chromeSlotRow(icon: "text.alignleft", title: "页脚左", selection: $footerLeft)
+                divider
+                chromeSlotRow(icon: "text.alignright", title: "页脚右", selection: $footerRight)
+                divider
+                chromeSlotHint
+            }
+            .padding(.horizontal, 14)
+            .glassCard(cornerRadius: 16, strong: true)
         }
+    }
+
+    // MARK: - ⭐⭐⭐ 点击区域 / 页眉页脚（2026-12-17 用户拍板）⭐⭐⭐
+
+    private func tapZoneRow(icon: String, title: String, selection: Binding<String>) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 17))
+                .foregroundStyle(Theme.tagBlue)
+                .frame(width: 26)
+            Text(title)
+                .font(.system(size: 15))
+                .foregroundStyle(Theme.ink)
+            Spacer()
+            Picker("", selection: selection) {
+                ForEach(TapZoneAction.allCases) { a in
+                    Text(a.title).tag(a.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .tint(Theme.accent)
+        }
+        .padding(.vertical, 11)
+    }
+
+    private var tapZoneHint: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 15))
+                .foregroundStyle(Theme.sub)
+                .frame(width: 26)
+            Text("「点击两侧都翻页」开着时，左右两区固定下一页；关掉才按这里的配置")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.sub)
+            Spacer()
+        }
+        .padding(.vertical, 9)
+    }
+
+    private func chromeSlotRow(icon: String, title: String, selection: Binding<String>) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 17))
+                .foregroundStyle(Theme.tagPurple)
+                .frame(width: 26)
+            Text(title)
+                .font(.system(size: 15))
+                .foregroundStyle(Theme.ink)
+            Spacer()
+            Picker("", selection: selection) {
+                ForEach(ReaderChromeSlot.allCases) { s in
+                    Text(s.title).tag(s.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .tint(Theme.accent)
+        }
+        .padding(.vertical, 11)
+    }
+
+    private var chromeSlotHint: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 15))
+                .foregroundStyle(Theme.sub)
+                .frame(width: 26)
+            Text("主题自带页眉页脚脚本时优先脚本；时间/电量在翻页时刷新")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.sub)
+            Spacer()
+        }
+        .padding(.vertical, 9)
     }
 
     private var divider: some View {

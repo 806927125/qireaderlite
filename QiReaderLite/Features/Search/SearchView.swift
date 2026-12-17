@@ -397,10 +397,18 @@ struct SearchView: View {
         UserDefaults.standard.set(history, forKey: historyKey)
         busy = true
         statusText = ""
-        let targets = sourceId.flatMap { id in sources.source(id: id).map { [$0] } } ?? sources.enabled
+        let all = sourceId.flatMap { id in sources.source(id: id).map { [$0] } } ?? sources.enabled
+        // ⭐⭐⭐ 健康看板联动（2026-12-17 · 批6）：全源搜索跳过失效源（连败≥3 次）⭐⭐⭐
+        //   只对「全部书源」生效 —— 用户手动点名一个源时照搜（跳过是省时间，不是剥夺选择）⭐⭐⭐
+        let health = SourceHealthStore.shared
+        let targets = (sourceId == nil && health.skipDead)
+            ? all.filter { !health.isDead($0.bookSourceUrl) }
+            : all
         guard !targets.isEmpty else {
             busy = false; searched = true
-            statusText = "没有启用的书源，先去「书源」页导入一个"
+            statusText = all.isEmpty
+                ? "没有启用的书源，先去「书源」页导入一个"
+                : "启用的书源都被标记为失效了：去「书源 → 健康看板」重新检测，或关掉「搜索跳过失效源」"
             return
         }
         // ⭐⭐⭐⭐⭐ **并发上限 3：滑动窗口**（2026-12-16 真机「搜索全部书源死机闪退」根修）⭐⭐⭐⭐⭐
@@ -427,7 +435,7 @@ struct SearchView: View {
         searchTotal = targets.count
         searched = true
         var pending = targets.makeIterator()
-        await withTaskGroup(of: Result<[Book], Error>.self) { group in
+        await withTaskGroup(of: (String, Result<[Book], Error>).self) { group in
             func addNext() -> Bool {
                 guard let s = pending.next() else { return false }
                 group.addTask {
@@ -435,9 +443,9 @@ struct SearchView: View {
                     // 所以先 await 拿到值，再包成 Result。
                     do {
                         let list = try await SourceService.shared.search(source: s, keyword: kw, page: 1)
-                        return .success(list)
+                        return (s.bookSourceUrl, .success(list))
                     } catch {
-                        return .failure(error)
+                        return (s.bookSourceUrl, .failure(error))
                     }
                 }
                 return true
@@ -446,9 +454,15 @@ struct SearchView: View {
             for _ in 0..<3 { if !addNext() { break } }
             while let r = await group.next() {
                 _ = addNext()
-                switch r {
-                case .success(let list): collected.append(contentsOf: list)
-                case .failure(let e): if firstError == nil { firstError = e.localizedDescription }
+                // ⭐⭐⭐ 被动健康记录（2026-12-17 · 批6）：每搜完一个源记一笔 ⇒ 档案越用越准 ⭐⭐⭐
+                let (url, result) = r
+                switch result {
+                case .success(let list):
+                    collected.append(contentsOf: list)
+                    health.record(url, ok: true, store: sources)
+                case .failure(let e):
+                    if firstError == nil { firstError = e.localizedDescription }
+                    health.record(url, ok: false, store: sources)
                 }
                 searchDone += 1
                 publish()

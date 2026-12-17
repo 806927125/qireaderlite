@@ -10,6 +10,8 @@ struct SourcesView: View {
     @State private var showDiag = false
     /// ⭐⭐⭐ 书源测速（2026-12-16 用户拍板）：全部启用源并发测延迟，红黄绿排序 ⭐⭐⭐
     @State private var showSpeedTest = false
+    /// ⭐⭐⭐ 书源健康看板（2026-12-17 用户拍板 · 批6）：持续健康档案，失效源标红/可跳过 ⭐⭐⭐
+    @State private var showHealth = false
     /// ⭐⭐⭐ 扫码导入（2026-12-16 用户拍板 · 批4）：扫另一台手机展示的书源二维码 ⭐⭐⭐
     @State private var showScan = false
     @State private var importError: String?
@@ -93,6 +95,10 @@ struct SourcesView: View {
                     Button { showSpeedTest = true } label: {
                         Label("书源测速", systemImage: "speedometer")
                     }
+                    // ⭐⭐⭐ 健康看板（2026-12-17 · 批6）：哪个源还活着（持续档案，与测速互补）⭐⭐⭐
+                    Button { showHealth = true } label: {
+                        Label("健康看板", systemImage: "heart.text.square")
+                    }
                     Button { showDiag = true } label: {
                         Label("引擎自检", systemImage: "stethoscope")
                     }
@@ -151,6 +157,12 @@ struct SourcesView: View {
         .sheet(isPresented: $showSpeedTest) {
             SourceSpeedTestView().environmentObject(store)
         }
+        // ⭐⭐⭐ 书源健康看板（2026-12-17 · 批6）
+        .sheet(isPresented: $showHealth) {
+            SourceHealthView().environmentObject(store)
+        }
+        // ⭐⭐⭐ 进书源页时若距上次检测超过 24 小时 ⇒ 自动跑一轮（checkAll 内部判 stale，可停）⭐⭐⭐
+        .onAppear { SourceHealthStore.shared.checkAll(store) }
         // 引擎自检：改成 sheet（alert 装不下日志，也没有复制按钮）
         .sheet(isPresented: $showDiag) {
             EngineLogSheet()
