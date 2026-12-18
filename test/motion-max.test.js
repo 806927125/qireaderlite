@@ -36,6 +36,8 @@ const discover = read('QiReaderLite/Features/Explore/DiscoverView.swift');
 const shelf = read('QiReaderLite/Features/Bookshelf/BookshelfView.swift');
 const explore = read('QiReaderLite/Features/Explore/ExploreView.swift');
 const category = read('QiReaderLite/Features/Explore/CategoryPickerView.swift');
+const readerScreen = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderScreen.swift');
+const comicScreen = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueComicScreen.swift');
 
 console.log('\n── ① ProMotion 120Hz（效果拉满的地基）──');
 {
@@ -90,6 +92,22 @@ console.log('\n── ③ 主滚动容器都接上（含发现页分类 / 筛选
   ok(/\.motionScrollGate\(\)/.test(fb), '③ ⭐⭐⭐ 筛选胶囊横滚接了 motionScrollGate');
   const mFb = fb.split('.motionScrollGate()').join('');
   ok(!/\.motionScrollGate\(\)/.test(mFb), '③ 变异：筛选横滚摘掉 ⇒ 上面那条会红');
+}
+
+console.log('\n── ④ 阅读器进出转场：在场冻宿主背景（不减阅读器动画）──');
+{
+  // ⭐⭐⭐ 2026-12-18 用户：「进出阅读器的动画掉帧」⇒ 阅读器(fullScreenCover)在场期间
+  //   底下书架/详情页光球仍满帧率驱动 ⇒ 跟开书/合书转场抢帧 ⇒ 在场 +1 冻住、离场 -1 续播 ⭐⭐⭐
+  for (const [name, src] of [['文字阅读器', readerScreen], ['漫画阅读器', comicScreen]]) {
+    ok(/ScrollGate\.shared\.depth \+= 1/.test(src) && /ScrollGate\.shared\.depth -= 1/.test(src),
+       '④ ⭐⭐⭐ ' + name + ' 在场冻宿主背景 / 离场解除（计数成对）');
+    const m = src.split('ScrollGate.shared.depth += 1').join('').split('ScrollGate.shared.depth -= 1').join('');
+    ok(!/ScrollGate\.shared\.depth \+= 1/.test(m) && !/ScrollGate\.shared\.depth -= 1/.test(m),
+       '④ 变异：' + name + ' 摘掉计数 ⇒ 上面那条会红（转场继续被抢帧）');
+    ok(/if !bgGate \{ bgGate = true; ScrollGate\.shared\.depth \+= 1 \}/.test(src)
+       && /if bgGate \{ bgGate = false; ScrollGate\.shared\.depth -= 1 \}/.test(src),
+       '④ ⭐⭐ ' + name + ' 用 bgGate 防重复计数（onAppear/onDisappear 不配对泄漏）');
+  }
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

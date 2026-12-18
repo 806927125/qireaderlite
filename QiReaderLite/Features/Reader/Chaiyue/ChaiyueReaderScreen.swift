@@ -51,6 +51,12 @@ struct ChaiyueReaderScreen: View {
     ///   ⇒ 已经在书架上的不打扰；没在架上的才问
     ///   ⇒ 选「加入」后【继续退出】，进度一并写回轻阅的书库 ⭐⭐⭐
     @State private var pendingAddToShelf = false
+    /// ⭐⭐⭐ 【改造·进出动画掉帧】阅读器在场期间冻结宿主背景（2026-12-18「进出阅读器的动画掉帧，不减动画」）：
+    ///   开书/合书转场那零点几秒里，底下书架/详情页的 TerminalBackdrop 光球/星屑仍满帧率驱动
+    ///   ⇒ 跟转场抢主线程/GPU ⇒ 掉帧。阅读器是 fullScreenCover，底下本来也看不见
+    ///   ⇒ 在场期间把 ScrollGate 计数 +1 冻住宿主背景、离场 -1 无缝续播 ⇒ 帧预算全留给转场 ⭐⭐⭐
+    ///   ⚠️ 只冻【宿主背景】，阅读器自己的开书/合书/翻页动画一字未动 ⭐⭐⭐
+    @State private var bgGate = false
 
     var body: some View {
         ZStack {
@@ -97,12 +103,18 @@ struct ChaiyueReaderScreen: View {
             BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish,
                                       onCookieObserved: item.onCookieObserved, headers: item.headers)
         }
-        .onAppear { BrowserPresenter.shared.readerPresented = true }
+        .onAppear {
+            BrowserPresenter.shared.readerPresented = true
+            // ⭐ 进场即冻宿主背景（开书转场不被底下光球抢帧）；计数式，离场解除 ⭐
+            if !bgGate { bgGate = true; ScrollGate.shared.depth += 1 }
+        }
         .onDisappear {
             BrowserPresenter.shared.readerPresented = false
             // ⚠️ 用户直接关阅读器而浏览器还开着 ⇒ 收掉浏览器并**回调空结果**
             //   （不回调 ⇒ 站方等的 `startBrowserAwait` 结果永远不来 ⇒ 卡死）⭐⭐⭐
             BrowserPresenter.shared.dismissIfReading()
+            // ⭐ 离场解除冻结 ⇒ 宿主背景无缝续播（合书转场期间仍冻着，转场完才恢复）⭐
+            if bgGate { bgGate = false; ScrollGate.shared.depth -= 1 }
         }
         // ⭐⭐⭐ 柴阅的阅读器关闭时会 `app.closeReader()` ⇒ `app.reader` 置 nil ⇒ 这里跟着收摊 ⭐⭐⭐
         .onChange(of: host?.app.reader) { _, newValue in

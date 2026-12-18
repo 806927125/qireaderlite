@@ -49,6 +49,9 @@ struct ChaiyueComicScreen: View {
     /// ⭐⭐⭐⭐⭐ **退出时问一句「是否加入书架」**（2026-12-10 用户：「退出阅读要弹出是否加入书架」）⭐⭐⭐⭐⭐
     ///   ⇒ 已经在书架上的不打扰；没在架上的才问 ⇒ 选「加入」后继续退出并写回进度 ⭐⭐⭐
     @State private var pendingAddToShelf = false
+    /// ⭐⭐⭐ 【改造·进出动画掉帧】漫画页在场期间冻结宿主背景（同文字阅读器，2026-12-18）：
+    ///   开/合转场不被底下书架/详情页光球抢帧；只冻宿主背景，漫画自身动画不动 ⭐⭐⭐
+    @State private var bgGate = false
 
     var body: some View {
         ZStack {
@@ -70,10 +73,15 @@ struct ChaiyueComicScreen: View {
             BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish,
                                       onCookieObserved: item.onCookieObserved, headers: item.headers)
         }
-        .onAppear { BrowserPresenter.shared.readerPresented = true }
+        .onAppear {
+            BrowserPresenter.shared.readerPresented = true
+            // ⭐ 【改造·进出动画掉帧】漫画页在场也冻宿主背景（同文字阅读器，2026-12-18）⭐
+            if !bgGate { bgGate = true; ScrollGate.shared.depth += 1 }
+        }
         .onDisappear {
             BrowserPresenter.shared.readerPresented = false
             BrowserPresenter.shared.dismissIfReading()
+            if bgGate { bgGate = false; ScrollGate.shared.depth -= 1 }
         }
         // ⭐⭐⭐ 柴阅的漫画页收起时会 `app.closeMedia()` ⇒ `app.media` 置 nil ⇒ 这里跟着收摊 ⭐⭐⭐
         .onChange(of: host?.app.media) { _, newValue in
