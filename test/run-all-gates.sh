@@ -485,6 +485,14 @@ declare -a GATES=(
   #   ⇒ 气泡认 onClick、img 的 onClick 属性合成点按脚本；浏览器首次加载带书源登录头（浮层+完整两条链）；
   #   ⇒ 地址剥 ,{选项} + 百分号编码兜底（正则钉 + 行为模拟 + 变异9全红）⭐⭐⭐
   "paragraph-comment-fixes:test/paragraph-comment-fixes.test.js"
+  # ⭐⭐⭐⭐⭐ **书源编辑器**（2026-12-18 用户拍板：「1.书源编辑器」）⭐⭐⭐⭐⭐
+  #   ⇒ app 内改 JSON（原档优先/等宽/关纠错）+ 保存与导入同一条路（archive:false + importSources）
+  #   ⇒ 单源守卫 + 换URL删旧 + 保存并测试闭环 + 两条入口带 store（正则钉 + 行为模拟 + 变异）⭐⭐⭐
+  "source-editor:test/source-editor.test.js"
+  # ⭐⭐⭐⭐⭐ **每日金句**（2026-12-18 用户拍板：「2.书架每日金句，点击切换按钮切换」）⭐⭐⭐⭐⭐
+  #   ⇒ 池≥30 + 双取模索引 + 翻日偏移归零 + 书架卡片弹簧过渡（动画不砍）
+  #   ⇒ 正则钉 + current/advance 真值表真跑 + 变异 ⭐⭐⭐
+  "daily-quote:test/daily-quote.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

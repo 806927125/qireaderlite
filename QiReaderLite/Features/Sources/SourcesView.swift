@@ -25,6 +25,9 @@ struct SourcesView: View {
     /// 要检测登录状态的书源（长按书源行）
     @State private var probeTarget: BookSource?
     @State private var testTarget: BookSource?
+    /// ⭐⭐⭐ **书源编辑器**（2026-12-18 用户拍板）：长按「编辑书源…」/ 菜单「新建书源」⭐⭐⭐
+    @State private var editTarget: BookSource?
+    @State private var creatingSource = false
 
     /// ⭐⭐⭐⭐⭐ **批量选择导出**（2026-12-05 用户：「书源设置里加个批量选中导出功能」）⭐⭐⭐⭐⭐
     ///   ⇒ 选择模式下：点行 = 勾选/取消（不再进详情面板）⇒ 底部出现「全选 / 取消 / 导出 N 个」
@@ -70,9 +73,20 @@ struct SourcesView: View {
         .sheet(item: $testTarget) { src in
             SourceTestView(source: src)
         }
+        // ⭐⭐⭐ 书源编辑器（2026-12-18）：app 内改 JSON + 校验 + 保存并测试 ⭐⭐⭐
+        .sheet(item: $editTarget) { src in
+            SourceEditorView(source: src).environmentObject(store)
+        }
+        .sheet(isPresented: $creatingSource) {
+            SourceEditorView(source: nil).environmentObject(store)
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    // ⭐⭐⭐ 新建书源（2026-12-18 书源编辑器）：给模板，app 内写规则 ⭐⭐⭐
+                    Button { creatingSource = true } label: {
+                        Label("新建书源", systemImage: "doc.badge.plus")
+                    }
                     Button { showPaste = true } label: {
                         Label("粘贴 JSON 导入", systemImage: "doc.on.clipboard")
                     }
@@ -338,6 +352,10 @@ struct SourcesView: View {
             Button {
                 testTarget = s
             } label: { Label("测书源…", systemImage: "testtube.2") }
+            // ⭐⭐⭐ 编辑书源（2026-12-18 书源编辑器）：app 内改 JSON，不用再导出→电脑改→再导入 ⭐⭐⭐
+            Button {
+                editTarget = s
+            } label: { Label("编辑书源…", systemImage: "pencil") }
             Button {
                 store.setEnabled(!s.enabled, for: s.bookSourceUrl)
             } label: {

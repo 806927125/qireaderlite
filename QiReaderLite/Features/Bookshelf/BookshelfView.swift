@@ -36,6 +36,8 @@ struct BookshelfView: View {
     @State private var search = ""
     @State private var showAdd = false
     @State private var editing = false
+    /// ⭐⭐⭐ **每日金句**（2026-12-18 用户拍板）：每天一句，点「换一句」手动切换 ⭐⭐⭐
+    @State private var quote = DailyQuote.current()
     /// ⭐⭐⭐ 放大转场用的命名空间（书源频道 / 快捷气泡 → 子页面）⭐⭐⭐
     @Namespace private var zoomNS
 
@@ -107,6 +109,9 @@ struct BookshelfView: View {
 
                     // ── ③ 三个快捷气泡（原型 `.quick`）────────────────────────
                     quickBar
+
+                    // ── ③½ 每日金句（2026-12-18 用户拍板：「书架上增加个每日金句，点击切换按钮切换」）──
+                    dailyQuoteCard
 
                     // ── ④ 最近阅读轨道（原型 `.rail`）──────────────────────────
                     recentRail(shelf.recent)
@@ -705,6 +710,54 @@ struct BookshelfView: View {
             .buttonStyle(.plain)
             .pageZoomSource("quick-settings", in: zoomNS)
         }
+    }
+
+    // MARK: - ③½ 每日金句（2026-12-18 用户拍板）
+
+    private var dailyQuoteCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "quote.opening")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Terminal.cyan)
+                Text("每日金句")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Terminal.dim)
+                Spacer()
+                // ⭐⭐⭐ 换一句：偏移 +1 ⇒ 弹簧过渡到下一句（动画不砍）⭐⭐⭐
+                Button {
+                    withAnimation(Motion.spring(0.35, 0.8)) {
+                        quote = DailyQuote.advance()
+                    }
+                } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Terminal.cyan)
+                        .frame(width: 30, height: 30)
+                        .background(Terminal.glass2, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("换一句")
+            }
+            Text(quote.text)
+                .font(.system(size: 15, weight: .medium, design: .serif))
+                .foregroundStyle(Terminal.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .id(quote.text)
+                .transition(.asymmetric(
+                    insertion: .opacity.combined(with: .move(edge: .bottom)),
+                    removal: .opacity))
+            Text("—— \(quote.from)")
+                .font(.system(size: 12))
+                .foregroundStyle(Terminal.dim)
+                .id("from-" + quote.text)
+                .transition(.opacity)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .terminalCard(cornerRadius: 16)
+        // 跨天回到书架 ⇒ 换今天那句（手动偏移也在 DailyQuote 里按天归零）
+        .onAppear { quote = DailyQuote.current() }
     }
 }
 
