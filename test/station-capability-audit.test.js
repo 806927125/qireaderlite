@@ -48,19 +48,17 @@ const ok = (c, m, extra) => {
 
 /** ⭐ 已登记的缺口（= 有意不实现 / 已改名等价）—— **每条都要写清原因** ⭐ */
 const REGISTERED = {
-  'java.qread': '站方自造（🍅大灰狼自己那套聚合协议）· 站方 try/catch 包着 ⇒ 缺了不影响',
-  // ⚠️⭐⭐⭐ **2026-12-01**：`java.upUiData` / `java.upLoginData` / `java.reLoginView`
-  //   **已经实现了**（引擎侧注册 + 宿主侧接住事件 ⇒ 登录页能切二级菜单）⭐⭐⭐
-  //   ⇒ 以前登记成「缺了不影响 / 【待补】」⇒ 清单在骗人 ⇒ **必须删**⭐⭐⭐
+  // ⚠️⭐⭐⭐ **2026-12-18 段评协议补全**：`java.qread`（轻阅读环境探针）与
+  //   `source.putLoginInfoMap`（整份写登录信息 map）**已经实现** ⇒ 按「清单不许骗人」删掉 ⭐⭐⭐
   'java.reUiView': '站方自造的 UI 钩子（NovelHub）· try/catch 包着 ⇒ 缺了不影响',
   'java.ajaxTestAll': '站方自造（NovelHub 的批量测速）· try/catch 包着',
   'java.openVideoPlayer': '轻阅没有站方那种内嵌视频页 ⇒ 站方 try/catch 包着 ⇒ 降级到网页播放',
   'source.putVariable': '站方防御式调用（`typeof fqS_.putVariable === "function"` 才调）· 缺了没事',
   'source.refreshExplore': '站方自造的 UI 钩子（NovelHub 聚合源 · 2026-11）· try/catch 包着 ⇒ 缺了不影响（App 跑完 action 自己刷新发现页）',
-  // ⚠️⭐⭐⭐ **下面这几条是【已排期的真缺口】** —— 不是「有意不实现」⇒
-  //   通用性体检**每次都会报出来** ⇒ 修完一条就删一条 ⭐
-  'source.putLoginInfoMap': '【待补】整份写登录信息 map（3 次）· 柴阅只有 `putLoginInfo`（单个）',
-  'chapter.substring': '【待补】章节对象缺 substring（3 次）· 柴阅的 chapter 只有 title/url/index 等',
+  // ⚠️⭐⭐⭐ **2026-12-18 定性**：`chapter.substring` 是**误报**（与 cache.reduce 同类）——
+  //   晋江 replaceRegex 里 `chapter = result.match(/◎…◎/)[1]…` 是**局部字符串变量**，
+  //   不是章节绑定对象 ⇒ `"字串".substring(0,10)` 是 JS 原生方法 ⇒ 不需要实现 ⭐⭐⭐
+  'chapter.substring': '误报：晋江 replaceRegex 的局部字符串变量（chapter = result.match(…)[1]）· JS 原生 String.substring · 不修',
   // ⚠️⭐⭐⭐ **改名等价**（不是真缺口，但必须登记，否则门禁红）⭐⭐⭐
   'java.getAbsoluteURL': '**改名等价**：柴阅叫 `java.resolveURL(base, rel)`（`JavaBridge.swift` · 注释「与 Legado NetworkUtils.getAbsoluteURL 一致」）⇒ 语义相同',
   'cache.reduce': '误报（正则把 `Object.keys(…).sort().reduce(…)` 当成了 cache.reduce）· 不修',

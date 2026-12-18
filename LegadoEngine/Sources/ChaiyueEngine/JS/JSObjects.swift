@@ -190,6 +190,7 @@ final class JSChapter: NSObject, JSChapterExports {
     func getLoginInfo() -> JSValue
     func getLoginInfoMap() -> JSValue
     func putLoginInfo(_ info: JSValue) -> Bool
+    func putLoginInfoMap(_ map: JSValue) -> Bool
     func removeLoginInfo()
     func getLoginHeader() -> JSValue
     func getLoginHeaderMap() -> JSValue
@@ -254,6 +255,24 @@ final class JSSource: NSObject, JSSourceExports {
 
     func putLoginInfo(_ info: JSValue) -> Bool {
         session.state.loginInfo = JSRuntime.stringArgument(info)
+        return true
+    }
+
+    /// ⭐⭐⭐ 【段评协议补全·登录面】整份写登录信息 map（站方登录按钮 action：
+    ///   `source.putLoginInfoMap(JSON.stringify({'自定义服务器': customHost}))`）。
+    ///   收 JSON 字符串或 JS 对象 ⇒ 合并进已保存登录信息（与 java.upLoginData 同一条路）
+    ///   ⇒ 通知登录界面刷新。以前只有单个 putLoginInfo ⇒ 站方这句静默失败 ⇒
+    ///   「使用自定义服务器」按钮点了没反应 ⇒ 评论页连不上自定义线路 ⭐⭐⭐
+    func putLoginInfoMap(_ map: JSValue) -> Bool {
+        var data: [String: String?] = [:]
+        if let dict = JSRuntime.fromJS(map) as? [String: Any] {
+            for (k, v) in dict { data[k] = v is NSNull ? nil : RuleValue.jsString(v) }
+        } else if let text = JSRuntime.stringArgument(map), let m = LenientJSON.stringMap(text) {
+            data = m.mapValues { Optional($0) }
+        }
+        guard !data.isEmpty else { return false }
+        let changed = session.mergeLoginInfo(data)
+        session.env.notify(.upLoginData(data: changed, sourceKey: session.source.key))
         return true
     }
 

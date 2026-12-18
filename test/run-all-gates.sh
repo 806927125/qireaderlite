@@ -501,6 +501,10 @@ declare -a GATES=(
   #   ⇒ 国行实证 deviceNotEligible（Apple 智能走千问扩展）⇒ 在线一言（Hitokoto）优先
   #   ⇒ 三级链：在线 ⇒ AI ⇒ 本地池；出处/净化/当天缓存真值表真跑 + 书架接线 + 变异 ⭐⭐⭐
   "quote-remote:test/quote-remote.test.js"
+  # ⭐⭐⭐⭐⭐ **段评协议补全**（2026-12-18 用户：「段评有多少协议，全部补全」）⭐⭐⭐⭐⭐
+  #   ⇒ 标记协议 7 种钉住 + java.qread（轻阅读探针）+ startBrowserDp 分流阅读浮层
+  #   ⇒ source.putLoginInfoMap 合并路 + 站方 jsLib 沙盒真跑 + 体检台账一致 + 变异 ⭐⭐⭐
+  "paragraph-comment-protocols:test/paragraph-comment-protocols.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

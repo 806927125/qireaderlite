@@ -151,8 +151,13 @@ final class JavaBridge {
             return nil
         }
         d("startBrowserDp") { [unowned self] args in
-            session.env.ui.startBrowser(url: s(args, 0) ?? "", title: s(args, 1) ?? "", html: nil, sourceKey: session.source.key,
-                                        headers: (try? session.headerMap(hasLoginHeader: true)) ?? [:])
+            // ⭐⭐⭐ 【改造·段评协议补全】轻阅读的底弹浏览器（Dp = dialog panel）⇒ 分流到阅读浮层
+            //   （build332 用户拍板：段评在阅读界面打开，不回详情页）。
+            //   qread 注册后站方走轻阅读分支 ⇒ showCmt/showFanqieComment 都调这里 ⇒
+            //   必须与 showReadingBrowser 同一条浮层路（带登录头，评论页要 Token）⭐⭐⭐
+            session.env.ui.showBrowser(BrowserSheet(url: s(args, 0) ?? "", title: s(args, 1), html: nil, js: nil, optionsJSON: nil,
+                                                    sourceKey: session.source.key,
+                                                    headers: (try? session.headerMap(hasLoginHeader: true)) ?? [:]))
             return nil
         }
         d("showReadingBrowser") { [unowned self] args in
@@ -333,6 +338,11 @@ final class JavaBridge {
 
         // 其它
         d("randomUUID") { _ in UUID().uuidString.lowercased() }
+        // ⭐⭐⭐ 【段评协议补全】轻阅读环境探针：站方 checkEnv 先试 java.qread()，
+        //   不抛异常 ⇒ 认「轻阅读」⇒ 段评走 startBrowserDp（底弹浮层）分支。
+        //   以前缺这个 ⇒ 大灰狼/dahlang 只能退到「苹果」分支；补上后站方用为我们这类
+        //   iOS 应用设计的第一优先路径（气泡样式模板 plcolor/pstyle 也随之生效）⭐⭐⭐
+        d("qread") { _ in "1.0.0" }
         d("deviceID") { [unowned self] _ in session.env.deviceID }
         d("androidId") { [unowned self] _ in session.env.androidID }
         d("getWebViewUA") { [unowned self] _ in session.env.webViewUserAgent }
