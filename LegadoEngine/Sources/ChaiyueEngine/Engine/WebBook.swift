@@ -272,7 +272,9 @@ public final class WebBook: Sendable {
     /// 下载图片：带书源请求头与 Cookie。封面用书源的 coverDecodeJs、正文插图用正文规则的 imageDecode 解密
     /// （与 Legado 一致：脚本里 `result` 为原始字节，`src` 为图片地址，返回解密后的字节）
     public func fetchImage(_ url: String, isContent: Bool = false) async throws -> Data {
-        if isContent, InlineImage.isAction(url) { throw RuleError.message("点按动作图片不加载") }
+        // 【改造·lazy-src】空载荷 + js 选项的图（番茄系 createSvg）不拒载：
+        // AnalyzeUrl.applyOption 会先执行 js 算出真地址（安卓同构），再解码/下载
+        if isContent, InlineImage.isAction(url), !InlineImage.isLazySource(url) { throw RuleError.message("点按动作图片不加载") }
         return try await run { session in
             let analyzeUrl = try AnalyzeUrl(url, baseUrl: session.source.key, session: session, ruleData: RuleData())
             // ===== 取图诊断（2026-12-10 · 真机「漫客栈图片出不来」排查）=====

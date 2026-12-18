@@ -44,6 +44,13 @@ public enum InlineImage {
         return source[start.lowerBound...].range(of: #"['"]?\b(click|js)\b['"]?\s*:"#, options: .regularExpression) != nil
     }
 
+    /// ⭐⭐⭐ 【改造·lazy-src 图片】data: 地址的 base64 载荷为空、真地址要靠选项 `js` 现算
+    ///   （番茄系 createSvg：`src="data:image/svg+xml;base64,,{"js":"createSvg(…)"}"`，安卓 AnalyzeUrl
+    ///   在请求前执行 js 得到真地址）⇒ 这类图不能当「点按动作图片」拒载，也不能把 js 剥掉 ⭐⭐⭐
+    public static func isLazySource(_ source: String) -> Bool {
+        InlineImageSource(source).isLazy
+    }
+
     /// 把夹在文字之间的图片拆成单独的段落；没有图片时原样返回
     public static func split(_ paragraph: String) -> [String] {
         guard paragraph.range(of: "<img", options: .caseInsensitive) != nil else { return [paragraph] }
@@ -89,7 +96,9 @@ public struct InlineImageSource: Hashable, Sendable {
     public let style: Style?
     /// 点按时在书源环境里执行的脚本
     public let action: String?
-    /// 用于请求的地址：去掉 style、click、js 后的其余选项原样保留
+    /// 【改造·lazy-src】data: 地址载荷为空且选项带 js ⇒ 请求前要先执行 js 算出真地址（番茄系 createSvg）
+    public let isLazy: Bool
+    /// 用于请求的地址：去掉 style、click、js 后的其余选项原样保留；lazy-src 例外——js 留着给 AnalyzeUrl 算地址
     public let requestURL: String
 
     private static let optionStart = try! NSRegularExpression(pattern: #"\s*,\s*(?=\{)"#)
@@ -102,6 +111,7 @@ public struct InlineImageSource: Hashable, Sendable {
             url = raw
             style = nil
             action = nil
+            isLazy = false
             requestURL = raw
             return
         }
@@ -111,13 +121,16 @@ public struct InlineImageSource: Hashable, Sendable {
         guard let options = Self.parseOptions(optionText) else {
             style = nil
             action = nil
+            isLazy = false
             requestURL = InlineImage.isAction(raw) ? address : raw
             return
         }
         style = (options.first { $0.key.lowercased() == "style" }?.value as? String).flatMap { Style(rawValue: $0.lowercased()) }
         let script = { (key: String) in (options[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
         action = [script("click"), script("js")].compactMap { $0 }.first { !$0.isEmpty }
-        let rest = options.filter { !Self.viewKeys.contains($0.key.lowercased()) }
+        isLazy = Self.isLazyAddress(address) && !(script("js") ?? "").isEmpty
+        let dropKeys = isLazy ? Self.viewKeys.subtracting(["js"]) : Self.viewKeys
+        let rest = options.filter { !dropKeys.contains($0.key.lowercased()) }
         if rest.count == options.count {
             requestURL = raw
         } else if rest.isEmpty {
@@ -128,6 +141,12 @@ public struct InlineImageSource: Hashable, Sendable {
         } else {
             requestURL = address
         }
+    }
+
+    /// 【改造·lazy-src】data: 地址第一个逗号后没有载荷（`data:image/svg+xml;base64,`）⇒ 图要靠 js 现算
+    static func isLazyAddress(_ address: String) -> Bool {
+        guard address.lowercased().hasPrefix("data:"), let comma = address.firstIndex(of: ",") else { return false }
+        return address[address.index(after: comma)...].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// 选项是 JSON；安卓书源常用单引号，按 JSON5 兼容解析

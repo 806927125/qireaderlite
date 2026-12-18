@@ -502,5 +502,134 @@ console.log('\n── ⑬ 旧缓存不挡路：正文缓存加排版格式版本
      '⑬ ⭐⭐ 新戳缓存命中 ⇒ 不重复抓');
 }
 
+console.log('\n── ⑭ lazy-src 图片：空载荷 + js 现算地址（番茄四合一·知秋段评「段评还是没有」根因） ──');
+{
+  const imageCache = read('LegadoEngine/Sources/ChaiyueReaderServices/ImageCache.swift');
+  const analyzeUrl = read('LegadoEngine/Sources/ChaiyueEngine/Network/AnalyzeUrl.swift');
+  ok(/public static func isLazySource\(_ source: String\) -> Bool \{\s*\n\s*InlineImageSource\(source\)\.isLazy/.test(inline),
+     '⑭ ⭐⭐⭐ InlineImage.isLazySource（空载荷 data: 地址 + js 选项 ⇒ 请求前 js 现算真地址）');
+  ok(/public let isLazy: Bool/.test(inline)
+     && /isLazy = Self\.isLazyAddress\(address\) && !\(script\("js"\) \?\? ""\)\.isEmpty/.test(inline),
+     '⑭ ⭐⭐⭐ InlineImageSource.isLazy：地址载荷为空且 js 非空才算 lazy');
+  ok(/static func isLazyAddress\(_ address: String\) -> Bool \{/.test(inline)
+     && /address\.lowercased\(\)\.hasPrefix\("data:"\), let comma = address\.firstIndex\(of: ","\)/.test(inline)
+     && /address\[address\.index\(after: comma\)\.\.\.\]\.trimmingCharacters\(in: \.whitespacesAndNewlines\)\.isEmpty/.test(inline),
+     '⑭ ⭐⭐⭐ isLazyAddress：data: 前缀 + 第一个逗号后无载荷（番茄 `base64,,{…}` 双逗号形态）');
+  ok(/let dropKeys = isLazy \? Self\.viewKeys\.subtracting\(\["js"\]\) : Self\.viewKeys/.test(inline)
+     && /let rest = options\.filter \{ !dropKeys\.contains\(\$0\.key\.lowercased\(\)\) \}/.test(inline),
+     '⑭ ⭐⭐⭐ lazy-src 的 requestURL 保留 js（普通图仍剥 style/click/js ⇒ qimo/NovelHub 行为不变）');
+  const mNoKeep = inline.replace('let dropKeys = isLazy ? Self.viewKeys.subtracting(["js"]) : Self.viewKeys', 'let dropKeys = Self.viewKeys');
+  ok(!/subtracting\(\["js"\]\)/.test(mNoKeep),
+     '⑭ 变异：lazy 也剥 js（旧断链行为）⇒ 会被那条抓住');
+  const webBook14 = read('LegadoEngine/Sources/ChaiyueEngine/Engine/WebBook.swift');
+  ok(/if isContent, InlineImage\.isAction\(url\), !InlineImage\.isLazySource\(url\) \{ throw RuleError\.message\("点按动作图片不加载"\) \}/.test(webBook14),
+     '⑭ ⭐⭐⭐ fetchImage 不拒载 lazy-src（普通点按动作图仍拒载）');
+  const mNoLazy = webBook14.replace(', !InlineImage.isLazySource(url) { throw RuleError.message("点按动作图片不加载") }', ' { throw RuleError.message("点按动作图片不加载") }');
+  ok(!/!InlineImage\.isLazySource\(url\) \{ throw/.test(mNoLazy),
+     '⑭ 变异：lazy 也拒载 ⇒ 会被那条抓住');
+  ok(/if let js = \(option\["js"\] as\? String\)\.nilIfEmpty, let v = try evalJS\(js, result: url\) \{/.test(analyzeUrl),
+     '⑭ ⭐⭐⭐ AnalyzeUrl.applyOption 已有 js 选项处理（evalJS(js, result:url) ⇒ 安卓同构，js 算出的地址接管请求）');
+  ok(/let cacheable = !isDataURL \|\| InlineImage\.isLazySource\(url\)/.test(imageCache)
+     && /if cacheable, let cached = try\? Data\(contentsOf: file\), !cached\.isEmpty/.test(imageCache)
+     && /if cacheable \{\s*\n\s*try\? data\.write\(to: file, options: \.atomic\)/.test(imageCache),
+     '⑭ ⭐⭐⭐ ImageCache：lazy-src 走磁盘缓存（js 只在首次加载跑；imageDecode 清键后重进章节不重跑 js ⇒ 不会莫名弹评论浏览器）');
+  ok(/guard InlineImage\.isLazySource\(url\) else \{ return nil \}/.test(imageCache),
+     '⑭ ⭐⭐ cachedData：lazy-src 查磁盘缓存，其余空载荷 data 地址仍无盘可查');
+  const mNoCache = imageCache.replace('let cacheable = !isDataURL || InlineImage.isLazySource(url)', 'let cacheable = !isDataURL');
+  ok(!/cacheable = !isDataURL \|\|/.test(mNoCache),
+     '⑭ 变异：lazy 不落盘（每次重进章节重跑 js）⇒ 会被那条抓住');
+  // ── 行为模拟：番茄四合一（知秋段评）真实标记 + 真实 createSvg/imageDecode（书源原样抽取） ──
+  const bid = '6900', cid = '7001', pid = 2, count = 5;
+  const marker = `data:image/svg+xml;base64,,{"style":"TEXT","type":"fqpl","click":"createSvg('${bid}','${cid}',${pid},${count},1797556195000000)","js":"createSvg('${bid}','${cid}',${pid},${count},1797556195000000)"}`;
+  // Swift InlineImageSource 镜像（与修后代码同构）
+  const parseSrc = (raw) => {
+    const m = raw.match(/\s*,\s*(?=\{)/);
+    if (!m) return { url: raw, requestURL: raw, action: null, isLazy: false };
+    const address = raw.slice(0, m.index);
+    const options = JSON.parse(raw.slice(m.index + m[0].length));
+    const script = (k) => (typeof options[k] === 'string' ? options[k].trim() : '');
+    const action = [script('click'), script('js')].find((s) => s) || null;
+    const comma = address.indexOf(',');
+    const isLazyAddress = address.toLowerCase().startsWith('data:') && comma >= 0 && address.slice(comma + 1).trim() === '';
+    const isLazy = isLazyAddress && !!script('js');
+    const drop = new Set(isLazy ? ['style', 'click'] : ['style', 'click', 'js']);
+    const rest = Object.fromEntries(Object.entries(options).filter(([k]) => !drop.has(k.toLowerCase())));
+    let requestURL;
+    if (Object.keys(rest).length === Object.keys(options).length) requestURL = raw;
+    else if (Object.keys(rest).length === 0) requestURL = address;
+    else requestURL = address + ',' + JSON.stringify(rest);
+    return { url: address, requestURL, action, isLazy, style: (options.style || '').toLowerCase() };
+  };
+  const cur = parseSrc(marker);
+  ok(cur.isLazy && cur.style === 'text' && cur.requestURL.includes('"js":"createSvg('),
+     '⑭ ⭐⭐⭐ 番茄真实标记：判 lazy、style=TEXT 行内气泡、requestURL 保留 js');
+  ok(cur.action && cur.action.startsWith('createSvg('),
+     '⑭ ⭐⭐ 点按脚本仍是 click（createSvg）');
+  // qimo / NovelHub 回归：载荷非空 ⇒ 非 lazy ⇒ js/click 仍剥（行为不变）
+  const qimo = parseSrc(`data:image/svg+xml;base64,PHN2Zz4=,{"click":"java.startBrowser('https://qdgo.qimo.host/reviews')"}`);
+  const nh = parseSrc(`data:image/svg+xml;base64,PHN2Zz4=,{"style":"FULL","click":"nhShowReviewComment('https://x','本章说')"}`);
+  ok(!qimo.isLazy && !qimo.requestURL.includes('click') && !nh.isLazy && !nh.requestURL.includes('click'),
+     '⑭ ⭐⭐⭐ qimo 神评卡 / NovelHub 本章说卡（载荷非空）不受影响：仍剥点按选项、仍走内嵌解码');
+  // 旧断链实证：剥 js 后空载荷 ⇒ 0 字节
+  const oldReq = (() => { const p = parseSrc(marker); const o = JSON.parse(marker.slice(marker.match(/\s*,\s*(?=\{)/).index + 1)); delete o.style; delete o.click; delete o.js; return p.url + ',' + JSON.stringify(o); })();
+  ok(!/["']?(click|js)["']?\s*:/.test(oldReq.slice(oldReq.indexOf(',{'))),
+     '⑭ ⭐⭐ 旧行为实证：js 被剥 ⇒ AnalyzeUrl 无 js 可算 ⇒ 空 base64 ⇒ 0 字节 ⇒ 气泡画不出（根因）');
+  // 全链：createSvg（书源原样）+ cache 垫层 + AnalyzeUrl js 选项 + imageDecode + 点按
+  const mem = new Map(); const opened = [];
+  const env = {
+    cache: { putMemory: (k, v) => mem.set(k, String(v)), getFromMemory: (k) => (mem.has(k) ? mem.get(k) : null), deleteMemory: (k) => mem.delete(k) },
+    source: { get: () => '', getVariable: () => 'TK' },
+    java: {
+      base64Encode: (s) => Buffer.from(String(s), 'utf8').toString('base64'),
+      longToast: () => {}, showBrowser: (u) => opened.push(u), startBrowser: (u) => opened.push(u),
+    },
+  };
+  // 书源 createSvg 原样（番茄四合一 jsLib 抽取；checkEnv 在 iOS 恒 true ⇒ showBrowser 分支）
+  const createSvgSrc = `(function createSvg(bid, cid, pid, count) {
+    let cacheKey = 'fq-' + bid + '-' + cid + '-' + pid
+    let load = this.cache.getFromMemory(cacheKey)
+    if (load != '1') {
+      let token = this.source.getVariable()
+      if (token == '') { this.java.longToast('请先在【登录页】获取共享Token后使用本书源') }
+      else { this.java.showBrowser(api + '/novel/comment/page?bid=' + bid + '&cid=' + cid + '&pid=' + pid + '&token=' + token) }
+    }
+    let color = String(this.source.get('paragraph_comment_svg_color')) || '#FF0000'
+    count = count > 999 ? 999 : count
+    let svg = '<svg width="1000" height="800" xmlns="http://www.w3.org/2000/svg"><text>' + count + '</text></svg>'
+    return 'data:image/svg+xml;base64,' + this.java.base64Encode(svg)
+  })`;
+  const runIn = new Function('env', 'api', 'return ' + createSvgSrc);
+  const createSvg = runIn.call(env, env, 'https://fq.vv9v.cn').bind(env); // 引擎里 bare 调 ⇒ this=全局（有 cache/source/java）
+  mem.set(`fq-${bid}-${cid}-${pid}`, '1'); // getComments 解析期 putMemory
+  // AnalyzeUrl.applyOption：evalJS(js, result:url)（js 里 bare 调 createSvg ⇒ this=全局 ⇒ 引擎全局有 cache/source/java）
+  const analyze = (req) => {
+    const m = req.match(/\s*,\s*(?=\{)/);
+    let u = m ? req.slice(0, m.index) : req;
+    if (m) {
+      const opt = JSON.parse(req.slice(m.index + m[0].length));
+      if (opt.js) { const v = new Function('result', 'createSvg', 'return ' + opt.js).call(env, u, createSvg); if (v != null) u = String(v); }
+    }
+    const dm = u.match(/^data:.*?;base64,(.*)/s);
+    return dm ? Buffer.from(dm[1], 'base64') : Buffer.alloc(0);
+  };
+  const bytes = analyze(cur.requestURL);
+  ok(bytes.length > 0 && bytes.toString('utf8').includes('<svg'),
+     '⑭ ⭐⭐⭐ 加载期：js 算出真 SVG（cache=1 ⇒ 不开浏览器）⇒ 气泡画得出');
+  ok(opened.length === 0, '⑭ ⭐⭐⭐ 加载期零浏览器弹出（putMemory=1 挡着）');
+  // fetchImage 尾部 imageDecode（书源原样）：src 绑定 ⇒ cache.deleteMemory
+  const imageDecode = `try {
+    let cinfo = src.replaceAll(" ", "").match(/createSvg2?\\('(\\d+)','(-?\\d+)',(-?\\d+),\\d+,\\d+\\)/)
+    let cacheKey = \`fq-\${cinfo[1]}-\${cinfo[2]}-\${cinfo[3]}\`
+    cache.deleteMemory(cacheKey)
+  } catch (err) { }
+  result`;
+  new Function('src', 'result', 'cache', imageDecode).call(env, cur.requestURL, bytes, env.cache);
+  ok(!mem.has(`fq-${bid}-${cid}-${pid}`), '⑭ ⭐⭐⭐ imageDecode 清掉内存键（下载后已有逻辑自动跑）');
+  // 用户点按 ⇒ runContentAction(click, result=原始地址)
+  new Function('result', 'createSvg', 'return ' + cur.action).call(env, marker, createSvg);
+  ok(opened.length === 1 && opened[0] === `https://fq.vv9v.cn/novel/comment/page?bid=${bid}&cid=${cid}&pid=${pid}&token=TK`,
+     '⑭ ⭐⭐⭐ 点按 ⇒ createSvg 见无键 ⇒ showBrowser 开评论页（带 token）');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

@@ -23,9 +23,12 @@ public actor ImageCache {
         let isDataURL = url.hasPrefix("data:")
         // 内嵌图片（段评气泡、神评论卡片多为 data:image/svg+xml）直接解码，不经网络与解密脚本
         if isDataURL, let data = InlineImage.dataURLContent(url), !data.isEmpty { return data }
+        // 【改造·lazy-src】空载荷 + js 现算地址的图（番茄系 createSvg）要走磁盘缓存：
+        // js 只在首次加载执行（imageDecode 会清内存键），重进章节若重跑 js 会误开评论浏览器
+        let cacheable = !isDataURL || InlineImage.isLazySource(url)
         let key = cacheKey(url, source: source, isContent: isContent)
         let file = directory.appendingPathComponent(key)
-        if !isDataURL, let cached = try? Data(contentsOf: file), !cached.isEmpty {
+        if cacheable, let cached = try? Data(contentsOf: file), !cached.isEmpty {
             return cached
         }
         if let task = inflight[key] {
@@ -37,7 +40,7 @@ public actor ImageCache {
         defer { inflight[key] = nil }
         let data = try await task.value
         guard !data.isEmpty else { throw URLError(.zeroByteResource) }
-        if !isDataURL {
+        if cacheable {
             try? data.write(to: file, options: .atomic)
         }
         return data
@@ -47,7 +50,11 @@ public actor ImageCache {
     public nonisolated func cachedData(for url: String, source: BookSource?, isContent: Bool = false) -> Data? {
         let url = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !url.isEmpty else { return nil }
-        if url.hasPrefix("data:") { return InlineImage.dataURLContent(url).flatMap { $0.isEmpty ? nil : $0 } }
+        if url.hasPrefix("data:") {
+            if let data = InlineImage.dataURLContent(url), !data.isEmpty { return data }
+            // 【改造·lazy-src】空载荷图查磁盘缓存（首次加载已写盘）；其余 data 地址无盘可查
+            guard InlineImage.isLazySource(url) else { return nil }
+        }
         let file = directory.appendingPathComponent(cacheKey(url, source: source, isContent: isContent))
         guard let data = try? Data(contentsOf: file), !data.isEmpty else { return nil }
         return data
