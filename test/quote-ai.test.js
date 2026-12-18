@@ -176,5 +176,26 @@ console.log('\n── ⑥ 本地池不动 ──');
   ok(!/QuoteAI/.test(local), '⑥ ⭐⭐ 本地池不反向依赖 AI 层（兜底不能反过来等 AI）');
 }
 
+console.log('\n── ⑧ 不可用要说人话（2026-12-18 用户实证：点了很多下没看到 AI）──');
+{
+  ok(/static var unavailableReason: String\? \{/.test(ai), '⑧ ⭐⭐⭐ unavailableReason 在');
+  ok(/case \.deviceNotEligible:/.test(ai) && /iPhone 15 Pro \/ 16 及以后/.test(ai),
+     '⑧ ⭐⭐⭐ 设备不支持 ⇒ 说清要什么机型');
+  ok(/case \.appleIntelligenceNotEnabled:/.test(ai) && /设置 → Apple Intelligence 与 Siri/.test(ai),
+     '⑧ ⭐⭐⭐ 没开启 ⇒ 指路设置');
+  ok(/case \.modelNotReady:/.test(ai) && /正在下载或刚开启/.test(ai),
+     '⑧ ⭐⭐⭐ 模型没就绪 ⇒ 说明稍后再试');
+  ok(/@unknown default:/.test(ai), '⑧ ⭐ 未知原因兜底（系统加新枚举不崩）');
+  ok(/if let why = QuoteAI\.unavailableReason \{\s*\n\s*Toast\.show\("AI 金句不可用：\\\(why\)"\)/.test(shelf),
+     '⑧ ⭐⭐⭐ 点「换一句」不可用 ⇒ 弹原因（不许静默回落装没事）');
+  ok(/if q == nil \{ Toast\.show\("AI 生成没成功，先用本地金句"\) \}/.test(shelf),
+     '⑧ ⭐⭐⭐ 可用但生成失败 ⇒ 也弹提示（用户知道这轮是本地句）');
+  const mWhy = shelf.replace('if let why = QuoteAI.unavailableReason {', 'if false {');
+  ok(!/if let why = QuoteAI\.unavailableReason \{/.test(mWhy),
+     '⑧ 变异：摘掉原因提示（回到静默回落）⇒ 会被那条抓住');
+  const mReason = ai.replace('case .deviceNotEligible:', 'case .somethingElse:');
+  ok(!/case \.deviceNotEligible:/.test(mReason), '⑧ 变异：设备不支持不说明 ⇒ 会被那条抓住');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

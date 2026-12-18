@@ -70,6 +70,26 @@ enum QuoteAI {
         return false
     }
 
+    /// ⭐⭐⭐ **不可用要说人话**（2026-12-18 用户实证：「点了很多下没看到轻阅 ai」
+    ///   ⇒ 静默回落让人以为功能没做 ⇒ 点按时把具体原因弹出来）
+    static var unavailableReason: String? {
+        switch SystemLanguageModel.default.availability {
+        case .available:
+            return nil
+        case .unavailable(let reason):
+            switch reason {
+            case .deviceNotEligible:
+                return "这台设备不支持 Apple Intelligence（需 iPhone 15 Pro / 16 及以后机型）"
+            case .appleIntelligenceNotEnabled:
+                return "还没开启 Apple Intelligence（设置 → Apple Intelligence 与 Siri）"
+            case .modelNotReady:
+                return "系统模型还没准备好（正在下载或刚开启，稍后再试）"
+            @unknown default:
+                return "系统模型暂不可用"
+            }
+        }
+    }
+
     /// 今天那句：缓存命中直接用；没有才生成（失败返回 nil ⇒ 回落）
     static func today(now: Date = Date()) async -> DailyQuote.Quote? {
         let day = DailyQuote.dayNumber(now)

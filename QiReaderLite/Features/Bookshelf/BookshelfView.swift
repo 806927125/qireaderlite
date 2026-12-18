@@ -733,12 +733,17 @@ struct BookshelfView: View {
                         quoteBusy = true
                         Task {
                             let q = await QuoteAI.fresh()
+                            if q == nil { Toast.show("AI 生成没成功，先用本地金句") }
                             withAnimation(Motion.spring(0.35, 0.8)) {
                                 quote = q ?? DailyQuote.advance()
                             }
                             quoteBusy = false
                         }
                         return
+                    }
+                    // ⭐⭐⭐ 不可用要说原因（静默回落让人以为功能没做）
+                    if let why = QuoteAI.unavailableReason {
+                        Toast.show("AI 金句不可用：\(why)")
                     }
                     withAnimation(Motion.spring(0.35, 0.8)) {
                         quote = DailyQuote.advance()
