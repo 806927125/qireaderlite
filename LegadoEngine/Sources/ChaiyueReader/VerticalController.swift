@@ -229,7 +229,10 @@ final class VerticalController: UIViewController, UICollectionViewDataSource, UI
 
     private func report() {
         guard let anchor = currentAnchor() else { return }
-        titleLabel.text = model.session.chapters.indices.contains(anchor.0.chapter) ? model.session.chapters[anchor.0.chapter].title : ""
+        let title = model.session.chapters.indices.contains(anchor.0.chapter) ? model.session.chapters[anchor.0.chapter].title : ""
+        // ⭐⭐⭐ 【改造·滑动掉帧】只在章名真变时写 UILabel（2026-12-18「滑动有时掉帧，不减动画」）：
+        //   旧版每帧 scrollViewDidScroll 都 setText ⇒ 即使文字没变也触发 UILabel 失效/重排 ⇒ 滚动期白白掉帧 ⭐⭐⭐
+        if titleLabel.text != title { titleLabel.text = title }
         guard anchor.0 != reported else { return }
         reported = anchor.0
         model.didShow(anchor.0)

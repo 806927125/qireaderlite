@@ -139,6 +139,11 @@ struct CategoryPickerView: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, 24)
             }
+            // ⭐⭐⭐ 【改造·滑动掉帧】分类页也接滚动闸门（2026-12-18「发现页滑动掉帧，不减动画」）：
+            //   这一页 ScrollView 以前没接 motionScrollGate ⇒ 滚动时背景光球/星屑仍满帧率动
+            //   ⇒ 压在上面的每个玻璃分类胶囊逐帧重采样背景 ⇒ 掉帧 ⭐⭐⭐
+            //   ⇒ 接上后滚动期背景冻结、松手无缝续播（与发现页/书架/榜单同一套，动画观感不变）⭐⭐⭐
+            .motionScrollGate()
         }
         // ⭐⭐⭐⭐⭐ **不再藏系统返回键**（2026-12-05 用户：「分类没有返回按钮，手势也没有」）⭐⭐⭐⭐⭐
         //   ⚠️ `navigationBarBackButtonHidden(true)` 不只藏按钮，**连带把系统的边缘返回手势也关掉**

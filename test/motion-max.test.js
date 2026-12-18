@@ -35,6 +35,7 @@ const motion = read('QiReaderLite/App/Motion.swift');
 const discover = read('QiReaderLite/Features/Explore/DiscoverView.swift');
 const shelf = read('QiReaderLite/Features/Bookshelf/BookshelfView.swift');
 const explore = read('QiReaderLite/Features/Explore/ExploreView.swift');
+const category = read('QiReaderLite/Features/Explore/CategoryPickerView.swift');
 
 console.log('\n── ① ProMotion 120Hz（效果拉满的地基）──');
 {
@@ -71,18 +72,24 @@ console.log('\n── ② 滚动闸门 ScrollGate（性能拉满的关键）─�
      '② 变异：退回布尔式赋值 ⇒ 上面那条会红（多容器互相踩）');
 }
 
-console.log('\n── ③ 三个主滚动容器都接上 ──');
+console.log('\n── ③ 主滚动容器都接上（含发现页分类 / 筛选横滚）──');
 {
   const spots = [
     ['发现页 ScrollView', discover],
     ['书架 ScrollView', shelf],
     ['榜单 List', explore],
+    ['分类页 ScrollView', category],
   ];
   for (const [name, src] of spots) {
     ok(/\.motionScrollGate\(\)/.test(src), '③ ⭐⭐⭐ ' + name + ' 接了 motionScrollGate');
     const m = src.split('.motionScrollGate()').join('');
     ok(!/\.motionScrollGate\(\)/.test(m), '③ 变异：' + name + ' 摘掉 ⇒ 上面那条会红（那一页继续卡）');
   }
+  // ⭐⭐⭐ 2026-12-18 发现页掉帧：筛选胶囊那行横滚也要接闸门（以前只有竖滚接了）⭐⭐⭐
+  const fb = (explore.match(/ScrollView\(\.horizontal[\s\S]{0,900}?\n    \}/) || [''])[0];
+  ok(/\.motionScrollGate\(\)/.test(fb), '③ ⭐⭐⭐ 筛选胶囊横滚接了 motionScrollGate');
+  const mFb = fb.split('.motionScrollGate()').join('');
+  ok(!/\.motionScrollGate\(\)/.test(mFb), '③ 变异：筛选横滚摘掉 ⇒ 上面那条会红');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
