@@ -38,6 +38,8 @@ struct BookshelfView: View {
     @State private var editing = false
     /// ⭐⭐⭐ **每日金句**（2026-12-18 用户拍板）：每天一句，点「换一句」手动切换 ⭐⭐⭐
     @State private var quote = DailyQuote.current()
+    /// AI 正在生成（端侧模型要一两秒）⇒ 按钮置灰防连点；旧句继续显示不闪空
+    @State private var quoteBusy = false
     /// ⭐⭐⭐ 放大转场用的命名空间（书源频道 / 快捷气泡 → 子页面）⭐⭐⭐
     @Namespace private var zoomNS
 
@@ -724,8 +726,20 @@ struct BookshelfView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Terminal.dim)
                 Spacer()
-                // ⭐⭐⭐ 换一句：偏移 +1 ⇒ 弹簧过渡到下一句（动画不砍）⭐⭐⭐
+                // ⭐⭐⭐ 换一句：设备支持端侧 AI ⇒ 现写一句（失败回落本地池）；
+                //   不支持 ⇒ 偏移 +1 换池里下一句。两条路都弹簧过渡（动画不砍）⭐⭐⭐
                 Button {
+                    if QuoteAI.isAvailable {
+                        quoteBusy = true
+                        Task {
+                            let q = await QuoteAI.fresh()
+                            withAnimation(Motion.spring(0.35, 0.8)) {
+                                quote = q ?? DailyQuote.advance()
+                            }
+                            quoteBusy = false
+                        }
+                        return
+                    }
                     withAnimation(Motion.spring(0.35, 0.8)) {
                         quote = DailyQuote.advance()
                     }
@@ -737,6 +751,8 @@ struct BookshelfView: View {
                         .background(Terminal.glass2, in: Circle())
                 }
                 .buttonStyle(.plain)
+                .disabled(quoteBusy)
+                .opacity(quoteBusy ? 0.5 : 1)
                 .accessibilityLabel("换一句")
             }
             Text(quote.text)
@@ -758,6 +774,14 @@ struct BookshelfView: View {
         .terminalCard(cornerRadius: 16)
         // 跨天回到书架 ⇒ 换今天那句（手动偏移也在 DailyQuote 里按天归零）
         .onAppear { quote = DailyQuote.current() }
+        // ⭐⭐⭐ 端侧 AI：今天那句（缓存命中秒回；没有才现写）。先显本地句，
+        //   AI 好了再弹簧过渡上去；不支持/失败 ⇒ 保持本地句（卡片永不空）⭐⭐⭐
+        .task {
+            guard QuoteAI.isAvailable else { return }
+            if let q = await QuoteAI.today() {
+                withAnimation(Motion.spring(0.35, 0.8)) { quote = q }
+            }
+        }
     }
 }
 

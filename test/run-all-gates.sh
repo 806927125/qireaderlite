@@ -493,6 +493,10 @@ declare -a GATES=(
   #   ⇒ 池≥30 + 双取模索引 + 翻日偏移归零 + 书架卡片弹簧过渡（动画不砍）
   #   ⇒ 正则钉 + current/advance 真值表真跑 + 变异 ⭐⭐⭐
   "daily-quote:test/daily-quote.test.js"
+  # ⭐⭐⭐⭐⭐ **每日金句 · AI 即兴**（2026-12-18 用户拍板：「那内置个小型 ai 随机生成呗」）⭐⭐⭐⭐⭐
+  #   ⇒ 系统端侧 FoundationModels（零包体）+ 可用性守卫 + 失败/老设备无缝回落本地池
+  #   ⇒ 不署名真人 + 输出净化/当天缓存真值表真跑 + 书架弹簧动画两条路 + 变异 ⭐⭐⭐
+  "quote-ai:test/quote-ai.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
