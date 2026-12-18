@@ -726,27 +726,18 @@ struct BookshelfView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Terminal.dim)
                 Spacer()
-                // ⭐⭐⭐ 换一句：设备支持端侧 AI ⇒ 现写一句（失败回落本地池）；
-                //   不支持 ⇒ 偏移 +1 换池里下一句。两条路都弹簧过渡（动画不砍）⭐⭐⭐
+                // ⭐⭐⭐ 换一句三级链：① 在线一言（国行可用）⇒ ② 端侧 AI（非国行）
+                //   ⇒ ③ 本地池偏移 +1（永不空）。三级都弹簧过渡（动画不砍）⭐⭐⭐
                 Button {
-                    if QuoteAI.isAvailable {
-                        quoteBusy = true
-                        Task {
-                            let q = await QuoteAI.fresh()
-                            if q == nil { Toast.show("AI 生成没成功，先用本地金句") }
-                            withAnimation(Motion.spring(0.35, 0.8)) {
-                                quote = q ?? DailyQuote.advance()
-                            }
-                            quoteBusy = false
+                    quoteBusy = true
+                    Task {
+                        var q = await QuoteRemote.fresh()
+                        if q == nil { q = await QuoteAI.fresh() }
+                        if q == nil { Toast.show("在线金句没取到，先用本地金句") }
+                        withAnimation(Motion.spring(0.35, 0.8)) {
+                            quote = q ?? DailyQuote.advance()
                         }
-                        return
-                    }
-                    // ⭐⭐⭐ 不可用要说原因（静默回落让人以为功能没做）
-                    if let why = QuoteAI.unavailableReason {
-                        Toast.show("AI 金句不可用：\(why)")
-                    }
-                    withAnimation(Motion.spring(0.35, 0.8)) {
-                        quote = DailyQuote.advance()
+                        quoteBusy = false
                     }
                 } label: {
                     Image(systemName: "arrow.triangle.2.circlepath")
@@ -779,9 +770,13 @@ struct BookshelfView: View {
         .terminalCard(cornerRadius: 16)
         // 跨天回到书架 ⇒ 换今天那句（手动偏移也在 DailyQuote 里按天归零）
         .onAppear { quote = DailyQuote.current() }
-        // ⭐⭐⭐ 端侧 AI：今天那句（缓存命中秒回；没有才现写）。先显本地句，
-        //   AI 好了再弹簧过渡上去；不支持/失败 ⇒ 保持本地句（卡片永不空）⭐⭐⭐
+        // ⭐⭐⭐ 今天那句三级链：① 在线一言（当天缓存秒回，没有才拉）⇒ ② 端侧 AI
+        //   ⇒ ③ 保持本地句。先显本地句，好了再弹簧过渡上去（卡片永不空）⭐⭐⭐
         .task {
+            if let q = await QuoteRemote.today() {
+                withAnimation(Motion.spring(0.35, 0.8)) { quote = q }
+                return
+            }
             guard QuoteAI.isAvailable else { return }
             if let q = await QuoteAI.today() {
                 withAnimation(Motion.spring(0.35, 0.8)) { quote = q }

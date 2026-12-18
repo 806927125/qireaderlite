@@ -90,8 +90,8 @@ console.log('\n── ④ 书架接线（动画不砍）──');
      '④ ⭐⭐⭐ 卡片位置：快捷气泡之后、最近阅读之前');
   ok(/private var dailyQuoteCard: some View \{/.test(shelf), '④ ⭐⭐⭐ dailyQuoteCard 视图在');
   ok(/Text\("每日金句"\)/.test(shelf), '④ ⭐⭐ 卡片标题');
-  ok(/withAnimation\(Motion\.spring\(0\.35, 0\.8\)\) \{\s*\n\s*quote = DailyQuote\.advance\(\)/.test(shelf),
-     '④ ⭐⭐⭐ 换一句 = 弹簧动画包着 advance（不许裸切）');
+  ok(/withAnimation\(Motion\.spring\(0\.35, 0\.8\)\) \{\s*\n\s*quote = q \?\? DailyQuote\.advance\(\)/.test(shelf),
+     '④ ⭐⭐⭐ 换一句 = 弹簧动画包着兜底 advance（不许裸切）');
   ok(/Image\(systemName: "arrow\.triangle\.2\.circlepath"\)/.test(shelf), '④ ⭐⭐ 切换按钮图标');
   ok(/\.accessibilityLabel\("换一句"\)/.test(shelf), '④ ⭐ 无障碍标签');
   ok(/\.id\(quote\.text\)/.test(shelf), '④ ⭐⭐⭐ 句子换 id ⇒ 过渡才触发（同 id 只换字没有动画）');
@@ -100,13 +100,13 @@ console.log('\n── ④ 书架接线（动画不砍）──');
   ok(/\.onAppear \{ quote = DailyQuote\.current\(\) \}/.test(shelf), '④ ⭐⭐⭐ 回到书架跨天刷新');
   ok(/\.terminalCard\(cornerRadius: 16\)/.test((shelf.match(/private var dailyQuoteCard[\s\S]*?\n    \}/) || [''])[0]),
      '④ ⭐⭐ 卡片走终端玻璃卡（与书架同一套皮肤）');
-  const mAnim = shelf.replace('withAnimation(Motion.spring(0.35, 0.8)) {\n                        quote = DailyQuote.advance()\n                    }', 'quote = DailyQuote.advance()');
-  ok(!/withAnimation\(Motion\.spring\(0\.35, 0\.8\)\) \{\s*\n\s*quote = DailyQuote\.advance/.test(mAnim),
+  const mAnim = shelf.replace('withAnimation(Motion.spring(0.35, 0.8)) {\n                            quote = q ?? DailyQuote.advance()\n                        }', 'quote = q ?? DailyQuote.advance()');
+  ok(!/withAnimation\(Motion\.spring\(0\.35, 0\.8\)\) \{\s*\n\s*quote = q \?\? DailyQuote\.advance/.test(mAnim),
      '④ 变异：裸切无动画 ⇒ 会被 withAnimation 那条抓住');
   const mTrans = shelf.replace('.transition(.asymmetric(\n                    insertion: .opacity.combined(with: .move(edge: .bottom)),\n                    removal: .opacity))', '');
   ok(!/\.transition\(\.asymmetric/.test(mTrans), '④ 变异：摘掉过渡 ⇒ 会被那条抓住');
-  const mAdv = shelf.replace('quote = DailyQuote.advance()', 'quote = DailyQuote.current()');
-  ok(!/quote = DailyQuote\.advance\(\)/.test(mAdv), '④ 变异：按钮不换句（重取当前）⇒ 会被 advance 那条抓住');
+  const mAdv = shelf.replace('quote = q ?? DailyQuote.advance()', 'quote = DailyQuote.current()');
+  ok(!/quote = q \?\? DailyQuote\.advance\(\)/.test(mAdv), '④ 变异：按钮不换句（重取当前）⇒ 会被兜底 advance 那条抓住');
   const mPos = shelf.replace('                    dailyQuoteCard\n\n', '');
   ok(!/dailyQuoteCard\n/.test(mPos), '④ 变异：卡片从书架摘掉 ⇒ 会被位置那条抓住');
 }

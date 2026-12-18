@@ -497,6 +497,10 @@ declare -a GATES=(
   #   ⇒ 系统端侧 FoundationModels（零包体）+ 可用性守卫 + 失败/老设备无缝回落本地池
   #   ⇒ 不署名真人 + 输出净化/当天缓存真值表真跑 + 书架弹簧动画两条路 + 变异 ⭐⭐⭐
   "quote-ai:test/quote-ai.test.js"
+  # ⭐⭐⭐⭐⭐ **每日金句 · 在线一言**（2026-12-18 用户拍板：「那就做 1 吧」）⭐⭐⭐⭐⭐
+  #   ⇒ 国行实证 deviceNotEligible（Apple 智能走千问扩展）⇒ 在线一言（Hitokoto）优先
+  #   ⇒ 三级链：在线 ⇒ AI ⇒ 本地池；出处/净化/当天缓存真值表真跑 + 书架接线 + 变异 ⭐⭐⭐
+  "quote-remote:test/quote-remote.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

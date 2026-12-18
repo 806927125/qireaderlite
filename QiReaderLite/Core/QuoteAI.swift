@@ -6,11 +6,12 @@ import FoundationModels
 //   ⇒ 方案 A：系统端侧模型 FoundationModels，零包体、离线、隐私不出设备）⭐⭐⭐⭐⭐
 //
 // 规则：
-//   ① 设备支持（Apple Intelligence 机型 + 已开启）⇒ 每天首次亮卡现写一句，落盘当天不变
-//   ② 点「换一句」⇒ 再生成一句；生成失败/不支持 ⇒ **无缝回落本地池**（卡片永不空）
-//   ③ AI 写的**不署名真人**：出处恒为「轻阅 · AI 即兴」（本地池的红线：不编造名人名言）
-//   ④ 输出净化：剥引号/去换行/限长/拒出处 ⇒ 不合格宁可回落，不上屏
-//   ⑤ DailyQuote 纯逻辑与 45 条门禁**不动**；本层单独钉门禁 quote-ai
+//   ① 三级链第二级：在线一言（QuoteRemote，国行可用）优先 ⇒ 本层只服务非国行设备
+//   ② 设备支持（Apple Intelligence 机型 + 已开启）⇒ 每天首次亮卡现写一句，落盘当天不变
+//   ③ 点「换一句」⇒ 再生成一句；生成失败/不支持 ⇒ **无缝回落本地池**（卡片永不空）
+//   ④ AI 写的**不署名真人**：出处恒为「轻阅 · AI 即兴」（本地池的红线：不编造名人名言）
+//   ⑤ 输出净化：剥引号/去换行/限长/拒出处 ⇒ 不合格宁可回落，不上屏
+//   ⑥ DailyQuote 纯逻辑与 45 条门禁**不动**；本层单独钉门禁 quote-ai
 // =============================================================================
 
 /// ⭐⭐⭐ 纯 Foundation 策略层（净化 + 当天缓存）⇒ 门禁能真跑真值表
@@ -68,26 +69,6 @@ enum QuoteAI {
     static var isAvailable: Bool {
         if case .available = SystemLanguageModel.default.availability { return true }
         return false
-    }
-
-    /// ⭐⭐⭐ **不可用要说人话**（2026-12-18 用户实证：「点了很多下没看到轻阅 ai」
-    ///   ⇒ 静默回落让人以为功能没做 ⇒ 点按时把具体原因弹出来）
-    static var unavailableReason: String? {
-        switch SystemLanguageModel.default.availability {
-        case .available:
-            return nil
-        case .unavailable(let reason):
-            switch reason {
-            case .deviceNotEligible:
-                return "这台设备不支持 Apple Intelligence（需 iPhone 15 Pro / 16 及以后机型）"
-            case .appleIntelligenceNotEnabled:
-                return "还没开启 Apple Intelligence（设置 → Apple Intelligence 与 Siri）"
-            case .modelNotReady:
-                return "系统模型还没准备好（正在下载或刚开启，稍后再试）"
-            @unknown default:
-                return "系统模型暂不可用"
-            }
-        }
     }
 
     /// 今天那句：缓存命中直接用；没有才生成（失败返回 nil ⇒ 回落）

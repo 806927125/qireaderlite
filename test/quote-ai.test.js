@@ -10,9 +10,10 @@
  *   ② 红线：AI 句不署名真人（出处恒「轻阅 · AI 即兴」）；提示词禁照搬/冒用名人名言
  *   ③ 输出净化（行为模拟）：剥引号/折换行/限长/拒署名 ⇒ 不合格 nil ⇒ 回落
  *   ④ 当天缓存（行为模拟）：同日命中 / 跨天失效 / 空文本不算命中（「每日」语义）
- *   ⑤ 书架接线：AI 失败回落 advance / 生成中禁连点 / .task 拉今天那句 / 弹簧动画两条路都在
+ *   ⑤ 书架接线三级链：在线一言优先 ⇒ AI 第二级 ⇒ 本地池兜底；禁连点 / .task 链 / 弹簧都在
  *   ⑥ 本地池不动：DailyQuote 仍纯 Foundation（45 条 daily-quote 门禁照旧绿）
  *   ⑦ 变异：把上面每条改回去 ⇒ 必须被对应断言抓住
+ *   ⑧ 失败要说人话；误导性机型提示与 unavailableReason 死代码已删（国行实证）
  */
 const fs = require('fs');
 const path = require('path');
@@ -140,31 +141,37 @@ console.log('\n── ④ 当天缓存（行为模拟：真值表）──');
   ok(c.cached(103).text === '新句。', '④ ⭐⭐ 「换一句」覆盖当天缓存');
 }
 
-console.log('\n── ⑤ 书架接线 ──');
+console.log('\n── ⑤ 书架接线（三级链：在线一言 ⇒ AI ⇒ 本地池）──');
 {
   ok(/@State private var quoteBusy = false/.test(shelf), '⑤ ⭐⭐ quoteBusy 状态在');
-  ok(/if QuoteAI\.isAvailable \{/.test(shelf), '⑤ ⭐⭐⭐ 按钮先分流：支持 AI 才走生成');
-  ok(/let q = await QuoteAI\.fresh\(\)/.test(shelf)
-     && /quote = q \?\? DailyQuote\.advance\(\)/.test(shelf),
-     '⑤ ⭐⭐⭐ AI 失败 ⇒ 回落 advance（卡片永不空、点了必有反应）');
-  ok(/\.disabled\(quoteBusy\)/.test(shelf), '⑤ ⭐⭐⭐ 生成中禁连点（端侧模型要一两秒）');
+  ok(/var q = await QuoteRemote\.fresh\(\)/.test(shelf), '⑤ ⭐⭐⭐ 换一句先拉在线一言（国行可用）');
+  ok(/if q == nil \{ q = await QuoteAI\.fresh\(\) \}/.test(shelf),
+     '⑤ ⭐⭐⭐ 在线没取到 ⇒ 第二级端侧 AI（fresh 自带可用性守卫）');
+  ok(/quote = q \?\? DailyQuote\.advance\(\)/.test(shelf),
+     '⑤ ⭐⭐⭐ 两级都失败 ⇒ 回落 advance（卡片永不空、点了必有反应）');
+  ok(/\.disabled\(quoteBusy\)/.test(shelf), '⑤ ⭐⭐⭐ 拉取中禁连点（网络/AI 都要时间）');
   ok(/quoteBusy = true/.test(shelf) && /quoteBusy = false/.test(shelf), '⑤ ⭐⭐ busy 有始有终');
-  ok(/\.task \{\s*\n\s*guard QuoteAI\.isAvailable else \{ return \}\s*\n\s*if let q = await QuoteAI\.today\(\)/.test(shelf),
-     '⑤ ⭐⭐⭐ .task 拉今天那句（不支持直接返回，不白等）');
+  ok(/\.task \{\s*\n\s*if let q = await QuoteRemote\.today\(\) \{/.test(shelf),
+     '⑤ ⭐⭐⭐ .task 今天那句：在线一言先行（当天缓存秒回）');
+  ok(/withAnimation\(Motion\.spring\(0\.35, 0\.8\)\) \{ quote = q \}\s*\n\s*return\s*\n\s*\}\s*\n\s*guard QuoteAI\.isAvailable else \{ return \}\s*\n\s*if let q = await QuoteAI\.today\(\)/.test(shelf),
+     '⑤ ⭐⭐⭐ 在线成了直接返回；没成才走 AI（不支持直接返回，不白等）');
   ok(/withAnimation\(Motion\.spring\(0\.35, 0\.8\)\) \{ quote = q \}/.test(shelf),
-     '⑤ ⭐⭐⭐ AI 句上屏也走弹簧（动画不砍）');
-  ok(/withAnimation\(Motion\.spring\(0\.35, 0\.8\)\) \{\s*\n\s*quote = DailyQuote\.advance\(\)/.test(shelf),
-     '⑤ ⭐⭐⭐ 本地池兜底路原样保留（daily-quote 门禁钉的就是它）');
+     '⑤ ⭐⭐⭐ 在线/AI 句上屏也走弹簧（动画不砍）');
+  ok(/withAnimation\(Motion\.spring\(0\.35, 0\.8\)\) \{\s*\n\s*quote = q \?\? DailyQuote\.advance\(\)/.test(shelf),
+     '⑤ ⭐⭐⭐ 本地池兜底路弹簧包着（daily-quote 门禁钉的就是它）');
   ok(/\.onAppear \{ quote = DailyQuote\.current\(\) \}/.test(shelf),
-     '⑤ ⭐⭐⭐ 先显本地句再等 AI（不闪空）');
+     '⑤ ⭐⭐⭐ 先显本地句再等在线/AI（不闪空）');
   const mFallback = shelf.replace('quote = q ?? DailyQuote.advance()', 'quote = q!');
   ok(!/quote = q \?\? DailyQuote\.advance\(\)/.test(mFallback),
-     '⑤ 变异：AI 失败强解（崩）⇒ 会被回落那条抓住');
+     '⑤ 变异：失败强解（崩）⇒ 会被回落那条抓住');
+  const mAI = shelf.replace('if q == nil { q = await QuoteAI.fresh() }', '');
+  ok(!/if q == nil \{ q = await QuoteAI\.fresh\(\) \}/.test(mAI),
+     '⑤ 变异：抽掉 AI 第二级 ⇒ 会被那条抓住');
   const mDisable = shelf.replace('.disabled(quoteBusy)', '');
   ok(!/\.disabled\(quoteBusy\)/.test(mDisable), '⑤ 变异：放开连点 ⇒ 会被那条抓住');
-  const mSpring = shelf.replace('withAnimation(Motion.spring(0.35, 0.8)) { quote = q }', 'quote = q');
+  const mSpring = shelf.replaceAll('withAnimation(Motion.spring(0.35, 0.8)) { quote = q }', 'quote = q');
   ok(!/withAnimation\(Motion\.spring\(0\.35, 0\.8\)\) \{ quote = q \}/.test(mSpring),
-     '⑤ 变异：AI 句裸切（砍动画）⇒ 会被那条抓住');
+     '⑤ 变异：在线/AI 句裸切（砍动画）⇒ 会被那条抓住');
 }
 
 console.log('\n── ⑥ 本地池不动 ──');
@@ -176,25 +183,19 @@ console.log('\n── ⑥ 本地池不动 ──');
   ok(!/QuoteAI/.test(local), '⑥ ⭐⭐ 本地池不反向依赖 AI 层（兜底不能反过来等 AI）');
 }
 
-console.log('\n── ⑧ 不可用要说人话（2026-12-18 用户实证：点了很多下没看到 AI）──');
+console.log('\n── ⑧ 失败要说人话 + 误导提示删除（国行实证 deviceNotEligible）──');
 {
-  ok(/static var unavailableReason: String\? \{/.test(ai), '⑧ ⭐⭐⭐ unavailableReason 在');
-  ok(/case \.deviceNotEligible:/.test(ai) && /iPhone 15 Pro \/ 16 及以后/.test(ai),
-     '⑧ ⭐⭐⭐ 设备不支持 ⇒ 说清要什么机型');
-  ok(/case \.appleIntelligenceNotEnabled:/.test(ai) && /设置 → Apple Intelligence 与 Siri/.test(ai),
-     '⑧ ⭐⭐⭐ 没开启 ⇒ 指路设置');
-  ok(/case \.modelNotReady:/.test(ai) && /正在下载或刚开启/.test(ai),
-     '⑧ ⭐⭐⭐ 模型没就绪 ⇒ 说明稍后再试');
-  ok(/@unknown default:/.test(ai), '⑧ ⭐ 未知原因兜底（系统加新枚举不崩）');
-  ok(/if let why = QuoteAI\.unavailableReason \{\s*\n\s*Toast\.show\("AI 金句不可用：\\\(why\)"\)/.test(shelf),
-     '⑧ ⭐⭐⭐ 点「换一句」不可用 ⇒ 弹原因（不许静默回落装没事）');
-  ok(/if q == nil \{ Toast\.show\("AI 生成没成功，先用本地金句"\) \}/.test(shelf),
-     '⑧ ⭐⭐⭐ 可用但生成失败 ⇒ 也弹提示（用户知道这轮是本地句）');
-  const mWhy = shelf.replace('if let why = QuoteAI.unavailableReason {', 'if false {');
-  ok(!/if let why = QuoteAI\.unavailableReason \{/.test(mWhy),
-     '⑧ 变异：摘掉原因提示（回到静默回落）⇒ 会被那条抓住');
-  const mReason = ai.replace('case .deviceNotEligible:', 'case .somethingElse:');
-  ok(!/case \.deviceNotEligible:/.test(mReason), '⑧ 变异：设备不支持不说明 ⇒ 会被那条抓住');
+  ok(/if q == nil \{ Toast\.show\("在线金句没取到，先用本地金句"\) \}/.test(shelf),
+     '⑧ ⭐⭐⭐ 两级都没取到 ⇒ 弹提示（用户知道这轮是本地句，不许静默装没事）');
+  ok(!/unavailableReason/.test(ai), '⑧ ⭐⭐⭐ unavailableReason 已删（在线优先后不再出现，不留死代码）');
+  ok(!/unavailableReason/.test(shelf), '⑧ ⭐⭐⭐ 书架不再引用 unavailableReason');
+  ok(!/deviceNotEligible/.test(ai) && !/iPhone 15 Pro \/ 16 及以后/.test(ai),
+     '⑧ ⭐⭐⭐ 误导机型文案已删（用户 16 Pro Max 国行机型够，是地区限制）');
+  const mToast = shelf.replace('if q == nil { Toast.show("在线金句没取到，先用本地金句") }', '');
+  ok(!/Toast\.show\("在线金句没取到，先用本地金句"\)/.test(mToast),
+     '⑧ 变异：摘掉失败提示（回到静默回落）⇒ 会被那条抓住');
+  const mDead = ai + '\nstatic var unavailableReason: String? { nil }';
+  ok(/unavailableReason/.test(mDead), '⑧ 变异：复活死代码 ⇒ 会被禁用那条抓住');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
