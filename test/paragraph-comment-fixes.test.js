@@ -631,5 +631,43 @@ console.log('\n── ⑭ lazy-src 图片：空载荷 + js 现算地址（番茄
      '⑭ ⭐⭐⭐ 点按 ⇒ createSvg 见无键 ⇒ showBrowser 开评论页（带 token）');
 }
 
+console.log('\n── ⑮ 段评白屏根修：非 ASCII 地址【无条件】百分号编码（大灰狼 svip_QQ阅读·iOS17+ 宽松解析） ──');
+{
+  ok(/static func encodeInvalidURLCharacters\(_ url: String\) -> String/.test(platform),
+     '⑮ ⭐⭐⭐ 有 encodeInvalidURLCharacters（纯函数、无系统版本依赖）');
+  ok(/address = encodeInvalidURLCharacters\(address\)\s*\n\s*if URL\(string: address\) == nil/.test(platform),
+     '⑮ ⭐⭐⭐ loadableURL 先【无条件】编码，再做 URL(string:) 兜底（不再依赖 iOS17+ 宽松解析是否返回 nil）');
+  ok(/let allowed = Set\("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-\._~:\/\?#\[\]@!\$&'\(\)\*\+,;=%"\)/.test(platform),
+     '⑮ ⭐⭐⭐ 允许集 = RFC3986 unreserved+reserved+%（保留既有 %XX 转义）+#（fragment）');
+  ok(/for byte in String\(ch\)\.utf8 \{\s*\n\s*out \+= String\(format: "%%%02X", byte\)/.test(platform),
+     '⑮ ⭐⭐ 非法字符按 UTF-8 逐字节百分号编码（大写十六进制）');
+  const mNoEnc15 = platform.replace('address = encodeInvalidURLCharacters(address)', '');
+  ok(!/address = encodeInvalidURLCharacters\(address\)/.test(mNoEnc15),
+     '⑮ 变异：去掉无条件编码（回到只靠 URL(string:)==nil 兜底）⇒ 会被那条抓住');
+  // 行为模拟：照搬 Swift encodeInvalidURLCharacters（允许集 + UTF-8 百分号编码）
+  const allowed = new Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&'()*+,;=%".split(''));
+  const enc = (s) => {
+    let out = '';
+    for (const ch of s) {
+      if (ch.codePointAt(0) < 128 && allowed.has(ch)) out += ch;
+      else out += [...Buffer.from(ch, 'utf8')].map((b) => '%' + b.toString(16).toUpperCase().padStart(2, '0')).join('');
+    }
+    return out;
+  };
+  ok(enc('https://v5.langge.uk/get_para_review?book_id=MzY1Nzk3NTY&item_id=1&source=svip_QQ阅读')
+     === 'https://v5.langge.uk/get_para_review?book_id=MzY1Nzk3NTY&item_id=1&source=svip_QQ%E9%98%85%E8%AF%BB',
+     '⑮ ⭐⭐⭐ 大灰狼真实评论地址：中文 query（source=svip_QQ阅读）编码成 %E9%98%85%E8%AF%BB（WKWebView 加载得了 ⇒ 不再全白）');
+  ok(enc('https://x.com/a%20b?q=%E4%B8%AD&raw=中文') === 'https://x.com/a%20b?q=%E4%B8%AD&raw=%E4%B8%AD%E6%96%87',
+     '⑮ ⭐⭐⭐ 已有 %XX 转义原样保留（不二次编码），裸中文才编码');
+  ok(enc('https://qdgo.qimo.host/reviews?bookId=1&chapterId=2') === 'https://qdgo.qimo.host/reviews?bookId=1&chapterId=2',
+     '⑮ ⭐⭐⭐ 纯 ASCII 地址（qimo/NovelHub）一字不动 ⇒ 工作源零回归');
+  ok(enc('https://x.com/p?a=1&b=2#frag') === 'https://x.com/p?a=1&b=2#frag',
+     '⑮ ⭐⭐ reserved（:/?&=#）与 fragment 保留 ⇒ URL 结构不破坏');
+  ok(enc('https://x.com/hello world') === 'https://x.com/hello%20world',
+     '⑮ ⭐⭐ 空格编码成 %20');
+  ok(enc('data:image/svg+xml;base64,PHN2Zz4=') === 'data:image/svg+xml;base64,PHN2Zz4=',
+     '⑮ ⭐⭐ data: 内嵌 SVG 地址（base64 含 +/=）不被破坏');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

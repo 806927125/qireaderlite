@@ -224,10 +224,36 @@ public final class PlatformSourceUI: SourceUIDelegate, @unchecked Sendable {
         if let option = address.range(of: #",\s*\{"#, options: .regularExpression) {
             address = String(address[..<option.lowerBound])
         }
+        // ⭐⭐⭐ 【改造·段评白屏根修】非 ASCII 字符【无条件】百分号编码（2026-12-18 大灰狼 svip_QQ阅读段评全白）⭐⭐⭐
+        //   评论页地址带中文 query（`…&source=svip_QQ阅读`，站方 ident 原样下发）⇒ WKWebView 加载裸非 ASCII 地址会失败 ⇒ 浮层全白。
+        //   旧版只在 `URL(string:) == nil` 时才编码；iOS17+ 新 Foundation URL 解析器更宽松，裸中文地址可能返回非 nil ⇒
+        //   编码兜底【不触发】⇒ 裸中文一路塞进 URLRequest ⇒ WKWebView 加载失败 ⇒ 白屏（curl 同地址正常 ⇒ 纯客户端编码问题）⭐⭐⭐
+        //   ⇒ 不再依赖 URL(string:) 的版本相关宽松度：逐字符把【URL 非法字符】（非 ASCII/空格/{}|^ 等）按 UTF-8 百分号编码，
+        //     保留已有 %XX 转义与 URL 结构（reserved/unreserved/%/# 不动）⇒ 任何系统版本 WKWebView 都拿到干净 ASCII 地址 ⭐⭐⭐
+        address = encodeInvalidURLCharacters(address)
         if URL(string: address) == nil {
             address = address.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? address
         }
         return address
+    }
+
+    /// 把 URL 里【非法字符】按 UTF-8 百分号编码；保留 reserved/unreserved 与已有 `%` 转义（不二次编码 %XX）。
+    /// 纯函数、无系统版本依赖 ⇒ 门禁可直接对拍（中文 query / 已有 %XX / 空格 / fragment 都不许漂）。
+    static func encodeInvalidURLCharacters(_ url: String) -> String {
+        // RFC 3986 unreserved + reserved + `%`（保留既有转义）+ `#`（fragment 分隔）
+        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&'()*+,;=%")
+        var out = ""
+        out.reserveCapacity(url.utf8.count)
+        for ch in url {
+            if ch.isASCII, allowed.contains(ch) {
+                out.append(ch)
+            } else {
+                for byte in String(ch).utf8 {
+                    out += String(format: "%%%02X", byte)
+                }
+            }
+        }
+        return out
     }
 
     /// 打开前写入引擎 Cookie，关闭后把页面里的 Cookie（如登录态）合并回引擎
