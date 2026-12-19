@@ -35,10 +35,17 @@ struct RootView: View {
                 .tabItem { Label("搜索", systemImage: "magnifyingglass") }
                 .tag(2)
 
-            NavigationStack { SettingsView() }
+            // ⭐⭐⭐ **红果短剧**（2026-12-19 用户：「这个是红果的接口，你看下能接入吗，可以的话在导航栏再开一栏」）⭐⭐⭐
+            //   ⇒ openhongguo SDK（SPM 钉 0.4.1，匿名设备免登录）⇒ 推荐流 / 搜索 / 选集播放
+            NavigationStack { HongguoView() }
                 .tabBump(active: tab == 3)
-                .tabItem { Label("设置", systemImage: "gearshape") }
+                .tabItem { Label("短剧", systemImage: "play.rectangle") }
                 .tag(3)
+
+            NavigationStack { SettingsView() }
+                .tabBump(active: tab == 4)
+                .tabItem { Label("设置", systemImage: "gearshape") }
+                .tag(4)
         }
         // ⭐⭐⭐ 切标签用弹簧曲线（2026-12-06 用户：「多加一些动画效果」· 强度「明显」）⭐⭐⭐
         .animation(Motion.spring(), value: tab)

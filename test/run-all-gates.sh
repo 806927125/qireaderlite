@@ -526,6 +526,11 @@ declare -a GATES=(
   #   ⇒ 分类+筛选+选中落盘（键=kindsCacheKey）；进页/换源/切平台立刻摆出当前平台整套 UI，
   #     站方 JS 后台补齐；切平台 kickoff 带 selected 守卫；行为模拟筛选键 t=0 可见 + 变异 ⭐⭐⭐
   "explore-ui-first:test/explore-ui-first.test.js"
+  # ⭐⭐⭐⭐⭐ **红果短剧接入 + 导航栏新栏**（2026-12-19 用户：「这个是红果的接口，你看下能接入吗，可以的话在导航栏再开一栏」）⭐⭐⭐⭐⭐
+  #   ⇒ SPM 远程包 openhongguo 钉 0.4.1（匿名设备免登录，签名内置）；第五栏「短剧」推荐流/搜索/选集播放；
+  #     选流只取未加密非 DASH（cenc-aes-ctr AVPlayer 播不了）；跨页去重/代数守卫/DRM 提示/自动续集；
+  #     bestStream + 代数守卫 + 续集行为模拟 + 变异 ⭐⭐⭐
+  "hongguo-tab:test/hongguo-tab.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

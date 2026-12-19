@@ -44,6 +44,14 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = LegadoEngine;
 		};
+		FE0000000000000000000022 /* XCRemoteSwiftPackageReference "openhongguo" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/beilunyang/openhongguo.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.4.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -132,6 +140,7 @@
 			packageProductDependencies = (
 				FE0000000000000000000021 /* XCSwiftPackageProductDependency "LegadoEngine" */,
 				FE0000000000000000000031 /* XCSwiftPackageProductDependency "ChaiyueReader" */,
+				FE0000000000000000000032 /* XCSwiftPackageProductDependency "Openhongguo" */,
 			);
 			productName = "轻阅";
 			productReference = FE0000000000000000000003 /* 轻阅.app */;
@@ -187,6 +196,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				FE0000000000000000000020 /* XCLocalSwiftPackageReference "LegadoEngine" */,
+				FE0000000000000000000022 /* XCRemoteSwiftPackageReference "openhongguo" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = FE0000000000000000000006 /* Products */;
@@ -249,6 +259,11 @@
 		FE0000000000000000000031 /* XCSwiftPackageProductDependency "ChaiyueReader" */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ChaiyueReader;
+		};
+		FE0000000000000000000032 /* XCSwiftPackageProductDependency "Openhongguo" */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FE0000000000000000000022 /* XCRemoteSwiftPackageReference "openhongguo" */;
+			productName = Openhongguo;
 		};
 /* End XCSwiftPackageProductDependency section */
 

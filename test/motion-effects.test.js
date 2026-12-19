@@ -160,7 +160,8 @@ console.log('\n── ③ 页面与标签切换转场 ──');
   ok(/@Namespace private var zoomNS/.test(discover) && /@Namespace private var zoomNS/.test(shelf),
      '③ ⭐⭐ 两个页面都有自己的命名空间');
   const tabs = (root.match(/\.tabBump\(active: tab == \d\)/g) || []).length;
-  ok(tabs === 4, '③ ⭐⭐⭐ 四个标签都接了 tabBump', '只找到 ' + tabs + ' 个');
+  // ⭐ 2026-12-19 导航栏加「短剧」栏（用户要求）⇒ 4 → 5；判据仍是「每个标签都接 tabBump」
+  ok(tabs === 5, '③ ⭐⭐⭐ 五个标签都接了 tabBump', '只找到 ' + tabs + ' 个');
   ok(/\.animation\(Motion\.spring\(\), value: tab\)/.test(root),
      '③ ⭐⭐ 切标签走弹簧曲线');
   ok(/DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.02\)/.test(motion),
