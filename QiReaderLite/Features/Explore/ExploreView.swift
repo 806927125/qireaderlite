@@ -169,6 +169,7 @@ struct ExploreView: View {
             if let s = current {
                 Task { await SourceService.shared.ensureFastLine(source: s) }
             }
+            kickoffLastKindBooks()
             await loadKinds()
         }
         // 分类筛选是 push 进来的页面，不是 sheet 弹窗。
@@ -192,6 +193,7 @@ struct ExploreView: View {
                 current: selected,
                 onPick: { k in
                     selected = k
+                    Self.saveLastKind(k, for: currentSourceUrl)
                     books = []
                     page = 1
                     reachedEnd = false
@@ -227,6 +229,7 @@ struct ExploreView: View {
             selected = nil
             books = []
             kindsLoaded = false          // 换了书源 ⇒ 分类要重来
+            kickoffLastKindBooks()
             Task { await loadKinds(force: true) }
         }
     }
@@ -646,8 +649,10 @@ struct ExploreView: View {
                     ? (withURL.isEmpty ? kinds.first : withURL.first)
                     : pageable.first)
             }
-            if selected != nil {
-                await loadBooks()
+            if let sel = selected, !sel.url.isEmpty {
+                Self.saveLastKind(sel, for: s.bookSourceUrl)
+                // 书单先行：同分类的书已出来 ⇒ 不重复拉（分类只是后台补齐）
+                if force || books.isEmpty || sel.url != prevUrl { await loadBooks() }
             }
             // ⚠️ **自动选线**（2026-10-21 用户原话「检测当前服务器只是看快不快的，没有别的用处」）
             //    ⇒ 那就 App 自己测自己切：测速站方所有线路 → 最快的写进书源变量 ✅
@@ -658,13 +663,15 @@ struct ExploreView: View {
                 _ = await SourceService.shared.autoPickFastestLine(source: s)
             }
         } catch {
-            statusText = error.localizedDescription
             kinds = []
-            // ⚠️ 失败时把旧列表也清掉：否则 statusText 只在「列表为空」时显示 ⇒ 错误被吞了 ⭐⭐⭐
-            books = []
+            // 书单先行：书已出来/正在拉 ⇒ 分类失败不抹书（错误只在空列表时显示）
+            if books.isEmpty, !booksLoading {
+                statusText = error.localizedDescription
+                books = []
+            }
         }
-        busy = false
         kindsLoading = false
+        busy = booksLoading
         // ⭐⭐⭐ 跑的过程中来过 force 请求 ⇒ 用最新变量再跑一次（只补一次，不循环）⭐⭐⭐
         if pendingKindsForce {
             pendingKindsForce = false
@@ -692,6 +699,29 @@ struct ExploreView: View {
         var errorDescription: String? {
             "加载分类超过 20 秒（多半是线路不通：这个源的服务器有几条线路会逐条兜底）"
         }
+    }
+
+    // MARK: - 书单先行（build934：用户「先把进去的那个平台加载出来，再慢慢加载别的」）
+
+    /// 记住每个源上次选的分类 ⇒ 下次进页先拉这个分类的书，分类/筛选后台补齐
+    private static func saveLastKind(_ k: SourceService.KindDTO, for url: String) {
+        guard !k.url.isEmpty, let d = try? JSONEncoder().encode(k) else { return }
+        UserDefaults.standard.set(d, forKey: "explore.lastKind." + url)
+    }
+
+    private static func lastKind(for url: String) -> SourceService.KindDTO? {
+        guard let d = UserDefaults.standard.data(forKey: "explore.lastKind." + url),
+              let k = try? JSONDecoder().decode(SourceService.KindDTO.self, from: d),
+              !k.url.isEmpty else { return nil }
+        return k
+    }
+
+    /// 进页/换源：上次选的分类直接先拉书（与 loadKinds 并行 ⇒ 首屏不等分类 JS 跑完）
+    private func kickoffLastKindBooks() {
+        guard selected == nil, books.isEmpty, let s = current,
+              let k = Self.lastKind(for: s.bookSourceUrl) else { return }
+        selected = k
+        Task { await loadBooks() }
     }
 
     private func loadBooks(force: Bool = false) async {
@@ -724,8 +754,8 @@ struct ExploreView: View {
                 reachedEnd = true
             }
         }
-        busy = false
         booksLoading = false
+        busy = kindsLoading
         // ⭐⭐⭐ 跑的过程中来过重载请求 ⇒ 用当前选中分类再跑一次 ⭐⭐⭐
         if booksReloadPending {
             booksReloadPending = false

@@ -518,6 +518,10 @@ declare -a GATES=(
   #     （其余 GET 失败照旧重试一次，站方静默语义不变）；真源 /discovestyle 与七猫动态分类探针带 timeout:6，
   #     vm 真跑：死线一次失败立刻换线钉活线、全死 12s 预算收手回静态 + 变异 ⭐⭐⭐
   "ajax-timeout-no-retry:test/ajax-timeout-no-retry.test.js"
+  # ⭐⭐⭐⭐⭐ **发现页书单先行**（2026-12-19 用户 build933 后：「点进去还是要加载十几秒，最少先把进去的那个平台加载出来先，然后再慢慢加载别的」）⭐⭐⭐⭐⭐
+  #   ⇒ 每源持久化上次选中分类；进页/换源先并行拉该分类的书（首屏=书单一个请求），分类/筛选后台补齐；
+  #     分类失败不抹已出的书；busy 双旗不提前撤骨架；行为模拟并行 vs 串行首屏时刻 + 变异 ⭐⭐⭐
+  "explore-books-first:test/explore-books-first.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
