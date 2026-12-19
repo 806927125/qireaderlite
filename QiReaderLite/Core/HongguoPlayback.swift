@@ -27,7 +27,8 @@ struct HGPlaybackStream {
 
 enum HGPlaybackError: Error {
     case registration
-    case emptyResponse
+    /// 带诊断串：注册/各线路/换设备/保底 的逐段结果，便于真机定位风控形态
+    case emptyResponse(String)
     case unsupportedCodec
     case invalidResponse
     case network
@@ -35,7 +36,7 @@ enum HGPlaybackError: Error {
     var message: String {
         switch self {
         case .registration: return "播放设备注册失败，请稍后重试"
-        case .emptyResponse: return "播放通道暂时受限，请稍后重试"
+        case .emptyResponse(let diag): return "播放通道暂时受限，请稍后重试（\(diag)）"
         case .unsupportedCodec: return "本集使用 ByteVC2 编码，暂不支持播放"
         case .invalidResponse: return "播放地址解析失败，请重试"
         case .network: return "网络不给力，检查网络后重试"
@@ -64,10 +65,30 @@ actor HongguoAppSource {
     /// 片源 CDN 白名单（参考 checkedUrl：只认 https + 这几个域）
     static let mediaDomains = ["qznovelvod.com", "fqnovelvod.com", "douyinvod.com"]
 
+    /// 基准保底设备（zfdang DEFAULT_VERIFIED_DEVICE 同款）：新注册设备被风控时的长寿命匿名设备
+    static let benchDevice = HGDevice(deviceId: "1624456208323876", installId: "1624456208327972",
+                                      cdid: "91d56f7e-c027-4ce9-9a3c-229d59a13c3b",
+                                      cookie: "install_id=1624456208327972; store-region=cn-bj; store-region-src=did")
+    /// 新设备跨集群同步窗口 / 同步重试延迟 / 风控冷却 / 换设备最小间隔（zfdang 同款常量）
+    static let freshSyncWindow: TimeInterval = 15
+    static let freshRetryDelay: UInt64 = 1_500_000_000
+    static let cooldownSeconds: TimeInterval = 60
+    static let rotateMinInterval: TimeInterval = 30
+
     private var device: HGDevice?
+    /// deviceId → 注册时刻（判新设备同步窗口）；deviceId → 冷却截止（全空后 60s 内不重复撞）
+    private var bornAt = [String: Date]()
+    private var cooldownUntil = [String: Date]()
+    private var lastRotate = Date.distantPast
+    /// 本次 resolve 的逐段诊断
+    private var trace = [String]()
     private let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
+        // iOS 上 URLSession 默认会用 cookie 存储覆盖手工 Cookie 头 ⇒ 关掉，保证 install_id 原样发出
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCache = nil
         return URLSession(configuration: config)
     }()
 
@@ -153,22 +174,51 @@ actor HongguoAppSource {
         let dev = HGDevice(deviceId: deviceId, installId: iid, cdid: cdid,
                            cookie: "install_id=\(iid); store-region=cn-bj; store-region-src=did")
         saveDevice(dev)
+        bornAt[deviceId] = Date()
+        trace.append("注OK")
         return dev
     }
 
     // MARK: 取址
 
-    /// 一集的播放流：当前设备全线路空响应 ⇒ 换新设备再来一轮（一次为限，防注册风暴）
+    /// 一集的播放流（zfdang 同款重试阶梯）：
+    ///   当前设备全线路空 → 若是刚注册的新设备，等 1.5s 跨集群同步后重试同一设备
+    ///   仍空 → 换新设备再来一轮（30s 最小间隔，防注册风暴）→ 新设备同样给同步重试
+    ///   仍空 → 基准保底设备最后一试 → 全空才报「通道受限」并附逐段诊断
     func resolve(_ episodeId: String) async throws -> HGPlaybackStream {
+        trace = []
         let dev = try await ensureDevice()
+        if let stream = try await attempt(dev, episodeId) { return stream }
+        if Date().timeIntervalSince(lastRotate) >= Self.rotateMinInterval {
+            lastRotate = Date()
+            let fresh = try await registerDevice()
+            if let stream = try await attempt(fresh, episodeId) { return stream }
+        } else {
+            trace.append("换设备冷却中")
+        }
+        if let stream = try await attempt(Self.benchDevice, episodeId) { return stream }
+        throw HGPlaybackError.emptyResponse(trace.joined(separator: " "))
+    }
+
+    /// 单台设备取址：全空且设备年龄 < 同步窗口 ⇒ 等 1.5s 重试同一设备；全空记 60s 冷却
+    private func attempt(_ dev: HGDevice, _ episodeId: String) async throws -> HGPlaybackStream? {
+        if let until = cooldownUntil[dev.deviceId], Date() < until {
+            trace.append("设备冷却中")
+            return nil
+        }
         if let stream = try await tryHosts(episodeId, device: dev) { return stream }
-        let fresh = try await registerDevice()
-        if let stream = try await tryHosts(episodeId, device: fresh) { return stream }
-        throw HGPlaybackError.emptyResponse
+        if let born = bornAt[dev.deviceId], Date().timeIntervalSince(born) < Self.freshSyncWindow {
+            trace.append("新设备同步等待")
+            try? await Task.sleep(nanoseconds: Self.freshRetryDelay)
+            if let stream = try await tryHosts(episodeId, device: dev) { return stream }
+        }
+        cooldownUntil[dev.deviceId] = Date().addingTimeInterval(Self.cooldownSeconds)
+        return nil
     }
 
     private func tryHosts(_ episodeId: String, device: HGDevice) async throws -> HGPlaybackStream? {
-        for api in Self.tabAPIs {
+        for (idx, api) in Self.tabAPIs.enumerated() {
+            let tag = ["b", "h", "l"][idx]
             let ticket = Int(Date().timeIntervalSince1970 * 1000)
             let ts = ticket / 1000
             let query = hgPythonURLEncode([
@@ -193,9 +243,20 @@ actor HongguoAppSource {
                                       randField: UInt32.random(in: 0...UInt32.max),
                                       ladonRandom: (0..<4).map { _ in UInt8.random(in: 0...255) })
             for (k, v) in signed { headers[k] = v }
-            guard let (data, response) = try? await http(api + "?" + query, method: "GET", headers: headers),
-                  response.statusCode == 200, !data.isEmpty else { continue }
+            guard let (data, response) = try? await http(api + "?" + query, method: "GET", headers: headers) else {
+                trace.append("\(tag):网错")
+                continue
+            }
+            guard response.statusCode == 200 else {
+                trace.append("\(tag):\(response.statusCode)")
+                continue
+            }
+            guard !data.isEmpty else {
+                trace.append("\(tag):空")
+                continue
+            }
             if let stream = try parseStream(data, episodeId: episodeId) { return stream }
+            trace.append("\(tag):无模型")
         }
         return nil
     }

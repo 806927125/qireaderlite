@@ -271,9 +271,24 @@ console.log('\n── ⑥ App 播放通道（HongguoPlayback）──');
      '⑥ ⭐⭐ UA 版本钉住（取址 71332 / 注册+下载 74332，参考实现同款）');
   ok(/static let mediaDomains = \["qznovelvod\.com", "fqnovelvod\.com", "douyinvod\.com"\]/.test(play),
      '⑥ ⭐⭐⭐ 片源 CDN 白名单（别把签名地址换成任意域）');
-  const retryRe = /if let stream = try await tryHosts\(episodeId, device: dev\) \{ return stream \}\s*let fresh = try await registerDevice\(\)\s*if let stream = try await tryHosts\(episodeId, device: fresh\) \{ return stream \}\s*throw HGPlaybackError\.emptyResponse/;
-  ok(retryRe.test(play),
-     '⑥ ⭐⭐⭐ 全线路空响应 ⇒ 换新设备再来一轮，一次为限（防注册风暴）');
+  const ladderRe = /if let stream = try await attempt\(dev, episodeId\) \{ return stream \}[\s\S]*?let fresh = try await registerDevice\(\)[\s\S]*?if let stream = try await attempt\(fresh, episodeId\) \{ return stream \}[\s\S]*?if let stream = try await attempt\(Self\.benchDevice, episodeId\) \{ return stream \}\s*throw HGPlaybackError\.emptyResponse\(trace\.joined/;
+  ok(ladderRe.test(play),
+     '⑥ ⭐⭐⭐ 重试阶梯：当前设备→换新设备→基准保底，全空才报通道受限（带诊断）');
+  ok(/if let born = bornAt\[dev\.deviceId\], Date\(\)\.timeIntervalSince\(born\) < Self\.freshSyncWindow/.test(play)
+     && /Task\.sleep\(nanoseconds: Self\.freshRetryDelay\)/.test(play),
+     '⑥ ⭐⭐⭐ 新设备跨集群同步窗口内等 1.5s 重试同一设备（zfdang 同款，治「两台新设备都空」）');
+  ok(/cooldownUntil\[dev\.deviceId\] = Date\(\)\.addingTimeInterval\(Self\.cooldownSeconds\)/.test(play)
+     && /if let until = cooldownUntil\[dev\.deviceId\], Date\(\) < until/.test(play),
+     '⑥ ⭐⭐ 全空记 60s 冷却，冷却期内不重复撞同一设备');
+  ok(/Date\(\)\.timeIntervalSince\(lastRotate\) >= Self\.rotateMinInterval/.test(play),
+     '⑥ ⭐⭐ 换设备 30s 最小间隔（防注册风暴）');
+  ok(/static let benchDevice = HGDevice\(deviceId: "1624456208323876"/.test(play),
+     '⑥ ⭐⭐ 基准保底设备（zfdang DEFAULT_VERIFIED_DEVICE 同款）');
+  ok(/config\.httpShouldSetCookies = false/.test(play) && /config\.httpCookieStorage = nil/.test(play),
+     '⑥ ⭐⭐⭐ 关掉 URLSession cookie 存储（iOS 上会覆盖手工 Cookie 头 ⇒ install_id 必须原样发）');
+  ok(/trace\.append\("\\\(tag\):空"\)/.test(play)
+     && /trace\.append\("\\\(tag\):\\\(response\.statusCode\)"\)/.test(play),
+     '⑥ ⭐⭐ 逐线路诊断（空/状态码/无模型/网错）⇒ 真机能定位风控形态');
   ok(/HGttEncrypt\.encrypt\(payload: \[UInt8\]\(json\), random32: random32\)/.test(play)
      && /HGMD5\.hex\(\[UInt8\]\(body\)\)\.uppercased\(\)/.test(play),
      '⑥ ⭐⭐⭐ 注册载荷 ttEncrypt + x-ss-stub 大写 MD5（服务端校验这两样）');
@@ -305,8 +320,8 @@ console.log('\n── ⑥ App 播放通道（HongguoPlayback）──');
      && /old\.lastPathComponent != episodeId \+ "\.mp4"/.test(play),
      '⑥ ⭐⭐ 缓存进 tmp、只留最近 4 集、当前集永不删（磁盘不膨胀）');
   const m1 = play.split('let fresh = try await registerDevice()').join('');
-  ok(!retryRe.test(m1),
-     '⑥ 变异：不换设备重试 ⇒ 会被重试结构那条抓住（风控空响应就死等）');
+  ok(!ladderRe.test(m1),
+     '⑥ 变异：不换设备重试 ⇒ 会被重试阶梯那条抓住（风控空响应就死等）');
   const m2 = play.split('{ sawBytevc2 = true; continue }').join('{ rank = 1 }');
   ok(!/sawBytevc2 = true; continue/.test(m2),
      '⑥ 变异：bytevc2 混进候选 ⇒ 会被排除那条抓住（真机黑屏没画面）');
@@ -317,23 +332,33 @@ console.log('\n── ⑥ App 播放通道（HongguoPlayback）──');
   ok(!/if files\.count > 4 \{/.test(m4),
      '⑥ 变异：缓存上限放大 ⇒ 会被留 4 集那条抓住');
 
-  // ── resolve 换设备重试行为模拟（源码钉住镜像忠实性）──
+  // ── resolve 重试阶梯行为模拟（源码钉住镜像忠实性）──
+  //   behavior(dev, pass)：pass=0 首试，pass=1 新设备同步重试；dev.id='bench' 为保底设备
   const resolveSim = (behavior) => {
-    let registrations = 0;
-    const register = () => ({ id: 'fresh' + (++registrations) });
-    let dev = { id: 'old' };
-    let stream = behavior(dev);
-    if (!stream) { dev = register(); stream = behavior(dev); }
-    return { stream, registrations, error: stream ? null : 'emptyResponse' };
+    let registrations = 0, syncRetries = 0;
+    const register = () => ({ id: 'fresh' + (++registrations), fresh: true });
+    const attempt = (dev) => {
+      let s = behavior(dev, 0);
+      if (!s && dev.fresh) { syncRetries++; s = behavior(dev, 1); }
+      return s;
+    };
+    let dev = { id: 'old', fresh: false };
+    let stream = attempt(dev);
+    if (!stream) { dev = register(); stream = attempt(dev); }
+    if (!stream) stream = behavior({ id: 'bench', fresh: false }, 0);
+    return { stream, registrations, syncRetries, error: stream ? null : 'emptyResponse' };
   };
-  const r1 = resolveSim(d => d.id === 'old' ? null : 'S');
-  ok(r1.stream === 'S' && r1.registrations === 1,
-     '⑥ 模拟：老设备被风控 ⇒ 换 1 台新设备成功（zfdang 实测同款）');
+  const r1 = resolveSim((d, pass) => d.id === 'old' ? null : (pass === 1 ? 'S' : null));
+  ok(r1.stream === 'S' && r1.registrations === 1 && r1.syncRetries === 1,
+     '⑥ 模拟：新设备首试空、同步等待后成功（关键修复——不再立刻换第二台新设备）');
   const r2 = resolveSim(() => null);
   ok(r2.stream === null && r2.error === 'emptyResponse' && r2.registrations === 1,
-     '⑥ 模拟：新设备也空 ⇒ 报「通道受限」，只注册 1 次（不无限刷注册）');
+     '⑥ 模拟：全空（含保底）⇒ 报「通道受限」，只注册 1 次（不无限刷注册）');
   const r3 = resolveSim(() => 'S');
   ok(r3.registrations === 0, '⑥ 模拟：老设备能取到址 ⇒ 不注册');
+  const r4 = resolveSim(d => d.id === 'bench' ? 'B' : null);
+  ok(r4.stream === 'B' && r4.registrations === 1,
+     '⑥ 模拟：自有设备全被风控 ⇒ 基准保底设备兜底成功');
 
   // ── 选流行为模拟 ──
   const selectSim = (items) => {
