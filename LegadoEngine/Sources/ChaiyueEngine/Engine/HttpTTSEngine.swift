@@ -149,6 +149,7 @@ public final class HttpTTSEngine: Sendable {
         case let error as TTSError: error.isRetryable
         case let error as WebSocketError: error.isRetryable
         case RuleError.network: true
+        case RuleError.timeout: true
         default: false
         }
     }

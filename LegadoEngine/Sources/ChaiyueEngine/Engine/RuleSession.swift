@@ -380,6 +380,9 @@ final class RuleSession {
             } catch {
                 lastMessage = "\(error)"
                 env.log(source.key, "ajax(\(url)) error（第\(attempt)次）：\(error)")
+                // 【build933】超时不重试：同一条死线再等一轮只会翻倍等待（8s→16.5s），
+                // 换线由站方脚本自己的探针循环负责（NovelHub /discovestyle 8 线兜底）。
+                if case RuleError.timeout = error { return lastMessage }
                 if isGET, attempt < maxAttempts, !isCancelled {
                     Thread.sleep(forTimeInterval: 0.5)
                     continue

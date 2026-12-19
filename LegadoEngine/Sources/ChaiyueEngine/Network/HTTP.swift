@@ -130,7 +130,12 @@ public final class URLSessionTransport: NSObject, HTTPTransport, URLSessionTaskD
         let task = session.dataTask(with: req) { data, response, error in
             defer { semaphore.signal() }
             if let error {
-                box.result = .failure(RuleError.network(error.localizedDescription))
+                // 【build933】超时单独归类：java.ajax 对超时不重试（死线重试=等待翻倍）
+                if (error as NSError).code == NSURLErrorTimedOut {
+                    box.result = .failure(RuleError.timeout(error.localizedDescription))
+                } else {
+                    box.result = .failure(RuleError.network(error.localizedDescription))
+                }
                 return
             }
             guard let http = response as? HTTPURLResponse else {

@@ -513,6 +513,11 @@ declare -a GATES=(
   #   ⇒ 引擎认 URL 选项 timeout（秒，requestTimeout 优先）+ 源级 header timeout（毫秒→秒兜底）+ buildRequest 优先级；
   #     真源发现页默认「全部」零联网即开（爱丽丝/起点探针收窄到仅本平台），vm 沙盒真跑 exploreUrl + 变异 ⭐⭐⭐
   "novelhub-explore-speed:test/novelhub-explore-speed.test.js"
+  # ⭐⭐⭐⭐⭐ **发现页死线探针不许翻倍干等**（2026-12-19 用户 build932 后仍报「打开加载还是很慢，只有这个源」+32s 录屏）⭐⭐⭐⭐⭐
+  #   ⇒ 引擎超时单独归类 RuleError.timeout（HTTP 按 NSURLErrorTimedOut 分流）+ java.ajax 超时不重试
+  #     （其余 GET 失败照旧重试一次，站方静默语义不变）；真源 /discovestyle 与七猫动态分类探针带 timeout:6，
+  #     vm 真跑：死线一次失败立刻换线钉活线、全死 12s 预算收手回静态 + 变异 ⭐⭐⭐
+  "ajax-timeout-no-retry:test/ajax-timeout-no-retry.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

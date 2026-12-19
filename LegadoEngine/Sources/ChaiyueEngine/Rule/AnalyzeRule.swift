@@ -387,6 +387,9 @@ public enum RuleError: Error, CustomStringConvertible, LocalizedError {
     case message(String)
     case js(String)
     case network(String)
+    /// 【build933】请求超时（区别于一般传输错误）：java.ajax 对它【不重试】——
+    /// 同一条死线再等一轮只会把发现页探针的等待翻倍（8s→16.5s），换线由站方脚本自己负责。
+    case timeout(String)
     case cancelled
 
     public var description: String {
@@ -394,6 +397,7 @@ public enum RuleError: Error, CustomStringConvertible, LocalizedError {
         case .message(let m): return m
         case .js(let m): return "JS 错误：\(m)"
         case .network(let m): return "网络错误：\(m)"
+        case .timeout(let m): return "网络错误：\(m)"
         case .cancelled: return "已取消"
         }
     }
