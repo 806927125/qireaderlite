@@ -509,6 +509,10 @@ declare -a GATES=(
   #   ⇒ 引擎认 URL 选项 requestTimeout（秒，>0 生效；未指定保持全局 30s）⇒ UAA 搜索慢线 6s 快速失败，
   #     失败驱动的「重领令牌 + 重试原请求」才有预算跑；真源续期链 vm 沙盒真跑（401/403空体/自动登录/关开关）+ 变异 ⭐⭐⭐
   "uaa-auto-renew:test/uaa-auto-renew.test.js"
+  # ⭐⭐⭐⭐⭐ **NovelHub 全量源发现页提速适配**（2026-12-19 用户：「这个源好好适配一下，发现页加载进不去很慢很慢」）⭐⭐⭐⭐⭐
+  #   ⇒ 引擎认 URL 选项 timeout（秒，requestTimeout 优先）+ 源级 header timeout（毫秒→秒兜底）+ buildRequest 优先级；
+  #     真源发现页默认「全部」零联网即开（爱丽丝/起点探针收窄到仅本平台），vm 沙盒真跑 exploreUrl + 变异 ⭐⭐⭐
+  "novelhub-explore-speed:test/novelhub-explore-speed.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

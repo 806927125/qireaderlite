@@ -44,16 +44,16 @@ console.log('\n── ① 引擎认 URL 选项 requestTimeout（UAA 搜索快速
      '① ⭐⭐⭐ applyOption 解析 requestTimeout：数字或数字字符串都认');
   ok(/if let timeoutSeconds, timeoutSeconds > 0 \{ requestTimeout = timeoutSeconds \}/.test(analyze),
      '① ⭐⭐⭐ >0 才生效（0/负数/乱填 ⇒ 保持全局限时，不把请求限时成 0）');
-  ok(/timeout: requestTimeout \?\? session\.env\.requestTimeout/.test(analyze),
-     '① ⭐⭐⭐ buildRequest 用单请求限时，未指定回落全局 env.requestTimeout');
+  ok(/timeout: requestTimeout \?\? headerTimeout \?\? session\.env\.requestTimeout/.test(analyze),
+     '① ⭐⭐⭐ buildRequest 用单请求限时（requestTimeout 优先），未指定回落 header/全局 env.requestTimeout');
   ok(/requestTimeout: TimeInterval = 30/.test(env),
      '① ⭐⭐ 全局限时仍是 30s（UAA 目录实测 27s ⇒ 不能动）');
   const mNoParse = analyze.replace('if let timeoutSeconds, timeoutSeconds > 0 { requestTimeout = timeoutSeconds }', '');
   ok(!/if let timeoutSeconds, timeoutSeconds > 0/.test(mNoParse),
      '① 变异：不解析 requestTimeout（旧忽略行为）⇒ 会被那条抓住');
-  const mNoUse = analyze.replace('timeout: requestTimeout ?? session.env.requestTimeout', 'timeout: session.env.requestTimeout');
-  ok(!/timeout: requestTimeout \?\? session\.env\.requestTimeout/.test(mNoUse),
-     '① 变异：解析了但 buildRequest 不用 ⇒ 会被那条抓住');
+  const mNoUse = analyze.replace('timeout: requestTimeout ?? headerTimeout ?? session.env.requestTimeout', 'timeout: headerTimeout ?? session.env.requestTimeout');
+  ok(!/timeout: requestTimeout \?\? headerTimeout \?\? session\.env\.requestTimeout/.test(mNoUse),
+     '① 变异：解析了但 buildRequest 不用 requestTimeout ⇒ 会被那条抓住');
   // ── 行为模拟：照搬 applyOption 的解析 + buildRequest 的回落 ──
   const pick = (option, globalTimeout) => {
     const n = typeof option.requestTimeout === 'number' ? option.requestTimeout

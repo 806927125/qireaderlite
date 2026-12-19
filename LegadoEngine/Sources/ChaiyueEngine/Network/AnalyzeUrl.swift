@@ -31,6 +31,12 @@ final class AnalyzeUrl {
     ///   NovelHub UAA 自动续期是失败驱动：搜索口挂慢线时 nhUaaSign 追加 "requestTimeout":6 ⇒
     ///   快速失败才有预算跑「重领令牌 + 重试原请求」；不认这个键 ⇒ 慢线挂满 30s ⇒ 整条搜索被掐 ⇒ 续期永远跑不到 ⭐⭐⭐
     private var requestTimeout: TimeInterval?
+    /// ⭐⭐⭐ 【build932】源级 header 里的 `timeout`（**毫秒**）：站方写在 header JSON 里的全局限时。
+    ///   NovelHub 全量源 header 带 "timeout":8000（=8s）/ 91Hub "timeout":20000（=20s）⇒
+    ///   不认它 ⇒ 每个请求都挂满全局 30s ⇒ 发现页/详情「很慢很慢进不去」。
+    ///   提取后从请求头里摘掉（它不是真 HTTP 头），换算成秒做兜底限时。
+    ///   优先级：URL 选项 requestTimeout/timeout（秒）> header timeout（毫秒）> 全局 env.requestTimeout。
+    private var headerTimeout: TimeInterval?
     private(set) var useWebView = false
     private var webJs: String?
     private var webViewDelayTime = 0
@@ -63,6 +69,13 @@ final class AnalyzeUrl {
         //   ⇒ 图床返回 449 字节的云存储报错（不是图）⇒ 漫画页一直转圈/白页
         //   ⇒ 站方自己的注释也写着「cookie 绝不跨站串」⇒ 这里按 RFC 6265 修：谁家的 cookie 只发给谁
         domain = URLUtils.subDomain(url)
+        // 【build932】源级 header 的 `timeout`（毫秒）⇒ 换算成秒做兜底限时，并从请求头摘掉（非真 HTTP 头）。
+        //   放在 initUrl 之后：此时源级 header 与 URL 选项 headers 都已并进 headerMap。
+        if let raw = headerMap.first(where: { $0.key.caseInsensitiveCompare("timeout") == .orderedSame })?.value,
+           let ms = Double(raw.trimmedWhitespace), ms > 0 {
+            headerTimeout = ms / 1000.0
+        }
+        headerMap.removeHeader("timeout")
     }
 
     private func initUrl() throws {
@@ -174,6 +187,13 @@ final class AnalyzeUrl {
         let timeoutSeconds = (option["requestTimeout"] as? NSNumber)?.doubleValue
             ?? Double(option["requestTimeout"] as? String ?? "")
         if let timeoutSeconds, timeoutSeconds > 0 { requestTimeout = timeoutSeconds }
+        // 【build932】URL 选项 `timeout`（秒）：与 requestTimeout 同义别名（NovelHub 全量源 nhAswUrl/nhAswJson/
+        //   nhAls2Req 等都写 "timeout":N 秒）。显式 requestTimeout 优先；没给 requestTimeout 时才认 timeout。
+        if requestTimeout == nil {
+            let optTimeout = (option["timeout"] as? NSNumber)?.doubleValue
+                ?? Double(option["timeout"] as? String ?? "")
+            if let optTimeout, optTimeout > 0 { requestTimeout = optTimeout }
+        }
         if let webView = option["webView"] {
             switch webView {
             case let b as Bool: useWebView = b
@@ -318,7 +338,7 @@ final class AnalyzeUrl {
 
     private func buildRequest() -> HTTPRequest {
         var request = HTTPRequest(url: requestURL, method: method, headers: headerMap,
-                                  timeout: requestTimeout ?? session.env.requestTimeout)
+                                  timeout: requestTimeout ?? headerTimeout ?? session.env.requestTimeout)
         if method == "POST" {
             request.url = urlNoQuery
             let contentType = header("Content-Type")
