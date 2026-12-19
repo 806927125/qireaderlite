@@ -522,6 +522,10 @@ declare -a GATES=(
   #   ⇒ 每源持久化上次选中分类；进页/换源先并行拉该分类的书（首屏=书单一个请求），分类/筛选后台补齐；
   #     分类失败不抹已出的书；busy 双旗不提前撤骨架；行为模拟并行 vs 串行首屏时刻 + 变异 ⭐⭐⭐
   "explore-books-first:test/explore-books-first.test.js"
+  # ⭐⭐⭐⭐⭐ **发现页整套 UI 先行**（2026-12-19 用户澄清：「先把一个平台加载好先，筛选键这些都要加载完才出来」）⭐⭐⭐⭐⭐
+  #   ⇒ 分类+筛选+选中落盘（键=kindsCacheKey）；进页/换源/切平台立刻摆出当前平台整套 UI，
+  #     站方 JS 后台补齐；切平台 kickoff 带 selected 守卫；行为模拟筛选键 t=0 可见 + 变异 ⭐⭐⭐
+  "explore-ui-first:test/explore-ui-first.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

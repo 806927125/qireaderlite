@@ -169,6 +169,7 @@ struct ExploreView: View {
             if let s = current {
                 Task { await SourceService.shared.ensureFastLine(source: s) }
             }
+            restoreCachedExplore()
             kickoffLastKindBooks()
             await loadKinds()
         }
@@ -229,6 +230,7 @@ struct ExploreView: View {
             selected = nil
             books = []
             kindsLoaded = false          // 换了书源 ⇒ 分类要重来
+            restoreCachedExplore()
             kickoffLastKindBooks()
             Task { await loadKinds(force: true) }
         }
@@ -367,6 +369,11 @@ struct ExploreView: View {
                 kindsLoaded = false
                 selected = nil
                 books = []
+                kinds = []
+                filters = []
+                // build935：新平台那套 UI 有磁盘缓存就立刻摆出来 + 先拉书
+                restoreCachedExplore()
+                if selected != nil { kickoffLastKindBooks() }
                 // ⭐ 不 force：缓存键已含平台/标签/筛选选择 ⇒ 切回访问过的平台【秒开】⭐⭐⭐
                 await loadKinds()
             }
@@ -378,6 +385,11 @@ struct ExploreView: View {
         kindsLoaded = false
         selected = nil
         books = []
+        kinds = []
+        filters = []
+        // build935：新平台那套 UI 有磁盘缓存就立刻摆出来 + 先拉书
+        restoreCachedExplore()
+        if selected != nil { kickoffLastKindBooks() }
         // ⭐ 不 force：缓存键已含平台/标签/筛选选择 ⇒ 切回访问过的平台【秒开】⭐⭐⭐
         Task { await loadKinds() }
     }
@@ -718,10 +730,26 @@ struct ExploreView: View {
 
     /// 进页/换源：上次选的分类直接先拉书（与 loadKinds 并行 ⇒ 首屏不等分类 JS 跑完）
     private func kickoffLastKindBooks() {
-        guard selected == nil, books.isEmpty, let s = current,
-              let k = Self.lastKind(for: s.bookSourceUrl) else { return }
+        guard books.isEmpty, let s = current,
+              let k = selected ?? Self.lastKind(for: s.bookSourceUrl) else { return }
         selected = k
         Task { await loadBooks() }
+    }
+
+    /// ⭐⭐⭐⭐⭐ **整套 UI 先行**（build935：用户「先把一个平台加载好先，筛选键这些都要加载完才出来」）⭐⭐⭐⭐⭐
+    ///   分类胶囊 + 筛选键 + 选中分类从磁盘缓存【立刻】摆出来（当前平台那一套），
+    ///   站方 exploreUrl JS 在后台重跑补齐/修正 ⇒ 不用等它跑完才看见筛选键。
+    ///   ⚠️ 不置 kindsLoaded ⇒ 后台 loadKinds 照常跑（缓存只是先摆出来，不是终态）。
+    private func restoreCachedExplore() {
+        guard let s = current, kinds.isEmpty,
+              let dto = SourceService.cachedKindsDTO(source: s) else { return }
+        kinds = dto.kinds
+        filters = dto.filters
+        if selected == nil {
+            let withURL = dto.kinds.filter { !$0.url.isEmpty }
+            let pageable = withURL.filter { $0.url.contains("{{page}}") }
+            selected = pageable.first ?? withURL.first ?? dto.kinds.first
+        }
     }
 
     private func loadBooks(force: Bool = false) async {

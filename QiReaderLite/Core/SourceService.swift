@@ -1456,6 +1456,26 @@ final class SourceService {
         }
     }
 
+    /// ⭐⭐⭐⭐⭐ **分类+筛选的磁盘缓存**（build935：用户「先把一个平台加载好先，
+    ///   筛选键这些都要加载完才出来」）⭐⭐⭐⭐⭐
+    ///   内存缓存只活一次启动；进页/切平台要【立刻】摆出当前平台的整套 UI
+    ///   （分类胶囊 + 筛选键 + 选中）⇒ 落盘，键与内存缓存同一把（变量一变键就变）。
+    private static func kindsDiskKey(_ source: BookSource) -> String {
+        "explore.kinds." + kindsCacheKey(source: source)
+    }
+
+    static func cachedKindsDTO(source: BookSource) -> KindsDTO? {
+        guard let d = UserDefaults.standard.data(forKey: kindsDiskKey(source)),
+              let dto = try? JSONDecoder().decode(KindsDTO.self, from: d),
+              !dto.kinds.isEmpty else { return nil }
+        return dto
+    }
+
+    static func storeKindsDTO(_ dto: KindsDTO, source: BookSource) {
+        guard dto.kinds.count >= 5, let d = try? JSONEncoder().encode(dto) else { return }
+        UserDefaults.standard.set(d, forKey: kindsDiskKey(source))
+    }
+
     private static func kindsCacheKey(source: BookSource) -> String {
         var platform = ""
         var tab = ""
@@ -1501,6 +1521,8 @@ final class SourceService {
         if dto.kinds.count >= 5 {
             Self.kindsCache[key] = dto
             Self.kindsCacheAt[key] = Date()
+            // build935：落盘 ⇒ 下次进页/切平台立刻摆出整套 UI（不等站方 JS）
+            Self.storeKindsDTO(dto, source: source)
         }
         // 缓存别无限长（换很多平台会攒一堆）
         if Self.kindsCache.count > 24 {

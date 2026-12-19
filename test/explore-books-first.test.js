@@ -55,15 +55,15 @@ console.log('\n── ① 每源持久化上次选中分类 ──');
 
 console.log('\n── ② 进页/换源：书单与分类并行 ──');
 {
-  ok(/private func kickoffLastKindBooks\(\) \{\s*\n\s*guard selected == nil, books\.isEmpty, let s = current,\s*\n\s*let k = Self\.lastKind\(for: s\.bookSourceUrl\) else \{ return \}\s*\n\s*selected = k\s*\n\s*Task \{ await loadBooks\(\) \}/.test(view),
-     '② ⭐⭐⭐ kickoff：恢复上次选中 ⇒ Task 并行拉书（不 await ⇒ 不挡 loadKinds）');
+  ok(/private func kickoffLastKindBooks\(\) \{\s*\n\s*guard books\.isEmpty, let s = current,\s*\n\s*let k = selected \?\? Self\.lastKind\(for: s\.bookSourceUrl\) else \{ return \}\s*\n\s*selected = k\s*\n\s*Task \{ await loadBooks\(\) \}/.test(view),
+     '② ⭐⭐⭐ kickoff：恢复上次选中（或磁盘缓存摆出的选中）⇒ Task 并行拉书（不 await ⇒ 不挡 loadKinds）');
   const task = (view.match(/\.task \{[\s\S]{0,900}?\n        \}/) || [''])[0];
   ok(/kickoffLastKindBooks\(\)\s*\n\s*await loadKinds\(\)/.test(task),
      '② ⭐⭐⭐ .task 先 kickoff 再 loadKinds（并行起点）');
-  ok(/kindsLoaded = false          \/\/ 换了书源 ⇒ 分类要重来\s*\n\s*kickoffLastKindBooks\(\)/.test(view),
-     '② ⭐⭐ 换源 onChange 也 kickoff（新书源的上次分类先拉书）');
-  ok(/guard selected == nil, books\.isEmpty/.test(view),
-     '② ⭐⭐ 详情页返回（selected 还在）不重复 kickoff');
+  ok(/kindsLoaded = false          \/\/ 换了书源 ⇒ 分类要重来\s*\n\s*restoreCachedExplore\(\)\s*\n\s*kickoffLastKindBooks\(\)/.test(view),
+     '② ⭐⭐ 换源 onChange 也 restore+kickoff（新书源的上次分类先拉书）');
+  ok(/guard books\.isEmpty, let s = current,/.test(view),
+     '② ⭐⭐ 详情页返回（书还在）不重复 kickoff');
   const mSerial = task.replace('kickoffLastKindBooks()\n            await loadKinds()', 'await loadKinds()');
   ok(!/kickoffLastKindBooks\(\)\s*\n\s*await loadKinds\(\)/.test(mSerial),
      '② 变异：去掉 kickoff（旧串行首屏）⇒ 会被抓住');
