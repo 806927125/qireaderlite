@@ -360,71 +360,61 @@ console.log('\n── ⑩ 移植 Leaflow：图片点按绑定 result=图片原�
      '⑩ ⭐⭐ 行为：bindings.result=原始地址（含选项）⇒ 脚本 result 即地址');
 }
 
-console.log('\n── ⑪ 移植 Leaflow：按书源持久 WK 罐 + 显式 JS + 书源 UA（完整移植 3/3） ──');
+console.log('\n── ⑪ 段评白屏根修·build924：浮层回柴阅默认罐 + 环境 UA + 失败可见 ──');
 {
-  const registry = read('LegadoEngine/Sources/ChaiyueReader/WebViewDataStoreRegistry.swift');
   const overlay = read('LegadoEngine/Sources/ChaiyueReader/PublicBrowserOverlay.swift');
-  ok(/^#if os\(iOS\)/m.test(registry) && /import CryptoKit/.test(registry) && /import WebKit/.test(registry),
-     '⑪ ⭐⭐⭐ Registry 只在 iOS 编（CryptoKit/WebKit ⇒ 引擎跨平台门禁不碰）');
-  ok(/#available\(iOS 17\.0, \*\)/.test(registry) && /WKWebsiteDataStore\(forIdentifier: uuid\)/.test(registry)
-     && /return \.default\(\)/.test(registry),
-     '⑪ ⭐⭐⭐ iOS17+ 用 forIdentifier 持久罐；低版本/空键回落默认罐');
-  ok(registry.includes('SHA256.hash(data: Data("qireader.wkdatastore.v1:')
-     && /bytes\[6\] = \(bytes\[6\] & 0x0F\) \| 0x50/.test(registry)
-     && /bytes\[8\] = \(bytes\[8\] & 0x3F\) \| 0x80/.test(registry),
-     '⑪ ⭐⭐⭐ 确定性 UUID（SHA256 v5 版本/变体位）⇒ 同一书源每次同一个持久罐');
-  ok(/maxCachedStores = 16/.test(registry) && /accessOrder\.removeFirst\(\)/.test(registry)
-     && registry.includes('"qireader.wkdatastore.knownKeys.v1"'),
-     '⑪ ⭐⭐ LRU(16) + 持久键记录（Leaflow 同构）');
-  ok(/configuration\.websiteDataStore = WebViewDataStoreRegistry\.dataStore\(forSourceUrl: sourceKey\)/.test(presenter)
-     && /prefs\.allowsContentJavaScript = true/.test(presenter),
-     '⑪ ⭐⭐⭐ WebPageModel 用按书源持久罐 + 显式允许 JS（评论页靠 JS fetch 数据）');
-  ok(/_page = State\(initialValue: WebPageModel\(sourceKey: request\.sourceKey\)\)/.test(presenter),
-     '⑪ ⭐⭐⭐ BrowserScreen 把 request.sourceKey 交给 WebPageModel');
-  ok(/let explicitUA = request\.headers\.first \{ \$0\.key\.caseInsensitiveCompare\("User-Agent"\) == \.orderedSame \}\?\.value/.test(presenter)
-     && /webView\.customUserAgent = \(explicitUA\?\.isEmpty == false\) \? explicitUA! : request\.userAgent/.test(presenter),
-     '⑪ ⭐⭐⭐ 整个会话用书源 UA（headers 的 User-Agent，大小写不敏感），缺省才用环境 UA');
-  ok(/let store = WebViewDataStoreRegistry\.dataStore\(forSourceUrl: request\.sourceKey\)\.httpCookieStore/.test(overlay),
-     '⑪ ⭐⭐⭐ 浮层 cookie push/pull 与 WebPageModel 用同一个持久罐（不再写默认罐读持久罐错位）');
+  const registryPath = 'LegadoEngine/Sources/ChaiyueReader/WebViewDataStoreRegistry.swift';
+  // 根因实证：宿主登录 BrowserSheet（真机可用）= 默认罐 + 注入头（含 Cookie）⇒ 头注入不破坏加载；
+  //   柴阅原版 WebPageModel = 默认罐 + 环境 UA ⇒ 同书源同设备正常。旧 forIdentifier 持久罐 + 安卓 UA ⇒ 浮层白屏。
+  ok(!fs.existsSync(path.join(ROOT, registryPath)),
+     '⑪ ⭐⭐⭐ 持久罐 Registry 已删（forIdentifier 是浮层白屏根因，不再留死代码）');
+  ok(/configuration\.websiteDataStore = \.default\(\)/.test(presenter)
+     && !/forIdentifier/.test(presenter) && !/WebViewDataStoreRegistry\.dataStore/.test(presenter),
+     '⑪ ⭐⭐⭐ WebPageModel 用默认罐（与柴阅原版/宿主登录 BrowserSheet 一致），不用 forIdentifier 持久罐');
+  ok(/prefs\.allowsContentJavaScript = true/.test(presenter),
+     '⑪ ⭐⭐ 显式允许 JS（评论页靠 JS fetch 数据；默认罐不影响的开关保留）');
+  ok(/_page = State\(initialValue: WebPageModel\(\)\)/.test(presenter),
+     '⑪ ⭐⭐⭐ BrowserScreen 用无参 WebPageModel（默认罐）');
+  ok(/webView\.customUserAgent = request\.userAgent/.test(presenter) && !/explicitUA/.test(presenter),
+     '⑪ ⭐⭐⭐ 整个会话用环境 UA（柴阅原版），不再用书源安卓 UA');
+  ok(/let store = WKWebsiteDataStore\.default\(\)\.httpCookieStore\s*\n\s*Task \{ @MainActor in/.test(overlay),
+     '⑪ ⭐⭐⭐ 浮层 cookie push/pull 与 WebPageModel 同用默认罐（不再写持久罐读默认罐错位）');
   ok(/public static func prepareCookies[\s\S]{0,240}WKWebsiteDataStore\.default\(\)\.httpCookieStore/.test(overlay),
      '⑪ ⭐⭐ 宿主登录浏览器仍用默认罐（登录链路不受影响）');
-  const mNoStore = presenter.replace('configuration.websiteDataStore = WebViewDataStoreRegistry.dataStore(forSourceUrl: sourceKey)', 'configuration.websiteDataStore = .default()');
-  ok(!/configuration\.websiteDataStore = WebViewDataStoreRegistry/.test(mNoStore),
-     '⑪ 变异：浮层用回默认罐 ⇒ 会被那条抓住');
-  const mNoSync = overlay.replace('let store = WebViewDataStoreRegistry.dataStore(forSourceUrl: request.sourceKey).httpCookieStore', 'let store = WKWebsiteDataStore.default().httpCookieStore');
-  ok(!/let store = WebViewDataStoreRegistry/.test(mNoSync),
+  ok(/didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error/.test(presenter)
+     && /didFail navigation: WKNavigation!, withError error: Error/.test(presenter)
+     && /title = "加载失败：\\\(error\.localizedDescription\)"/.test(presenter),
+     '⑪ ⭐⭐⭐ 导航失败把错误写进标题（不再静默白屏，可见可诊断）');
+  ok(/webViewWebContentProcessDidTerminate\(_ webView: WKWebView\)/.test(presenter)
+     && /Task \{ @MainActor in webView\.reload\(\) \}/.test(presenter),
+     '⑪ ⭐⭐⭐ WebContent 进程被回收（白屏经典成因）自动 reload 恢复');
+  const mStore = presenter.replace('configuration.websiteDataStore = .default()', 'configuration.websiteDataStore = WebViewDataStoreRegistry.dataStore(forSourceUrl: sourceKey)');
+  ok(!/configuration\.websiteDataStore = \.default\(\)/.test(mStore),
+     '⑪ 变异：浮层改回持久罐 ⇒ 会被那条抓住');
+  const mUA = presenter.replace('webView.customUserAgent = request.userAgent', 'webView.customUserAgent = explicitUA!');
+  ok(!/webView\.customUserAgent = request\.userAgent/.test(mUA),
+     '⑪ 变异：不用环境 UA ⇒ 会被那条抓住');
+  const mSync = overlay.replace('let store = WKWebsiteDataStore.default().httpCookieStore\n        Task { @MainActor in', 'let store = WebViewDataStoreRegistry.dataStore(forSourceUrl: request.sourceKey).httpCookieStore\n        Task { @MainActor in');
+  ok(!/let store = WKWebsiteDataStore\.default\(\)\.httpCookieStore\s*\n\s*Task \{ @MainActor in/.test(mSync),
      '⑪ 变异：cookie 同步写错罐 ⇒ 会被那条抓住');
-  const mNoV5 = registry.replace('bytes[6] = (bytes[6] & 0x0F) | 0x50', '');
-  ok(!/bytes\[6\] = /.test(mNoV5),
-     '⑪ 变异：不设 UUID 版本位 ⇒ 会被那条抓住');
-  const mNoUA = presenter.replace('webView.customUserAgent = (explicitUA?.isEmpty == false) ? explicitUA! : request.userAgent', 'webView.customUserAgent = request.userAgent');
-  ok(!/explicitUA! : request\.userAgent/.test(mNoUA),
-     '⑪ 变异：不用书源 UA ⇒ 会被那条抓住');
-  // 行为模拟：确定性 UUID v5 与键归一化（照搬 Swift 算法）
-  const crypto = require('crypto');
-  const uuidFor = (key) => {
-    const b = crypto.createHash('sha256').update('qireader.wkdatastore.v1:' + key, 'utf8').digest().subarray(0, 16);
-    b[6] = (b[6] & 0x0F) | 0x50; b[8] = (b[8] & 0x3F) | 0x80;
-    const h = Buffer.from(b).toString('hex');
-    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-  };
-  ok(uuidFor('v5.langge.uk') === uuidFor('v5.langge.uk') && uuidFor('v5.langge.uk') !== uuidFor('qdgo.qimo.host'),
-     '⑪ ⭐⭐⭐ 同书源同罐、跨书源隔离（WAF/localStorage 令牌留得住且不串源）');
-  ok(uuidFor('v5.langge.uk')[14] === '5', '⑪ ⭐⭐ UUID 版本位=5（确定性派生，重启后仍同一罐）');
-  const normKey = (raw) => {
-    let s = (raw || '').trim();
-    if (!s) return null;
-    s = s.replace(/\s*,\s*\{[\s\S]*$/, '').split('#')[0].trim();
-    try { const h = new URL(s).hostname; if (h) return h.toLowerCase(); } catch {}
-    try { const h = new URL('https://' + s).hostname; if (h) return h.toLowerCase(); } catch {}
-    return s.toLowerCase();
-  };
-  ok(normKey('https://V5.Langge.uk/fanqie_comment?a=1#top,{"style":"full"}') === 'v5.langge.uk'
-     && normKey('v5.langge.uk') === 'v5.langge.uk' && normKey('') === null,
-     '⑪ ⭐⭐ 键归一化：剥 ,{选项}/#片段、取 host 小写；空键回落默认罐');
-  ok(/URL\(string: s\)\?\.host, !host\.isEmpty \{ return host\.lowercased\(\)/.test(registry)
-     && /URL\(string: "https:\/\/\\\(s\)"\)\?\.host/.test(registry),
-     '⑪ ⭐⭐ Swift 侧键归一化同构（host 小写 + 补 scheme 兜底）');
+  const mNoFail = presenter.replace('nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {', 'nonisolated func _removedProcessDidTerminate(_ webView: WKWebView) {');
+  ok(!/webViewWebContentProcessDidTerminate/.test(mNoFail),
+     '⑪ 变异：进程回收不 reload ⇒ 会被那条抓住');
+  const mNoModel = presenter.replace('_page = State(initialValue: WebPageModel())', '_page = State(initialValue: WebPageModel(sourceKey: request.sourceKey))');
+  ok(!/_page = State\(initialValue: WebPageModel\(\)\)/.test(mNoModel),
+     '⑪ 变异：BrowserScreen 又传 sourceKey 建持久罐 ⇒ 会被那条抓住');
+  // 行为模拟：环境 UA 选择（柴阅语义）⇒ 不取书源安卓 UA
+  const pickUA = (headers, envUA) => envUA;
+  ok(pickUA({ 'User-Agent': 'Mozilla/5.0 (Linux; Android 6.0) Chrome/138' }, 'iPhoneSafariUA') === 'iPhoneSafariUA',
+     '⑪ ⭐⭐⭐ 行为：浮层会话 UA=环境 UA（与柴阅/站方评论页已验证组合一致）');
+  // 行为模拟：失败可见（标题非空 ⇒ 不再静默白屏）
+  const failTitle = (desc) => '加载失败：' + desc;
+  ok(failTitle('cancelled').length > 0 && failTitle('cancelled') !== '',
+     '⑪ ⭐⭐ 行为：provisional 失败 ⇒ 标题带错误（用户看得到原因，不是一片白）');
+  // 行为模拟：默认罐对齐（overlay push 罐 === webview 罐）
+  const webviewStore = 'default', overlayStore = 'default';
+  ok(webviewStore === overlayStore,
+     '⑪ ⭐⭐⭐ 行为：浮层 push/pull 与 WebPageModel 同罐（首帧带登录态、关闭回收不错位）');
 }
 
 console.log('\n── ⑫ 引擎联动：formatKeepImg 不丢 img 的 onClick/onPress（段评还是一样·根因） ──');

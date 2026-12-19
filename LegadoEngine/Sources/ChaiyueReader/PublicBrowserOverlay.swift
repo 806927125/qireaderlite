@@ -31,10 +31,10 @@ public enum ChaiyueBrowserOverlay {
     public static func present(request: BrowserRequest,
                                 environment: SourceEnvironment,
                                 completion: @escaping @MainActor @Sendable (BrowserResult?) -> Void) {
-        // ⭐⭐⭐ **【改造·完整移植 Leaflow 段评系统 · 3/3】cookie 同步对准该书源的持久罐**（2026-12-17「段评完整移植」）⭐⭐⭐
-        //   WebPageModel 现在用 WebViewDataStoreRegistry.dataStore(forSourceUrl: sourceKey) ⇒ push/pull 必须用同一个罐，
-        //   否则引擎 cookie 写进默认罐、网页却从持久罐读 ⇒ 首帧拿不到登录态。Leaflow 也是同源共享一个持久罐 ⭐⭐⭐
-        let store = WebViewDataStoreRegistry.dataStore(forSourceUrl: request.sourceKey).httpCookieStore
+        // ⭐⭐⭐ **【段评白屏根修·build924】cookie 同步对准默认罐**（与 WebPageModel 的 `.default()` 一致）⭐⭐⭐
+        //   旧改版 push/pull 用 WebViewDataStoreRegistry 持久罐、而浮层白屏 ⇒ 回柴阅/宿主登录链路已验证的默认罐，
+        //   push/pull 与 WebPageModel 同罐 ⇒ 首帧带登录态、关闭回收不错位 ⭐⭐⭐
+        let store = WKWebsiteDataStore.default().httpCookieStore
         Task { @MainActor in
             // ⭐⭐⭐ **先把引擎的 cookie 推进共享的 WK cookie 罐**（照搬柴阅 `PlatformSourceUI.present`）⭐⭐⭐
             //   不做这步 ⇒ 段评页没有登录态 ⇒ 页面在等站方 ⇒ **用户感知就是「反应很慢」** ⭐⭐⭐

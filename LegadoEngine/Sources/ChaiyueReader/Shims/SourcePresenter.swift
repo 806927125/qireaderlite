@@ -152,12 +152,12 @@ private struct BrowserScreen: View {
     @State private var page: WebPageModel
     @State private var closing = false
 
-    // ⭐⭐⭐ 【改造·移植 Leaflow】把书源标识交给 WebPageModel ⇒ 用该书源的持久 WK 罐（留 WAF/localStorage 令牌）⭐⭐⭐
+    // ⭐⭐⭐ 【段评白屏根修·build924】默认罐（柴阅原版）⇒ 不再按书源建持久罐；sourceKey 仅用于 cookie 回收键 ⭐⭐⭐
     @MainActor
     init(request: BrowserRequest, onClose: @escaping (BrowserResult?) -> Void) {
         self.request = request
         self.onClose = onClose
-        _page = State(initialValue: WebPageModel(sourceKey: request.sourceKey))
+        _page = State(initialValue: WebPageModel())
     }
 
     var body: some View {
@@ -225,16 +225,14 @@ private final class WebPageModel: NSObject, WKNavigationDelegate {
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var pendingJS: String?
 
-    convenience override init() { self.init(sourceKey: nil) }
-
-    // ⭐⭐⭐ **【改造·完整移植 Leaflow 段评系统 · 3/3】按书源持久罐 + 显式 JS + 书源 UA**（2026-12-17「段评完整移植」）⭐⭐⭐
-    //   Leaflow InteractiveBrowserWebView.makeUIView：
-    //   · config.websiteDataStore = WebViewDataStoreRegistry.dataStore(forSourceUrl:)（同源共享持久罐，留 WAF/localStorage 令牌）
-    //   · prefs.allowsContentJavaScript = true（评论页靠 JS fetch 数据）
-    //   · customUserAgent = 请求头里的 User-Agent（书源 UA），否则默认 UA ⭐⭐⭐
-    init(sourceKey: String?) {
+    // ⭐⭐⭐ **【段评白屏根修·build924】回柴阅原版默认罐 + 环境 UA**（2026-12-19 用户「柴阅上就可以」）⭐⭐⭐
+    //   实证对照：宿主自己的登录 BrowserSheet（真机可用）= `.default()` 罐 + 注入头（含 Cookie）⇒ 头注入本身不破坏加载。
+    //   柴阅原版 WebPageModel  likewise `.default()` 罐 + 环境 UA ⇒ 同书源同设备正常。
+    //   旧改版（build911）用按书源 identifier profile 持久罐 + 书源安卓 UA ⇒ 浮层首帧导航空白（title 不更新）。
+    //   ⇒ 浮层回到与两条已验证可用链路一致的默认罐；JS 显式放开（评论页靠 JS fetch 数据）。
+    override init() {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = WebViewDataStoreRegistry.dataStore(forSourceUrl: sourceKey)
+        configuration.websiteDataStore = .default()
         let prefs = WKWebpagePreferences()
         prefs.allowsContentJavaScript = true
         configuration.defaultWebpagePreferences = prefs
@@ -257,19 +255,15 @@ private final class WebPageModel: NSObject, WKNavigationDelegate {
     }
 
     func load(_ request: BrowserRequest) {
-        // ⭐⭐⭐ 【改造·移植 Leaflow explicitUA】整个会话用书源 UA（请求头里的 User-Agent），缺省才用环境 UA ⭐⭐⭐
-        //   旧版强制 iPhone Safari UA ⇒ 页内 fetch 也用 Safari UA；Leaflow 用书源 UA（NovelHub 是安卓 UA）⇒
-        //   站方按 UA 特化的接口/校验与书源一致 ⇒ 评论数据加载得出 ⭐⭐⭐
-        let explicitUA = request.headers.first { $0.key.caseInsensitiveCompare("User-Agent") == .orderedSame }?.value
-        webView.customUserAgent = (explicitUA?.isEmpty == false) ? explicitUA! : request.userAgent
+        // ⭐⭐⭐ **【段评白屏根修·build924】环境 UA（柴阅原版）**：书源安卓 UA 假设未被真机验证，回柴阅已验证的环境 UA ⭐⭐⭐
+        webView.customUserAgent = request.userAgent
         pendingJS = request.js
         if let html = request.html, !html.isEmpty {
             webView.loadHTMLString(html, baseURL: URL(string: request.url))
         } else if let url = URL(string: request.url) {
-            // ⭐⭐⭐ **【改造】首次加载带上书源请求头**（2026-12-17 用户：「段评弹窗出来但是加载不了」）⭐⭐⭐
-            //   起点系评论页要 Authorization Bearer Token 这类书源头 ⇒ 旧版裸 URLRequest ⇒
-            //   页面打开却是空的/跳登录 ⇒ 现在把 headerMap（含登录头）放进首次请求 ⭐⭐⭐
-            //   ⚠️ 只对首次请求生效（WKWebView 的限制）；后续跳转靠共享 cookie 罐里的登录态 ⭐⭐⭐
+            // ⭐⭐⭐ 首次加载带上书源请求头（Authorization/Cookie 等登录头）⭐⭐⭐
+            //   宿主登录 BrowserSheet 真机实证：默认罐 + 注入头（含 Cookie）可正常加载 ⇒ 头注入不破坏导航；
+            //   起点系评论页要 Authorization Bearer Token ⇒ 保留首帧头注入。后续跳转靠共享 cookie 罐登录态 ⭐⭐⭐
             var req = URLRequest(url: url)
             for (name, value) in request.headers { req.setValue(value, forHTTPHeaderField: name) }
             webView.load(req)
@@ -282,6 +276,26 @@ private final class WebPageModel: NSObject, WKNavigationDelegate {
             pendingJS = nil
             _ = try? await webView.evaluateJavaScript(js)
         }
+    }
+
+    // ⭐⭐⭐ **【段评白屏根修·build924】失败不再静默白屏**： provisional/committed 失败把错误写进标题（可见可诊断），
+    //   WebContent 进程被系统回收（白屏经典成因）自动 reload 恢复 ⭐⭐⭐
+    nonisolated func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        Task { @MainActor in
+            title = "加载失败：\(error.localizedDescription)"
+            progress = 1
+        }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        Task { @MainActor in
+            title = "加载失败：\(error.localizedDescription)"
+            progress = 1
+        }
+    }
+
+    nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        Task { @MainActor in webView.reload() }
     }
 }
 
