@@ -37,10 +37,78 @@ enum StationVarForm: String {
 /// ⭐⭐⭐ **静态扫描站方 jsLib** ⇒ 这一格是 map 还是凭据
 enum StationVarFormScanner {
 
+    // ────────────────────────────────────────────────────────
+    // ⭐⭐⭐⭐⭐ **扫描结果必须缓存**（2026-12-19 用户「NovelHub 切平台/进页偶发卡死闪退」）⭐⭐⭐
+    //
+    // ⚠️⚠️ **真因**（沙盒实测 NovelHub jsLib 1.08M 字符）：
+    //   `form(jsLib:)` 每次都要 `Array(code)`（Character = 16 字节 ⇒ 一次 ~17MB 分配）
+    //   + 剥注释再建一遍 + 逐字符词法扫描 + 每层括号切参数子串
+    //   ⇒ 服务器 -O 都要 **0.27s/次**（真机单核更慢）⭐⭐⭐
+    //   ⇒ 而 `SourceService` 是 **@MainActor** ⇒ `stationVariableToSeed` 在**主线程**调它
+    //   ⇒ 切平台 = filterAction + exploreKinds + explore + sourceHosts **≥4 个 op 连发**
+    //   ⇒ 主线程连扫 4 遍 1MB ⇒ 秒级冻结 ⇒ iOS watchdog `0x8BADF00D` 杀 App ⭐⭐⭐
+    //
+    // ⇒ **jsLib 是源的静态属性**（源不更新就不变）⇒ 同一份 jsLib 只扫一次 ⭐⭐⭐
+    //   · 键 = jsLib 原文（String COW ⇒ 不复制 1MB；哈希/比对是字节级 ⇒ ~ms）⭐
+    //   · 源导入/覆盖/删除 ⇒ `SourceDictCache.invalidate()` 会连带清这里 ⭐
+    //   · **首次扫描也不许在主线程**：`SourceDictCache.encodeAndParse`（后台队列）
+    //     会预热本缓存 ⇒ 6 个 `stationVariableToSeed` 调用点都先 `await dict(for:)`
+    //     ⇒ 走到形态判定时缓存必已热 ⭐⭐⭐
+    // ────────────────────────────────────────────────────────
+
+    /// 锁只出现在**同步**函数里（Swift 6 纪律，与 SourceDictCache 同款）
+    private static let cacheLock = NSLock()
+    private static var cache: [String: StationVarForm] = [:]
+    private static var scanCount: Int = 0
+    /// ⭐ **最近一份的快路径**：字典按键查要对 1MB 字符串重新哈希（~7ms/次）
+    ///   ⇒ 同一个源连发 op 时传的是**同一个 String 实例** ⇒ `==` 走指针相等 ⇒ O(1) ⭐
+    private static var lastLib: String?
+    private static var lastForm: StationVarForm?
+
+    /// **真扫描的次数**（门禁用：证明「同一份 jsLib 只扫一次」而不是「每个 op 扫一次」）
+    static var scans: Int {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        return scanCount
+    }
+
+    /// 源导入/覆盖/删除 ⇒ 清缓存（jsLib 可能换了）
+    static func invalidate() {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        cache.removeAll()
+        lastLib = nil
+        lastForm = nil
+    }
+
+    private static func cached(_ jsLib: String) -> StationVarForm? {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        if let l = lastLib, l == jsLib { return lastForm }
+        return cache[jsLib]
+    }
+
+    private static func store(_ form: StationVarForm, for jsLib: String) {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        cache[jsLib] = form
+        lastLib = jsLib
+        lastForm = form
+        // 别无限涨（键是 jsLib 原文，大源一份 1MB；与 SourceDictCache 同款上限）
+        if cache.count > 24 {
+            for k in cache.keys.prefix(cache.count / 2) { cache.removeValue(forKey: k) }
+        }
+    }
+
     /// - Parameter jsLib: 站方的 jsLib 原文
     /// - Returns: 形态
     static func form(jsLib: String?) -> StationVarForm {
         guard let jsLib, !jsLib.isEmpty else { return .unknown }
+        if let hit = cached(jsLib) { return hit }
+        let f = scan(jsLib)
+        store(f, for: jsLib)
+        return f
+    }
+
+    /// 真扫描（**只在缓存未命中时跑**；首次由 SourceDictCache 在后台预热）
+    private static func scan(_ jsLib: String) -> StationVarForm {
+        cacheLock.lock(); scanCount += 1; cacheLock.unlock()
         let code = stripComments(jsLib)
         var sawMap = false
         var sawCredential = false

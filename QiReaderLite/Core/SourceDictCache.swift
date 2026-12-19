@@ -34,6 +34,8 @@ enum SourceDictCache {
         stamp &+= 1
         cache.removeAll()
         lock.unlock()
+        // ⭐ jsLib 可能换了 ⇒ 站方变量形态的静态扫描缓存也要清（2026-12-19）
+        StationVarFormScanner.invalidate()
     }
 
     /// **编码 + 解析的次数**（门禁用：证明「只算一次」而不是「每个 op 算一次」）
@@ -99,6 +101,13 @@ enum SourceDictCache {
 
     /// 编码 + Foundation 解析（**只在后台跑**）
     private static func encodeAndParse(_ source: BookSource) -> [String: Any] {
+        // ⭐⭐⭐⭐⭐ **顺手预热「站方变量形态」扫描**（2026-12-19 NovelHub 切平台卡死闪退）⭐⭐⭐
+        //   形态扫描要逐字符扫整个 jsLib（NovelHub 1.08M 字符 ⇒ 真机秒级）
+        //   ⇒ 而 `stationVariableToSeed` 在 **@MainActor** 的 SourceService 里被调
+        //   ⇒ 首次扫描若落在主线程 ⇒ watchdog 杀 App ⭐⭐⭐
+        //   ⇒ 6 个调用点都**先 `await dict(for:)` 再调 seed** ⇒ 在这里（后台队列）扫掉
+        //     ⇒ 主线程走到形态判定时**缓存必已热**（后续 op 直接命中）⭐⭐⭐
+        _ = StationVarFormScanner.form(jsLib: source.jsLib)
         let enc = JSONEncoder()
         enc.outputFormatting = [.withoutEscapingSlashes]   // 与 AppEncoder 一致
         guard let data = try? enc.encode(source),

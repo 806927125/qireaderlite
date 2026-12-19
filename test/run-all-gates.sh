@@ -532,6 +532,12 @@ declare -a GATES=(
   #     + 全线路空响应换设备重试 + CENC 整集解密 + 缓存 4 集 + 预取下一集）；第五栏「短剧」动画不砍；
   #     常量/结构钉死 + 换设备/选流/白名单/缓存行为模拟 + swiftc 真编译向量对拍 + 变异 ⭐⭐⭐
   "hongguo-tab:test/hongguo-tab.test.js"
+  # ⭐⭐⭐⭐⭐ **NovelHub 切平台/进页卡死闪退**（2026-12-19 用户：「nove 那个书源有时候切换平台或进去会导致 app 卡死闪退」）⭐⭐⭐
+  #   根因：站方变量形态静态扫描（1.08M 字符 jsLib ⇒ 0.27s/次）被 @MainActor 的 seed 每 op 重跑
+  #   ⇒ 切平台 ≥4 op 连发 ⇒ 主线程秒级冻结 ⇒ watchdog 0x8BADF00D 杀 App ⭐⭐⭐
+  #   ⇒ 扫描结果缓存（O(1) 快路径 + invalidate 连带清）+ 首扫后台预热 + 调用点顺序钉死；
+  #     swiftc 真编译 + 真源 jsLib 扫描计数 + 编译变异 ⭐⭐⭐
+  "novelhub-station-var-cache:test/novelhub-station-var-cache.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
