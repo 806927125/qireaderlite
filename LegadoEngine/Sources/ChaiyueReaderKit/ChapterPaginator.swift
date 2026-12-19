@@ -201,13 +201,16 @@ public enum ChapterPaginator {
     /// 按原始宽高比缩放，宽不超过 `maxImageSize.width`、高不超过 `maxImageSize.height` 减去一行与段距的余量，小图不放大；
     /// `maxImageSize` 的某一边为 0 时不限制该边（分页时仍会缩到能放进一页）。取不到时显示占位文字。
     /// 地址选项 `style` 为 FULL 时铺满宽度（可放大），为 TEXT 时与文字同高；带 click/js 的图片可点按（见 `ChapterLayout.tapTarget`）。
-    /// `extras` 中的行内小图替换段内占位字符；段评在段末接一个 `commentBadge` 画的气泡，它只占排版字符，不影响稳定偏移
+    /// `extras` 中的行内小图替换段内占位字符；段评在段末接一个 `commentBadge` 画的气泡，它只占排版字符，不影响稳定偏移。
+    /// `hiddenImage` 命中的图片（段评总开关关闭时的段评卡片）整段不渲染也不取图：稳定文本不变，
+    /// 排版长度为 0、只留段间换行且行高收为零，偏移换算仍按段对应（见 TextOffsetMap）
     public static func attributedText(title: String, paragraphs: [String], typography t: ReaderTypography,
                                       textColor: PlatformColor, secondaryColor: PlatformColor,
                                       maxImageSize: CGSize = .zero,
                                       extras: [Int: ParagraphExtras] = [:],
                                       image: ((String) -> PlatformImage?)? = nil,
                                       commentBadge: ((ParagraphComment) -> PlatformImage?)? = nil,
+                                      hiddenImage: ((String) -> Bool)? = nil,
                                       looks: [Int: ParagraphLook] = [:]) -> ChapterAttributedText {
         let fontSize = CGFloat(t.fontSize)
         let bodyFont = PlatformFont.readerFont(name: t.fontName, size: fontSize)
@@ -251,6 +254,11 @@ public enum ChapterPaginator {
         imageStyle.alignment = .center
         imageStyle.paragraphSpacing = bodyStyle.paragraphSpacing
         let imageAttributes: [NSAttributedString.Key: Any] = [.font: bodyFont, .paragraphStyle: imageStyle]
+        // 段评总开关关闭时被隐藏的段评卡片段落：只留一个换行符，行高/段距收为零，页面上不占位置
+        let hiddenStyle = NSMutableParagraphStyle()
+        hiddenStyle.minimumLineHeight = 0.01
+        hiddenStyle.maximumLineHeight = 0.01
+        let hiddenAttributes: [NSAttributedString.Key: Any] = [.font: bodyFont, .paragraphStyle: hiddenStyle]
         let imageLimit = CGSize(width: maxImageSize.width,
                                 height: maxImageSize.height > 0
                                     ? max(1, maxImageSize.height - imageMargin(font: bodyFont, style: imageStyle)) : 0)
@@ -265,6 +273,16 @@ public enum ChapterPaginator {
             let suffix = index == paragraphs.count - 1 ? "" : "\n"
             if InlineImage.isImage(paragraph) {
                 let src = InlineImage.source(of: paragraph)
+                // ⭐⭐⭐ 【build930】段评总开关：hiddenImage 命中（段评卡片）⇒ 整段不渲染也不取图，
+                //   只留段间换行（行高收为零）。稳定文本不动，进度/书签/朗读偏移不受影响 ⭐⭐⭐
+                if let src, hiddenImage?(src) == true {
+                    if !suffix.isEmpty {
+                        result.append(NSAttributedString(string: suffix, attributes: hiddenAttributes))
+                    }
+                    layoutLengths.append(0)
+                    trailingLengths.append(0)
+                    continue
+                }
                 let info = src.map(InlineImageSource.init)
                 if let src, let info, let picture = image?(src),
                    let bounds = imageBounds(picture.size, limit: imageLimit, style: info.style, lineHeight: lineHeight) {
@@ -291,7 +309,8 @@ public enum ChapterPaginator {
             for (offset, src) in extras[index]?.inlineImages ?? [:] where offset < piece.length {
                 let attachment = NSTextAttachment()
                 let range = NSRange(location: offset, length: 1)
-                if let picture = image?(src), picture.size.width > 0, picture.size.height > 0 {
+                // 【build930】段评总开关：行内段评小图不取图、不接点按，占位字符仍在（稳定偏移不变）
+                if hiddenImage?(src) != true, let picture = image?(src), picture.size.width > 0, picture.size.height > 0 {
                     attachment.image = picture
                     let width = min(lineHeight * picture.size.width / picture.size.height,
                                     imageLimit.width > 0 ? imageLimit.width : .greatestFiniteMagnitude)

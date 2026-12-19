@@ -338,6 +338,13 @@ enum WebReaderDocument {
                 //   网页主题旧版只画 <img>、不接点按 ⇒ 卡片点了没反应。这里给可点按的图挂 data-img，
                 //   运行时 R.hit / onEnd 命中后 post('action', {image:true}) ⇒ handle 走 .image ⭐⭐⭐
                 let source = InlineImage.source(of: paragraph)
+                // ⭐⭐⭐ 【build930】段评总开关：comments=false 时段评卡片（神评/本章说/番茄气泡图）不渲染。
+                //   figure 保留 data-o/data-len（稳定偏移换算不动），高度收为零、不取图、不接点按 ⭐⭐⭐
+                if !comments, let source, ParagraphComment.isCommentImage(source) {
+                    html += "<figure \(attrs) class=\"cmt-off\"></figure>"
+                    offset += length + 1
+                    continue
+                }
                 let img = source.map { "<img src=\"\(imageURL($0))\" alt=\"\">" } ?? ""
                 let tappable = source.flatMap { InlineImageSource($0).action } != nil
                 let tap = tappable ? " data-img=\"\(index)\"" : ""
@@ -352,6 +359,12 @@ enum WebReaderDocument {
                     position += (part as NSString).length
                     if i < parts.count - 1 {
                         let raw = inline[position]
+                        // 【build930】段评总开关：行内段评小图不出图、不接点按；img.inline 元素仍在（偏移按它计数）
+                        if !comments, let raw, ParagraphComment.isCommentImage(raw) {
+                            body += "<img class=\"inline cmt-hide\" alt=\"\">"
+                            position += 1
+                            continue
+                        }
                         let src = raw.map { " src=\"\(imageURL($0))\"" } ?? ""
                         // ⭐⭐⭐ 【改造】行内小图同样接点按（带 click/js 选项的才可点）⭐⭐⭐
                         let tap = raw.flatMap { InlineImageSource($0).action } != nil

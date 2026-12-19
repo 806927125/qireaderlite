@@ -871,5 +871,227 @@ console.log('\n── ⑱ 段评白屏·build929 真根修：净化规则不剥�
      '⑱ ⭐⭐ https 插图 src 也被保护（不再裂图）');
 }
 
+console.log('\n── ⑲ 段评总开关·build930：关闭时气泡与段评图片卡片一起隐藏（稳定文本不动） ──');
+{
+  const paginator = read('LegadoEngine/Sources/ChaiyueReaderKit/ChapterPaginator.swift');
+  const model = read('LegadoEngine/Sources/ChaiyueReader/ReaderModel.swift');
+  const webEngine = read('LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift');
+  const webRuntime = read('LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift');
+  const settingsUI = read('QiReaderLite/Features/Settings/SettingsScreens.swift');
+  // 用户：「阅读界面顶部那个段评开关要做总开关，关了之后所有书源的段评（含图片卡片）都关闭，
+  //   不必再去书源登录里关」。神评/本章说/番茄气泡是 <img> 不是 <comment> ⇒ 旧版只 gate 气泡 ⇒ 卡片漏网。
+  ok(/public static func isCommentImage\(_ source: String\) -> Bool/.test(comment),
+     '⑲ ⭐⭐⭐ ParagraphComment.isCommentImage（ChaiyueModels 共享 ⇒ 原生排版与网页主题都够得着）');
+  ok(/#\"\['"\]\?type\['"\]\?\\s\*:\\s\*\['"\]\(fqpl\|qtbzs\)\['"\]"#/.test(comment),
+     '⑲ ⭐⭐⭐ 判定①：地址选项 type=fqpl/qtbzs（番茄评论气泡/本章说）');
+  ok(/\["showcmt\(", "showfanqiecomment\(", "nhshowreviewcomment\(", "createsvg"\]/.test(comment),
+     '⑲ ⭐⭐⭐ 判定②：段评专用入口 showCmt/showFanqieComment/nhShowReviewComment/createSvg');
+  ok(/action\.contains\("段评"\) \|\| action\.contains\("本章说"\) \|\| action\.contains\("神评"\)/.test(comment)
+     && /a\.contains\("comment"\) \|\| a\.contains\("\/reviews"\)/.test(comment),
+     '⑲ ⭐⭐⭐ 判定③：通用浏览器入口带段评语义（标题/地址关键词，qimo startBrowser 也认）');
+  ok(/u\.contains\("god_card"\) \|\| u\.contains\("godnote"\)/.test(comment),
+     '⑲ ⭐⭐ 判定④：无点按选项的纯展示神评卡（地址特征）');
+  ok(/hiddenImage: \(\(String\) -> Bool\)\? = nil/.test(paginator),
+     '⑲ ⭐⭐⭐ attributedText 增 hiddenImage 谓词（默认 nil ⇒ 不传时行为一字不变）');
+  ok(/if let src, hiddenImage\?\(src\) == true \{[\s\S]{0,320}layoutLengths\.append\(0\)/.test(paginator),
+     '⑲ ⭐⭐⭐ 图片段落命中 ⇒ 整段不渲染、排版长度 0（只留段间换行）');
+  ok(paginator.indexOf('if let src, hiddenImage?(src) == true') < paginator.indexOf('let picture = image?(src)'),
+     '⑲ ⭐⭐⭐ 隐藏判断在取图之前（关掉的卡片不发图片请求）');
+  ok(/hiddenStyle\.minimumLineHeight = 0\.01/.test(paginator) && /hiddenStyle\.maximumLineHeight = 0\.01/.test(paginator),
+     '⑲ ⭐⭐ 隐藏段行高收为零（页面上不占位置，不留空行）');
+  ok(/if hiddenImage\?\(src\) != true, let picture = image\?\(src\), picture\.size\.width > 0/.test(paginator),
+     '⑲ ⭐⭐⭐ 行内段评小图：不取图不接点按，占位字符仍在（稳定偏移不变）');
+  ok(/showComments: Bool = true\) -> ChapterAttributedText/.test(model)
+     && /commentBadge: showComments \? badge : nil/.test(model)
+     && /hiddenImage: showComments \? nil : \{ ParagraphComment\.isCommentImage\(\$0\) \}/.test(model),
+     '⑲ ⭐⭐⭐ compose：showComments=false ⇒ 气泡与卡片一起关');
+  ok(/badge: badge, showComments: settings\.paragraphComments\)/.test(model),
+     '⑲ ⭐⭐⭐ layout 把 reader.paragraphComments（顶部菜单/设置同一个键）接进 compose');
+  ok(/settings\.paragraphComments\)"/.test(model),
+     '⑲ ⭐⭐ typographySignature 含段评开关 ⇒ 拨动即重排（原生与网页都刷新）');
+  ok(/if !comments, let source, ParagraphComment\.isCommentImage\(source\) \{\s*\n\s*html \+= "<figure \\\(attrs\) class=\\"cmt-off\\"><\/figure>"/.test(webEngine),
+     '⑲ ⭐⭐⭐ 网页主题：段评卡片 figure 保留 data-o/data-len、高度收零、不出图不接点按');
+  ok(/if !comments, let raw, ParagraphComment\.isCommentImage\(raw\) \{\s*\n\s*body \+= "<img class=\\"inline cmt-hide\\" alt=\\"\\">"/.test(webEngine),
+     '⑲ ⭐⭐⭐ 网页主题：行内段评小图不出图（img.inline 元素仍在 ⇒ offsetAt 计数不乱）');
+  ok(/\.chapter figure\.cmt-off \{ height: 0; margin: 0; overflow: hidden; \}/.test(webRuntime)
+     && /\.chapter img\.inline\.cmt-hide \{ width: 0; height: 0; vertical-align: 0; \}/.test(webRuntime),
+     '⑲ ⭐⭐⭐ 运行时 CSS：cmt-off/cmt-hide 收零（figure 仍有宽度 ⇒ pageOf 量得到、定位不重试死循环）');
+  ok(/title: "显示段评"/.test(settingsUI) && /总开关：段末气泡与神评\/本章说等段评卡片一起显示或关闭/.test(settingsUI),
+     '⑲ ⭐⭐ 设置页文案改为总开关语义（同一个键 ⇒ 顶部菜单与设置联动）');
+  ok(!/paragraphs\.filter[^\n]*isCommentImage/.test(model) && !/paragraphs\.filter[^\n]*isCommentImage/.test(paginator),
+     '⑲ ⭐⭐⭐ 不在显示层删段落（ChapterText 稳定文本是进度/书签/朗读/搜索偏移依据，删了会错位）');
+  // ── 变异 ──
+  const mNoHide = paginator.replace('if let src, hiddenImage?(src) == true {', 'if false {');
+  ok(!/if let src, hiddenImage\?\(src\) == true/.test(mNoHide),
+     '⑲ 变异：图片段落不隐藏（旧版卡片漏网行为）⇒ 会被那条抓住');
+  const mNoCompose = model.replace('hiddenImage: showComments ? nil : { ParagraphComment.isCommentImage($0) }', 'hiddenImage: nil');
+  ok(!/hiddenImage: showComments \? nil/.test(mNoCompose),
+     '⑲ 变异：compose 不接卡片隐藏 ⇒ 会被那条抓住');
+  const mNoWeb = webEngine.replace('if !comments, let source, ParagraphComment.isCommentImage(source) {', 'if false {');
+  ok(!/if !comments, let source, ParagraphComment\.isCommentImage\(source\)/.test(mNoWeb),
+     '⑲ 变异：网页主题不隐藏卡片 ⇒ 会被那条抓住');
+  const mNoInline = paginator.replace('if hiddenImage?(src) != true, let picture = image?(src)', 'if let picture = image?(src)');
+  ok(!/if hiddenImage\?\(src\) != true, let picture/.test(mNoInline),
+     '⑲ 变异：行内段评小图照画 ⇒ 会被那条抓住');
+  // ── 行为模拟 A：isCommentImage 判定（照搬 Swift 逻辑 + InlineImageSource 选项拆分），真实语料 ──
+  const splitSrc = (raw) => {
+    const m = raw.match(/\s*,\s*(?=\{)/);
+    if (!m) return { url: raw, action: null };
+    const url = raw.slice(0, m.index);
+    let options = null;
+    try { options = new Function('return (' + raw.slice(m.index + m[0].length) + ')')(); } catch (e) {}
+    const s = (k) => options && typeof options[k] === 'string' ? options[k].trim() : '';
+    const action = [s('click'), s('js')].find((x) => x) || null;
+    return { url, action };
+  };
+  const isCommentImage = (source) => {
+    if (/['"]?type['"]?\s*:\s*['"](fqpl|qtbzs)['"]/i.test(source)) return true;
+    const { url, action } = splitSrc(source);
+    if (action) {
+      const a = action.toLowerCase();
+      if (['showcmt(', 'showfanqiecomment(', 'nhshowreviewcomment(', 'createsvg'].some((n) => a.includes(n))) return true;
+      if (action.includes('段评') || action.includes('本章说') || action.includes('神评')
+          || action.includes('想法') || action.includes('评论')
+          || a.includes('comment') || a.includes('/reviews')) return true;
+    }
+    const u = url.toLowerCase();
+    return u.includes('god_card') || u.includes('godnote') || u.includes('comment_card') || u.includes('review_card');
+  };
+  const bid = 'NzM0OTEzNDU5NjE4MjY1ODExMA';
+  ok(isCommentImage(`https://v5.langge.uk/shuqi_god_card_svg?text=%E7%A5%9E%E8%AF%84,{"js":"showCmt('https://x/review?a=1','书旗','段评')","style":"FULL"}`),
+     '⑲ ⭐⭐⭐ 大灰狼书旗神评卡（showCmt）⇒ 命中');
+  ok(isCommentImage(`data:image/svg+xml;base64,,{"style":"TEXT","type":"fqpl","click":"createSvg('${bid}','-1',3,14,1797556195000000)","js":"createSvg('${bid}','-1',3,14,1797556195000000)"}`),
+     '⑲ ⭐⭐⭐ 番茄四合一 lazy 气泡（type=fqpl + createSvg）⇒ 命中');
+  ok(isCommentImage(`data:image/svg+xml;base64,PHN2Zz4=,{"style":"FULL","type":"qtbzs","click":"showFanqieComment(\\"https://x/chapter\\",\\"本章说\\")"}`),
+     '⑲ ⭐⭐⭐ 本章说气泡（type=qtbzs）⇒ 命中');
+  ok(isCommentImage(`data:image/svg+xml;base64,PHN2Zz4=,{"click":"java.startBrowser('https://qdgo.qimo.host/reviews?bookId=1','起点段评')"}`),
+     '⑲ ⭐⭐⭐ qimo 神评卡（startBrowser + 起点段评/reviews）⇒ 命中');
+  ok(isCommentImage(`data:image/svg+xml;base64,PHN2Zz4=,{"style":"FULL","click":"nhShowReviewComment('https://x','本章说')"}`),
+     '⑲ ⭐⭐⭐ NovelHub 本章说卡（nhShowReviewComment）⇒ 命中');
+  ok(isCommentImage(`https://v5.langge.uk/fanqie_comment_svg?bid=1,{"js":"showReadingBrowser('https://v5.langge.uk/fanqie_comment?book_id=1&item_id=2','番茄段评')"}`),
+     '⑲ ⭐⭐⭐ dahlang 番茄气泡图（showReadingBrowser + 番茄段评）⇒ 命中');
+  ok(isCommentImage('https://v5.langge.uk/shuqi_god_card_svg?text=%E5%93%88%E5%93%88'),
+     '⑲ ⭐⭐ 纯展示神评卡（无点按选项，地址特征）⇒ 命中');
+  ok(!isCommentImage('https://img.example.com/illustration/a.png'),
+     '⑲ ⭐⭐⭐ 普通插图 ⇒ 不命中（总开关不伤正文插画）');
+  ok(!isCommentImage('https://img.example.com/a.png,{"headers":{"Referer":"https://x"}}'),
+     '⑲ ⭐⭐ 带请求头选项的漫画图 ⇒ 不命中');
+  ok(!isCommentImage(`https://x/a.png,{"click":"java.startBrowser('https://x/gallery','插画')"}`),
+     '⑲ ⭐⭐⭐ 点按开普通网页的图（无段评语义）⇒ 不命中');
+  ok(!isCommentImage(`data:image/png;base64,PHN2Zz4=,{"js":"java.previewImage('https://x/a.png')"}`),
+     '⑲ ⭐⭐ previewImage 不含 /reviews、comment ⇒ 不误伤（review 子串陷阱已避）');
+  // 变异（行为级）：去掉中文/关键词判定 ⇒ dahlang showReadingBrowser 气泡漏网
+  const weak = (source) => {
+    if (/['"]?type['"]?\s*:\s*['"](fqpl|qtbzs)['"]/i.test(source)) return true;
+    const { action } = splitSrc(source);
+    if (action) {
+      const a = action.toLowerCase();
+      if (['showcmt(', 'showfanqiecomment(', 'nhshowreviewcomment(', 'createsvg'].some((n) => a.includes(n))) return true;
+    }
+    return false;
+  };
+  ok(!weak(`https://v5.langge.uk/fanqie_comment_svg?bid=1,{"js":"showReadingBrowser('https://x/fanqie_comment','番茄段评')"}`),
+     '⑲ 变异（行为）：只认专用入口不认关键词 ⇒ dahlang 气泡漏网（判定③的必要性实证）');
+  // ── 行为模拟 B：原生排版长度/偏移（照搬 attributedText 隐藏分支 + TextOffsetMap） ──
+  const offsetMap = (titleLength, paragraphs, layoutLengths, trailingLengths) => {
+    const segments = []; let stable = 0, layout = titleLength;
+    paragraphs.forEach((p, i) => {
+      const len = p.length, ll = layoutLengths[i];
+      const trailing = Math.min(trailingLengths[i] || 0, ll);
+      segments.push({ stable, layout, stableLength: len, layoutLength: ll, trailing });
+      stable += len + 1; layout += ll + 1;
+    });
+    const map = (delta, from, to) => from === to ? delta : (delta >= from ? to : 0);
+    const containing = (offset, key) => {
+      let low = 0, high = segments.length - 1;
+      while (low < high) { const mid = (low + high + 1) >> 1; if (segments[mid][key] <= offset) low = mid; else high = mid - 1; }
+      return segments[low];
+    };
+    return {
+      stableLength: segments.length ? stable - 1 : 0,
+      layoutLength: segments.length ? layout - 1 : titleLength,
+      layoutOffset(o) { if (!(o > 0)) return titleLength; const s = containing(o, 'stable');
+        return s.layout + map(Math.min(o - s.stable, s.stableLength), s.stableLength, s.layoutLength - s.trailing); },
+      stableOffset(o) { if (!(o > titleLength)) return 0; const s = containing(o, 'layout');
+        return s.stable + map(Math.min(o - s.layout, s.layoutLength - s.trailing), s.layoutLength - s.trailing, s.stableLength); },
+    };
+  };
+  const card = `<img src="https://v5.langge.uk/shuqi_god_card_svg?text=x,{"js":"showCmt('u','番茄','段评')"}">`;
+  const paras = ['第一段文字', card, '第二段文字'];
+  // 关：隐藏段只留换行（layoutLength 0）；开：图片附件占 1 字
+  const build = (hide) => {
+    const title = '第一章\n', ll = [], tl = []; let text = title;
+    paras.forEach((p, i) => {
+      const suffix = i === paras.length - 1 ? '' : '\n';
+      if (/^<img/i.test(p)) {
+        if (hide) { text += suffix; ll.push(0); }
+        else { text += '\uFFFC' + suffix; ll.push(1); }
+        tl.push(0);
+      } else { text += p + suffix; ll.push(p.length); tl.push(0); }
+    });
+    return { text, m: offsetMap(title.length, paras, ll, tl) };
+  };
+  const off = build(true), on = build(false);
+  ok(off.m.layoutLength === off.text.length && on.m.layoutLength === on.text.length,
+     '⑲ ⭐⭐⭐ 排版总长与偏移表一致（隐藏段 0 长 + 换行补偿，末段隐藏也不错位）');
+  const stableB = paras[0].length + 1 + card.length + 1; // 第二段段首的稳定偏移
+  ok(off.m.stableOffset(off.m.layoutOffset(stableB + 2)) === stableB + 2
+     && on.m.stableOffset(on.m.layoutOffset(stableB + 2)) === stableB + 2,
+     '⑲ ⭐⭐⭐ 开关两态：正文稳定偏移往返不变（进度/书签/朗读不漂移）');
+  const stableCard = paras[0].length + 1 + 5; // 卡片段内部
+  ok(off.m.stableOffset(off.m.layoutOffset(stableCard)) === paras[0].length + 1 + card.length,
+     '⑲ ⭐⭐ 隐藏卡片段内的偏移落到段尾边界（紧挨下一可见段，不落在不可见卡片内部）');
+  const lastCard = (() => {
+    const ps = ['正文', card];
+    return offsetMap(2, ps, [2, 0], [0, 0]);
+  })();
+  ok(lastCard.layoutLength === '标\n正文\n'.length,
+     '⑲ ⭐⭐ 末段是隐藏卡片（无换行后缀）⇒ 总长仍对（+1/-1 补偿闭合）');
+  // ── 行为模拟 C：网页主题 HTML（照搬 chapter 的隐藏分支与偏移累计） ──
+  const webChapter = (paragraphs, extras, comments) => {
+    let html = '', offset = 0;
+    paragraphs.forEach((p, index) => {
+      const length = p.length;
+      const attrs = `data-i="${index}" data-o="${offset}" data-len="${length}"`;
+      if (/^<img/i.test(p)) {
+        const source = p.slice(10, -2); // 简化：src 值（模拟用语料按引号边界截取）
+        if (!comments && isCommentImage(source)) { html += `<figure ${attrs} class="cmt-off"></figure>`; offset += length + 1; return; }
+        html += `<figure ${attrs}><img src="chaiyue://image/?src=x" alt=""></figure>`;
+      } else {
+        let body = '', position = 0;
+        const parts = p.split('\uFFFC');
+        parts.forEach((part, i) => {
+          body += part; position += part.length;
+          if (i < parts.length - 1) {
+            const raw = (extras[index] || {})[position];
+            if (!comments && raw && isCommentImage(raw)) { body += '<img class="inline cmt-hide" alt="">'; position += 1; return; }
+            body += `<img class="inline" src="chaiyue://image/?src=x" alt="">`; position += 1;
+          }
+        });
+        if (comments && extras[index] && extras[index].comment) body += `<span class="comment">${extras[index].comment}</span>`;
+        html += `<p ${attrs}>${body}</p>`;
+      }
+      offset += length + 1;
+    });
+    return html;
+  };
+  const inlineCard = `data:image/svg+xml;base64,,{"type":"fqpl","js":"createSvg('b','c',1,2,3)"}`;
+  const wParas = ['甲\uFFFC乙', card, '丙'];
+  const wExtras = { 0: { 1: inlineCard, comment: '14' } };
+  const wOff = webChapter(wParas, wExtras, false), wOn = webChapter(wParas, wExtras, true);
+  const osOff = [...wOff.matchAll(/data-o="(\d+)"/g)].map((m) => +m[1]);
+  const osOn = [...wOn.matchAll(/data-o="(\d+)"/g)].map((m) => +m[1]);
+  ok(JSON.stringify(osOff) === JSON.stringify(osOn) && osOff[1] === wParas[0].length + 1,
+     '⑲ ⭐⭐⭐ 网页主题：开关两态 data-o 序列一致（稳定偏移换算不动）');
+  ok(/<figure data-i="1"[^>]*class="cmt-off"><\/figure>/.test(wOff) && !/figure[^>]*cmt-off[^>]*><img/.test(wOff),
+     '⑲ ⭐⭐⭐ 网页主题：隐藏卡片 figure 无 img（不取图）');
+  ok(wOff.includes('<img class="inline cmt-hide" alt="">') && !wOff.includes('class="comment"'),
+     '⑲ ⭐⭐⭐ 网页主题：行内段评图收零、气泡 span 不渲染');
+  ok((wOff.match(/img class="inline/g) || []).length === 1 && (wOn.match(/img class="inline/g) || []).length === 1,
+     '⑲ ⭐⭐⭐ img.inline 元素两态都在（offsetAt 按它计数 ⇒ 点按/选字偏移不乱）');
+  ok(wOn.includes('class="comment"') && !wOn.includes('cmt-off'),
+     '⑲ ⭐⭐ 开着时一切照旧（气泡/卡片/行内图全渲染 ⇒ 零回归）');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

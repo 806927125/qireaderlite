@@ -102,6 +102,9 @@ enum WebReaderRuntime {
     :where(.chapter figure) { margin: 0 0 var(--reader-para); text-align: center; break-inside: avoid; }
     :where(.chapter figure img) { max-width: 100%; max-height: calc(var(--reader-page-height) - 8px); object-fit: contain; }
     :where(.chapter img.inline) { height: 1em; width: auto; vertical-align: -.12em; }
+    /* 【build930】段评总开关关闭：段评卡片 figure 高度收零（data-o 仍在，偏移换算不动）；行内段评小图宽高收零 */
+    .chapter figure.cmt-off { height: 0; margin: 0; overflow: hidden; }
+    .chapter img.inline.cmt-hide { width: 0; height: 0; vertical-align: 0; }
     :where(.comment) {
       display: inline-block; min-width: 1.2em; padding: 0 .4em; margin-left: .3em; border-radius: .8em;
       font-size: .62em; line-height: 1.6; text-indent: 0; vertical-align: .2em; text-align: center;

@@ -43,6 +43,30 @@ public struct ParagraphComment: Hashable, Sendable {
         return (text, comment)
     }
 
+    /// ⭐⭐⭐ 【build930】段评总开关：判断一张正文图片是不是「段评图片」（神评卡/本章说卡/番茄评论气泡图）。
+    ///   这类卡片是 <img>（不是 <comment> 标记）⇒ 旧版总开关只关气泡不关卡片 ⇒ 用户被迫去书源登录里关。
+    ///   判定依据（真实语料：大灰狼/dahlang/番茄四合一/qimo/NovelHub）：
+    ///   ① 地址选项 type 为 fqpl/qtbzs（番茄评论气泡/本章说）；
+    ///   ② 点按脚本是段评专用入口 showCmt/showFanqieComment/nhShowReviewComment/createSvg；
+    ///   ③ 通用浏览器入口（showReadingBrowser/startBrowser…）但脚本带段评语义（标题/地址关键词）；
+    ///   ④ 无点按选项的纯展示神评卡（地址带 god_card 等特征）。普通插图/漫画不命中 ⭐⭐⭐
+    public static func isCommentImage(_ source: String) -> Bool {
+        if source.range(of: #"['"]?type['"]?\s*:\s*['"](fqpl|qtbzs)['"]"#,
+                        options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        let info = InlineImageSource(source)
+        if let action = info.action {
+            let a = action.lowercased()
+            for name in ["showcmt(", "showfanqiecomment(", "nhshowreviewcomment(", "createsvg"] where a.contains(name) {
+                return true
+            }
+            if action.contains("段评") || action.contains("本章说") || action.contains("神评")
+                || action.contains("想法") || action.contains("评论")
+                || a.contains("comment") || a.contains("/reviews") { return true }
+        }
+        let u = info.url.lowercased()
+        return u.contains("god_card") || u.contains("godnote") || u.contains("comment_card") || u.contains("review_card")
+    }
+
     static func parse(_ attributes: String) -> ParagraphComment? {
         var values: [String: String] = [:]
         let ns = attributes as NSString

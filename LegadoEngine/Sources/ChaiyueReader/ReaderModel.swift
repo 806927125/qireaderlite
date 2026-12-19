@@ -280,7 +280,7 @@ final class ReaderModel {
                                        guard let data = session.imageData(for: src) else { return nil }
                                        return ContentImages.shared.image(src: src, data: data, maxWidth: width) { self?.imageRendered(chapter) }
                                    },
-                                   badge: badge)
+                                   badge: badge, showComments: settings.paragraphComments)
         let layout = ChapterPaginator.layout(chapterIndex: chapter, title: text.title, content: content,
                                              pageSize: metrics.textFrame.size,
                                              titleInset: skin?.titleInset(fontSize: typography.fontSize) ?? 0,
@@ -349,11 +349,13 @@ final class ReaderModel {
         return store.theme(theme.customID).flatMap { store.script(for: $0) }
     }
 
-    /// 一章的排版文本：章头、正文与段落类样式。主题编辑器的预览也用它，保证预览与阅读页一致
+    /// 一章的排版文本：章头、正文与段落类样式。主题编辑器的预览也用它，保证预览与阅读页一致。
+    /// `showComments` 为段评总开关：关闭时气泡与段评图片卡片（神评/本章说/番茄气泡图）都不渲染
     static func compose(title: String, paragraphs: [String], extras: [Int: ParagraphExtras] = [:], typography: ReaderTypography,
                         theme: ReaderThemeSpec, maxImageSize: CGSize, classes: [Int: String] = [:],
                         image: ((String) -> UIImage?)? = nil,
-                        badge: ((ParagraphComment) -> UIImage?)? = nil) -> ChapterAttributedText {
+                        badge: ((ParagraphComment) -> UIImage?)? = nil,
+                        showComments: Bool = true) -> ChapterAttributedText {
         let skin = theme.skin
         let style = theme.style
         // 皮肤主题把「第 N 章」交给装饰去画，标题只留章名；默认版式拆成小字序号一行、大字章名一行
@@ -372,7 +374,8 @@ final class ReaderModel {
         let content = ChapterPaginator.attributedText(
             title: shownTitle, paragraphs: paragraphs, typography: typography,
             textColor: theme.uiText, secondaryColor: theme.uiSecondary, maxImageSize: maxImageSize, extras: extras,
-            image: image, commentBadge: badge, looks: looks)
+            image: image, commentBadge: showComments ? badge : nil,
+            hiddenImage: showComments ? nil : { ParagraphComment.isCommentImage($0) }, looks: looks)
         let numberLength = skin == nil ? number.map { ($0 as NSString).length + 1 } ?? 0 : 0
         emboldenTitle(content, typography: typography, skin: skin, numberLength: numberLength, theme: theme)
         return content

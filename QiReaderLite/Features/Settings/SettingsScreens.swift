@@ -270,8 +270,8 @@ struct ReadingSettingsScreen: View {
 
             VStack(spacing: 0) {
                 sectionTitle("正文")
-                SettingsToggleRow(icon: "text.bubble", title: "显示段评气泡",
-                                  subtitle: "书源在段落里给了段评时，段末冒一个小气泡",
+                SettingsToggleRow(icon: "text.bubble", title: "显示段评",
+                                  subtitle: "总开关：段末气泡与神评/本章说等段评卡片一起显示或关闭",
                                   isOn: $paragraphComments, tint: Theme.tagGreen)
                 divider
                 conversionRow
