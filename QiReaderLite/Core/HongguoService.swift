@@ -3,14 +3,15 @@ import Openhongguo
 
 /// ⭐⭐⭐ **红果短剧客户端封装**（2026-12-19 用户：「这个是红果的接口，你看下能接入吗，可以的话在导航栏再开一栏」）⭐⭐⭐
 ///
-/// 接入方式 = openhongguo SDK（SPM 远程包，钉 0.4.1）：
+/// 目录（推荐/搜索/详情/分集）= openhongguo SDK（SPM 远程包，钉 0.4.1）：
 ///   · 匿名设备免登录：首次请求时 SDK 自动注册一台匿名设备，档案存
 ///     Application Support/openhongguo/anonymous.json（不参与 iCloud/iTunes 备份）
-///   · 签名走 SDK 内置实现（Go core，随包编进 xcframework）⇒ 不需要自建签名服务
-///   · 设备被拒 / 播放空结果时 SDK 自动换设备（deviceResets 默认 2）
+///   · 设备被拒时 SDK 自动换设备（deviceResets 默认 2）
 ///
-/// ⚠️ 播放约束：加密分集是 cenc-aes-ctr（AVPlayer 不能直接播）⇒ 选流只取**未加密**的；
-///   全加密 ⇒ 明确提示「受 DRM 保护」，不硬塞给播放器黑屏。
+/// ⚠️ **播放不走 SDK**（2026-12-19 用户：「给我替换成 zfdang/hongguo-open-player 吧，
+///   现在这个点击播放提示匿名额度不够」）：SDK 0.4.1 的 resolvePlayback 对匿名设备
+///   一律空响应（ANONYMOUS_LIMITED，沙盒 CLI 实测换新设备也救不回）⇒ 播放改走
+///   HongguoAppSource（App 通道取址 + CENC 整集解密，见 HongguoPlayback.swift）。
 @MainActor
 final class HongguoService {
     static let shared = HongguoService()
@@ -45,23 +46,9 @@ final class HongguoService {
         try await ensureClient().listEpisodes(id, options: EpisodeOptions(cursor: cursor))
     }
 
-    /// 一集的播放模型（含流地址）
-    func playback(_ episodeId: String) async throws -> PlaybackResult {
-        try await ensureClient().resolvePlayback(episodeId)
-    }
-
-    /// ⭐⭐⭐ 选流：只取**未加密**的非 DASH 流（AVPlayer 播不了 cenc-aes-ctr，
-    ///   DASH 是音视频分离的 ⇒ 单 AVPlayerItem 播不出声）；分辨率高者优先，同分辨率比码率。
-    /// ⚠️ 返回类型必须写 Openhongguo.Stream：Foundation 也有 Stream ⇒ 裸名歧义（CI build936 实证）
-    static func bestStream(_ playback: Playback) -> Openhongguo.Stream? {
-        let usable = playback.streams.filter { !$0.protected && !$0.dash && !$0.url.isEmpty }
-        return usable.max { a, b in
-            (a.height, a.bitrate) < (b.height, b.bitrate)
-        }
-    }
-
     /// SDK 错误 → 用户看得懂的中文提示（按哨兵错误码分流，不解析 message 字符串）
     static func message(_ error: Error) -> String {
+        if let e = error as? HGPlaybackError { return e.message }
         if let e = error as? OpenhongguoError {
             switch e.code {
             case .rateLimited: return "请求太频繁，稍后再试"
@@ -73,6 +60,7 @@ final class HongguoService {
             default: return e.message.isEmpty ? "加载失败，请重试" : e.message
             }
         }
+        if error is HGMP4Error { return "视频解密失败，请重试" }
         return error.localizedDescription
     }
 }

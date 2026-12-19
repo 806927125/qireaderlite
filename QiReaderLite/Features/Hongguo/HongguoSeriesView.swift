@@ -5,12 +5,13 @@ import Openhongguo
 /// ⭐⭐⭐ **红果短剧详情 + 选集播放**（2026-12-19 导航栏新栏的第二级）⭐⭐⭐
 ///
 /// 详情与第一页分集**并行拉**（书并行的老经验：首屏别串行等两个请求）。
-/// 点一集 → resolvePlayback → 选未加密流 → AVPlayer 播放；播完自动下一集。
+/// 点一集 → App 通道取址（HongguoAppSource）→ 整集下载 + CENC 解密 → AVPlayer 播文件；
+/// 播完自动下一集，开播后预取下一集（续集不等下载）。
 ///
-/// ⚠️ 播放约束（SDK 文档实测语义）：
-///   · 加密分集 = cenc-aes-ctr ⇒ AVPlayer 播不了 ⇒ 只取未加密流；全加密明确提示
+/// ⚠️ 播放约束（2026-12-19 换通道实证）：
+///   · SDK resolvePlayback 匿名一律空响应 ⇒ 播放走 App 通道（zfdang 同款）
 ///   · episode.playable == false ⇒ 服务端禁播，点了直接提示，不发解析请求
-///   · 流地址带签名会过期（expiresAt）⇒ 每次点播都重新 resolve，不缓存 URL
+///   · 流地址带签名会过期 ⇒ 每次点播重新取址；解密后的文件按集缓存（只留最近 4 集）
 struct HongguoSeriesView: View {
     let seriesId: String
 
@@ -77,7 +78,7 @@ struct HongguoSeriesView: View {
                     Color.black.opacity(0.35).ignoresSafeArea()
                     VStack(spacing: 10) {
                         ProgressView()
-                        Text("解析第\(ep.number)集播放地址…")
+                        Text("缓冲第\(ep.number)集…")
                             .font(.footnote)
                             .foregroundStyle(Theme.ink)
                     }
@@ -216,22 +217,26 @@ struct HongguoSeriesView: View {
         Task {
             defer { resolving = nil }
             do {
-                let r = try await HongguoService.shared.playback(ep.id)
-                guard let stream = HongguoService.bestStream(r.playback),
-                      let url = URL(string: stream.url) else {
-                    playError = r.playback.protected
-                        ? "该集受 DRM 保护，暂不支持播放"
-                        : "没有可用的播放地址"
-                    return
-                }
+                // App 通道：取址 → 整集下载 → CENC 解密 → 缓存文件（命中缓存直接播）
+                let fileURL = try await HongguoAppSource.shared.prepare(ep.id)
                 playingNumber = ep.number
-                player.replaceCurrentItem(with: AVPlayerItem(url: url))
+                player.replaceCurrentItem(with: AVPlayerItem(url: fileURL))
                 player.play()
                 showPlayer = true
+                prefetchNext(after: ep)
             } catch {
                 playError = HongguoService.message(error)
             }
         }
+    }
+
+    /// 开播后预取下一集（续集秒开；失败不吭声，真点播时还会再试）
+    private func prefetchNext(after ep: Episode) {
+        guard let idx = episodes.firstIndex(where: { $0.id == ep.id }),
+              idx + 1 < episodes.count else { return }
+        let next = episodes[idx + 1]
+        guard next.playable, HGEpisodeCache.cached(next.id) == nil else { return }
+        Task { _ = try? await HongguoAppSource.shared.prepare(next.id) }
     }
 
     private func playNext() {
