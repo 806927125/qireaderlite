@@ -12,6 +12,12 @@ import ChaiyueReaderServices
 import SwiftUI
 import UIKit
 
+/// ⭐⭐⭐ 【build926 诊断】最近一次点按脚本（段评气泡/图片）⇒ 浮层地址无效时把脚本渲染进页面，
+///   真机截图即可看到站方 onPress 原文与地址在哪一步变空 ⭐⭐⭐
+enum ParagraphCommentDebug {
+    nonisolated(unsafe) static var lastAction: String = ""
+}
+
 /// 页的位置。`page == -1` 表示该章最后一页（章节尚未排版时使用，排版后换算）
 struct PagePointer: Hashable {
     var chapter: Int
@@ -207,6 +213,7 @@ final class ReaderModel {
             result = source
         }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        ParagraphCommentDebug.lastAction = script
         let session = session
         Task { [weak self] in
             do {

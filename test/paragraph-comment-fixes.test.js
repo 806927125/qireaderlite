@@ -201,11 +201,17 @@ console.log('\n── ④ 引擎链：头一路传到浮层的 URLRequest ──
   ok(/for \(name, value\) in request\.headers \{\s*req\.setValue/.test(mNoHdr),
      '④ 变异：改回全量注入 ⇒ 会被那条抓住');
   ok(/guard let url = URL\(string: request\.url\) else \{/.test(presenter)
-     && /title = "地址无效：\\\(request\.url\)"/.test(presenter),
-     '④ ⭐⭐⭐ 地址解析不了把原始地址写进标题（不再静默白屏，可见可诊断）');
-  const mNil = presenter.replace('title = "地址无效：\\(request.url)"', 'title = ""');
-  ok(!/title = "地址无效：/.test(mNil),
+     && /title = "地址无效（诊断见页面）"/.test(presenter)
+     && /webView\.loadHTMLString\(debugHTML, baseURL: nil\)/.test(presenter)
+     && /ParagraphCommentDebug\.lastAction/.test(presenter),
+     '④ ⭐⭐⭐ 地址无效把原始地址/归一地址/点按脚本渲染进页面（真机截图可定位地址在哪步变空）');
+  const mNil = presenter.replace('title = "地址无效（诊断见页面）"', 'title = ""');
+  ok(!/title = "地址无效（诊断见页面）"/.test(mNil),
      '④ 变异：nil 地址又静默 ⇒ 会被那条抓住');
+  ok(/public var originalURL: String = ""/.test(platform) && /request\.originalURL = url/.test(platform),
+     '④ ⭐⭐⭐ BrowserRequest 带归一前原始地址（区分站方给空 vs 归一弄空）');
+  ok(/if !stripped\.isEmpty \{ address = stripped \}/.test(platform),
+     '④ ⭐⭐⭐ loadableURL 剥选项不许剥成空串（空串⇒URL nil⇒静默白屏）');
 }
 
 console.log('\n── ⑤ 地址归一：剥 ,{选项} + 百分号编码兜底 ──');
@@ -213,16 +219,22 @@ console.log('\n── ⑤ 地址归一：剥 ,{选项} + 百分号编码兜底 �
   ok(/static func loadableURL\(_ url: String\) -> String/.test(platform),
      '⑤ ⭐⭐⭐ 有 loadableURL');
   ok(/address\.range\(of: #",\\s\*\\\{"#, options: \.regularExpression\)/.test(platform)
-     && /address = String\(address\[..<option\.lowerBound\]\)/.test(platform),
-     '⑤ ⭐⭐⭐ 剥掉 Legado 的 ,{选项}（WKWebView 会把它当地址的一部分）');
+     && /let stripped = String\(address\[..<option\.lowerBound\]\)/.test(platform)
+     && /if !stripped\.isEmpty \{ address = stripped \}/.test(platform),
+     '⑤ ⭐⭐⭐ 剥掉 Legado 的 ,{选项}（且不剥成空串 ⇒ 不再静默白屏）');
   ok(/if URL\(string: address\) == nil \{\s*\n\s*address = address\.addingPercentEncoding\(withAllowedCharacters: \.urlQueryAllowed\) \?\? address/.test(platform),
      '⑤ ⭐⭐⭐ URL(string:) 失败 ⇒ 百分号编码兜底（中文/空格不再白屏）');
   ok(/let address = Self\.loadableURL\(url\)/.test(platform)
      && /BrowserRequest\(url: address,/.test(platform),
      '⑤ ⭐⭐⭐ makeRequest 用归一后的地址（cookie push/pull 也用它）');
-  const mNoStrip = platform.replace('address = String(address[..<option.lowerBound])', '');
-  ok(!/address = String\(address\[..<option\.lowerBound\]\)/.test(mNoStrip),
+  const mNoStrip = platform.replace('if !stripped.isEmpty { address = stripped }', '');
+  ok(!/if !stripped\.isEmpty \{ address = stripped \}/.test(mNoStrip),
      '⑤ 变异：不剥选项 ⇒ 会被那条抓住');
+  // 行为模拟：剥选项；若剥成空（地址以 ,{ 开头）保留原串（不静默白屏）
+  const strip = (u) => { const m = u.match(/,\s*\{/); if (!m) return u; const s = u.slice(0, m.index); return s.length === 0 ? u : s; };
+  ok(strip('https://x.com/a,{"style":"full"}') === 'https://x.com/a'
+     && strip(',{"js":"x"}') === ',{"js":"x"}',
+     '⑤ ⭐⭐⭐ 行为：正常剥选项；剥成空时保留原串（空串⇒URL nil⇒白屏 的防线）');
   const mNoEnc = platform.replace('address.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)', 'address');
   ok(!/addingPercentEncoding/.test(mNoEnc),
      '⑤ 变异：不做编码兜底 ⇒ 会被那条抓住');

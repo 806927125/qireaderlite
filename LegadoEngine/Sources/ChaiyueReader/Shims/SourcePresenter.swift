@@ -263,8 +263,18 @@ private final class WebPageModel: NSObject, WKNavigationDelegate {
             return
         }
         guard let url = URL(string: request.url) else {
-            // ⭐⭐⭐ 地址解析不了不再静默白屏：把原始地址写进标题（可见可诊断）⭐⭐⭐
-            title = "地址无效：\(request.url)"
+            // ⭐⭐⭐ 【build926】地址无效不再静默白屏：把【原始地址 / 归一地址 / 点按脚本】渲染进页面，
+            //   真机截图即可定位地址在哪一步变空（站方 onPress 原文 vs 归一 vs 解析）⭐⭐⭐
+            let esc: (String) -> String = { $0.replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;") }
+            let debugHTML = "<html><body style='font:14px -apple-system;padding:16px;word-break:break-all'>"
+                + "<h3>段评地址无效（诊断）</h3>"
+                + "<p><b>原始地址 originalURL：</b><br>[\(esc(request.originalURL))]</p>"
+                + "<p><b>归一地址 url：</b><br>[\(esc(request.url))]</p>"
+                + "<p><b>点按脚本 action：</b><br>[\(esc(ParagraphCommentDebug.lastAction))]</p>"
+                + "</body></html>"
+            webView.loadHTMLString(debugHTML, baseURL: nil)
+            title = "地址无效（诊断见页面）"
             progress = 1
             return
         }

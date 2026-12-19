@@ -24,6 +24,8 @@ public struct BrowserRequest: Sendable, Equatable {
     /// ⭐⭐⭐ **【改造】书源请求头（含登录头）**（2026-12-17 段评「弹窗加载不了」）⭐⭐⭐
     ///   界面层把它放进首次加载的 URLRequest（评论页要 Authorization 这类书源头）⭐⭐⭐
     public var headers: [String: String] = [:]
+    /// ⭐⭐⭐ 【build926 诊断】归一前的原始地址（loadableURL 之前）⇒ 白屏时能区分「站方/解析给的就是空」还是「归一弄空」⭐⭐⭐
+    public var originalURL: String = ""
 }
 
 /// 需要用户参与的交互，由界面层实现。回调必须且只调用一次
@@ -189,8 +191,10 @@ public final class PlatformSourceUI: SourceUIDelegate, @unchecked Sendable {
         if !engineCookie.isEmpty {
             navHeaders["Cookie"] = Self.mergeCookie(navHeaders["Cookie"], engineCookie)
         }
-        return BrowserRequest(url: address, title: title, html: html, js: js, sourceKey: sourceKey, style: style,
-                              waitsForResult: waits, userAgent: environment.webViewUserAgent, headers: navHeaders)
+        var request = BrowserRequest(url: address, title: title, html: html, js: js, sourceKey: sourceKey, style: style,
+                                     waitsForResult: waits, userAgent: environment.webViewUserAgent, headers: navHeaders)
+        request.originalURL = url
+        return request
     }
 
     /// 【改造·移植 Leaflow】合并两段 Cookie 头（同名以先出现的为准，去重；对应 CookiePersistenceService.mergeCookieStrings）
@@ -222,7 +226,9 @@ public final class PlatformSourceUI: SourceUIDelegate, @unchecked Sendable {
     static func loadableURL(_ url: String) -> String {
         var address = url.trimmingCharacters(in: .whitespacesAndNewlines)
         if let option = address.range(of: #",\s*\{"#, options: .regularExpression) {
-            address = String(address[..<option.lowerBound])
+            let stripped = String(address[..<option.lowerBound])
+            // ⭐⭐⭐ 【build926】剥选项不许剥成空串（空串 ⇒ URL(string:)=nil ⇒ 浮层静默白屏）⭐⭐⭐
+            if !stripped.isEmpty { address = stripped }
         }
         // ⭐⭐⭐ 【改造·段评白屏根修】非 ASCII 字符【无条件】百分号编码（2026-12-18 大灰狼 svip_QQ阅读段评全白）⭐⭐⭐
         //   评论页地址带中文 query（`…&source=svip_QQ阅读`，站方 ident 原样下发）⇒ WKWebView 加载裸非 ASCII 地址会失败 ⇒ 浮层全白。
