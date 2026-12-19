@@ -242,9 +242,24 @@ public final class PlatformSourceUI: SourceUIDelegate, @unchecked Sendable {
     static func encodeInvalidURLCharacters(_ url: String) -> String {
         // RFC 3986 unreserved + reserved + `%`（保留既有转义）+ `#`（fragment 分隔）
         let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&'()*+,;=%")
+        let chars = Array(url)
         var out = ""
         out.reserveCapacity(url.utf8.count)
-        for ch in url {
+        var i = 0
+        while i < chars.count {
+            let ch = chars[i]
+            if ch == "%" {
+                // ⭐⭐⭐ 【build925】只保留合法 %XX 转义；裸 %（后不跟两位十六进制）编码成 %25 ⭐⭐⭐
+                //   裸 % 会让 URL(string:) 返回 nil ⇒ 浮层 load 静默不加载 ⇒ 白屏（924 仍白屏的候选根因）⭐⭐⭐
+                if i + 2 < chars.count, chars[i + 1].isHexDigit, chars[i + 2].isHexDigit {
+                    out.append(ch); out.append(chars[i + 1]); out.append(chars[i + 2])
+                    i += 3
+                } else {
+                    out += "%25"
+                    i += 1
+                }
+                continue
+            }
             if ch.isASCII, allowed.contains(ch) {
                 out.append(ch)
             } else {
@@ -252,6 +267,7 @@ public final class PlatformSourceUI: SourceUIDelegate, @unchecked Sendable {
                     out += String(format: "%%%02X", byte)
                 }
             }
+            i += 1
         }
         return out
     }

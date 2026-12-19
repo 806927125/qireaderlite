@@ -255,19 +255,33 @@ private final class WebPageModel: NSObject, WKNavigationDelegate {
     }
 
     func load(_ request: BrowserRequest) {
-        // ⭐⭐⭐ **【段评白屏根修·build924】环境 UA（柴阅原版）**：书源安卓 UA 假设未被真机验证，回柴阅已验证的环境 UA ⭐⭐⭐
+        // ⭐⭐⭐ **【段评白屏根修·build925】环境 UA（柴阅原版）** ⭐⭐⭐
         webView.customUserAgent = request.userAgent
         pendingJS = request.js
         if let html = request.html, !html.isEmpty {
             webView.loadHTMLString(html, baseURL: URL(string: request.url))
-        } else if let url = URL(string: request.url) {
-            // ⭐⭐⭐ 首次加载带上书源请求头（Authorization/Cookie 等登录头）⭐⭐⭐
-            //   宿主登录 BrowserSheet 真机实证：默认罐 + 注入头（含 Cookie）可正常加载 ⇒ 头注入不破坏导航；
-            //   起点系评论页要 Authorization Bearer Token ⇒ 保留首帧头注入。后续跳转靠共享 cookie 罐登录态 ⭐⭐⭐
-            var req = URLRequest(url: url)
-            for (name, value) in request.headers { req.setValue(value, forHTTPHeaderField: name) }
-            webView.load(req)
+            return
         }
+        guard let url = URL(string: request.url) else {
+            // ⭐⭐⭐ 地址解析不了不再静默白屏：把原始地址写进标题（可见可诊断）⭐⭐⭐
+            title = "地址无效：\(request.url)"
+            progress = 1
+            return
+        }
+        // ⭐⭐⭐ **【段评白屏根修·build925】首帧请求向柴阅对齐：干净 URLRequest，仅保留 Authorization** ⭐⭐⭐
+        //   924 已对齐默认罐+环境 UA 仍白屏且 didFail 不触发 ⇒ 导航根本没开始/被站方丢弃；
+        //   与柴阅原版唯一剩余差异 = 首帧注入的 Cookie/User-Agent 头（柴阅零自定义头、靠 WK 罐带登录态）。
+        //   langge 评论页对带 Cookie 头的首帧可能直接丢连接 ⇒ 这里只注入起点系必需的 Authorization，
+        //   其余登录态靠呈现前已 await 写入的共享 cookie 罐（CookieSync.push）⇒ 与柴阅已验证行为一致 ⭐⭐⭐
+        var req = URLRequest(url: url)
+        for (name, value) in request.headers where name.caseInsensitiveCompare("Authorization") == .orderedSame {
+            req.setValue(value, forHTTPHeaderField: name)
+        }
+        webView.load(req)
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        Task { @MainActor in progress = 0.1 }
     }
 
     nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

@@ -192,11 +192,20 @@ console.log('\n── ④ 引擎链：头一路传到浮层的 URLRequest ──
      '④ ⭐⭐⭐ BrowserRequest 带 headers');
   ok(/headers: sheet\.headers/.test(platform),
      '④ ⭐⭐⭐ showBrowser 把 sheet.headers 传进请求');
-  ok(/for \(name, value\) in request\.headers \{ req\.setValue\(value, forHTTPHeaderField: name\) \}/.test(presenter),
-     '④ ⭐⭐⭐ 浮层首次加载把书源头放进 URLRequest（WebPageModel.load）');
-  const mNoHdr = presenter.replace('for (name, value) in request.headers { req.setValue(value, forHTTPHeaderField: name) }', '');
-  ok(!/for \(name, value\) in request\.headers/.test(mNoHdr),
-     '④ 变异：浮层不带头 ⇒ 会被那条抓住');
+  ok(/for \(name, value\) in request\.headers where name\.caseInsensitiveCompare\("Authorization"\) == \.orderedSame \{/.test(presenter)
+     && /req\.setValue\(value, forHTTPHeaderField: name\)/.test(presenter),
+     '④ ⭐⭐⭐ 浮层首帧只注入 Authorization（build925 向柴阅干净请求对齐；Cookie/UA 头不再进首帧）');
+  ok(!/for \(name, value\) in request\.headers \{\s*req\.setValue/.test(presenter),
+     '④ ⭐⭐⭐ 浮层不再全量注入书源头（Cookie/UA 首帧头是 924 仍白屏的剩余差异）');
+  const mNoHdr = presenter.replace('for (name, value) in request.headers where name.caseInsensitiveCompare("Authorization") == .orderedSame {', 'for (name, value) in request.headers {');
+  ok(/for \(name, value\) in request\.headers \{\s*req\.setValue/.test(mNoHdr),
+     '④ 变异：改回全量注入 ⇒ 会被那条抓住');
+  ok(/guard let url = URL\(string: request\.url\) else \{/.test(presenter)
+     && /title = "地址无效：\\\(request\.url\)"/.test(presenter),
+     '④ ⭐⭐⭐ 地址解析不了把原始地址写进标题（不再静默白屏，可见可诊断）');
+  const mNil = presenter.replace('title = "地址无效：\\(request.url)"', 'title = ""');
+  ok(!/title = "地址无效：/.test(mNil),
+     '④ 变异：nil 地址又静默 ⇒ 会被那条抓住');
 }
 
 console.log('\n── ⑤ 地址归一：剥 ,{选项} + 百分号编码兜底 ──');
@@ -388,6 +397,8 @@ console.log('\n── ⑪ 段评白屏根修·build924：浮层回柴阅默认�
   ok(/webViewWebContentProcessDidTerminate\(_ webView: WKWebView\)/.test(presenter)
      && /Task \{ @MainActor in webView\.reload\(\) \}/.test(presenter),
      '⑪ ⭐⭐⭐ WebContent 进程被回收（白屏经典成因）自动 reload 恢复');
+  ok(/didStartProvisionalNavigation navigation: WKNavigation!/.test(presenter),
+     '⑪ ⭐⭐ didStart 推进进度条（导航是否开始可见，区别于静默不加载）');
   const mStore = presenter.replace('configuration.websiteDataStore = .default()', 'configuration.websiteDataStore = WebViewDataStoreRegistry.dataStore(forSourceUrl: sourceKey)');
   ok(!/configuration\.websiteDataStore = \.default\(\)/.test(mStore),
      '⑪ 变异：浮层改回持久罐 ⇒ 会被那条抓住');
@@ -634,16 +645,28 @@ console.log('\n── ⑮ 段评白屏根修：非 ASCII 地址【无条件】�
   const mNoEnc15 = platform.replace('address = encodeInvalidURLCharacters(address)', '');
   ok(!/address = encodeInvalidURLCharacters\(address\)/.test(mNoEnc15),
      '⑮ 变异：去掉无条件编码（回到只靠 URL(string:)==nil 兜底）⇒ 会被那条抓住');
-  // 行为模拟：照搬 Swift encodeInvalidURLCharacters（允许集 + UTF-8 百分号编码）
+  // 行为模拟：照搬 Swift encodeInvalidURLCharacters（允许集 + UTF-8 百分号编码 + 裸 % → %25）
   const allowed = new Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&'()*+,;=%".split(''));
+  const isHex = (c) => /[0-9a-fA-F]/.test(c);
   const enc = (s) => {
+    const chars = [...s];
     let out = '';
-    for (const ch of s) {
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      if (ch === '%') {
+        if (i + 2 < chars.length && isHex(chars[i + 1]) && isHex(chars[i + 2])) { out += ch + chars[i + 1] + chars[i + 2]; i += 2; }
+        else out += '%25';
+        continue;
+      }
       if (ch.codePointAt(0) < 128 && allowed.has(ch)) out += ch;
       else out += [...Buffer.from(ch, 'utf8')].map((b) => '%' + b.toString(16).toUpperCase().padStart(2, '0')).join('');
     }
     return out;
   };
+  ok(/out \+= "%25"/.test(platform) && /chars\[i \+ 1\]\.isHexDigit, chars\[i \+ 2\]\.isHexDigit/.test(platform),
+     '⑮ ⭐⭐⭐ build925：裸 %（后不跟两位十六进制）编码成 %25（裸 % 让 URL(string:)=nil ⇒ 静默白屏）');
+  ok(enc('https://x.com/100%') === 'https://x.com/100%25' && enc('https://x.com/%zz') === 'https://x.com/%25zz',
+     '⑮ ⭐⭐⭐ 行为：裸 % / 非法 %XX ⇒ %25（URL 可解析，浮层不再静默不加载）');
   ok(enc('https://v5.langge.uk/get_para_review?book_id=MzY1Nzk3NTY&item_id=1&source=svip_QQ阅读')
      === 'https://v5.langge.uk/get_para_review?book_id=MzY1Nzk3NTY&item_id=1&source=svip_QQ%E9%98%85%E8%AF%BB',
      '⑮ ⭐⭐⭐ 大灰狼真实评论地址：中文 query（source=svip_QQ阅读）编码成 %E9%98%85%E8%AF%BB（WKWebView 加载得了 ⇒ 不再全白）');
