@@ -52,7 +52,8 @@ final class HongguoService {
 
     /// ⭐⭐⭐ 选流：只取**未加密**的非 DASH 流（AVPlayer 播不了 cenc-aes-ctr，
     ///   DASH 是音视频分离的 ⇒ 单 AVPlayerItem 播不出声）；分辨率高者优先，同分辨率比码率。
-    static func bestStream(_ playback: Playback) -> Stream? {
+    /// ⚠️ 返回类型必须写 Openhongguo.Stream：Foundation 也有 Stream ⇒ 裸名歧义（CI build936 实证）
+    static func bestStream(_ playback: Playback) -> Openhongguo.Stream? {
         let usable = playback.streams.filter { !$0.protected && !$0.dash && !$0.url.isEmpty }
         return usable.max { a, b in
             (a.height, a.bitrate) < (b.height, b.bitrate)

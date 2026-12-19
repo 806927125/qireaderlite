@@ -103,7 +103,8 @@ struct HongguoSeriesView: View {
             Text(playError)
         }
         // 播完一集自动续下一集（还在已加载的分集范围内才续）
-        .onReceive(NotificationCenter.default.publisher(for: AVPlayerItemDidPlayToEndTimeNotification)) { _ in
+        // ⚠️ iOS 26 SDK：旧全局名 AVPlayerItemDidPlayToEndTimeNotification 已改名（CI build936 实证）
+        .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)) { _ in
             playNext()
         }
     }

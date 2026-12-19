@@ -95,6 +95,11 @@ console.log('\n── ③ 服务层 ──');
   ok(/SearchOptions\(cursor: cursor, tab: "剧集"\)/.test(svc),
      '③ ⭐⭐ 搜索钉「剧集」tab（结果就是剧）');
   ok(/resolvePlayback\(episodeId\)/.test(svc), '③ ⭐⭐ 播放走 resolvePlayback');
+  ok(/static func bestStream\(_ playback: Playback\) -> Openhongguo\.Stream\?/.test(svc),
+     '③ ⭐⭐⭐ Stream 必须带模块名（Foundation.Stream 撞名 ⇒ 裸名 CI 编译错，build936 实证）');
+  const m3 = svc.split('-> Openhongguo.Stream?').join('-> Stream?');
+  ok(!/-> Openhongguo\.Stream\?/.test(m3),
+     '③ 变异：退回裸 Stream ⇒ 会被模块名那条抓住');
   // 选流判据（行为模拟的忠实性钉在这三条上）
   ok(/playback\.streams\.filter \{ !\$0\.protected && !\$0\.dash && !\$0\.url\.isEmpty \}/.test(svc),
      '③ ⭐⭐⭐ 选流过滤：未加密 + 非 DASH + 有地址（AVPlayer 播不了 cenc-aes-ctr）');
@@ -201,8 +206,11 @@ console.log('\n── ⑤ 详情 + 选集播放（HongguoSeriesView）──');
   ok(/player\.replaceCurrentItem\(with: AVPlayerItem\(url: url\)\)/.test(detail)
      && /player\.play\(\)/.test(detail),
      '⑤ ⭐⭐ AVPlayer 播放（每次点播重新 resolve ⇒ 不吃过期签名 URL）');
-  ok(/AVPlayerItemDidPlayToEndTimeNotification/.test(detail) && /playNext\(\)/.test(detail),
-     '⑤ ⭐⭐ 播完自动下一集');
+  ok(/AVPlayerItem\.didPlayToEndTimeNotification/.test(detail) && /playNext\(\)/.test(detail),
+     '⑤ ⭐⭐ 播完自动下一集（iOS 26 SDK 新名，旧全局名已改名 ⇒ CI build936 实证）');
+  const m0 = detail.split('AVPlayerItem.didPlayToEndTimeNotification').join('AVPlayerItemDidPlayToEndTimeNotification');
+  ok(!/AVPlayerItem\.didPlayToEndTimeNotification/.test(m0),
+     '⑤ 变异：退回旧通知名 ⇒ 会被上面那条抓住（iOS 26 SDK 编译错）');
   ok(/idx \+ 1 < episodes\.count/.test(detail),
      '⑤ ⭐ 最后一集不越界');
   ok(/player\.pause\(\)/.test(detail) && /showPlayer = false/.test(detail),
