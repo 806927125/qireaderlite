@@ -410,8 +410,12 @@ enum ContentParser {
         analyzeRule.nextChapterUrl = nextChapterUrl
         analyzeRule.chapter = chapter
         var content = try analyzeRule.getString(rule.content, unescape: false)
+        // ⭐⭐⭐ 【build928 诊断】三点定位之一：书源 JS 刚输出的 comment 标记（排版前）⭐⭐⭐
+        ParagraphCommentRawDebug.jsOutputTag = ParagraphCommentRawDebug.firstCommentTag(content)
         content = HTMLFormatter.formatKeepImg(content, baseURL: redirectUrl)
         if content.contains("&") { content = HTMLEntities.unescape(content) }
+        // ⭐⭐⭐ 【build928 诊断】三点定位之二：排版+实体反转义后的 comment 标记（净化前）⭐⭐⭐
+        ParagraphCommentRawDebug.formattedTag = ParagraphCommentRawDebug.firstCommentTag(content)
         var next: [String] = []
         if getNextPageUrl, let nextRule = rule.nextContentUrl, !nextRule.isEmpty {
             next = try analyzeRule.getStringList(nextRule, isUrl: true) ?? []

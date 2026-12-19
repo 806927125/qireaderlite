@@ -69,7 +69,8 @@ public final class ChapterStore: Sendable {
     ///   但**旧 build 缓存的章节里点按脚本已被剥掉** ⇒ 重读缓存永远拿不到脚本 ⇒ 「还是不显示」。
     ///   ⇒ 给缓存加格式版本戳：版本不符（含旧缓存无戳）⇒ 视为过期 ⇒ 重新抓取一次（用修好的排版）⇒ 之后正常走缓存 ⭐⭐⭐
     ///   ⚠️ 以后凡改 formatKeepImg/正文排版语义，就 bump 这个版本 ⇒ 旧缓存自动失效 ⭐⭐⭐
-    public static let contentFormatVersion = "2"
+    ///   build928：bump 到 "3" ⇒ 强制重抓一次，让三点诊断探针（jsOutputTag/formattedTag）拿到新鲜抓取而非旧缓存 ⭐⭐⭐
+    public static let contentFormatVersion = "3"
 
     private func formatStampURL(for bookUrl: String, chapter: BookChapter) -> URL {
         directory(for: bookUrl).appendingPathComponent(Self.fileName(for: chapter) + ".fmt")

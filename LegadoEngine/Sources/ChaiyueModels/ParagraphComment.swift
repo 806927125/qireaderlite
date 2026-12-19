@@ -82,6 +82,19 @@ public struct ParagraphComment: Hashable, Sendable {
 ///   真机截图即可区分「站方 onPress 本就空」还是「我们解析/排版弄空」⭐⭐⭐
 public enum ParagraphCommentRawDebug {
     nonisolated(unsafe) public static var lastLine: String = ""
+    /// ⭐⭐⭐ 【build928 诊断】三点定位空串来源：
+    ///   jsOutputTag = 书源 JS 刚输出（formatKeepImg 之前）的第一个 comment 标记；
+    ///   formattedTag = formatKeepImg+实体反转义之后（ContentProcessor 之前）的第一个 comment 标记；
+    ///   lastLine = ContentProcessor 简繁转换+替换净化之后的原始正文行。
+    ///   三者对比即可锁定地址在哪一步变空（站方 JS / 排版 / 净化）⭐⭐⭐
+    nonisolated(unsafe) public static var jsOutputTag: String = ""
+    nonisolated(unsafe) public static var formattedTag: String = ""
+
+    /// 抽出第一个 `<comment …>` 标记（含 onPress，地址里无 `>`，`[^>]*` 到闭合 `>` 为止）
+    public static func firstCommentTag(_ text: String) -> String {
+        guard let r = text.range(of: #"<comment\b[^>]*>"#, options: [.regularExpression, .caseInsensitive]) else { return "" }
+        return String(text[r])
+    }
 }
 
 /// 段落附带的、不属于正文文字的内容

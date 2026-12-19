@@ -496,8 +496,8 @@ console.log('\n── ⑫ 引擎联动：formatKeepImg 不丢 img 的 onClick/on
 console.log('\n── ⑬ 旧缓存不挡路：正文缓存加排版格式版本戳（还是不显示·根因之二） ──');
 {
   const store = read('LegadoEngine/Sources/ChaiyueReaderServices/ChapterStore.swift');
-  ok(/public static let contentFormatVersion = "2"/.test(store),
-     '⑬ ⭐⭐⭐ 有正文缓存排版格式版本（改排版语义就 bump ⇒ 旧缓存自动失效）');
+  ok(/public static let contentFormatVersion = "3"/.test(store),
+     '⑬ ⭐⭐⭐ 有正文缓存排版格式版本（改排版语义就 bump ⇒ 旧缓存自动失效；build928=3 强制重抓供探针）');
   ok(/let stamp = \(try\? String\(contentsOf: formatStampURL\(for: bookUrl, chapter: chapter\), encoding: \.utf8\)\) \?\? ""/.test(store)
      && /guard stamp == Self\.contentFormatVersion else \{ return nil \}/.test(store),
      '⑬ ⭐⭐⭐ 读缓存先验版本戳：不符/无戳（旧build缓存）⇒ 返回 nil ⇒ 上层重抓（用修好的排版）');
@@ -507,11 +507,11 @@ console.log('\n── ⑬ 旧缓存不挡路：正文缓存加排版格式版本
   ok(!/guard stamp == Self\.contentFormatVersion/.test(mNoGuard),
      '⑬ 变异：不验版本（旧缓存直接回）⇒ 会被那条抓住');
   // 行为模拟：旧缓存（无戳/旧戳）⇒ 过期重抓；新戳 ⇒ 命中
-  const VER = '2';
+  const VER = '3';
   const readCache = (stamp, body) => (stamp === VER ? body : null);
-  ok(readCache(undefined, '<img src=x>') === null && readCache('1', '<img src=x>') === null,
-     '⑬ ⭐⭐⭐ 旧build缓存（无戳/戳=1）⇒ 判过期 ⇒ 重抓（912 的 onClick 修复才生效）');
-  ok(readCache('2', '<img src=x onClick=y>') === '<img src=x onClick=y>',
+  ok(readCache(undefined, '<img src=x>') === null && readCache('2', '<img src=x>') === null,
+     '⑬ ⭐⭐⭐ 旧build缓存（无戳/戳=2）⇒ 判过期 ⇒ 重抓（928 探针才拿到新鲜抓取）');
+  ok(readCache('3', '<img src=x onClick=y>') === '<img src=x onClick=y>',
      '⑬ ⭐⭐ 新戳缓存命中 ⇒ 不重复抓');
 }
 
@@ -713,17 +713,17 @@ console.log('\n── ⑯ 段评白屏根修·build927：ident 补空首参 + �
   ok(/if let comment \{\s*\n[\s\S]{0,160}ParagraphCommentRawDebug\.lastLine = line/.test(processor16),
      '⑯ ⭐⭐⭐ ContentProcessor.appendLine：解析出段评标记时记录【原始正文行】');
   ok(/import ChaiyueModels/.test(presenter)
-     && /原始正文行 lastLine：<\/b><br>\[\\\(esc\(ParagraphCommentRawDebug\.lastLine\)\)\]/.test(presenter),
-     '⑯ ⭐⭐⭐ 诊断页新增原始正文行（区分站方 onPress 本就空 vs 我们解析/排版弄空）');
+     && /③ 净化后正文行 lastLine：<\/b><br>\[\\\(esc\(ParagraphCommentRawDebug\.lastLine\)\)\]/.test(presenter),
+     '⑯ ⭐⭐⭐ 诊断页含净化后正文行（区分站方 onPress 本就空 vs 我们解析/排版弄空）');
   const mNoFix = comment.replace('action = a.replacingCharacters(in: r, with: "showReadingBrowser(\'\\(escaped)\',")', '');
   ok(!/replacingCharacters\(in: r, with: "showReadingBrowser/.test(mNoFix),
      '⑯ 变异：不补空首参（历代静默白屏行为）⇒ 会被那条抓住');
   const mNoLine = processor16.replace('ParagraphCommentRawDebug.lastLine = line', '');
   ok(!/ParagraphCommentRawDebug\.lastLine = line/.test(mNoLine),
      '⑯ 变异：不记原始正文行 ⇒ 会被那条抓住');
-  const mNoDiag = presenter.replace('+ "<p><b>原始正文行 lastLine：</b><br>[\\(esc(ParagraphCommentRawDebug.lastLine))]</p>"', '');
-  ok(!/原始正文行 lastLine/.test(mNoDiag),
-     '⑯ 变异：诊断页不渲染原始正文行 ⇒ 会被那条抓住');
+  const mNoDiag = presenter.replace('+ "<p><b>③ 净化后正文行 lastLine：</b><br>[\\(esc(ParagraphCommentRawDebug.lastLine))]</p>"', '');
+  ok(!/③ 净化后正文行 lastLine/.test(mNoDiag),
+     '⑯ 变异：诊断页不渲染净化后正文行 ⇒ 会被那条抓住');
   // ── 行为模拟：照搬 parse 的补首参逻辑（属性正则原样抽出 + 实体解码 + range 替换） ──
   const attrRe16 = /([A-Za-z_][\w-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
   const named16 = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -762,6 +762,58 @@ console.log('\n── ⑯ 段评白屏根修·build927：ident 补空首参 + �
   ok(parseAction(`count="12" onPress="java.showReadingBrowser('','x')" ident="https://x/a'b"`)
      === "java.showReadingBrowser('https://x/a\\'b','x')",
      '⑯ ⭐⭐ ident 带单引号 ⇒ 转义进脚本不截断');
+}
+
+console.log('\n── ⑰ 段评白屏·build928：三点定位探针（JS输出 / 排版后 / 净化后） ──');
+{
+  const parsers = read('LegadoEngine/Sources/ChaiyueEngine/Engine/BookParsers.swift');
+  // 927 实锤：lastLine 已是空首参且无 ident；paraForiOS 有 if(url&&count) 守卫不可能输出空 ⇒
+  //   空串必在「站方 JS / 排版+实体反转义 / 简繁+替换净化」三步之一。三点探针逐一抓 comment 标记定位。
+  ok(/nonisolated\(unsafe\) public static var jsOutputTag: String = ""/.test(comment)
+     && /nonisolated\(unsafe\) public static var formattedTag: String = ""/.test(comment),
+     '⑰ ⭐⭐⭐ ParagraphCommentRawDebug 增 jsOutputTag / formattedTag（共享模型模块）');
+  ok(/public static func firstCommentTag\(_ text: String\) -> String \{[\s\S]{0,200}#"<comment\\b\[\^>\]\*>"#/.test(comment),
+     '⑰ ⭐⭐⭐ firstCommentTag：抽第一个 <comment …> 标记（大小写不敏感）');
+  ok(/ParagraphCommentRawDebug\.jsOutputTag = ParagraphCommentRawDebug\.firstCommentTag\(content\)/.test(parsers)
+     && /var content = try analyzeRule\.getString\(rule\.content, unescape: false\)\s*\n[\s\S]{0,120}jsOutputTag/.test(parsers),
+     '⑰ ⭐⭐⭐ analyzePage：getString 之后（排版前）抓 jsOutputTag');
+  ok(/content = HTMLFormatter\.formatKeepImg\(content, baseURL: redirectUrl\)\s*\n\s*if content\.contains\("&"\) \{ content = HTMLEntities\.unescape\(content\) \}\s*\n[\s\S]{0,120}ParagraphCommentRawDebug\.formattedTag = ParagraphCommentRawDebug\.firstCommentTag\(content\)/.test(parsers),
+     '⑰ ⭐⭐⭐ analyzePage：formatKeepImg+实体反转义之后（净化前）抓 formattedTag');
+  ok(/① JS输出 jsOutputTag：/.test(presenter) && /② 排版后 formattedTag：/.test(presenter)
+     && /③ 净化后正文行 lastLine：/.test(presenter),
+     '⑰ ⭐⭐⭐ 诊断页渲染三阶段标记（真机截图即可定位空串来源）');
+  ok(/let verdict: String/.test(presenter)
+     && /① 书源 JS 输出就空/.test(presenter) && /② 排版\/实体反转义弄空/.test(presenter)
+     && /③ ContentProcessor 简繁转换\+替换净化弄空/.test(presenter) && /④ 三阶段地址都非空/.test(presenter),
+     '⑰ ⭐⭐⭐ 诊断页自动给结论（①站方 ②排版 ③净化 ④编码归一）');
+  const mNoJs = parsers.replace('ParagraphCommentRawDebug.jsOutputTag = ParagraphCommentRawDebug.firstCommentTag(content)', '');
+  ok(!/jsOutputTag = ParagraphCommentRawDebug\.firstCommentTag/.test(mNoJs),
+     '⑰ 变异：不抓 JS 输出 ⇒ 会被那条抓住');
+  const mNoFmt = parsers.replace('ParagraphCommentRawDebug.formattedTag = ParagraphCommentRawDebug.firstCommentTag(content)', '');
+  ok(!/formattedTag = ParagraphCommentRawDebug\.firstCommentTag/.test(mNoFmt),
+     '⑰ 变异：不抓排版后 ⇒ 会被那条抓住');
+  const mNoVerdict = presenter.replace('let verdict: String', 'let _unused: String');
+  ok(!/let verdict: String/.test(mNoVerdict),
+     '⑰ 变异：不给结论 ⇒ 会被那条抓住');
+  // ── 行为模拟：firstCommentTag + firstArg + verdict 判定（照搬 Swift 逻辑） ──
+  const firstTag = (s) => { const m = s.match(/<comment\b[^>]*>/i); return m ? m[0] : ''; };
+  const firstArg = (s) => { const m = s.match(/showReadingBrowser\(\s*'([^']*)'/); return m ? m[1] : '<无脚本>'; };
+  const verdict = (js, fmt, line) => {
+    const a = firstArg(js), b = firstArg(fmt), c = firstArg(line);
+    if (a === '' || a === '<无脚本>') return 1;
+    if (b === '') return 2;
+    if (c === '') return 3;
+    return 4;
+  };
+  const U = 'https://v5.langge.uk/fanqie_comment?book_id=1&item_id=2';
+  const tag = (u) => `<comment count="14" onPress="java.showReadingBrowser('${u}','番茄段评')">`;
+  ok(firstTag('前文' + tag(U) + '后文') === tag(U), '⑰ ⭐⭐⭐ firstCommentTag 完整抽出标记（含 onPress 地址）');
+  ok(firstArg(tag(U)) === U && firstArg(tag('')) === '', '⑰ ⭐⭐⭐ firstArg 抽首参：非空取地址、空取空串');
+  ok(verdict(tag(''), tag(''), tag('')) === 1, '⑰ ⭐⭐⭐ 三阶段都空 ⇒ 判①站方 JS 输出就空');
+  ok(verdict(tag(U), tag(''), tag('')) === 2, '⑰ ⭐⭐⭐ JS非空、排版后空 ⇒ 判②排版/实体反转义弄空');
+  ok(verdict(tag(U), tag(U), tag('')) === 3, '⑰ ⭐⭐⭐ JS+排版非空、净化后空 ⇒ 判③替换净化弄空');
+  ok(verdict(tag(U), tag(U), tag(U)) === 4, '⑰ ⭐⭐ 三阶段都非空 ⇒ 判④编码/归一（另看 originalURL/url）');
+  ok(verdict('', tag(U), tag(U)) === 1, '⑰ ⭐⭐ 探针未跑（缓存命中无标记）⇒ 判①（bump 缓存版本后首读必重抓）');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

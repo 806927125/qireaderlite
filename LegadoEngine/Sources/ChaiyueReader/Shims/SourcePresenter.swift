@@ -267,12 +267,30 @@ private final class WebPageModel: NSObject, WKNavigationDelegate {
             //   真机截图即可定位地址在哪一步变空（站方 onPress 原文 vs 归一 vs 解析）⭐⭐⭐
             let esc: (String) -> String = { $0.replacingOccurrences(of: "&", with: "&amp;")
                 .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;") }
+            // ⭐⭐⭐ 【build928】三点定位：从各阶段 comment 标记里抽 showReadingBrowser 首参，自动给出结论 ⭐⭐⭐
+            let firstArg: (String) -> String = { s in
+                guard let r = s.range(of: #"showReadingBrowser\(\s*'([^']*)'"#, options: .regularExpression) else { return "<无脚本>" }
+                let m = String(s[r])
+                if let q = m.firstIndex(of: "'") { return String(m[m.index(after: q)...].prefix(while: { $0 != "'" })) }
+                return ""
+            }
+            let jsArg = firstArg(ParagraphCommentRawDebug.jsOutputTag)
+            let fmtArg = firstArg(ParagraphCommentRawDebug.formattedTag)
+            let lineArg = firstArg(ParagraphCommentRawDebug.lastLine)
+            let verdict: String
+            if jsArg.isEmpty || jsArg == "<无脚本>" { verdict = "① 书源 JS 输出就空 ⇒ 站方/服务器侧（请求参数/登录态），非本机排版" }
+            else if fmtArg.isEmpty { verdict = "② 排版/实体反转义弄空（formatKeepImg / HTMLEntities）" }
+            else if lineArg.isEmpty { verdict = "③ ContentProcessor 简繁转换+替换净化弄空（净化规则命中地址）" }
+            else { verdict = "④ 三阶段地址都非空 ⇒ URL 编码/归一问题（看 originalURL/url）" }
             let debugHTML = "<html><body style='font:14px -apple-system;padding:16px;word-break:break-all'>"
                 + "<h3>段评地址无效（诊断）</h3>"
+                + "<p style='color:#c00'><b>结论：</b>\(esc(verdict))</p>"
                 + "<p><b>原始地址 originalURL：</b><br>[\(esc(request.originalURL))]</p>"
                 + "<p><b>归一地址 url：</b><br>[\(esc(request.url))]</p>"
                 + "<p><b>点按脚本 action：</b><br>[\(esc(ParagraphCommentDebug.lastAction))]</p>"
-                + "<p><b>原始正文行 lastLine：</b><br>[\(esc(ParagraphCommentRawDebug.lastLine))]</p>"
+                + "<p><b>① JS输出 jsOutputTag：</b><br>[\(esc(ParagraphCommentRawDebug.jsOutputTag))]</p>"
+                + "<p><b>② 排版后 formattedTag：</b><br>[\(esc(ParagraphCommentRawDebug.formattedTag))]</p>"
+                + "<p><b>③ 净化后正文行 lastLine：</b><br>[\(esc(ParagraphCommentRawDebug.lastLine))]</p>"
                 + "</body></html>"
             webView.loadHTMLString(debugHTML, baseURL: nil)
             title = "地址无效（诊断见页面）"
