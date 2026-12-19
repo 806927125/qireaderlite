@@ -694,5 +694,75 @@ console.log('\n── ⑮ 段评白屏根修：非 ASCII 地址【无条件】�
      '⑮ ⭐⭐ data: 内嵌 SVG 地址（base64 含 +/=）不被破坏');
 }
 
+console.log('\n── ⑯ 段评白屏根修·build927：ident 补空首参 + 原始正文行诊断 ──');
+{
+  const processor16 = read('LegadoEngine/Sources/ChaiyueReaderServices/ContentProcessor.swift');
+  // 926 真机诊断实锤：action=java.showReadingBrowser('','番茄段评')（首参空）⇒ URL nil ⇒ 历代静默白屏。
+  //   若原始标记还带 ident（评论页地址）⇒ 用 ident 补回空首参；同时记录原始正文行进诊断页区分空串来源。
+  ok(/let r = a\.range\(of: #"showReadingBrowser\\\(\\s\*''\\s\*,"#, options: \.regularExpression\)/.test(comment)
+     && /action = a\.replacingCharacters\(in: r, with: "showReadingBrowser\('\\\(escaped\)',"\)/.test(comment),
+     '⑯ ⭐⭐⭐ parse：onPress 首参空但 ident 有地址 ⇒ 用 ident 补回空首参（range 替换，不依赖 ChaiyueEngine 扩展）');
+  ok(/if let a = action, let ident = values\["ident"\], !ident.isEmpty,/.test(comment),
+     '⑯ ⭐⭐⭐ 只在 ident 非空时补（ident 也空 ⇒ 保持原样走诊断页，不造假地址）');
+  ok(/let escaped = ident\.replacingOccurrences\(of: "\\\\", with: "\\\\\\\\"\)\.replacingOccurrences\(of: "'", with: "\\\\'"\)/.test(comment),
+     '⑯ ⭐⭐ ident 进单引号脚本前转义 \\ 与 \'（地址带引号不截断脚本）');
+  ok(!/replacingRegex/.test(comment),
+     '⑯ ⭐⭐ ChaiyueModels 不用 replacingRegex（那是 ChaiyueEngine 的扩展，跨模块编译不过）');
+  ok(/public enum ParagraphCommentRawDebug \{\s*\n\s*nonisolated\(unsafe\) public static var lastLine: String = ""/.test(comment),
+     '⑯ ⭐⭐⭐ ParagraphCommentRawDebug.lastLine（共享模型模块 ⇒ 排版层与浮层都够得着）');
+  ok(/if let comment \{\s*\n[\s\S]{0,160}ParagraphCommentRawDebug\.lastLine = line/.test(processor16),
+     '⑯ ⭐⭐⭐ ContentProcessor.appendLine：解析出段评标记时记录【原始正文行】');
+  ok(/import ChaiyueModels/.test(presenter)
+     && /原始正文行 lastLine：<\/b><br>\[\\\(esc\(ParagraphCommentRawDebug\.lastLine\)\)\]/.test(presenter),
+     '⑯ ⭐⭐⭐ 诊断页新增原始正文行（区分站方 onPress 本就空 vs 我们解析/排版弄空）');
+  const mNoFix = comment.replace('action = a.replacingCharacters(in: r, with: "showReadingBrowser(\'\\(escaped)\',")', '');
+  ok(!/replacingCharacters\(in: r, with: "showReadingBrowser/.test(mNoFix),
+     '⑯ 变异：不补空首参（历代静默白屏行为）⇒ 会被那条抓住');
+  const mNoLine = processor16.replace('ParagraphCommentRawDebug.lastLine = line', '');
+  ok(!/ParagraphCommentRawDebug\.lastLine = line/.test(mNoLine),
+     '⑯ 变异：不记原始正文行 ⇒ 会被那条抓住');
+  const mNoDiag = presenter.replace('+ "<p><b>原始正文行 lastLine：</b><br>[\\(esc(ParagraphCommentRawDebug.lastLine))]</p>"', '');
+  ok(!/原始正文行 lastLine/.test(mNoDiag),
+     '⑯ 变异：诊断页不渲染原始正文行 ⇒ 会被那条抓住');
+  // ── 行为模拟：照搬 parse 的补首参逻辑（属性正则原样抽出 + 实体解码 + range 替换） ──
+  const attrRe16 = /([A-Za-z_][\w-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  const named16 = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  const decode16 = (s) => s.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (all, body) => {
+    if (body[0] === '#') { const cp = /^#x/i.test(body) ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10); return Number.isFinite(cp) ? String.fromCodePoint(cp) : all; }
+    return named16[body.toLowerCase()] ?? all;
+  });
+  const parseAction = (attrs) => {
+    const values = {}; let m; attrRe16.lastIndex = 0;
+    while ((m = attrRe16.exec(attrs))) values[m[1].toLowerCase()] = decode16(m[2] !== undefined ? m[2] : m[3]);
+    const count = (values.count || '').trim();
+    if (!count || count === '0') return null;
+    let action = (values.onpress ?? values.onclick)?.trim();
+    if (!action && values.ident) {
+      const escaped = values.ident.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      action = `java.showReadingBrowser('${escaped}','段评')`;
+    }
+    if (action && values.ident) {
+      const escaped = values.ident.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      action = action.replace(/showReadingBrowser\(\s*''\s*,/, `showReadingBrowser('${escaped}',`);
+    }
+    return action || null;
+  };
+  const ident16 = 'https://v5.langge.uk/get_para_review?book_id=1&amp;item_id=2&amp;source=fanqie';
+  const fixed = parseAction(`count="12" onPress="java.showReadingBrowser('','番茄段评')" ident="${ident16}"`);
+  ok(fixed === "java.showReadingBrowser('https://v5.langge.uk/get_para_review?book_id=1&item_id=2&source=fanqie','番茄段评')",
+     '⑯ ⭐⭐⭐ 926 实锤形态：首参空 + ident 有地址（&amp; 已解码）⇒ 补回真地址，标题不变');
+  ok(parseAction(`count="12" onPress="java.showReadingBrowser('https://x/a','番茄段评')" ident="https://y/b"`)
+     === "java.showReadingBrowser('https://x/a','番茄段评')",
+     '⑯ ⭐⭐⭐ 首参非空 ⇒ 一字不动（工作源零回归，不被 ident 顶掉）');
+  ok(parseAction(`count="12" onPress="java.showReadingBrowser('','番茄段评')"`)
+     === "java.showReadingBrowser('','番茄段评')",
+     '⑯ ⭐⭐ ident 也空 ⇒ 保持原样（走诊断页，不造假地址）');
+  ok(parseAction(`count="12" ident="https://x/c"`) === "java.showReadingBrowser('https://x/c','段评')",
+     '⑯ ⭐⭐ 无 onPress 只有 ident ⇒ 原 ident 兜底不受影响');
+  ok(parseAction(`count="12" onPress="java.showReadingBrowser('','x')" ident="https://x/a'b"`)
+     === "java.showReadingBrowser('https://x/a\\'b','x')",
+     '⑯ ⭐⭐ ident 带单引号 ⇒ 转义进脚本不截断');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

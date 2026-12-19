@@ -7,7 +7,7 @@
 import AVKit
 import Observation
 import ChaiyueEngine
-import ChaiyueEngine
+import ChaiyueModels
 import SwiftUI
 import WebKit
 
@@ -272,6 +272,7 @@ private final class WebPageModel: NSObject, WKNavigationDelegate {
                 + "<p><b>原始地址 originalURL：</b><br>[\(esc(request.originalURL))]</p>"
                 + "<p><b>归一地址 url：</b><br>[\(esc(request.url))]</p>"
                 + "<p><b>点按脚本 action：</b><br>[\(esc(ParagraphCommentDebug.lastAction))]</p>"
+                + "<p><b>原始正文行 lastLine：</b><br>[\(esc(ParagraphCommentRawDebug.lastLine))]</p>"
                 + "</body></html>"
             webView.loadHTMLString(debugHTML, baseURL: nil)
             title = "地址无效（诊断见页面）"

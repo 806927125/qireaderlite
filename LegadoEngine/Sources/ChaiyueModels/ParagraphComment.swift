@@ -66,8 +66,22 @@ public struct ParagraphComment: Hashable, Sendable {
             let escaped = url.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
             action = "java.showReadingBrowser('\(escaped)','段评')"
         }
+        // ⭐⭐⭐ 【build927】onPress/onClick 的首参为空但 ident 有地址 ⇒ 用 ident 补回空首参 ⭐⭐⭐
+        //   真机诊断实锤：点按脚本竟是 java.showReadingBrowser('','番茄段评')（首参空）⇒ URL nil ⇒ 历代静默白屏。
+        //   若原始标记还带 ident（评论页地址），用它补回空首参 ⇒ 气泡能真正打开评论页 ⭐⭐⭐
+        if let a = action, let ident = values["ident"], !ident.isEmpty,
+           let r = a.range(of: #"showReadingBrowser\(\s*''\s*,"#, options: .regularExpression) {
+            let escaped = ident.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
+            action = a.replacingCharacters(in: r, with: "showReadingBrowser('\(escaped)',")
+        }
         return ParagraphComment(count: count, action: action?.isEmpty == true ? nil : action)
     }
+}
+
+/// ⭐⭐⭐ 【build927 诊断】最近一次解析出段评标记的【原始正文行】⇒ 浮层地址无效时渲染进诊断页，
+///   真机截图即可区分「站方 onPress 本就空」还是「我们解析/排版弄空」⭐⭐⭐
+public enum ParagraphCommentRawDebug {
+    nonisolated(unsafe) public static var lastLine: String = ""
 }
 
 /// 段落附带的、不属于正文文字的内容

@@ -121,6 +121,8 @@ public struct ContentProcessor: Sendable {
         //   lastText 为 nil ⇒ 标记被静默丢弃 ⇒ 气泡/段评标识根本不画。Leaflow 在渲染期按占位符把评论挂回所在段，
         //   不依赖「必须有文字」。这里兜底挂到当前最后一段（含上一行的段）⇒ 单独成行的段评也能显示 ⭐⭐⭐
         if let comment {
+            // ⭐⭐⭐ 【build927 诊断】记录最近一次带段评标记的原始正文行 ⇒ 浮层地址无效时进诊断页 ⭐⭐⭐
+            ParagraphCommentRawDebug.lastLine = line
             let index = lastText ?? (result.paragraphs.isEmpty ? nil : result.paragraphs.count - 1)
             if let index {
                 result.extras[index, default: ParagraphExtras()].comment = comment
