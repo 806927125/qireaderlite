@@ -505,6 +505,10 @@ declare -a GATES=(
   #   ⇒ 标记协议 7 种钉住 + java.qread（轻阅读探针）+ startBrowserDp 分流阅读浮层
   #   ⇒ source.putLoginInfoMap 合并路 + 站方 jsLib 沙盒真跑 + 体检台账一致 + 变异 ⭐⭐⭐
   "paragraph-comment-protocols:test/paragraph-comment-protocols.test.js"
+  # ⭐⭐⭐⭐⭐ **NovelHub（Nvoe）UAA 自动续期适配**（2026-12-19 用户：「Nvoe 这个书源里面的 uaa 自动续期适配一下」）⭐⭐⭐⭐⭐
+  #   ⇒ 引擎认 URL 选项 requestTimeout（秒，>0 生效；未指定保持全局 30s）⇒ UAA 搜索慢线 6s 快速失败，
+  #     失败驱动的「重领令牌 + 重试原请求」才有预算跑；真源续期链 vm 沙盒真跑（401/403空体/自动登录/关开关）+ 变异 ⭐⭐⭐
+  "uaa-auto-renew:test/uaa-auto-renew.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

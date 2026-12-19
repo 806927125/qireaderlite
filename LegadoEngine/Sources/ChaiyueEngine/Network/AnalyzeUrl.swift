@@ -27,6 +27,10 @@ final class AnalyzeUrl {
     /// ⭐⭐⭐ **是不是 GET**（`RuleSession.ajax` 只对 GET 的失败重试 ⇒ POST 不重复副作用）⭐⭐⭐
     var isGET: Bool { method.caseInsensitiveCompare("GET") == .orderedSame }
     private var retry = 0
+    /// ⭐⭐⭐ 【build931】URL 选项 `requestTimeout`（秒）：单请求限时，未指定时用全局 env.requestTimeout。
+    ///   NovelHub UAA 自动续期是失败驱动：搜索口挂慢线时 nhUaaSign 追加 "requestTimeout":6 ⇒
+    ///   快速失败才有预算跑「重领令牌 + 重试原请求」；不认这个键 ⇒ 慢线挂满 30s ⇒ 整条搜索被掐 ⇒ 续期永远跑不到 ⭐⭐⭐
+    private var requestTimeout: TimeInterval?
     private(set) var useWebView = false
     private var webJs: String?
     private var webViewDelayTime = 0
@@ -166,6 +170,10 @@ final class AnalyzeUrl {
         type = (option["type"] as? String).nilIfEmpty
         charset = (option["charset"] as? String).nilIfEmpty
         retry = (option["retry"] as? NSNumber)?.intValue ?? Int(option["retry"] as? String ?? "") ?? 0
+        // 【build931】requestTimeout：数字或数字字符串（秒），>0 才生效（0/负数/乱填 ⇒ 保持全局限时）
+        let timeoutSeconds = (option["requestTimeout"] as? NSNumber)?.doubleValue
+            ?? Double(option["requestTimeout"] as? String ?? "")
+        if let timeoutSeconds, timeoutSeconds > 0 { requestTimeout = timeoutSeconds }
         if let webView = option["webView"] {
             switch webView {
             case let b as Bool: useWebView = b
@@ -309,7 +317,8 @@ final class AnalyzeUrl {
     }
 
     private func buildRequest() -> HTTPRequest {
-        var request = HTTPRequest(url: requestURL, method: method, headers: headerMap, timeout: session.env.requestTimeout)
+        var request = HTTPRequest(url: requestURL, method: method, headers: headerMap,
+                                  timeout: requestTimeout ?? session.env.requestTimeout)
         if method == "POST" {
             request.url = urlNoQuery
             let contentType = header("Content-Type")
