@@ -816,5 +816,60 @@ console.log('\n── ⑰ 段评白屏·build928：三点定位探针（JS输出
   ok(verdict('', tag(U), tag(U)) === 1, '⑰ ⭐⭐ 探针未跑（缓存命中无标记）⇒ 判①（bump 缓存版本后首读必重抓）');
 }
 
+console.log('\n── ⑱ 段评白屏·build929 真根修：净化规则不剥功能标记里的地址 ──');
+{
+  const processor18 = read('LegadoEngine/Sources/ChaiyueReaderServices/ContentProcessor.swift');
+  const purify = read('LegadoEngine/Sources/ChaiyueReaderServices/PurifyRuleStore.swift');
+  // 真根因实锤：内置 9001「网址广告」(https?://…→"") 作用于整段正文（含 onPress 属性）⇒
+  //   把 onPress 首参剥成空串 ⇒ java.showReadingBrowser('','番茄段评') ⇒ URL nil ⇒ 白屏。柴阅无此内置规则故正常。
+  ok(/rule\(9001, 10, "网址广告",/.test(purify) && /\(https\?:\/\/\|www\\\.\)/.test(purify),
+     '⑱ ⭐⭐⭐ 实锤根因：内置「网址广告」规则匹配 https?:// 地址（替换为空）');
+  ok(/let \(masked, tags\) = Self\.maskFunctionalTags\(text\)/.test(processor18)
+     && /text = Self\.unmaskFunctionalTags\(text, tags: tags\)/.test(processor18),
+     '⑱ ⭐⭐⭐ process：净化替换前遮罩功能标记、替换后还原（规则只作用可见文字）');
+  ok(/for rule in contentRules \{\s*\n\s*text = Self\.replace\(text, rule: rule\)\s*\n\s*\}\s*\n\s*text = Self\.unmaskFunctionalTags/.test(processor18),
+     '⑱ ⭐⭐⭐ 还原紧跟在替换循环之后（中间不插其它处理）');
+  ok(/private static let functionalTagPattern = try! NSRegularExpression\(\s*\n\s*pattern: #"<\(\?:comment\|img\)\\b\[\^>\]\*>"#/.test(processor18),
+     '⑱ ⭐⭐⭐ functionalTagPattern 覆盖 <comment> 与 <img>（段评地址 + 图片地址都护）');
+  ok(/static func maskFunctionalTags\(_ text: String\) -> \(masked: String, tags: \[String\]\)/.test(processor18)
+     && /static func unmaskFunctionalTags\(_ text: String, tags: \[String\]\) -> String/.test(processor18),
+     '⑱ ⭐⭐⭐ mask/unmask 成对（带序号占位符 ⇒ 整行删除也不出错位）');
+  ok(/out \+= "\\u\{FFFC\}\\\(tags\.count\)\\u\{FFFC\}"/.test(processor18),
+     '⑱ ⭐⭐ 占位符=对象替换符+序号（非空白/非控制 ⇒ trimParagraph 不清、网址规则不命中）');
+  const mNoMask = processor18.replace('let (masked, tags) = Self.maskFunctionalTags(text)', 'let (masked, tags) = (text, [] as [String])');
+  ok(!/let \(masked, tags\) = Self\.maskFunctionalTags\(text\)/.test(mNoMask),
+     '⑱ 变异：不遮罩（旧剥地址行为）⇒ 会被那条抓住');
+  const mNoUnmask = processor18.replace('text = Self.unmaskFunctionalTags(text, tags: tags)', '');
+  ok(!/text = Self\.unmaskFunctionalTags\(text, tags: tags\)/.test(mNoUnmask),
+     '⑱ 变异：不还原（标记变占位符 ⇒ 段评/图片全丢）⇒ 会被那条抓住');
+  // ── 行为模拟：照搬 mask/unmask + 内置 9001 规则，验证「护地址 + 仍清可见广告」 ──
+  const F = '\uFFFC';
+  const tagRe = /<(?:comment|img)\b[^>]*>/gi;
+  const mask = (text) => { const tags = []; let out = '', start = 0, m; tagRe.lastIndex = 0;
+    while ((m = tagRe.exec(text))) { out += text.slice(start, m.index) + F + tags.length + F; tags.push(m[0]); start = m.index + m[0].length; }
+    return [out + text.slice(start), tags]; };
+  const unmask = (text, tags) => !tags.length ? text : text.replace(new RegExp(F + '(\\d+)' + F, 'g'), (_, i) => (+i >= 0 && +i < tags.length) ? tags[+i] : '');
+  const rule9001 = /(https?:\/\/|www\.)[^\s，。！？"'（）()]+/gi;
+  const U = 'https://v5.langge.uk/fanqie_comment?book_id=XXX&item_id=YYY&source=番茄';
+  const line = `　　随即往林澈住处而去。<comment count="14" onPress="java.showReadingBrowser('${U}','番茄段评')">`;
+  ok(/showReadingBrowser\('',/.test(line.replace(rule9001, '')),
+     '⑱ ⭐⭐⭐ 旧行为实证：不遮罩 ⇒ 9001 把 onPress 首参剥成空串（927 症状复现）');
+  const [masked, tags] = mask(line);
+  const fixed = unmask(masked.replace(rule9001, ''), tags);
+  ok(fixed.includes(U) && /showReadingBrowser\('https:\/\/v5\.langge\.uk/.test(fixed),
+     '⑱ ⭐⭐⭐ 修后：遮罩⇒替换⇒还原 ⇒ onPress 地址原样保留（段评可加载）');
+  const adLine = `　　正文请访问 https://ad-spam.example.com 获取。<comment count="3" onPress="java.showReadingBrowser('${U}','x')">`;
+  const [m2, t2] = mask(adLine);
+  const f2 = unmask(m2.replace(rule9001, ''), t2);
+  ok(!f2.includes('ad-spam.example.com') && f2.includes(U),
+     '⑱ ⭐⭐⭐ 可见文字里的广告网址仍被清掉，但功能标记里的评论地址保留（净化能力不废）');
+  // 图片地址也护：https 插图 src 不被 9001 剥空
+  const imgLine = `　　看图。<img src="https://img.example.com/a.png">`;
+  const [m3, t3] = mask(imgLine);
+  const f3 = unmask(m3.replace(rule9001, ''), t3);
+  ok(f3.includes('https://img.example.com/a.png'),
+     '⑱ ⭐⭐ https 插图 src 也被保护（不再裂图）');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

@@ -58,10 +58,16 @@ public struct ContentProcessor: Sendable {
         if useReplace {
             let contentRules = applicableRules(book: book).filter(\.scopeContent)
             if !contentRules.isEmpty {
-                text = text.components(separatedBy: "\n").map(Self.trimParagraph).joined(separator: "\n")
+                // ⭐⭐⭐ 【build929 根修】净化规则只作用于可见文字：先把 <comment>/<img> 功能标记遮罩起来，
+                //   替换完再还原 ⇒ 内置「网址广告」等规则不会剥掉 onPress 里的评论页地址 / src 里的图片地址。
+                //   段评白屏真根因：builtin 9001「网址广告」(https?://…→"") 把 onPress 首参剥成空串
+                //   ⇒ java.showReadingBrowser('','番茄段评') ⇒ URL nil ⇒ 历代静默白屏（柴阅无此内置规则故正常）⭐⭐⭐
+                let (masked, tags) = Self.maskFunctionalTags(text)
+                text = masked.components(separatedBy: "\n").map(Self.trimParagraph).joined(separator: "\n")
                 for rule in contentRules {
                     text = Self.replace(text, rule: rule)
                 }
+                text = Self.unmaskFunctionalTags(text, tags: tags)
             }
         }
         var result = ProcessedContent()
@@ -160,6 +166,47 @@ public struct ContentProcessor: Sendable {
             return regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: rule.replacement)
         }
         return text.replacingOccurrences(of: rule.pattern, with: rule.replacement)
+    }
+
+    /// ⭐⭐⭐ 【build929 根修】功能标记（段评 <comment> / 图片 <img>）：净化替换时必须原样保留，
+    ///   否则内置「网址广告」会把 onPress/src 里的地址剥成空串 ⇒ 段评白屏、图片裂图 ⭐⭐⭐
+    private static let functionalTagPattern = try! NSRegularExpression(
+        pattern: #"<(?:comment|img)\b[^>]*>"#, options: .caseInsensitive)
+
+    /// 把功能标记换成带序号的占位符（\u{FFFC}序号\u{FFFC}），返回遮罩文本与原标记数组。
+    ///   占位符用对象替换符（非空白/非控制字符）⇒ 不会被 trimParagraph 清掉，也不会被网址/杂线规则命中
+    static func maskFunctionalTags(_ text: String) -> (masked: String, tags: [String]) {
+        let ns = text as NSString
+        let matches = functionalTagPattern.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return (text, []) }
+        var tags: [String] = []
+        var out = ""
+        var start = 0
+        for m in matches {
+            out += ns.substring(with: NSRange(location: start, length: m.range.location - start))
+            out += "\u{FFFC}\(tags.count)\u{FFFC}"
+            tags.append(ns.substring(with: m.range))
+            start = NSMaxRange(m.range)
+        }
+        out += ns.substring(from: start)
+        return (out, tags)
+    }
+
+    /// 按序号把占位符还原成原标记（被净化规则整行删掉的占位符 ⇒ 对应标记一并丢弃，不会错位）
+    static func unmaskFunctionalTags(_ text: String, tags: [String]) -> String {
+        guard !tags.isEmpty else { return text }
+        let ns = text as NSString
+        guard let re = try? NSRegularExpression(pattern: "\u{FFFC}(\\d+)\u{FFFC}") else { return text }
+        var out = ""
+        var start = 0
+        for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            out += ns.substring(with: NSRange(location: start, length: m.range.location - start))
+            let idx = Int(ns.substring(with: m.range(at: 1))) ?? -1
+            if idx >= 0, idx < tags.count { out += tags[idx] }
+            start = NSMaxRange(m.range)
+        }
+        out += ns.substring(from: start)
+        return out
     }
 }
 
