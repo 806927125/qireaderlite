@@ -197,6 +197,27 @@ console.log('\n=== ⑤ 变异对照（正则件：改坏 ⇒ 必须红）===');
   ok(!/keys\.count > 16/.test(m), '变异⑤：删上限 ⇒ 会被 ④ 抓住');
 }
 
+console.log('\n=== ⑤b 死锁环：写盘绝不许在 varsLock 临界区里（build941 崩溃日志实锤）===');
+// 崩溃日志（2026-12-20 15:14 · build941 · 0x8BADF00D）：
+//   主线程：SwiftUI 渲染 filterBar（持 AG 锁）→ FilterDTO.currentValue → vars() → migrate → 等 varsLock
+//   工作线程：JSSource.put → writeSlot → setSourceVarItem（持 varsLock）→ UserDefaults.set
+//            → 同步 didChange 通知 → SwiftUI UserDefaultObserver → 等 AG 锁 ⇒ 互相等 ⇒ 冻死
+{
+  const f0 = vars.indexOf('static func setSourceVarItem');
+  const b = braceBlock(vars, f0);
+  ok(f0 >= 0 && !/varsLock\.lock\(\)/.test(b),
+     '⭐⭐⭐ setSourceVarItem 不持 varsLock 写盘（单键写原子 ⇒ 锁是旧整份读改写的遗留）');
+  for (const h of ['noteKeyWritten', 'allDefaultsKeys', 'invalidateKeyCache', 'resetMigrationGuard']) {
+    const i0 = vars.indexOf(`static func ${h}`);
+    const hb = braceBlock(vars, i0);
+    ok(!/UserDefaults\.standard\.(set|removeObject)\(/.test(hb),
+       `⭐ ${h} 临界区无写盘（持锁写盘会同步触发 SwiftUI observer ⇒ 死锁环）`);
+  }
+  const m = b.replace('setItemValue(value, name: name, for: sourceUrl)',
+                      'varsLock.lock()\n        defer { varsLock.unlock() }\n        setItemValue(value, name: name, for: sourceUrl)');
+  ok(/varsLock\.lock\(\)/.test(m), '变异⑥：恢复锁包写盘（build941 旧行为）⇒ 会被 ⑤b 抓住');
+}
+
 // ────────────────────────────────────────────────────────────
 console.log('\n=== ⑥ 行为真跑（swiftc：真 SourceVariables + 真 SourceStateMerge + 真 StationVarForm）===');
 const candidates = [process.env.HG_SWIFTC, '/tmp/swift/usr/bin/swiftc', 'swiftc'].filter(Boolean);
@@ -371,6 +392,116 @@ exit(fail == 0 ? 0 : 1)
       const mr = spawnSync(path.join(tmp, 'mb'), [], { encoding: 'utf8', env: runEnv(), timeout: 120000 });
       ok(mr.status !== 0 && /SWIFT_FAIL/.test(mr.stdout || ''),
          '⭐⭐⭐ 编译变异 B：note 空操作 ⇒ 「新键立即可见」被抓住（门禁可证伪）');
+    }
+
+    // ── 场景 C：死锁环真复现（真 SourceVariables + UserDefaults 替身模拟 Apple 同步通知链）──
+    //   Linux Foundation 不发 didChangeNotification ⇒ 用同名遮蔽的 UserDefaults 替身：
+    //   写盘后**同步**调 onWrite（= Apple 的 didChange → SwiftUI UserDefaultObserver → AG 锁）
+    const stubs2 = `import Foundation
+
+func engineLog(_ message: String) {}
+
+/// ⭐ UserDefaults 替身（同名遮蔽 Foundation）：写盘同步回调 onWrite ⇒ 忠实模拟 Apple 通知链
+final class UserDefaults: @unchecked Sendable {
+    static let standard = UserDefaults()
+    private var storage: [String: Any] = [:]
+    private let lock = NSRecursiveLock()
+    var onWrite: (() -> Void)?
+    func set(_ value: Any?, forKey key: String) {
+        lock.lock(); storage[key] = value; lock.unlock()
+        onWrite?()
+    }
+    func removeObject(forKey key: String) {
+        lock.lock(); storage.removeValue(forKey: key); lock.unlock()
+        onWrite?()
+    }
+    func string(forKey key: String) -> String? { lock.lock(); defer { lock.unlock() }; return storage[key] as? String }
+    func bool(forKey key: String) -> Bool { lock.lock(); defer { lock.unlock() }; return storage[key] as? Bool ?? false }
+    func object(forKey key: String) -> Any? { lock.lock(); defer { lock.unlock() }; return storage[key] }
+    func dictionaryRepresentation() -> [String: Any] { lock.lock(); defer { lock.unlock() }; return storage }
+}
+`;
+    const main2 = `import Foundation
+
+var pass = 0, fail = 0
+func ok(_ c: Bool, _ m: String) {
+    if c { pass += 1; print("  ✓ \\(m)") } else { fail += 1; print("  ✗ \\(m)") }
+}
+
+let url = "https://deadlock.example"
+let agLock = NSRecursiveLock()   // 模拟 AttributeGraph 更新锁（递归 ⇒ 同线程重入不自锁）
+let aHeld = DispatchSemaphore(value: 0)
+let bInWrite = DispatchSemaphore(value: 0)
+let aDone = DispatchSemaphore(value: 0)
+let bDone = DispatchSemaphore(value: 0)
+
+// Apple 链路：UserDefaults.set 同步发 didChange ⇒ SwiftUI observer 抢 AG 锁
+UserDefaults.standard.onWrite = {
+    bInWrite.signal()
+    agLock.lock(); agLock.unlock()
+}
+
+// 线程 A = 主线程渲染：持 AG 锁 ⇒ filterBar ⇒ currentValue ⇒ varsMap（要 varsLock）
+Thread.detachNewThread {
+    agLock.lock()
+    aHeld.signal()
+    _ = bInWrite.wait(timeout: .now() + 3)   // 等 B 进入写盘回调（环已搭好）
+    _ = SourceVariables.varsMap(for: url)
+    agLock.unlock()
+    aDone.signal()
+}
+// 线程 B = 引擎工作线程：站方 source.put ⇒ writeSlot ⇒ setSourceVarItem
+Thread.detachNewThread {
+    _ = aHeld.wait(timeout: .now() + 3)
+    SourceVariables.setSourceVarItem("nhBxPage", "3", for: url)
+    bDone.signal()
+}
+
+let ra = aDone.wait(timeout: .now() + 4)
+let rb = bDone.wait(timeout: .now() + 4)
+ok(ra == .success && rb == .success,
+   "⭐⭐⭐ 主线程渲染读 vars × 引擎写 vars 无死锁（4s 内完成；旧锁包写盘 ⇒ 永久互等）")
+if ra != .success || rb != .success {
+    print("SWIFT_FAIL deadlock")
+    exit(1)
+}
+print(fail == 0 ? "SWIFT_OK \\(pass)" : "SWIFT_FAIL \\(fail)")
+exit(fail == 0 ? 0 : 1)
+`;
+    // 多文件编译 ⇒ 顶层代码只能住在 main.swift（场景 C 独立子目录）
+    const cdir = path.join(tmp, 'c'); fs.mkdirSync(cdir);
+    fs.writeFileSync(path.join(cdir, 'stubs2.swift'), stubs2);
+    fs.writeFileSync(path.join(cdir, 'main.swift'), main2);
+    const bc = spawnSync(swiftc, [path.join(cdir, 'stubs2.swift'),
+                                  path.join(root, 'QiReaderLite/Core/SourceVariables.swift'),
+                                  ...realFiles.slice(2, 4), path.join(cdir, 'main.swift'),
+                                  '-o', path.join(cdir, 'run')],
+                         { encoding: 'utf8', env, timeout: 300000 });
+    ok(bc.status === 0, 'swiftc 真编译（死锁环复现：真 SourceVariables + 同步通知替身）',
+       (bc.stderr || '').split('\n').slice(0, 4).join(' | '));
+    if (bc.status === 0) {
+      const rc2 = spawnSync(path.join(cdir, 'run'), [], { encoding: 'utf8', env: runEnv(), timeout: 30000 });
+      process.stdout.write(rc2.stdout || '');
+      ok(rc2.status === 0 && /SWIFT_OK/.test(rc2.stdout || ''),
+         '⭐⭐⭐ 死锁环行为真跑：渲染读 × 引擎写并发无死锁');
+
+      // ── 编译变异 C：恢复「varsLock 包住写盘」（build941 旧行为）⇒ 必须死锁超时红 ──
+      const mutC = varsRaw.replace('        setItemValue(value, name: name, for: sourceUrl)\n    }',
+                                   '        varsLock.lock()\n        defer { varsLock.unlock() }\n        setItemValue(value, name: name, for: sourceUrl)\n    }');
+      ok(mutC !== varsRaw, '变异 C 源生成成功（恢复锁包写盘）');
+      const mcPath = path.join(tmp, 'MutatedC.swift');
+      fs.writeFileSync(mcPath, mutC);
+      const mc = spawnSync(swiftc, [path.join(cdir, 'stubs2.swift'), mcPath,
+                                    ...realFiles.slice(2, 4), path.join(cdir, 'main.swift'),
+                                    '-o', path.join(cdir, 'mrun')],
+                           { encoding: 'utf8', env, timeout: 300000 });
+      ok(mc.status === 0, '变异 C 编译通过（旧写法语法合法）',
+         (mc.stderr || '').split('\n').slice(0, 3).join(' | '));
+      if (mc.status === 0) {
+        const mr = spawnSync(path.join(cdir, 'mrun'), [], { encoding: 'utf8', env: runEnv(), timeout: 30000 });
+        ok(mr.status !== 0 && /SWIFT_FAIL/.test(mr.stdout || ''),
+           '⭐⭐⭐ 编译变异 C：锁包写盘 ⇒ 死锁超时被抓住（门禁可证伪）');
+      }
     }
   }
   fs.rmSync(tmp, { recursive: true, force: true });

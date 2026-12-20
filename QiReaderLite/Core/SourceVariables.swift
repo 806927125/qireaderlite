@@ -647,11 +647,13 @@ enum SourceVariables {
     /// ⭐⭐⭐ **写书源变量 map 的单项**（保留其它项 ⇒ 不许整体覆盖）⭐⭐⭐
     static func setSourceVarItem(_ name: String, _ value: String, for sourceUrl: String) {
         guard !sourceUrl.isEmpty, !name.isEmpty else { return }
-        // ⭐⭐⭐⭐⭐ **直接写【这一项】**（2026-12-03）⭐⭐⭐⭐⭐
-        //   ⇒ **不再「读整份 map ⇒ 改一项 ⇒ 整份写回」** ⇒ 并发写互相覆盖的问题**从根上消失**⭐⭐⭐⭐⭐
-        //   ⇒ 以前：两个并发写会互相把对方的项盖掉 ⇒ 令牌「有时候有、有时候没了」⭐⭐⭐
-        varsLock.lock()
-        defer { varsLock.unlock() }
+        // ⭐⭐⭐⭐⭐ **直接写【这一项】**（2026-12-03）⇒ 单键写天然原子 ⇒ **不需要锁** ⭐⭐⭐⭐⭐
+        // ⚠️⚠️⚠️ **绝不许在这里拿 varsLock 包住写盘**（2026-12-20 build941 真机崩溃日志实锤的死锁环）：
+        //   工作线程持 varsLock ⇒ UserDefaults.set **同步**发 didChange 通知
+        //   ⇒ SwiftUI UserDefaultObserver 要拿 AttributeGraph 锁（主线程渲染正持有）；
+        //   而主线程渲染 filterBar ⇒ FilterDTO.currentValue ⇒ vars() ⇒ migrate 要拿 varsLock
+        //   ⇒ **互相等 ⇒ 永久冻死 ⇒ watchdog 0x8BADF00D**（application CPU 0% ⇒ 纯等待）⭐⭐⭐
+        //   ⇒ 正解：写盘不在任何 varsLock 临界区里（noteKeyWritten 只在写完后短暂拿锁）⭐
         setItemValue(value, name: name, for: sourceUrl)
     }
 
