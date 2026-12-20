@@ -18,7 +18,7 @@ import QuartzCore
 
 enum MotionBackendCoreAnimation {
     /// 一次性提交：插值交 render server，主线程不再逐帧参与。
-    static func commit(kind: MotionKind, animations: () -> Void) {
+    static func commit(kind: MotionKind, animations: @escaping () -> Void) {
         // G6：未登记 kind 一律拒绝（调用方走 SwiftUI 后端）
         guard MotionPolicy.caRegisteredKinds.contains(kind) else { return }
         // I4①：隔一帧再提交（同一布局事务里提交会被吞）
