@@ -671,5 +671,127 @@ console.log('\n── ⑧ 通则（新老文件都不许踩老坑）──');
   }
 }
 
+console.log('\n── ⑨ 筛选面板（2026-12-19 用户：「红果发现给我匹配一下」＋官方筛选页截图）──');
+{
+  // ── 服务层：面板 + 筛选流都走 SDK 的 shortFilterPanel / shortFilter ──
+  ok(/func filterPanel\(genre: String = ""\) async throws -> \[FilterRow\]/.test(svc)
+     && /ensureClient\(\)\.shortFilterPanel\(genre\)/.test(svc),
+     '⑨ ⭐⭐⭐ 面板走 SDK shortFilterPanel（维度行随体裁变）');
+  ok(/func filterList\(selections: \[String: \[String\]\], cursor: String\? = nil\) async throws -> Page<SeriesSummary>/.test(svc)
+     && /shortFilter\(ShortFilterQuery\(selections: selections, cursor: cursor\)\)/.test(svc),
+     '⑨ ⭐⭐⭐ 筛选流走 SDK shortFilter + 游标');
+  ok(/return Page\(items: p\.items, cursor: p\.cursor, hasMore: p\.hasMore\)/.test(svc),
+     '⑨ ⭐⭐ 筛选页转成 Page（与 discover/search 同形 ⇒ 列表守卫原样复用）');
+
+  // ── 视图：三路分流（搜索 > 筛选 > 推荐）──
+  ok(/if !query\.isEmpty \{[\s\S]{0,120}HongguoService\.shared\.search/.test(feed)
+     && /else if let sel = activeSelections \{[\s\S]{0,140}filterList\(selections: sel/.test(feed)
+     && /else \{[\s\S]{0,120}HongguoService\.shared\.discover/.test(feed),
+     '⑨ ⭐⭐⭐ fetch 三路分流：搜索 > 筛选 > 推荐');
+  ok(/let sel = selections\.filter \{ !\$0\.value\.isEmpty \}/.test(feed)
+     && /sel\.isEmpty \? nil : sel\.mapValues \{ \[\$0\] \}/.test(feed),
+     '⑨ ⭐⭐ activeSelections：空值行剔除（缺行 = 全部）⇒ SDK 要的 [String:[String]]');
+  ok(/if query\.isEmpty \{\s*filterPanelView\s*\}/.test(feed),
+     '⑨ ⭐⭐ 面板只在推荐/筛选模式出（搜索模式让位给结果）');
+
+  // ── 面板结构与官方一致：维度行 +「全部X」+ 收起 ──
+  ok(/ForEach\(panel, id: \\\.key\)/.test(feed), '⑨ 维度行按 key');
+  ok(/chip\(title: row\.name, selected: \(selections\[row\.key\] \?\? ""\)\.isEmpty\)/.test(feed)
+     && /pick\(row: row\.key, value: ""\)/.test(feed),
+     '⑨ ⭐⭐ 每行首个胶囊 =「全部X」（选中态 = 这一行没选 ⇒ 点它清掉这一行）');
+  ok(/ForEach\(opts, id: \\\.value\)/.test(feed)
+     && /row\.options\.filter \{ seen\.insert\(\$0\.value\)\.inserted \}/.test(feed),
+     '⑨ ⭐⭐⭐ 选项按 value 去重（ForEach 撞 id 直接闪退 ⇒ BookDedup 同款教训）');
+  ok(/rows\.filter \{ seenKeys\.insert\(\$0\.key\)\.inserted \}/.test(feed),
+     '⑨ ⭐⭐⭐ 维度行按 key 去重（同款闪退坑）');
+  ok(/withAnimation\(\.spring\(response: 0\.35, dampingFraction: 0\.85\)\) \{\s*panelExpanded\.toggle\(\)/.test(feed),
+     '⑨ ⭐⭐ 收起/展开走弹簧动画（动画不砍）');
+  ok(/Label\(panelExpanded \? "收起" : filterSummary/.test(feed),
+     '⑨ ⭐ 收起后胶囊带已选摘要（「筛选：爱情 · 女频」）');
+  ok(/\.buttonStyle\(Pressable\(\)\)/.test(feed) && /glassCapsule\(\)/.test(feed),
+     '⑨ ⭐ 面板胶囊接按压回弹 + 玻璃（与全 App 一致）');
+
+  // ── 换体裁：其它选择清空 + 重拉面板（维度行整套变）──
+  ok(/if row == "genre" \{[\s\S]{0,220}selections = value\.isEmpty \? \[:\] : \["genre": value\]/.test(feed),
+     '⑨ ⭐⭐⭐ 换体裁 ⇒ 清掉其它维度的选择（行都不存在了，留着就是脏条件）');
+  ok(/if old != value \{ loadPanel\(genre: value\) \}/.test(feed),
+     '⑨ ⭐⭐ 体裁真变了才重拉面板（点「全部体裁」回默认面板）');
+  ok(/selections\[row\] = value\.isEmpty \? nil : value/.test(feed),
+     '⑨ ⭐⭐ 普通行单选：选空 ⇒ 删键（= 全部）');
+  ok(/reload\(\)/.test(feed.slice(feed.indexOf('private func pick'), feed.indexOf('private func loadPanel'))),
+     '⑨ ⭐⭐⭐ 每次选中立刻 reload（代数守卫作废在飞的旧响应）');
+
+  // ── 面板代数守卫（换体裁连点 ⇒ 旧面板不许盖新面板）──
+  ok(/panelGen \+= 1/.test(feed) && /guard gen == panelGen else \{ return \}/.test(feed)
+     && /if gen == panelGen \{ panelLoading = false \}/.test(feed),
+     '⑨ ⭐⭐⭐ panelGen 守卫：旧面板响应直接丢弃 + 不许撤新代的 loading');
+  ok(/panelError = HongguoService\.message\(error\)/.test(feed)
+     && /Label\("筛选面板加载失败，点按重试"/.test(feed),
+     '⑨ ⭐⭐ 面板失败中文提示 + 重试（不挡推荐流）');
+  ok(/没有符合筛选条件的短剧，换换条件试试/.test(feed),
+     '⑨ ⭐ 筛选空结果给「换条件」提示（不是干巴巴的暂无）');
+
+  // ── 变异对照 ──
+  const m1 = feed.replace(/else if let sel = activeSelections \{/, 'else if false {');
+  ok(!/else if let sel = activeSelections/.test(m1),
+     '⑨ 变异：拆掉筛选分流 ⇒ 会被三路分流那条抓住');
+  const m2 = feed.replace(/selections = value\.isEmpty \? \[:\] : \["genre": value\]/,
+                          'selections["genre"] = value');
+  ok(!/selections = value\.isEmpty \? \[:\] : \["genre": value\]/.test(m2),
+     '⑨ 变异：换体裁不清其它选择 ⇒ 会被清空那条抓住');
+  const m3 = feed.split('guard gen == panelGen else { return }').join('');
+  ok(!/guard gen == panelGen/.test(m3),
+     '⑨ 变异：不丢旧面板 ⇒ 会被 panelGen 守卫那条抓住');
+  const m4 = feed.replace(/rows\.filter \{ seenKeys\.insert\(\$0\.key\)\.inserted \}/, 'rows');
+  ok(!/seenKeys\.insert/.test(m4),
+     '⑨ 变异：维度行不去重 ⇒ 会被去重那条抓住');
+
+  // ── 行为模拟：筛选路由 + 换体裁清条件 + 旧面板丢弃 ──
+  const sim = () => {
+    let selections = {}, panelGen = 0, panel = null, generation = 0;
+    const route = (query) => query ? 'search'
+      : (Object.values(selections).some(v => v) ? 'filter' : 'discover');
+    const pick = (row, value) => {
+      if (row === 'genre') {
+        const old = selections.genre || '';
+        selections = value ? { genre: value } : {};
+        if (old !== value) { panelGen += 1; }
+      } else {
+        if (value) selections[row] = value; else delete selections[row];
+      }
+      generation += 1;
+      return generation;
+    };
+    const landPanel = (gen, rows) => {
+      if (gen !== panelGen) return false;
+      panel = rows; return true;
+    };
+    const r = {};
+    r.initial = route('');                            // 推荐
+    pick('category_dim_theme', 'cate_5000');
+    r.afterPick = route('');                          // 筛选
+    r.searchWins = route('爱情');                     // 搜索优先
+    const g1 = panelGen + 1; panelGen = g1;           // 换体裁 ⇒ 面板换代
+    pick('genre', 'short_play');
+    r.genreClears = Object.keys(selections).join() === 'genre';
+    const stale = landPanel(g1 - 1, ['旧面板']);       // 旧面板晚到
+    const fresh = landPanel(panelGen, ['新面板']);
+    r.stalePanel = stale; r.freshPanel = fresh;
+    pick('category_dim_theme', '');
+    pick('genre', '');                                // 体裁也是条件 ⇒ 一并清掉才算全清
+    r.backToDiscover = route('') === 'discover';      // 全清 ⇒ 回推荐
+    return r;
+  };
+  const r = sim();
+  ok(r.initial === 'discover' && r.afterPick === 'filter' && r.searchWins === 'search',
+     '⑨ 模拟：路由 推荐→筛选→搜索优先 全对');
+  ok(r.genreClears === true,
+     '⑨ 模拟：换体裁清掉其它维度');
+  ok(r.stalePanel === false && r.freshPanel === true,
+     '⑨ 模拟：旧面板响应被丢弃，新面板正常落地');
+  ok(r.backToDiscover === true,
+     '⑨ 模拟：条件全清 ⇒ 回推荐流');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

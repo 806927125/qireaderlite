@@ -36,6 +36,19 @@ final class HongguoService {
         try await ensureClient().search(query, options: SearchOptions(cursor: cursor, tab: "剧集"))
     }
 
+    /// ⭐⭐⭐ **筛选面板**（官方「筛选」页的维度行：体裁/主题/设定/背景/推荐/受众/时间）⭐⭐⭐
+    ///   genre 空 = 全部体裁；选了体裁 ⇒ 维度行随体裁变（SDK shortFilterPanel）
+    func filterPanel(genre: String = "") async throws -> [FilterRow] {
+        try await ensureClient().shortFilterPanel(genre)
+    }
+
+    /// ⭐⭐⭐ **按筛选条件列短剧**（selections：行 key → 选中值；cursor 续页）⭐⭐⭐
+    ///   返回形状与 discover/search 一致（Page）⇒ 列表页的去重/游标/代数守卫原样复用
+    func filterList(selections: [String: [String]], cursor: String? = nil) async throws -> Page<SeriesSummary> {
+        let p = try await ensureClient().shortFilter(ShortFilterQuery(selections: selections, cursor: cursor))
+        return Page(items: p.items, cursor: p.cursor, hasMore: p.hasMore)
+    }
+
     /// 一部剧的详情
     func series(_ id: String) async throws -> Series {
         try await ensureClient().getSeries(id)
