@@ -32,6 +32,9 @@ enum MotionEngine {
         var enabledKinds: Set<MotionKind> = Set(MotionKind.allCases)
         /// CA 后端启用的 kind（2A：三个低频大块；任一实测不达标 ⇒ 单独摘掉回退 SwiftUI）
         var caEnabled: Set<MotionKind> = [.blockEnter, .tabBump, .shimmer]
+        /// 2B：cardEnter 的 transformOnly 变体（掉帧时去 opacity 保位移/缩放）。
+        /// 关掉 ⇒ 任何档位都走 full 旧路径（独立回退开关）
+        var cardTransformOnly = true
     }
 
     static var flags = Flags()

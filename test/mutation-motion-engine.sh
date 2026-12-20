@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# ⭐⭐⭐ 变异测试：MotionEngine 动画引擎门禁（2026-12-20 动画引擎 1B/2A）⭐⭐⭐
-#   十一个变异 = 十一种「把引擎改回去/改坏」：
+# ⭐⭐⭐ 变异测试：MotionEngine 动画引擎门禁（2026-12-20 动画引擎 1B/2A/2B）⭐⭐⭐
+#   十三个变异 = 十三种「把引擎改回去/改坏」：
 #     A 删 CardAppear 的引擎调用 / B 删隔一帧 / C 改 cardAppear 签名
 #     D 往 ExploreView 塞 withAnimation / E 阈值改 0（恒定降档）
 #     F 给引擎加 .blur / G 删一条 Trace 打点 / H 把 cardEnter 塞进 CA 登记表
 #     I 改坏 reduceMotion ⇒ instant 规则 / J 摘 BlockAppear 的 CA 分支（2A）
-#     K 让未登记 kind 碰 CA（2A）
+#     K 让未登记 kind 碰 CA（2A）/ L 写死 transformOnly=false（2B）
+#     M transformOnly 分支挂回 opacity（2B）
 #   每个变异后门禁**必须红**；复原后必须绿。
 # ⚠️ 会真的改源码 ⇒ 跑之前必须 commit（run-all-gates 有脏树守卫）
 set -uo pipefail
@@ -153,6 +154,32 @@ print('     (未登记的 cardEnter 碰了 CA ⇒ G6 防半成品 ⇒ 必须红)
 PY
 echo '▶ 变异 K：让未登记 kind（cardEnter）碰 CA'
 run_mutation '变异 K' 'G6 未登记不碰 CA' $TMP/k.py
+
+cat > $TMP/l.py <<'PY'
+p='QiReaderLite/App/Motion.swift'
+s=open(p,encoding='utf-8').read()
+old='transformOnly = decision.tier == .transformOnly && MotionEngine.flags.cardTransformOnly'
+assert old in s, 'anchor l'
+open(p,'w',encoding='utf-8').write(s.replace(old,'transformOnly = false',1))
+print('     (transformOnly 判定被写死 false ⇒ 2B 实时判定 ⇒ 必须红)')
+PY
+echo '▶ 变异 L：写死 transformOnly = false'
+run_mutation '变异 L' '2B 实时判定' $TMP/l.py
+
+cat > $TMP/m.py <<'PY'
+p='QiReaderLite/App/Motion.swift'
+s=open(p,encoding='utf-8').read()
+old='''            triggers(content
+                .offset(y: shown ? 0 : rise)'''
+assert old in s, 'anchor m'
+new='''            triggers(content
+                .opacity(shown ? 1 : 0)
+                .offset(y: shown ? 0 : rise)'''
+open(p,'w',encoding='utf-8').write(s.replace(old,new,1))
+print('     (transformOnly 分支又挂回 opacity ⇒ 离屏合成组回来了 ⇒ 必须红)')
+PY
+echo '▶ 变异 M：transformOnly 分支挂回 opacity'
+run_mutation '变异 M' '2B 去 opacity' $TMP/m.py
 
 echo '▶ 复原后必须恢复绿'
 restore

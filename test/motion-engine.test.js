@@ -219,6 +219,27 @@ console.log('\n── G6 CA 只在登记 kind 启用；2A 三 kind 接线；隔�
   ok(!iconWin2.includes('coreAnimation'), 'G6 iconBounce（未登记）不碰 CA');
 }
 
+console.log('\n── 2B cardEnter transform-only 变体（掉帧才降；full 逐字不变；I1 不砍动画）──');
+{
+  ok(/var cardTransformOnly = true/.test(engine), '2B 独立开关 cardTransformOnly 默认开');
+  const cardBlk2 = braceBlock(motionCode, 'private struct CardAppear');
+  ok(cardBlk2.includes('transformOnly = decision.tier == .transformOnly && MotionEngine.flags.cardTransformOnly'),
+     '2B 每次 play 实时判定 + 独立开关串联');
+  // transformOnly 分支：无 opacity、位移/缩放照播（I1：不是「不播」）
+  const toBranch = (cardBlk2.split('if transformOnly {')[1] || '').split('} else {')[0] || '';
+  ok(toBranch.length > 0 && !/\.opacity\(/.test(toBranch),
+     '2B transformOnly 分支不挂 opacity（少一层离屏合成组）');
+  ok(toBranch.includes('.offset(y: shown ? 0 : rise)') && toBranch.includes('.scaleEffect(shown ? 1 : startScale)'),
+     '2B/I1 transformOnly 分支位移/缩放照播（每张卡都有入场，不是砍动画）');
+  const fullBranch = (cardBlk2.split('} else {')[1] || '');
+  ok(fullBranch.includes('.opacity(shown ? 1 : 0)') && fullBranch.includes('.offset(y: shown ? 0 : rise)')
+     && fullBranch.includes('.scaleEffect(shown ? 1 : startScale)'),
+     '2B full 分支三件套逐字不变');
+  // 两条触发通道两个档位共用（不许 transformOnly 绕开真进屏触发）
+  ok((cardBlk2.match(/triggers\(content/g) || []).length === 2,
+     '2B 两个档位走同一 triggers（onScrollVisibilityChange/onAppear 不丢）');
+}
+
 console.log('\n── G7 纯逻辑层沙盒 swiftc 真编真跑（DEBUG + Release）──');
 {
   for (const [name, src] of [['MotionPolicy.swift', policy], ['MotionTrace.swift', trace]]) {

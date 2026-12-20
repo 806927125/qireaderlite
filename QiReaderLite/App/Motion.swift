@@ -73,12 +73,27 @@ private struct CardAppear: ViewModifier {
     let immediate: Bool
     @State private var shown = false
     @State private var born = Date()
+    /// ⭐⭐⭐ 2B：探针实测掉帧 ⇒ transformOnly 档（去 opacity 少一层离屏合成组；
+    ///   位移/缩放照播 —— I1：不是砍动画）；full 档逐字不变
+    @State private var transformOnly = false
 
     func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : rise)
-            .scaleEffect(shown ? 1 : startScale)
+        if transformOnly {
+            // transformOnly：不挂 opacity ⇒ 淡入没了，但上浮 + 放大照播（每张卡都有入场）
+            triggers(content
+                .offset(y: shown ? 0 : rise)
+                .scaleEffect(shown ? 1 : startScale))
+        } else {
+            triggers(content
+                .opacity(shown ? 1 : 0)
+                .offset(y: shown ? 0 : rise)
+                .scaleEffect(shown ? 1 : startScale))
+        }
+    }
+
+    /// 两条触发通道（滚动容器真进屏 / 非滚动容器 onAppear）——两个档位共用
+    private func triggers<V: View>(_ v: V) -> some View {
+        v
             .onScrollVisibilityChange(threshold: 0.2) { visible in
                 guard visible, !immediate else { return }
                 play()
@@ -97,6 +112,8 @@ private struct CardAppear: ViewModifier {
         // ⭐⭐⭐ MotionEngine 统一决策（build944）：默认输入 ⇒ full ⇒ 曲线/时序与旧版逐字一致；
         //   instant（无障碍 / 极端掉帧+发热）⇒ 直接就位（引擎里必打日志）⭐⭐⭐
         let decision = MotionEngine.play(kind: .cardEnter, animation: anim)
+        // 2B：每次 play 实时判定；独立开关关掉 ⇒ 永远走 full 旧路径
+        transformOnly = decision.tier == .transformOnly && MotionEngine.flags.cardTransformOnly
         // ⚠️ 必须隔一帧再动：滚动布局同一事务里 withAnimation 会被吞（同 BlockAppear/tabBump）⭐⭐⭐
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
             guard !shown else { return }
