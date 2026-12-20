@@ -87,8 +87,11 @@ console.log('\n── ③ loadKinds：保住上次选中 + 不重复拉书 ─�
 
 console.log('\n── ④ 分类失败不抹书 + busy 双旗 ──');
 {
-  ok(/catch \{\s*\n\s*kinds = \[\]\s*\n\s*\/\/[^\n]*\n\s*if books\.isEmpty, !booksLoading \{\s*\n\s*statusText = error\.localizedDescription\s*\n\s*books = \[\]/.test(loadFn),
-     '④ ⭐⭐⭐ catch 守卫：书已出/在拉 ⇒ 不抹书不盖错误（空列表才显示错误）');
+  ok(/catch \{\s*\n\s*(?:\/\/[^\n]*\n\s*)?if !\(error is ExploreTimeout\) \{ kinds = \[\] \}\s*\n\s*\/\/[^\n]*\n\s*if books\.isEmpty, !booksLoading \{\s*\n\s*statusText = error\.localizedDescription\s*\n\s*books = \[\]/.test(loadFn),
+     '④ ⭐⭐⭐ catch 守卫：书已出/在拉 ⇒ 不抹书不盖错误（空列表才显示错误；build942：超时不抹分类缓存 UI）');
+  const mTimeoutWipe = loadFn.replace('if !(error is ExploreTimeout) { kinds = [] }', 'kinds = []');
+  ok(mTimeoutWipe !== loadFn && !/if !\(error is ExploreTimeout\) \{ kinds = \[\] \}/.test(mTimeoutWipe),
+     '④ 变异：超时也抹分类缓存 UI（旧行为，胶囊/筛选键消失）⇒ 会被抓住（build942）');
   ok(/catch \{[\s\S]{0,400}?books = \[\]/.test(loadFn),
      '④ ⭐⭐ 失败分支仍清 books（平台切换门禁④语义保住：空列表时错误可见）');
   ok(/kindsLoading = false\s*\n\s*busy = booksLoading/.test(loadFn),

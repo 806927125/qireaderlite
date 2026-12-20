@@ -675,7 +675,8 @@ struct ExploreView: View {
                 _ = await SourceService.shared.autoPickFastestLine(source: s)
             }
         } catch {
-            kinds = []
+            // ⭐ build942：超时不抹缓存 UI（重试秒开）；真错误才清分类 ⭐
+            if !(error is ExploreTimeout) { kinds = [] }
             // 书单先行：书已出来/正在拉 ⇒ 分类失败不抹书（错误只在空列表时显示）
             if books.isEmpty, !booksLoading {
                 statusText = error.localizedDescription
@@ -692,18 +693,26 @@ struct ExploreView: View {
     }
 
     /// 重新从头加载（切分类、下拉刷新都走这里）
-    /// 给 async 操作加 UI 级超时（超时组里，谁先回来用谁）
+    /// 给 async 操作加 UI 级超时
+    ///
+    /// ⚠️⚠️⚠️ **不许用 `withThrowingTaskGroup`**（2026-12-20 build942「进发现页一直骨架屏」根因）：
+    ///   TaskGroup **退出作用域时必须等所有子任务结束** ⇒ work 子任务是引擎 op
+    ///   （`withCheckedThrowingContinuation` + GCD 信号量 ⇒ **不可取消**，最长 60s/300s）
+    ///   ⇒ 20 秒超时分支虽然先抛，但 `group.cancelAll()` 救不了它 ⇒ **超时形同虚设**
+    ///   ⇒ `kindsLoading` 一直 true ⇒ 骨架屏永远转 ⇒ 用户以为 App 死了（与 SourceService
+    ///   2026-10-25 修掉的是同一个反模式，这里漏了一处）⭐⭐⭐
+    /// ⇒ 修法：**一次性 resume 闸门 + 独立定时器**（复用 `TimeoutGate`，与引擎层同款）
+    ///   ⇒ 超时信号与 work 解耦 ⇒ 20 秒准时抛 `ExploreTimeout` ⭐⭐⭐
+    ///   ⇒ work 继续在后台跑完 ⇒ `exploreKinds` 内部照写缓存 ⇒ 用户重试**秒开** ⭐
     private static func withTimeout<T>(seconds: Double,
                                        _ work: @escaping () async throws -> T) async throws -> T {
-        try await withThrowingTaskGroup(of: T.self) { group in
-            group.addTask { try await work() }
-            group.addTask {
-                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                throw ExploreTimeout()
+        let gate = TimeoutGate<T>(onTimeout: { throw ExploreTimeout() })
+        return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<T, Error>) in
+            gate.arm(cont, timeout: seconds)
+            Task.detached(priority: .userInitiated) {
+                do { gate.succeed(try await work()) }
+                catch { gate.fail(error) }
             }
-            guard let first = try await group.next() else { throw ExploreTimeout() }
-            group.cancelAll()
-            return first
         }
     }
 

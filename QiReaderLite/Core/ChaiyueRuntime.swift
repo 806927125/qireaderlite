@@ -180,7 +180,9 @@ enum ChaiyueRuntime {
             writeSlot: { writeSlot($0, $1) },
             listAllSourceVars: { allSourceVars() },
             listPlainCacheKeys: { prefix in
-                UserDefaults.standard.dictionaryRepresentation().keys
+                // ⭐⭐⭐ **键成员缓存**（不再 dictionaryRepresentation 全量复制）⭐⭐⭐
+                //   CookieStore.digest 每请求都走这里 ⇒ 几 MB 全量复制会冻主线程 ⭐⭐⭐
+                SourceVariables.cachedDefaultsKeys()
                     .filter { $0.hasPrefix(cachePrefix) && $0.hasPrefix(prefix) }
                     .map { String($0.dropFirst(cachePrefix.count)) }
             },
@@ -248,6 +250,7 @@ enum ChaiyueRuntime {
             UserDefaults.standard.set(value, forKey: deviceIDKey)
         case .plainCache(let key), .opaque(let key):
             UserDefaults.standard.set(value, forKey: cachePrefix + key)
+            SourceVariables.noteKeyWritten(cachePrefix + key, removed: value == nil)
         }
     }
 

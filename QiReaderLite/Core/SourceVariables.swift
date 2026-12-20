@@ -149,13 +149,16 @@ enum SourceVariables {
             UserDefaults.standard.set(value, forKey: key)
         }
         registerSource(sourceUrl)
-        invalidateKeyCache()
+        // ⭐⭐⭐ build942：**键成员没变就不重建键缓存**（站方每个请求都回写 nhBxPage 等已有键
+        //   ⇒ 以前每次都 invalidate ⇒ 下一次读又全量复制 UserDefaults ⇒ 主线程被 malloc 锁拖死）⭐
+        noteKeyWritten(key, removed: value.isEmpty)
     }
 
     /// ⭐⭐⭐ 删一项⭐⭐⭐
     private static func removeItemValue(_ name: String, for sourceUrl: String) {
-        UserDefaults.standard.removeObject(forKey: itemVarsPrefix + sourceUrl + "_" + name)
-        invalidateKeyCache()
+        let key = itemVarsPrefix + sourceUrl + "_" + name
+        UserDefaults.standard.removeObject(forKey: key)
+        noteKeyWritten(key, removed: true)
     }
 
     /// ⭐⭐⭐⭐⭐ **清掉某个源的全部书源变量**⭐⭐⭐
@@ -166,7 +169,9 @@ enum SourceVariables {
     /// ⭐⭐⭐ 登记「这个源有状态」（⇒ 枚举时能反查源 URL）⭐⭐⭐
     private static func registerSource(_ sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
-        UserDefaults.standard.set("1", forKey: knownVarsPrefix + sourceUrl)
+        let key = knownVarsPrefix + sourceUrl
+        UserDefaults.standard.set("1", forKey: key)
+        noteKeyWritten(key)
     }
 
     /// ⭐⭐⭐ UserDefaults 的全部键（带缓存 ⇒ 不用每次都全量扫）⭐⭐⭐
@@ -185,6 +190,39 @@ enum SourceVariables {
         varsLock.unlock()
     }
 
+    /// ⭐⭐⭐ build942：**缓存版键清单**（给引擎缓存枚举 / 筛选签名用 ⇒ 不再每次全量复制 UserDefaults）⭐
+    static func cachedDefaultsKeys() -> [String] { allDefaultsKeys() }
+
+    /// ⭐⭐⭐⭐⭐ build942：**键成员变化才重建键缓存**（2026-12-20「进发现页卡死」根因之一）⭐⭐⭐
+    ///
+    /// 背景：`dictionaryRepresentation()` 会把**全部键值**复制一份（NovelHub 场景下
+    ///   explore.kinds 磁盘缓存 + 引擎缓存能攒到几 MB）⇒ 站方 JS 每调一次 `source.get` /
+    ///   每回写一次临时变量都触发全量复制 ⇒ 工作线程 malloc 风暴 + UserDefaults 锁争用
+    ///   ⇒ **主线程拿不到 malloc 锁 ⇒ UI 全冻 ⇒ 切后台瞬间被 watchdog 杀**（同 2026-10-24 机制）⭐
+    /// ⇒ 规矩：**写已有键 / 删不存在的键 ⇒ 键集合没变 ⇒ 缓存照用**；只有成员真变了才重建 ⭐
+    static func noteKeyWritten(_ key: String, removed: Bool = false) {
+        varsLock.lock()
+        if let keys = defaultsKeyCache {
+            let known = keys.contains(key)
+            if (removed && known) || (!removed && !known) { defaultsKeyCache = nil }
+        }
+        varsLock.unlock()
+    }
+
+    /// ⭐⭐⭐ build942：**一次性迁移守卫**（每个源每次启动只查一次老键）⭐⭐⭐
+    ///   以前 `migrateLegacyVarsIfNeeded` 每次 `source.get` / `getVariable` 都跑
+    ///   ⇒ 里面第②步**无条件** `dictionaryRepresentation()` 全量复制 ⇒ 大源场景每 op 几十上百次 ⭐
+    ///   ⇒ 老键只有旧版本会写 ⇒ 本次启动查过一次就够了 ⇒ 守卫后零全量复制 ⭐
+    private static var migratedSources: Set<String> = []
+
+    /// 备份恢复等「外部灌入老键」的场景 ⇒ 守卫作废（下次读重新查一遍）⭐
+    static func resetMigrationGuard() {
+        varsLock.lock()
+        migratedSources.removeAll()
+        defaultsKeyCache = nil
+        varsLock.unlock()
+    }
+
     /// ⭐⭐⭐⭐⭐ **【一次性迁移】老的一整份 map ⇒ 每项一个键**（2026-12-03）⭐⭐⭐⭐⭐
     ///
     /// ⚠️ **为什么必须迁**：老键 `sourcevars.<url>` 存的是**一整份 JSON map**
@@ -192,6 +230,13 @@ enum SourceVariables {
     ///   ⇒ 迁完：**老用户不用重新登录** ⇒ 令牌变成「每项一键」⇒ 与柴阅形态一致 ⭐⭐⭐⭐⭐
     static func migrateLegacyVarsIfNeeded(for sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
+        // ⭐⭐⭐ build942：**每个源每次启动只查一次**（老键只有旧版本会写 ⇒ 查过就没有了）
+        //   ⇒ 以前每次 source.get / getVariable 都全量复制 UserDefaults ⇒ 大源场景卡死主线程 ⭐
+        varsLock.lock()
+        let alreadyChecked = migratedSources.contains(sourceUrl)
+        if !alreadyChecked { migratedSources.insert(sourceUrl) }
+        varsLock.unlock()
+        if alreadyChecked { return }
         // ① 最老的一整份 map（`sourcevars.<url>`）⇒ 拆成每项
         let legacyKey = legacyVarsPrefix + sourceUrl
         if let raw = UserDefaults.standard.string(forKey: legacyKey), !raw.isEmpty {
@@ -279,6 +324,7 @@ enum SourceVariables {
             return
         }
         UserDefaults.standard.set(value, forKey: variablePrefix + sourceUrl)
+        noteKeyWritten(variablePrefix + sourceUrl)
         // ⭐⭐⭐ **记下「这份是谁写的」** ⇒ 判形态要有证据（不能只看内容）⭐
         switch origin {
         case .station:
@@ -289,10 +335,12 @@ enum SourceVariables {
             if isMapStyleVariable(value) {
                 UserDefaults.standard.set(StationVarForm.map.rawValue,
                                           forKey: stationFormPrefix + sourceUrl)
+                noteKeyWritten(stationFormPrefix + sourceUrl)
             } else if UserDefaults.standard.string(forKey: stationFormPrefix + sourceUrl)
                         != StationVarForm.map.rawValue {
                 UserDefaults.standard.set(StationVarForm.credential.rawValue,
                                           forKey: stationFormPrefix + sourceUrl)
+                noteKeyWritten(stationFormPrefix + sourceUrl)
             }
         case .app:
             // 宿主自己合成的（线路表）⇒ **不算证据**（它正是污染的来源）⭐
@@ -787,10 +835,12 @@ enum SourceVariables {
         guard let data = try? JSONSerialization.data(withJSONObject: value),
               let s = String(data: data, encoding: .utf8) else { return }
         UserDefaults.standard.set(s, forKey: defaultVarsPrefix + sourceUrl)
+        noteKeyWritten(defaultVarsPrefix + sourceUrl)
         // ⭐⭐⭐ **记下「取过了」**（哪怕取回来是空的！）⭐
         //   「默认表是空的」有两种意思：① 取过了，站方确实没有 ② **还没取过**
         //   ⇒ 不记这个 ⇒ 分不清 ⇒ 会把大灰狼的合法 map 当污染清掉 ⭐⭐⭐
         UserDefaults.standard.set(true, forKey: defaultTableFetchedPrefix + sourceUrl)
+        noteKeyWritten(defaultTableFetchedPrefix + sourceUrl)
     }
 
     /// ⭐⭐⭐ **站方的默认变量表**取过没有？（**取过但为空**也算取过 ⭐）
@@ -857,6 +907,7 @@ enum SourceVariables {
         UserDefaults.standard.removeObject(forKey: defaultVarsPrefix + sourceUrl)
         UserDefaults.standard.removeObject(forKey: defaultTableFetchedPrefix + sourceUrl)
         UserDefaults.standard.removeObject(forKey: headerPrefix + sourceUrl)
+        invalidateKeyCache()
     }
 
     // MARK: 登录表单值（loginUi 的输入框）
@@ -884,6 +935,7 @@ enum SourceVariables {
         guard let d = try? JSONSerialization.data(withJSONObject: keep),
               let s = String(data: d, encoding: .utf8) else { return }
         UserDefaults.standard.set(s, forKey: loginFormPrefix + sourceUrl)
+        noteKeyWritten(loginFormPrefix + sourceUrl)
         // ⭐⭐⭐⭐⭐ **同时合并进【登录信息】槽**（2026-11-21 真机「登录界面没按钮」实证）⭐⭐⭐
         //
         //   ⚠️⚠️ **为什么必须双写**：柴阅的 `resolveLoginRows` 把 **已保存的登录信息**绑成 JS 的 `result` ⭐⭐⭐
@@ -999,7 +1051,9 @@ enum SourceVariables {
     /// 记下用户选了哪个
     static func setFilterChoice(_ value: String, for sourceUrl: String, title: String) {
         guard !sourceUrl.isEmpty, !title.isEmpty else { return }
-        UserDefaults.standard.set(value, forKey: filterChoicePrefix + sourceUrl + "|" + title)
+        let key = filterChoicePrefix + sourceUrl + "|" + title
+        UserDefaults.standard.set(value, forKey: key)
+        noteKeyWritten(key)
     }
 
     /// ⭐⭐⭐⭐⭐ **这个源当前所有【筛选选择】的稳定签名**（2026-12-09）⭐⭐⭐⭐⭐
@@ -1011,9 +1065,14 @@ enum SourceVariables {
     static func filterChoiceSignature(for sourceUrl: String) -> String {
         guard !sourceUrl.isEmpty else { return "" }
         let prefix = filterChoicePrefix + sourceUrl + "|"
-        let items = UserDefaults.standard.dictionaryRepresentation()
-            .filter { $0.key.hasPrefix(prefix) }
-            .map { "\($0.key.dropFirst(prefix.count))=\($0.value)" }
+        // ⭐⭐⭐ build942：用**缓存键清单 + 逐键读值**（以前 dictionaryRepresentation 全量复制
+        //   ⇒ 这个函数在**主线程**每次 kindsCacheKey 都跑 ⇒ 大 defaults 时直接卡 UI）⭐
+        let items = allDefaultsKeys()
+            .filter { $0.hasPrefix(prefix) }
+            .compactMap { key -> String? in
+                guard let v = UserDefaults.standard.string(forKey: key) else { return nil }
+                return "\(key.dropFirst(prefix.count))=\(v)"
+            }
             .sorted()
         return items.joined(separator: ";")
     }
@@ -1068,13 +1127,17 @@ enum SourceVariables {
         if value.isEmpty {
             UserDefaults.standard.removeObject(forKey: headerPrefix + sourceUrl)
             UserDefaults.standard.removeObject(forKey: headerAtPrefix + sourceUrl)
+            noteKeyWritten(headerPrefix + sourceUrl, removed: true)
+            noteKeyWritten(headerAtPrefix + sourceUrl, removed: true)
         } else {
             // ⚠️⚠️ **只有值【真的变了】才刷新时刻** ⭐⭐⭐
             //   否则每次 op 把同一个值回写一遍 ⇒ 时刻被刷成「刚刚」⇒ 年龄永远是 0 ⇒ 这条提示就成了摆设⭐⭐⭐
             let cur = UserDefaults.standard.string(forKey: headerPrefix + sourceUrl)
             UserDefaults.standard.set(value, forKey: headerPrefix + sourceUrl)
+            noteKeyWritten(headerPrefix + sourceUrl)
             if cur != value {
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: headerAtPrefix + sourceUrl)
+                noteKeyWritten(headerAtPrefix + sourceUrl)
             }
         }
     }

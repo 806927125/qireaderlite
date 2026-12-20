@@ -538,6 +538,20 @@ declare -a GATES=(
   #   ⇒ 扫描结果缓存（O(1) 快路径 + invalidate 连带清）+ 首扫后台预热 + 调用点顺序钉死；
   #     swiftc 真编译 + 真源 jsLib 扫描计数 + 编译变异 ⭐⭐⭐
   "novelhub-station-var-cache:test/novelhub-station-var-cache.test.js"
+  # ⭐⭐⭐⭐⭐ **NovelHub 进发现页卡死闪退（第二轮）**（2026-12-20 用户：「进发现页还是会卡死闪退…
+  #   我切后台之前 app 已经卡死了，点啥都没反应」⇒ 主线程被阻塞 ⇒ watchdog 杀 ⇒ 冷启动）⭐⭐⭐
+  #   ⇒ ① ExploreView.withTimeout 旧 TaskGroup 超时形同虚设 ⇒ 真 TimeoutGate 闸门
+  #     ② 退后台/内存告警 ⇒ dropAllSessions（优雅退役 ⇒ 防 jetsam）
+  #   ⇒ 调用点正则 + 变异 + swiftc 真编译（卡死 work 准时超时 / 池退役语义）+ 编译变异 ⭐⭐⭐
+  "novelhub-background-reclaim:test/novelhub-background-reclaim.test.js"
+  # ⭐⭐⭐⭐⭐ **UserDefaults 热路径**（同上根因链的主修）：migrateLegacyVarsIfNeeded 每次
+  #   source.get 都 dictionaryRepresentation 全量复制（NovelHub 每 op 几十上百次 × 几 MB）
+  #   ⇒ malloc 风暴 + 锁争用 ⇒ 主线程冻死 ⭐⭐⭐
+  #   ⇒ 迁移守卫（每源每启动一次）+ noteKeyWritten 键成员缓存 + 签名/引擎枚举走缓存
+  #     + explore.kinds 磁盘缓存上限 16 + 备份恢复 resetMigrationGuard
+  #   ⇒ 正则 + 变异 + swiftc 真编译真 SourceVariables 行为真跑（8MB defaults 300 读 < 2s）
+  #     + 编译变异（删守卫 / note 空操作 ⇒ 必须红）⭐⭐⭐
+  "userdefaults-hotpath:test/userdefaults-hotpath.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

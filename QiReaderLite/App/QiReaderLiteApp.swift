@@ -36,6 +36,17 @@ struct QiReaderLiteApp: App {
         //   ⇒ 聚合源的「🍅番茄登录 / 🔐注册书源 / 🏝用户后台」全是浏览器流程 ⭐⭐⭐
         // ⚠️⚠️ **`init()` 不是 MainActor 隔离的** ⇒ 用 Task 切主线程 ⭐⭐⭐
         Task { @MainActor in ChaiyueRuntime.installUI() }
+        // ⭐⭐⭐⭐⭐ **内存告警 ⇒ 立刻瘦身**（2026-12-20 build942：NovelHub 大源场景防 jetsam）⭐⭐⭐
+        //   系统发内存告警 = 离被 jetsam 杀不远了 ⇒ 把能重建的缓存全放掉：
+        //   ① 引擎温会话（JSContext + 1.3MB jsLib × 最多 4 个）⇒ 优雅退役（在跑的 op 照常回传）
+        //   ② 源字典缓存 + 形态扫描缓存（下次 op 后台重建 ⇒ 不落主线程）⭐
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil, queue: .main
+        ) { _ in
+            LegadoEngineBackend.shared.dropAllSessions()
+            SourceDictCache.invalidate()
+        }
         // ⭐⭐⭐⭐⭐ **书架追更的后台任务注册**（2026-12-16 用户拍板：「书架追更通知」）⭐⭐⭐
         //   ⚠️ BGTaskScheduler 硬性要求：注册必须在启动早期（App.init）⇒ 晚了直接抛异常 ⭐⭐⭐
         //   ⇒ Info.plist 已声明 BGTaskSchedulerPermittedIdentifiers + UIBackgroundModes ⭐⭐⭐
@@ -110,6 +121,15 @@ struct QiReaderLiteApp: App {
                     appLock.scenePhaseChanged(phase)
                     if phase == .background {
                         ShelfUpdateCenter.shared.scheduleBackgroundRefresh()
+                        // ⭐⭐⭐⭐⭐ **退后台回收引擎温会话**（2026-12-20 build942「切去别的 App
+                        //   再回来，轻阅被杀冷启动」根因）⭐⭐⭐
+                        //   每个温会话攥着一个 JSContext + 整段 jsLib（NovelHub 1.3MB）
+                        //   ⇒ 最多 4 个 ⇒ 挂起时内存占用大 ⇒ 用户切去照片等吃内存的 App
+                        //   ⇒ iOS jetsam 优先杀「挂起且占内存大」的进程 ⇒ 回来就是冷启动 ⭐⭐⭐
+                        //   ⇒ dropAll 的语义是**优雅退役**：正在跑的 op 照常完成并回传结果，
+                        //   排队中的立刻报错（不悬挂），线程退出、JSContext 释放 ⇒ 挂起前瘦身 ⭐⭐⭐
+                        //   ⇒ 回前台下一个 op 重建温会话（只付一次冷启动，比被杀强）⭐
+                        LegadoEngineBackend.shared.dropAllSessions()
                     }
                 }
                 // ⭐⭐⭐⭐⭐ **开屏动画盖在最上面**（2026-12-06）⭐⭐⭐⭐⭐

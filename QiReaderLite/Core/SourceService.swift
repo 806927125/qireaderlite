@@ -1473,7 +1473,21 @@ final class SourceService {
 
     static func storeKindsDTO(_ dto: KindsDTO, source: BookSource) {
         guard dto.kinds.count >= 5, let d = try? JSONEncoder().encode(dto) else { return }
-        UserDefaults.standard.set(d, forKey: kindsDiskKey(source))
+        let key = kindsDiskKey(source)
+        UserDefaults.standard.set(d, forKey: key)
+        SourceVariables.noteKeyWritten(key)
+        // ⭐⭐⭐ build942：**磁盘缓存设上限**（每换一次筛选就多一个键 ⇒ 番茄 74KB/键
+        //   ⇒ 攒到几 MB ⇒ UserDefaults 全量复制/malloc 风暴 ⇒ 主线程冻死）⭐
+        //   ⇒ 最多 16 份 ⇒ 超了淘汰别的（当前键必保）⭐
+        let prefix = "explore.kinds."
+        let keys = SourceVariables.cachedDefaultsKeys().filter { $0.hasPrefix(prefix) }.sorted()
+        guard keys.count > 16 else { return }
+        var toDrop = keys.count - 16
+        for k in keys where k != key && toDrop > 0 {
+            UserDefaults.standard.removeObject(forKey: k)
+            SourceVariables.noteKeyWritten(k, removed: true)
+            toDrop -= 1
+        }
     }
 
     private static func kindsCacheKey(source: BookSource) -> String {

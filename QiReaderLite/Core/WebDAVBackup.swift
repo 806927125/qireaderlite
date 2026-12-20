@@ -114,6 +114,8 @@ enum WebDAVBackup {
            let d = Data(base64Encoded: b64),
            let defaults = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] {
             for (k, v) in defaults { UserDefaults.standard.set(v, forKey: k) }
+            // ⭐⭐⭐ build942：备份可能带进老键 ⇒ 迁移守卫作废 + 键缓存重建（下次读重新查）⭐
+            SourceVariables.resetMigrationGuard()
         }
         return "恢复 \(count) 个数据文件（createdAt: \(obj["createdAt"] as? String ?? "?")）"
     }
