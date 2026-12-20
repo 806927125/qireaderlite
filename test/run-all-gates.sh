@@ -552,6 +552,12 @@ declare -a GATES=(
   #   ⇒ 正则 + 变异 + swiftc 真编译真 SourceVariables 行为真跑（8MB defaults 300 读 < 2s）
   #     + 编译变异（删守卫 / note 空操作 ⇒ 必须红）⭐⭐⭐
   "userdefaults-hotpath:test/userdefaults-hotpath.test.js"
+  # ⭐⭐⭐⭐⭐ **MotionEngine 动画引擎 G1–G7**（2026-12-20 动画引擎 1B）⭐⭐⭐⭐⭐
+  #   ⇒ 8 单元签名/引擎接入/两条踩坑修法（G1）+ withAnimation 白名单（G2）
+  #     + 默认 full/阈值（G3）+ 禁 blur/drawingGroup（G4）+ Trace 全覆盖（G5）
+  #     + CA 登记表/1A 全关/隔一帧提交（G6）+ 纯逻辑层 swiftc 真编真跑（G7）
+  #   ⇒ 既有动画四门禁保持绿不削弱；本门禁是加的 ⭐⭐⭐
+  "motion-engine:test/motion-engine.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
@@ -808,6 +814,26 @@ else
   SKIPPED+=("变异(启动加固)")
   printf "%-24s %-22s %s\n" "变异(隔离类型)" "⚠️ 跳过" "LegadoEngine/Sources/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
   SKIPPED+=("变异(隔离类型)")
+fi
+
+# ── 变异测试（shell 层）：⭐⭐⭐ **MotionEngine 动画引擎**（2026-12-20 动画引擎 1B）──
+#   ⇒ 九个变异：删引擎调用/删隔一帧/改签名/白名单外 withAnimation/阈值 0/
+#     加 blur/删打点/塞 CA 登记表/改坏无障碍规则 ⇒ 门禁必须逐一红 ⭐⭐⭐
+#   ⚠️ 变异脚本会真的改源码 ⇒ 跑之前必须 commit ⭐⭐⭐
+if git diff --quiet -- QiReaderLite/ test/ 2>/dev/null; then
+  if bash test/mutation-motion-engine.sh > /tmp/mutation-motion.out 2>&1; then
+    printf "%-24s %-22s %s\n" "变异(动画引擎)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-motion.out | tail -1)"
+    MP="$(grep -oE '通过 [0-9]+' /tmp/mutation-motion.out | tail -1 | grep -oE '[0-9]+')"
+    TOTAL_PASS=$((TOTAL_PASS + ${MP:-0}))
+  else
+    printf "%-24s %-22s %s\n" "变异(动画引擎)" "❌ 有失败" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' /tmp/mutation-motion.out | tail -1)"
+    grep -E "✗" /tmp/mutation-motion.out | head -5
+    TOTAL_FAIL=$((TOTAL_FAIL+1))
+    FAILED+=("变异(动画引擎)")
+  fi
+else
+  printf "%-24s %-22s %s\n" "变异(动画引擎)" "⚠️ 跳过" "QiReaderLite/ test/ 有未提交改动（变异脚本会改源码 ⇒ 先 commit）"
+  SKIPPED+=("变异(动画引擎)")
 fi
 
 printf "%s\n" "────────────────────────────────────────────────────"
