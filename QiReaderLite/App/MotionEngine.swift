@@ -10,9 +10,10 @@ import UIKit
 //      → MotionTrace.record（定长计数）
 //      → Decision(tier, backend, animation)
 //
-//  ⚠️ 1A：**行为完全不变**——默认输入 ⇒ full ⇒ 各单元走逐字旧路径；
-//    只有 instant 档（无障碍 / 极端掉帧+发热）改变行为（直接就位 + 必打日志）。
-//  ⚠️ CA 后端 1A 不启用（flags.caEnabled = []），2A 才逐 kind 打开（G6）。
+//  ⚠️ 默认输入 ⇒ full ⇒ 各单元曲线/时序与旧版一致；
+//    instant 档（无障碍 / 极端掉帧+发热）直接就位 + 必打日志。
+//  ⚠️ CA 后端 2A 启用三个登记 kind（blockEnter/tabBump/shimmer）；
+//    宿主找不到 ⇒ modifier 自动回退 SwiftUI 旧路径（逐字还在）。
 //  ⚠️ 每 kind 独立开关：任一 kind 实测有问题 ⇒ 单独摘出 enabledKinds ⇒ 回退旧路径。
 //  ⚠️ UIKit/SwiftUI 只在这一层和后端层；策略/打点是纯 Foundation（G7）。
 //  ⚠️ 只在主线程调（SwiftUI body / play 都在主线程）。
@@ -29,8 +30,8 @@ enum MotionEngine {
     struct Flags {
         /// 参与引擎决策的 kind（摘掉某个 = 那个 kind 整体回退旧 SwiftUI 路径）
         var enabledKinds: Set<MotionKind> = Set(MotionKind.allCases)
-        /// CA 后端启用的 kind（1A 全空；2A 只允许 MotionPolicy.caRegisteredKinds 里的）
-        var caEnabled: Set<MotionKind> = []
+        /// CA 后端启用的 kind（2A：三个低频大块；任一实测不达标 ⇒ 单独摘掉回退 SwiftUI）
+        var caEnabled: Set<MotionKind> = [.blockEnter, .tabBump, .shimmer]
     }
 
     static var flags = Flags()

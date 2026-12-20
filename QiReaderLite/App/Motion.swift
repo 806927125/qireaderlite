@@ -131,11 +131,27 @@ extension View {
 private struct BlockAppear: ViewModifier {
     let token: String
     @State private var shown = false
+    /// CA 路径播放令牌（>0 ⇒ 挂宿主探针；变了 ⇒ 重播）
+    @State private var caToken = 0
+    /// CA 路径是否带淡入（transformOnly 档只位移）
+    @State private var caFade = true
 
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : 18)
+            .background {
+                if caToken > 0 {
+                    // ⭐⭐⭐ CA 路径：探针找到宿主层 ⇒ 先挂动画（fromValue 起点）再同一轮就位 ⇒ 不闪
+                    CAHostProbe(kind: .blockEnter) { layer in
+                        MotionBackendCoreAnimation.blockEnter(layer, rise: 18, fade: caFade)
+                        shown = true
+                    } fallback: {
+                        swiftUIPlay()
+                    }
+                    .id(caToken)
+                }
+            }
             .onAppear { play() }
             .onChange(of: token) { _, _ in play() }
     }
@@ -143,14 +159,22 @@ private struct BlockAppear: ViewModifier {
     private func play() {
         guard !Motion.reduceMotion else { shown = true; return }
         let decision = MotionEngine.play(kind: .blockEnter, animation: Motion.spring(0.5, 0.72))
+        if decision.tier == .instant { shown = true; return }
+        if decision.backend == .coreAnimation {
+            caFade = decision.tier == .full
+            shown = false
+            caToken += 1
+            return
+        }
+        swiftUIPlay()
+    }
+
+    /// SwiftUI 旧路径（逐字保留；CA 宿主找不到也走这里）
+    private func swiftUIPlay() {
         shown = false
         // ⚠️ 必须隔一帧再动：同一轮里「先设 false 再 withAnimation 设 true」SwiftUI 只看最后那个值
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-            if decision.tier == .instant {
-                shown = true
-            } else {
-                withAnimation(Motion.spring(0.5, 0.72)) { shown = true }
-            }
+            withAnimation(Motion.spring(0.5, 0.72)) { shown = true }
         }
     }
 }
@@ -172,6 +196,10 @@ extension View {
 private struct TabBump: ViewModifier {
     let active: Bool
     @State private var entering = false
+    /// CA 路径播放令牌（>0 ⇒ 挂宿主探针；变了 ⇒ 重播）
+    @State private var caToken = 0
+    /// CA 路径是否带淡入（transformOnly 档只缩放）
+    @State private var caFade = true
 
     func body(content: Content) -> some View {
         content
@@ -181,21 +209,39 @@ private struct TabBump: ViewModifier {
             //   ⇒ 露出 TabView 的底（系统白）⇒ 一圈白边；再叠 0.35 透明度 ⇒ 整屏发白 ⭐⭐⭐
             //   改成**从 1.03 收到 1.0**：内容溢出屏幕边缘（被裁掉一点）⇒ **永远不会露底** ⭐⭐⭐
             .scaleEffect(entering ? 1.03 : 1)
+            .background {
+                if caToken > 0 {
+                    // ⭐⭐⭐ CA 路径：内容本就停在终态 ⇒ 探针找到宿主层直接挂 1.03→1 的弹簧
+                    CAHostProbe(kind: .tabBump) { layer in
+                        MotionBackendCoreAnimation.tabBump(layer, fade: caFade)
+                    } fallback: {
+                        swiftUIBump()
+                    }
+                    .id(caToken)
+                }
+            }
             .onChange(of: active) { _, now in
                 guard now, !Motion.reduceMotion else { return }
                 let decision = MotionEngine.play(kind: .tabBump, animation: Motion.spring(0.55, 0.8))
-                entering = true
-                // ⚠️ 必须隔一帧再动：同一轮里「先设 false 再 withAnimation 设 true」
-                //   SwiftUI 只会看到最后那个值 ⇒ 压根不会动
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-                    if decision.tier == .instant {
-                        entering = false
-                    } else {
-                        // ⚠️ 曲线调软（原来 0.45 / 0.62 太弹 ⇒ 用户：「太生硬」）⭐
-                        withAnimation(Motion.spring(0.55, 0.8)) { entering = false }
-                    }
+                if decision.tier == .instant { return }
+                if decision.backend == .coreAnimation {
+                    caFade = decision.tier == .full
+                    caToken += 1
+                    return
                 }
+                swiftUIBump()
             }
+    }
+
+    /// SwiftUI 旧路径（逐字保留；CA 宿主找不到也走这里）
+    private func swiftUIBump() {
+        entering = true
+        // ⚠️ 必须隔一帧再动：同一轮里「先设 false 再 withAnimation 设 true」
+        //   SwiftUI 只会看到最后那个值 ⇒ 压根不会动
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+            // ⚠️ 曲线调软（原来 0.45 / 0.62 太弹 ⇒ 用户：「太生硬」）⭐
+            withAnimation(Motion.spring(0.55, 0.8)) { entering = false }
+        }
     }
 }
 
@@ -262,24 +308,30 @@ struct ShimmerBlock: View {
     @State private var phase: CGFloat = -1
 
     var body: some View {
-        GeometryReader { geo in
+        let decision = MotionEngine.play(kind: .shimmer,
+                                         animation: Animation.linear(duration: 1.15).repeatForever(autoreverses: false))
+        return GeometryReader { geo in
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             shape
                 .fill(Theme.sub.opacity(0.14))
                 .overlay {
-                    LinearGradient(colors: [.clear, .white.opacity(0.34), .clear],
-                                   startPoint: .leading, endPoint: .trailing)
-                        .frame(width: max(8, geo.size.width * 0.55))
-                        .offset(x: phase * geo.size.width * 1.5)
+                    if decision.backend == .coreAnimation {
+                        // ⭐⭐⭐ CA：gradient layer 扫光交 render server ⇒ 主线程零逐帧开销
+                        CAShimmerView()
+                    } else {
+                        LinearGradient(colors: [.clear, .white.opacity(0.34), .clear],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: max(8, geo.size.width * 0.55))
+                            .offset(x: phase * geo.size.width * 1.5)
+                    }
                 }
                 .clipShape(shape)
         }
         .frame(height: height)
         .onAppear {
             guard !Motion.reduceMotion else { return }
-            let decision = MotionEngine.play(kind: .shimmer,
-                                             animation: Animation.linear(duration: 1.15).repeatForever(autoreverses: false))
-            guard decision.tier != .instant else { return }
+            // CA 路径已在 body 里跑（render server 驱动）；instant 直接就位 ⇒ 都不动 SwiftUI 状态
+            guard decision.backend != .coreAnimation, decision.tier != .instant else { return }
             // ⚠️ 写全 `Animation.linear`（同上：隐式成员查找容易被同名声明劫持）⭐
             withAnimation(Animation.linear(duration: 1.15).repeatForever(autoreverses: false)) {
                 phase = 1

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# ⭐⭐⭐ 变异测试：MotionEngine 动画引擎门禁（2026-12-20 动画引擎 1B）⭐⭐⭐
-#   九个变异 = 九种「把引擎改回去/改坏」：
+# ⭐⭐⭐ 变异测试：MotionEngine 动画引擎门禁（2026-12-20 动画引擎 1B/2A）⭐⭐⭐
+#   十一个变异 = 十一种「把引擎改回去/改坏」：
 #     A 删 CardAppear 的引擎调用 / B 删隔一帧 / C 改 cardAppear 签名
 #     D 往 ExploreView 塞 withAnimation / E 阈值改 0（恒定降档）
 #     F 给引擎加 .blur / G 删一条 Trace 打点 / H 把 cardEnter 塞进 CA 登记表
-#     I 改坏 reduceMotion ⇒ instant 规则
+#     I 改坏 reduceMotion ⇒ instant 规则 / J 摘 BlockAppear 的 CA 分支（2A）
+#     K 让未登记 kind 碰 CA（2A）
 #   每个变异后门禁**必须红**；复原后必须绿。
 # ⚠️ 会真的改源码 ⇒ 跑之前必须 commit（run-all-gates 有脏树守卫）
 set -uo pipefail
@@ -129,6 +130,29 @@ print('     (无障碍不再全关 ⇒ I5/G7 探针② 必须红)')
 PY
 echo '▶ 变异 I：改坏 reduceMotion ⇒ instant 规则'
 run_mutation '变异 I' 'G7 无障碍规则' $TMP/i.py
+
+cat > $TMP/j.py <<'PY'
+p='QiReaderLite/App/Motion.swift'
+s=open(p,encoding='utf-8').read()
+old='if decision.backend == .coreAnimation {'
+assert old in s, 'anchor j'
+open(p,'w',encoding='utf-8').write(s.replace(old,'if false {',1))
+print('     (BlockAppear 的 CA 分支被摘 ⇒ 2A 接线 ⇒ G6 必须红)')
+PY
+echo '▶ 变异 J：摘掉 BlockAppear 的 CA 分支'
+run_mutation '变异 J' 'G6 2A 接线' $TMP/j.py
+
+cat > $TMP/k.py <<'PY'
+p='QiReaderLite/App/Motion.swift'
+s=open(p,encoding='utf-8').read()
+old='        let decision = MotionEngine.play(kind: .cardEnter, animation: anim)\n'
+assert old in s, 'anchor k'
+new=old+'        let _ = decision.backend == .coreAnimation\n'
+open(p,'w',encoding='utf-8').write(s.replace(old,new,1))
+print('     (未登记的 cardEnter 碰了 CA ⇒ G6 防半成品 ⇒ 必须红)')
+PY
+echo '▶ 变异 K：让未登记 kind（cardEnter）碰 CA'
+run_mutation '变异 K' 'G6 未登记不碰 CA' $TMP/k.py
 
 echo '▶ 复原后必须恢复绿'
 restore

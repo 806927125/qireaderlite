@@ -185,15 +185,38 @@ console.log('\n── G5 每个 MotionKind 都有 Trace 打点 ──');
   ok(records >= 2, 'G5 引擎两条路径（正常/单 kind 回退）都打点', '只有 ' + records + ' 处');
 }
 
-console.log('\n── G6 CA 只在登记 kind 启用；1A 全关；隔一帧提交 ──');
+console.log('\n── G6 CA 只在登记 kind 启用；2A 三 kind 接线；隔一帧提交 ──');
 {
   ok(/static let caRegisteredKinds: Set<MotionKind> = \[\.blockEnter, \.tabBump, \.shimmer\]/.test(policy),
      'G6 登记表恰为 blockEnter/tabBump/shimmer（单一真相）');
-  ok(/var caEnabled: Set<MotionKind> = \[\]/.test(engine), 'G6 1A caEnabled=[]（CA 不启用）');
+  ok(/var caEnabled: Set<MotionKind> = \[\.blockEnter, \.tabBump, \.shimmer\]/.test(engine),
+     'G6 2A caEnabled 恰为三个登记 kind（每 kind 独立开关）');
   ok(/guard MotionPolicy\.caRegisteredKinds\.contains\(kind\) else \{ return \}/.test(ca),
      'G6 CA commit 拒绝未登记 kind');
   ok(caCode.includes('DispatchQueue.main.asyncAfter(deadline: .now() + 0.02)'),
      'G6/I4① CA 隔一帧提交契约在位');
+  // 2A：三个登记 kind 的 modifier 必须有 CA 分支 + 宿主找不到回退 SwiftUI
+  for (const [anchor, label] of [['private struct BlockAppear', 'BlockAppear'],
+                                 ['private struct TabBump', 'TabBump'],
+                                 ['struct ShimmerBlock', 'ShimmerBlock']]) {
+    const blk = braceBlock(motionCode, anchor);
+    ok(blk.includes('decision.backend == .coreAnimation'), 'G6/2A ' + label + ' 有 CA 分支');
+  }
+  for (const anchor of ['private struct BlockAppear', 'private struct TabBump']) {
+    const blk = braceBlock(motionCode, anchor);
+    ok(blk.includes('CAHostProbe(') && blk.includes('fallback:'),
+       'G6/2A ' + anchor.replace('private struct ', '') + ' 宿主找不到 ⇒ fallback 回退 SwiftUI');
+  }
+  ok(/if v is UIWindow \{ return nil \}/.test(ca),
+     'G6/2A 宿主解析绝不拿窗口层乱动（尺寸不匹配 ⇒ nil ⇒ 回退）');
+  // 未登记 kind 一律不碰 CA（防半成品扩散）
+  for (const anchor of ['private struct CardAppear', 'struct Pressable', 'struct RollingNumber']) {
+    const blk = braceBlock(motionCode, anchor);
+    ok(!blk.includes('coreAnimation'),
+       'G6 ' + anchor.replace('private struct ', '').replace('struct ', '') + '（未登记）不碰 CA');
+  }
+  const iconWin2 = motionCode.slice(motionCode.indexOf('func iconBounce'), motionCode.indexOf('func iconBounce') + 500);
+  ok(!iconWin2.includes('coreAnimation'), 'G6 iconBounce（未登记）不碰 CA');
 }
 
 console.log('\n── G7 纯逻辑层沙盒 swiftc 真编真跑（DEBUG + Release）──');
