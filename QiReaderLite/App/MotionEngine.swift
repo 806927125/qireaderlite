@@ -1,0 +1,74 @@
+import SwiftUI
+import UIKit
+
+// ══════════════════════════════════════════════════════════════════
+//  ⭐⭐⭐⭐⭐ **MotionEngine · 唯一入口**（2026-12-20 动画引擎 1A）⭐⭐⭐⭐⭐
+//
+//  8 个动效单元（Motion.swift）每次播放都从这里拿决策：
+//    play(kind, animation) → 组装输入（探针掉帧率 / ScrollGate / 热状态 / 无障碍）
+//      → MotionPolicy.resolve（纯逻辑，可沙盒真跑）
+//      → MotionTrace.record（定长计数）
+//      → Decision(tier, backend, animation)
+//
+//  ⚠️ 1A：**行为完全不变**——默认输入 ⇒ full ⇒ 各单元走逐字旧路径；
+//    只有 instant 档（无障碍 / 极端掉帧+发热）改变行为（直接就位 + 必打日志）。
+//  ⚠️ CA 后端 1A 不启用（flags.caEnabled = []），2A 才逐 kind 打开（G6）。
+//  ⚠️ 每 kind 独立开关：任一 kind 实测有问题 ⇒ 单独摘出 enabledKinds ⇒ 回退旧路径。
+//  ⚠️ UIKit/SwiftUI 只在这一层和后端层；策略/打点是纯 Foundation（G7）。
+//  ⚠️ 只在主线程调（SwiftUI body / play 都在主线程）。
+// ══════════════════════════════════════════════════════════════════
+
+enum MotionEngine {
+    struct Decision {
+        let tier: MotionTier
+        let backend: MotionBackend
+        /// instant ⇒ nil（直接就位）；其余 ⇒ 调用点传来的那条曲线（逐字不变）
+        let animation: Animation?
+    }
+
+    struct Flags {
+        /// 参与引擎决策的 kind（摘掉某个 = 那个 kind 整体回退旧 SwiftUI 路径）
+        var enabledKinds: Set<MotionKind> = Set(MotionKind.allCases)
+        /// CA 后端启用的 kind（1A 全空；2A 只允许 MotionPolicy.caRegisteredKinds 里的）
+        var caEnabled: Set<MotionKind> = []
+    }
+
+    static var flags = Flags()
+
+    /// 每次播放实时判定（不是全局开关）。默认输入 ⇒ full。
+    static func play(kind: MotionKind, animation: Animation?) -> Decision {
+        // 单 kind 回退通道：不决策、不降档，曲线原样（仍打点，G5 全覆盖）
+        guard flags.enabledKinds.contains(kind) else {
+            MotionTrace.shared.record(kind: kind, tier: .full, backend: .swiftUI, cost: 0)
+            return Decision(tier: .full, backend: .swiftUI, animation: animation)
+        }
+        let start = Date()
+        let inputs = MotionInputs(
+            droppedRatio: FrameMonitor.shared.droppedRatio,
+            isScrolling: ScrollGate.shared.depth > 0,
+            thermal: thermalLevel(),
+            reduceMotion: UIAccessibility.isReduceMotionEnabled
+        )
+        let r = MotionPolicy.resolve(kind: kind, inputs: inputs, caEnabled: flags.caEnabled)
+        var anim = animation
+        if r.tier == .instant {
+            // ⚠️ instant 必打日志：用户报「没动画」时一行见分晓（无障碍 or 实测掉帧兜底）
+            NSLog("[MotionEngine] instant kind=%@ drop=%.2f thermal=%d reduceMotion=%d",
+                  kind.name, inputs.droppedRatio, inputs.thermal, inputs.reduceMotion ? 1 : 0)
+            anim = nil
+        }
+        MotionTrace.shared.record(kind: kind, tier: r.tier, backend: r.backend,
+                                  cost: Date().timeIntervalSince(start))
+        return Decision(tier: r.tier, backend: r.backend, animation: anim)
+    }
+
+    private static func thermalLevel() -> Int {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return 0
+        case .fair: return 1
+        case .serious: return 2
+        case .critical: return 3
+        @unknown default: return 1
+        }
+    }
+}

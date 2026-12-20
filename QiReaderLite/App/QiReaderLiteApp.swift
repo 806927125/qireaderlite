@@ -61,6 +61,10 @@ struct QiReaderLiteApp: App {
         //   ⇒ 系统「设置 → 辅助功能 → 动态效果 → 减弱动态效果」开着的话，**全 App 动效都会关掉**
         //   ⇒ 所以启动时把状态写进引擎日志 ⇒ 用户报「没动画」时不用猜，一行日志见分晓 ⭐⭐⭐
         engineLog("[轻阅] 动效：减弱动态效果 = \(Motion.reduceMotion ? "开（动效全部关闭）" : "关（动效正常）")")
+        // ⭐⭐⭐ **MotionEngine 掉帧探针**（2026-12-20 build944 动画引擎 1A）：
+        //   App 级 CADisplayLink（common modes）⇒ 每帧一次相减 + 定长写入，零分配零日志
+        //   ⇒ 动画降档只在**实测掉帧**时发生（默认 full，动画一张卡都不砍）⭐⭐⭐
+        FrameMonitor.shared.start()
         UserDefaults.standard.removeObject(forKey: "qr.useNewEngine")
         UserDefaults.standard.removeObject(forKey: "qr.fallbackLegacy")
         UserDefaults.standard.removeObject(forKey: "qr.engine.legacy240")

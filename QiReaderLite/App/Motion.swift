@@ -94,10 +94,17 @@ private struct CardAppear: ViewModifier {
         // 首屏（刚出生）保留错峰瀑布；滚进来的卡不再等错峰 ⇒ 进屏立刻播
         let fresh = Date().timeIntervalSince(born) < 0.6
         let anim = fresh ? Motion.enter(index) : Motion.spring()
+        // ⭐⭐⭐ MotionEngine 统一决策（build944）：默认输入 ⇒ full ⇒ 曲线/时序与旧版逐字一致；
+        //   instant（无障碍 / 极端掉帧+发热）⇒ 直接就位（引擎里必打日志）⭐⭐⭐
+        let decision = MotionEngine.play(kind: .cardEnter, animation: anim)
         // ⚠️ 必须隔一帧再动：滚动布局同一事务里 withAnimation 会被吞（同 BlockAppear/tabBump）⭐⭐⭐
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
             guard !shown else { return }
-            withAnimation(anim) { shown = true }
+            if decision.tier == .instant {
+                shown = true
+            } else {
+                withAnimation(anim) { shown = true }
+            }
         }
     }
 }
@@ -135,10 +142,15 @@ private struct BlockAppear: ViewModifier {
 
     private func play() {
         guard !Motion.reduceMotion else { shown = true; return }
+        let decision = MotionEngine.play(kind: .blockEnter, animation: Motion.spring(0.5, 0.72))
         shown = false
         // ⚠️ 必须隔一帧再动：同一轮里「先设 false 再 withAnimation 设 true」SwiftUI 只看最后那个值
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-            withAnimation(Motion.spring(0.5, 0.72)) { shown = true }
+            if decision.tier == .instant {
+                shown = true
+            } else {
+                withAnimation(Motion.spring(0.5, 0.72)) { shown = true }
+            }
         }
     }
 }
@@ -171,12 +183,17 @@ private struct TabBump: ViewModifier {
             .scaleEffect(entering ? 1.03 : 1)
             .onChange(of: active) { _, now in
                 guard now, !Motion.reduceMotion else { return }
+                let decision = MotionEngine.play(kind: .tabBump, animation: Motion.spring(0.55, 0.8))
                 entering = true
                 // ⚠️ 必须隔一帧再动：同一轮里「先设 false 再 withAnimation 设 true」
                 //   SwiftUI 只会看到最后那个值 ⇒ 压根不会动
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-                    // ⚠️ 曲线调软（原来 0.45 / 0.62 太弹 ⇒ 用户：「太生硬」）⭐
-                    withAnimation(Motion.spring(0.55, 0.8)) { entering = false }
+                    if decision.tier == .instant {
+                        entering = false
+                    } else {
+                        // ⚠️ 曲线调软（原来 0.45 / 0.62 太弹 ⇒ 用户：「太生硬」）⭐
+                        withAnimation(Motion.spring(0.55, 0.8)) { entering = false }
+                    }
                 }
             }
     }
@@ -197,18 +214,24 @@ struct Pressable: ButtonStyle {
     var scale: CGFloat = 0.92
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let decision = MotionEngine.play(kind: .press, animation: Motion.spring(0.28, 0.55))
+        return configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
             .opacity(configuration.isPressed ? 0.82 : 1)
-            .animation(Motion.spring(0.28, 0.55), value: configuration.isPressed)
+            .animation(decision.tier == .instant ? nil : Motion.spring(0.28, 0.55), value: configuration.isPressed)
     }
 }
 
 extension View {
     /// 图标弹一下（置顶 / 切换这类「点一下要有反馈」的地方）
     /// - Note: value 变了才弹；不变不弹（不白耗）
+    @ViewBuilder
     func iconBounce(_ value: some Equatable) -> some View {
-        symbolEffect(.bounce, value: value)
+        if MotionEngine.play(kind: .symbolBounce, animation: nil).tier == .instant {
+            self
+        } else {
+            symbolEffect(.bounce, value: value)
+        }
     }
 }
 
@@ -221,11 +244,12 @@ struct RollingNumber: View {
     var color: Color = Theme.ink
 
     var body: some View {
-        Text("\(value)")
+        let decision = MotionEngine.play(kind: .rollingNumber, animation: Motion.spring(0.35, 0.7))
+        return Text("\(value)")
             .font(font)
             .foregroundStyle(color)
             .contentTransition(.numericText(value: Double(value)))
-            .animation(Motion.spring(0.35, 0.7), value: value)
+            .animation(decision.tier == .instant ? nil : Motion.spring(0.35, 0.7), value: value)
     }
 }
 
@@ -253,6 +277,9 @@ struct ShimmerBlock: View {
         .frame(height: height)
         .onAppear {
             guard !Motion.reduceMotion else { return }
+            let decision = MotionEngine.play(kind: .shimmer,
+                                             animation: Animation.linear(duration: 1.15).repeatForever(autoreverses: false))
+            guard decision.tier != .instant else { return }
             // ⚠️ 写全 `Animation.linear`（同上：隐式成员查找容易被同名声明劫持）⭐
             withAnimation(Animation.linear(duration: 1.15).repeatForever(autoreverses: false)) {
                 phase = 1
@@ -315,8 +342,9 @@ private struct MotionScrollGate: ViewModifier {
                 let active = phase != .idle
                 guard active != engaged else { return }
                 engaged = active
-                ScrollGate.shared.depth += active ? 1 : -1
+                MotionEngine.scrollGate(active: active)
             }
+            // ⚠️ 这里的减计数**必须逐字留在本文件**（motion-max 门禁锚点钉在这段闭包上）
             .onDisappear {
                 guard engaged else { return }
                 engaged = false
@@ -329,5 +357,14 @@ extension View {
     /// 滚动时冻结背景动画（松手无缝续播）—— 主要滚动容器都接上
     func motionScrollGate() -> some View {
         modifier(MotionScrollGate())
+    }
+}
+
+extension MotionEngine {
+    /// ⭐⭐⭐ 滚动闸门转发（build944）：计数实现**留在本文件**——
+    ///   motion-max 门禁把「按 active 加减 depth」那行钉在 Motion.swift 上，
+    ///   所以转发函数住这里，MotionScrollGate 经引擎进来，ScrollGate 本身不重写 ⭐⭐⭐
+    static func scrollGate(active: Bool) {
+        ScrollGate.shared.depth += active ? 1 : -1
     }
 }
