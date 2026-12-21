@@ -22,7 +22,7 @@ func check(_ cond: Bool, _ msg: String) {
 print("── ① 裸 URL ──")
 if let p = VideoURLResolver.parse("https://cdn.example.com/a.mp4") {
     check(p.urlString == "https://cdn.example.com/a.mp4", "裸 URL 原样")
-    check(p.headerJSON == nil, "裸 URL 没有头后缀")
+    check(p.headers.isEmpty, "裸 URL 没有头")
 } else {
     check(false, "裸 URL 解析失败")
 }
@@ -30,7 +30,7 @@ if let p = VideoURLResolver.parse("https://cdn.example.com/a.mp4") {
 print("── ② ,{…} 请求头后缀 ──")
 if let p = VideoURLResolver.parse("https://cdn.example.com/a.m3u8,{\"Referer\":\"https://x/\"}") {
     check(p.urlString == "https://cdn.example.com/a.m3u8", "后缀被拆掉")
-    check(p.headerJSON != nil && (p.headerJSON ?? "").hasPrefix("{"), "头后缀保留")
+    check(p.headers["Referer"] == "https://x/", "头后缀里的头解析出来")
 } else {
     check(false, "带后缀解析失败")
 }
@@ -55,7 +55,35 @@ if let p = VideoURLResolver.parse("<video src=\"https://cdn.example.com/3.mp4\">
     check(false, "HTML 兜底失败")
 }
 
-print("── ⑤ 该拒绝的 ──")
+
+print("── ⑥ 站方自定义分隔符（黄果短剧用 😧）──")
+if let p = VideoURLResolver.parse("https://cdn.example.com/a.m3u8😧{\"Referer\":\"https://x/\"}") {
+    check(p.urlString == "https://cdn.example.com/a.m3u8", "自定义分隔符被拆掉")
+    check(p.headers["Referer"] == "https://x/", "站方自定义分隔符的头也解析出来")
+} else {
+    check(false, "自定义分隔符解析失败")
+}
+
+print("── ⑦ 头 JSON 的两种形态 ──")
+if let p = VideoURLResolver.parse("https://cdn.example.com/a.mp4,{\"headers\":{\"User-Agent\":\"UA\"}}") {
+    check(p.headers["User-Agent"] == "UA", "站方常用的 {\"headers\":{…}} 形态")
+} else {
+    check(false, "headers 形态解析失败")
+}
+if let p = VideoURLResolver.parse("https://cdn.example.com/a.mp4,{\"Referer\":\"https://y/\"}") {
+    check(p.headers["Referer"] == "https://y/", "平铺形态")
+} else {
+    check(false, "平铺形态解析失败")
+}
+
+print("── ⑧ URL 里本来就带逗号 ⇒ 不能被当分隔符切错 ──")
+if let p = VideoURLResolver.parse("https://cdn.example.com/a,b.mp4,{\"Referer\":\"https://z/\"}") {
+    check(p.urlString == "https://cdn.example.com/a,b.mp4", "逗号没被当分隔符")
+} else {
+    check(false, "带逗号 URL 解析失败")
+}
+
+print("── ⑨ 该拒绝的 ──")
 check(VideoURLResolver.parse("") == nil, "空串 → nil")
 check(VideoURLResolver.parse("javascript:alert(1)") == nil, "javascript: → nil")
 check(VideoURLResolver.parse("只是文字") == nil, "非 URL → nil")

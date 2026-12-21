@@ -36,6 +36,23 @@ typealias QiBookSource = BookSource
 //     ⇒ 名字唯一 ⇒ 永远不会撞 ⭐⭐⭐
 enum ChaiyueReaderAdapter {
 
+    // MARK: - 形态判定（2026-12-21 · 视频源）
+
+    /// ⭐⭐⭐⭐⭐ **这本书是不是视频**（宿主侧判定）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️ **为什么要在宿主补这一条** ⭐⭐⭐⭐⭐：
+    ///   柴阅的 `Book.mediaKind(sourceType:)` 的 `switch type` 只认 **1 音频 / 2 图片 / 3 视频**，
+    ///   **没有 4** ⇒ **视频书源（`bookSourceType = 4`）会落 `.text`** ⇒ 走**文字阅读器**
+    ///   ⇒ 表现为「进正文是站方网页（英文）」+「点视频链接跳系统浏览器」⭐⭐⭐
+    ///   ⇒ 禁漫/黄果当年正是因此**故意写 `book.type = 4` 绕开**（源改造说明原文，见 docs/视频源适配手册.md）⭐⭐⭐
+    /// ⇒ 现在有了内置视频播放页 ⇒ **可以在宿主侧把这层绕过撤销** ⭐⭐⭐
+    static func isVideo(_ book: Book, sourceType: Int?, contentType: Int = 0) -> Bool {
+        let model = Self.book(book, sourceName: "", sourceType: sourceType ?? 0, contentType: contentType)
+        let kind = model.mediaKind(sourceType: sourceType)
+        if kind == .text, sourceType == 4 { return true }   // 视频书源（书源类型 4）
+        return kind == .video
+    }
+
     // MARK: - 书籍
 
     /// ⭐⭐⭐ **我们的书 → 柴阅的书** ⭐⭐⭐

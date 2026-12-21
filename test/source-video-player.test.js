@@ -2,10 +2,13 @@
 /**
  * 门禁：书源视频播放（2026-12-21 · 视频源播放功能）
  *
- * ① 解析器四种形态（裸 URL / ,{…} 后缀 / JSON / HTML 兜底）+ 只收 http/https/file
+ * ① 解析器：五种形态（裸 URL / ,{…} 头 / JSON / HTML 兜底 / 站方自定义分隔符）+ 只收 http/https/file
  * ② 播放页：VideoPlayer + AVPlayer、播完自动下一集、错误可见可重试、进度写回、不自己发网络请求
  * ③ 入口接线：详情页 + 书架直开都按 mediaKind == .video 分流
  * ④ 铁律：播放页不 import ChaiyueReader（柴阅没搬短剧页 ⇒ 宿主自建，别引 vendor）；解析器保持纯逻辑
+ * ⑤ 站方 java.openVideoPlayer 不许再跳系统浏览器（真机：UAA / 禁漫 点视频跳 Safari）
+ * ⑥ 宿主侧认「书源类型 4 = 视频」（黄果短剧 bookSourceType=4 ⇒ 不该落文字阅读器）
+ * ⑦ 解析器支持站方自定义分隔符 + 解析请求头（黄果用 😧 分隔）
  */
 const fs = require('fs');
 const path = require('path');
@@ -16,16 +19,20 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✅ ' + m); } else { fail
 
 const resolver = read('QiReaderLite/Features/Reader/Video/VideoURLResolver.swift');
 const screen = read('QiReaderLite/Features/Reader/Video/SourceVideoScreen.swift');
+const direct = read('QiReaderLite/Features/Reader/Video/DirectVideoPlayerView.swift');
+const adapter = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderAdapter.swift');
+const ui = read('QiReaderLite/Core/ChaiyueSourceUI.swift');
 const detail = read('QiReaderLite/Features/BookDetail/BookDetailView.swift');
 const launcher = read('QiReaderLite/Features/Bookshelf/ShelfReaderLauncher.swift');
 
 console.log('\n── ① 解析器 ──');
 {
   ok(/^import Foundation$/m.test(resolver), '① 解析器只 import Foundation（沙盒 swiftc 可真编）');
-  ok(resolver.includes('headerJSON') && resolver.includes('firstIndex(of: ",")'), '① 拆 Legado 的 ,{…} 请求头后缀');
+  ok(resolver.includes('headerJSON') === false && resolver.includes('split('), '① 有 split（任意分隔符 + 头）');
   ok(resolver.includes('JSONSerialization'), '① 支持站方返回 JSON');
   ok(resolver.includes('scanVideoLink'), '① 兜底：正文里扫 .mp4 / .m3u8');
   ok(resolver.includes('"http"') && resolver.includes('"https"') && resolver.includes('"file"'), '① 只收 http/https/file');
+  ok(resolver.includes('urlChars'), '① 有 URL 字符集（用来认站方自定义分隔符）');
 }
 
 console.log('\n── ② 播放页 ──');
@@ -35,20 +42,42 @@ console.log('\n── ② 播放页 ──');
   ok(screen.includes('errorText') && screen.includes('重试'), '② 错误可见 + 可重试');
   ok(screen.includes('library.saveProgress'), '② 进度写回（接着上次看）');
   ok(screen.includes('SourceService.shared.content'), '② 取流走 SourceService.content（不自己发请求）');
-  ok(screen.includes('AVURLAssetHTTPHeaderFieldsKey'), '② 站方请求头带进 AVURLAsset');
+  ok(screen.includes('parsed.headers'), '② 请求头用解析器给的（支持站方自定义分隔符）');
 }
 
 console.log('\n── ③ 入口接线 ──');
 {
   ok(detail.includes('detectedIsVideo') && detail.includes('SourceVideoScreen('), '③ 详情页按 mediaKind == .video 分流');
   ok(launcher.includes('isVideo') && launcher.includes('SourceVideoScreen('), '③ 书架直开也分流');
-  ok(detail.includes('== .video') && launcher.includes('== .video'), '③ 判定用柴阅那一份真相（Book.mediaKind）');
 }
 
 console.log('\n── ④ 铁律 ──');
 {
   ok(!screen.includes('import ChaiyueReader'), '④ 播放页不 import ChaiyueReader（柴阅没搬短剧页）');
   ok(!resolver.includes('import UIKit') && !resolver.includes('import SwiftUI'), '④ 解析器保持纯逻辑');
+  ok(!direct.includes('import ChaiyueReader'), '④ 直接播页也不引 vendor');
+}
+
+console.log('\n── ⑤ 站方视频钩子不许跳系统浏览器 ──');
+{
+  const fn = (ui.match(/func presentVideoPlayer[\s\S]*?\n    \}/) || [''])[0];
+  ok(fn.length > 0, '⑤ presentVideoPlayer 存在');
+  ok(!fn.includes('UIApplication.shared.open'), '⑤ 不再 UIApplication.shared.open（跳 Safari 的根因）');
+  ok(fn.includes('DirectVideoPlayerView'), '⑤ 改走 App 内播放页');
+  ok(direct.includes('AVURLAssetHTTPHeaderFieldsKey'), '⑤ App 内播放也带站方请求头');
+}
+
+console.log('\n── ⑥ 宿主侧认「书源类型 4 = 视频」──');
+{
+  ok(adapter.includes('sourceType == 4'), '⑥ 宿主形态判定认书源类型 4');
+  ok(detail.includes('ChaiyueReaderAdapter.isVideo'), '⑥ 详情页用宿主判定');
+  ok(launcher.includes('ChaiyueReaderAdapter.isVideo'), '⑥ 书架直开用宿主判定');
+}
+
+console.log('\n── ⑦ 解析器：站方自定义分隔符 + 头 ──');
+{
+  ok(resolver.includes('fromJSON'), '⑦ 会解析请求头 JSON');
+  ok(resolver.includes('"headers"'), '⑦ 认站方常用的 {"headers":{…}} 形态');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

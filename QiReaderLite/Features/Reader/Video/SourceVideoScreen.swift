@@ -98,18 +98,18 @@ struct SourceVideoScreen: View {
             }
             if !parsed.title.isEmpty { titleText = parsed.title }
 
-            let requestRaw = parsed.headerJSON.map { parsed.urlString + "," + $0 } ?? parsed.urlString
-            guard let req = AnalyzeUrl.request(requestRaw), let url = req.url else {
+            // ⚠️ 头**从解析器拿**（2026-12-21）：站方可能用逗号以外的分隔符（黄果用 😧）
+            //   ⇒ 不能再靠 AnalyzeUrl 只认逗号 ⇒ 统一由 VideoURLResolver 拆 ⭐⭐⭐
+            guard let url = URL(string: parsed.urlString) else {
                 loading = false
                 errorText = "视频地址解析失败：" + parsed.urlString
                 return
             }
             var options: [String: Any] = [:]
-            if let fields = req.allHTTPHeaderFields, !fields.isEmpty {
+            if !parsed.headers.isEmpty {
                 // ⚠️⚠️ **必须用字面量**（CI build950 实证）：新 SDK 里常量
                 //   `AVURLAssetHTTPHeaderFieldsKey` **已被移除** ⇒ 直接写常量编译不过 ⭐⭐⭐
-                //   ⇒ 与柴阅 `SourcePresenter.swift:35` 同款写法 ⭐⭐⭐
-                options["AVURLAssetHTTPHeaderFieldsKey"] = fields
+                options["AVURLAssetHTTPHeaderFieldsKey"] = parsed.headers
             }
             player.replaceCurrentItem(with: AVPlayerItem(asset: AVURLAsset(url: url, options: options)))
             player.play()

@@ -64,7 +64,8 @@ struct BookDetailView: View {
     ///   柴阅 `Book.mediaKind(sourceType:)`：iOS `type = 3` 且不是文件源 ⇒ `.video`
     ///   ⇒ 视频**不参与**「手动选小说 / 漫画」那套 `readMode`（视频没有可切换的形态）⭐
     private var detectedIsVideo: Bool {
-        chaiyueBook.mediaKind(sourceType: source?.bookSourceType) == .video
+        // ⚠️ 宿主侧判定（2026-12-21）：**书源类型 4（视频源）也算视频** ⇒ 黄果这类源不再落文字阅读器
+        ChaiyueReaderAdapter.isVideo(book, sourceType: source?.bookSourceType, contentType: contentType)
     }
 
     /// ⭐⭐⭐⭐⭐ **生效形态**（手动选择盖过站方判定；只有「自动」才跟站方走）⭐⭐⭐

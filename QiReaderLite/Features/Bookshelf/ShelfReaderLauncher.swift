@@ -29,7 +29,7 @@ final class ShelfReaderLauncher: ObservableObject {
         let chapters: [Chapter]
         let start: Chapter
         let isComic: Bool
-        /// ⭐⭐⭐ 视频源（2026-12-21）：柴阅 `Book.mediaKind` 判成 `.video` ⇒ 开宿主自建的播放页
+        /// ⭐⭐⭐ 视频源（2026-12-21）：宿主侧判定（柴阅那一份真相 + **书源类型 4**）⇒ 开宿主自建的播放页
         var isVideo: Bool = false
         /// 开书动画起点（被点那张封面的窗口位置）
         let origin: CGRect?
@@ -108,8 +108,10 @@ final class ShelfReaderLauncher: ObservableObject {
                     book, sourceName: source.name,
                     sourceType: source.bookSourceType, contentType: res.bookType ?? 0)
                 let isComic = model.mediaKind(sourceType: source.bookSourceType) == .comic
-                // ⭐⭐⭐ 视频分流（2026-12-21）：**同一份真相**（mediaKind）⇒ 判成 .video 就开宿主播放页 ⭐⭐⭐
-                let isVideo = model.mediaKind(sourceType: source.bookSourceType) == .video
+                // ⭐⭐⭐ 视频分流（2026-12-21）：宿主侧判定（**书源类型 4 也算视频**）
+                //   ⇒ 黄果这类 `bookSourceType = 4` 的源不再落文字阅读器（英文网页）⇒ 走宿主播放页 ⭐⭐⭐
+                let isVideo = ChaiyueReaderAdapter.isVideo(book, sourceType: source.bookSourceType,
+                                                            contentType: res.bookType ?? 0)
                 self.ready = Ready(id: book.id, book: book, chapters: res.chapters,
                                    start: start, isComic: isComic, isVideo: isVideo, origin: origin)
             } catch {

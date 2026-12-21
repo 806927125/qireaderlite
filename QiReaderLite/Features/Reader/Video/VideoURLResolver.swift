@@ -2,27 +2,90 @@ import Foundation
 
 /// **书源视频：章节正文 → 可播地址**（2026-12-21 · 视频源播放）
 ///
-/// 站方 `ruleContent.content` 的形态有四种：
+/// 站方 `ruleContent.content` 的形态有五种：
 ///   ① 裸 URL（`https://…/a.mp4` / `.m3u8`）
-///   ② 站方 URL + `,{…}` 请求头后缀（Legado 语法）⇒ 交给 `AnalyzeUrl.request` 拆
+///   ② 站方 URL + `,{…}` 请求头后缀（Legado 语法）⇒ 逗号分隔
 ///   ③ JSON（`{"url":…}` / `{"video":…}` / `{"data":{"url":…}}` …）
 ///   ④ 兜底：正文里混着 HTML ⇒ 扫出第一个 `.mp4` / `.m3u8` 链接
+///   ⑤ **站方自定义分隔符**（黄果短剧用 😧 = U+1F9E7）⇒ 逗号拆不出来 ⭐⭐⭐
 ///
 /// ⚠️ **纯逻辑（只 import Foundation）** ⇒ 沙盒 swiftc 真编真跑（门禁探针）。
 enum VideoURLResolver {
 
     struct Parsed: Equatable {
-        /// 可直接播的地址（**不含** `,{…}` 后缀）
+        /// 可直接播的地址（**不含**分隔符与头）
         let urlString: String
-        /// Legado 的请求头后缀原文（含花括号；没有就 nil）
-        let headerJSON: String?
+        /// 站方附带的请求头（`,{…}` 或 `😧{…}` 里那份 JSON）
+        let headers: [String: String]
         /// JSON 里顺带给的标题（没有就空）
         let title: String
     }
 
+    /// URL 里允许出现的字符（用来判断「站方自定义分隔符」在哪）
+    private static let urlChars: Set<Character> = Set(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&'()*+,;=%")
+
     /// JSON 里取地址的候选键（站方各写各的）
     private static let urlKeys = ["url", "video", "videoUrl", "video_url",
                                   "playUrl", "play_url", "src", "mp4", "m3u8", "link", "path"]
+
+    /// ⭐⭐⭐ **拆 `url<分隔符>{请求头}`**（分隔符：Legado 逗号 / 站方自定义）⭐⭐⭐
+    ///
+    /// - Returns: 地址 + 头（没有头就是空表）；拆不出来就 nil
+    static func split(_ raw: String) -> (url: String, headers: [String: String])? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+
+        // 没有 `{…}` ⇒ 就是裸地址
+        guard let brace = text.firstIndex(of: "{"),
+              let json = balancedJSON(text, from: brace) else {
+            return isPlayable(text) ? (text, [:]) : nil
+        }
+
+        let head = String(text[..<brace]).trimmingCharacters(in: .whitespaces)
+
+        // ① Legado 标准：逗号分隔 ⇒ 去掉结尾那个逗号
+        var url = head
+        if head.hasSuffix(",") {
+            url = String(head.dropLast()).trimmingCharacters(in: .whitespaces)
+        } else if let sep = head.lastIndex(where: { !urlChars.contains($0) }) {
+            // ② 站方自定义分隔符（黄果的 😧）⇒ 砍掉最后一个非 URL 字符 ⭐⭐⭐
+            url = String(head[..<sep]).trimmingCharacters(in: .whitespaces)
+        }
+        guard isPlayable(url) else { return nil }
+        return (url, headers(fromJSON: json))
+    }
+
+    /// ⭐⭐⭐ **取配对的花括号块**（2026-12-21）⭐⭐⭐
+    ///   ⚠️ 站方常用 `{"headers":{…}}` ⇒ **只找第一个 `}` 会把内层那个当结尾** ⇒ JSON 被截断 ⇒ 头全丢 ⭐⭐⭐
+    ///   ⇒ 必须**按括号配对**扫到真正闭合的那个 `}` ⭐⭐⭐
+    private static func balancedJSON(_ text: String, from start: String.Index) -> String? {
+        var depth = 0
+        var i = start
+        while i < text.endIndex {
+            let ch = text[i]
+            if ch == "{" { depth += 1 }
+            else if ch == "}" {
+                depth -= 1
+                if depth == 0 { return String(text[start...i]) }
+            }
+            i = text.index(after: i)
+        }
+        return nil
+    }
+
+    /// 头 JSON：既认 `{"headers":{…}}`（站方常用）也认 `{"Referer":"…" }`（平铺）
+    private static func headers(fromJSON json: String) -> [String: String] {
+        guard let data = json.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        var out: [String: String] = [:]
+        if let h = obj["headers"] as? [String: Any] {
+            for (k, v) in h { if let s = v as? String { out[k] = s } }
+        } else {
+            for (k, v) in obj { if let s = v as? String { out[k] = s } }
+        }
+        return out
+    }
 
     static func parse(_ raw: String) -> Parsed? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -33,39 +96,26 @@ enum VideoURLResolver {
            let data = text.data(using: .utf8),
            let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             let title = (obj["title"] as? String) ?? ""
-            if let s = pickURL(obj), let p = parsePlain(s) {
-                return Parsed(urlString: p.urlString, headerJSON: p.headerJSON, title: title)
+            if let s = pickURL(obj), let p = parse(s) {
+                return Parsed(urlString: p.urlString, headers: p.headers, title: title)
             }
             if let inner = obj["data"] as? [String: Any],
-               let s = pickURL(inner), let p = parsePlain(s) {
-                return Parsed(urlString: p.urlString, headerJSON: p.headerJSON, title: title)
+               let s = pickURL(inner), let p = parse(s) {
+                return Parsed(urlString: p.urlString, headers: p.headers, title: title)
             }
             return nil
         }
 
-        // ①② 裸 URL / 带后缀
-        if let p = parsePlain(text) { return p }
+        // ①②⑤ 裸地址 / 逗号头 / 站方自定义分隔符
+        if let s = split(text) {
+            return Parsed(urlString: s.url, headers: s.headers, title: "")
+        }
 
         // ④ 兜底：正文里扫第一个视频链接
-        if let s = scanVideoLink(text) { return parsePlain(s) }
-        return nil
-    }
-
-    /// 一行 `url[,{…}]` → 地址 + 头后缀
-    private static func parsePlain(_ line: String) -> Parsed? {
-        let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return nil }
-        var urlPart = t
-        var header: String? = nil
-        if let comma = t.firstIndex(of: ",") {
-            let tail = String(t[t.index(after: comma)...]).trimmingCharacters(in: .whitespaces)
-            if tail.hasPrefix("{") {
-                urlPart = String(t[..<comma]).trimmingCharacters(in: .whitespaces)
-                header = tail
-            }
+        if let s = scanVideoLink(text), let p = split(s) {
+            return Parsed(urlString: p.url, headers: p.headers, title: "")
         }
-        guard isPlayable(urlPart) else { return nil }
-        return Parsed(urlString: urlPart, headerJSON: header, title: "")
+        return nil
     }
 
     private static func pickURL(_ obj: [String: Any]) -> String? {

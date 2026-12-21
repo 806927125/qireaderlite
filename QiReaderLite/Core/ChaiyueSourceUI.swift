@@ -210,9 +210,29 @@ final class ChaiyueInteractionPresenter: NSObject, LegadoEngineHost.InteractionP
     }
 
     /// ⭐⭐⭐ **视频播放器**（`java.openVideoPlayer`）⭐⭐⭐
+    ///
+    /// ⚠️⚠️⚠️ **真机（2026-12-21）：UAA / 禁漫 点视频直接跳系统 Safari** ⭐⭐⭐⭐⭐
+    ///   旧实现是 `UIApplication.shared.open(u)` ⇒ 把地址**甩给系统浏览器** ⭐⭐⭐
+    ///   ⇒ 站方本来有 try/catch 兜底到 `java.startBrowser`（宿主**内置**浏览器），
+    ///     但 openVideoPlayer **不抛错** ⇒ 兜底永不触发 ⇒ **必跳 Safari** ⭐⭐⭐
+    /// ⇒ 现在：**App 内播**（AVPlayer：m3u8 / mp4 都行，站方请求头也带上 ⇒ CDN 防盗链不失效）⭐⭐⭐
+    ///   ⇒ 拿不到可播地址 ⇒ 退回**内置浏览器**（不是系统 Safari）⭐⭐⭐
     func presentVideoPlayer(url: String, title: String?, sourceKey: String) {
-        guard let u = URL(string: url) else { return }
-        UIApplication.shared.open(u)
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        // ⭐⭐⭐ 地址可能带 `url<分隔符>{headers}`（Legado 逗号 / 站方自定义）⇒ 统一拆 ⭐⭐⭐
+        guard let split = VideoURLResolver.split(trimmed),
+              let u = URL(string: split.url) else {
+            BrowserPresenter.shared.present(url: trimmed, title: title ?? "视频播放器", headers: [:],
+                                           onFinish: { _, _, _ in })
+            return
+        }
+        guard let top = ChaiyueRuntime.topPresenter else { return }
+        let player = DirectVideoPlayerView(url: u, headers: split.headers, title: title ?? "视频播放器") {
+            top.dismiss(animated: true)
+        }
+        let host = UIHostingController(rootView: player)
+        top.present(host, animated: true)
     }
 }
 
