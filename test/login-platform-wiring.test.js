@@ -146,7 +146,11 @@ console.log('\n=== 7. 变异对照（改坏 ⇒ 必须红） ===');
   const m2 = app.replace('.sheet(item: $browserPresenter.item)', '// 变异：不挂 sheet');
   ok(!/\.sheet\(item: \$browserPresenter\.item\)/.test(m2), '★ 变异②（不挂 sheet）⇒ 被抓住');
 
-  const m3 = ui.replace('BrowserPresenter.shared.present(', '// 变异：不用轻阅的浏览器');
+  // ⚠️ 2026-12-21：**要替换【全部】出现处**（String.replace 只换第一处）
+  //   ⇒ 宿主现在有两处 BrowserPresenter.shared.present（presentBrowser + presentVideoPlayer 的兜底）
+  //   ⇒ 只换第一处 ⇒ 另一处还在 ⇒ 变异不彻底 ⇒ 门禁自检误判「没抓住」⭐⭐⭐
+  //   ⇒ 全局替换才是「宿主完全不用轻阅的浏览器」这个变异的忠实模拟（门禁更严，不是更松）⭐⭐⭐
+  const m3 = ui.replace(/BrowserPresenter\.shared\.present\(/g, '// 变异：不用轻阅的浏览器');
   ok(!/BrowserPresenter\.shared\.present\(/.test(m3), '★ 变异③（不用轻阅的浏览器）⇒ 被抓住');
 
   const m4 = rt.replace('static func installUI()', 'static func installUI_disabled()');
