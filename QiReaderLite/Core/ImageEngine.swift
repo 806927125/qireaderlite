@@ -42,7 +42,7 @@ final class ImageEngine: @unchecked Sendable {
 
     /// 内存缓存：**按字节预算**（不是条数）⇒ 预算到了系统自己逐出
     private let memory: NSCache<NSString, CGImage> = {
-        let c = NSCache<NSString, UIImage>()
+        let c = NSCache<NSString, CGImage>()
         c.countLimit = 400
         c.totalCostLimit = 96 * 1024 * 1024   // 96MB 位图上限
         return c
@@ -145,7 +145,8 @@ final class ImageEngine: @unchecked Sendable {
     }
 
     private func put(_ img: CGImage, key: String) {
-        let cost = img.bytesPerRow * img.height
+        // ⚠️ bytesPerRow/height 是 Int32 ⇒ 必须转 Int（NSCache.cost 是 Int）⭐⭐⭐
+        let cost = Int(img.bytesPerRow) * Int(img.height)
         memory.setObject(img, forKey: key as NSString, cost: max(cost, 1))
     }
 
@@ -243,8 +244,9 @@ final class ImageEngine: @unchecked Sendable {
     /// ⭐⭐⭐ **按目标像素缩样解码**（不解原图 ⇒ 内存不会爆）⭐⭐⭐
     nonisolated static func downsample(_ data: Data, maxPixel: Int) -> CGImage? {
         let opts: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        // ⚠️ 解析不出来就没有图（原来回退 UIImage(data:) ⇒ 现在后台路径不碰 UIKit ⇒ 直接 nil）⭐⭐⭐
         guard let src = CGImageSourceCreateWithData(data as CFData, opts as CFDictionary) else {
-            return CGImageSourceCreateImageAtIndex(src, 0, nil)
+            return nil
         }
         let thumbOpts: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
