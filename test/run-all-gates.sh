@@ -558,6 +558,8 @@ declare -a GATES=(
   #     + CA 登记表/1A 全关/隔一帧提交（G6）+ 纯逻辑层 swiftc 真编真跑（G7）
   #   ⇒ 既有动画四门禁保持绿不削弱；本门禁是加的 ⭐⭐⭐
   "motion-engine:test/motion-engine.test.js"
+  # ⭐⭐⭐ **书源视频播放**（2026-12-21）：解析器四形态 + 播放页 + 两个入口分流 + 不引柴阅短剧页
+  "source-video-player:test/source-video-player.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

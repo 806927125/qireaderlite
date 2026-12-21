@@ -29,6 +29,8 @@ final class ShelfReaderLauncher: ObservableObject {
         let chapters: [Chapter]
         let start: Chapter
         let isComic: Bool
+        /// ⭐⭐⭐ 视频源（2026-12-21）：柴阅 `Book.mediaKind` 判成 `.video` ⇒ 开宿主自建的播放页
+        var isVideo: Bool = false
         /// 开书动画起点（被点那张封面的窗口位置）
         let origin: CGRect?
     }
@@ -106,8 +108,10 @@ final class ShelfReaderLauncher: ObservableObject {
                     book, sourceName: source.name,
                     sourceType: source.bookSourceType, contentType: res.bookType ?? 0)
                 let isComic = model.mediaKind(sourceType: source.bookSourceType) == .comic
+                // ⭐⭐⭐ 视频分流（2026-12-21）：**同一份真相**（mediaKind）⇒ 判成 .video 就开宿主播放页 ⭐⭐⭐
+                let isVideo = model.mediaKind(sourceType: source.bookSourceType) == .video
                 self.ready = Ready(id: book.id, book: book, chapters: res.chapters,
-                                   start: start, isComic: isComic, origin: origin)
+                                   start: start, isComic: isComic, isVideo: isVideo, origin: origin)
             } catch {
                 if Task.isCancelled { return }
                 self.fail(book, "打开失败：\(error.localizedDescription)")
@@ -154,7 +158,10 @@ extension View {
                 get: { launcher.ready },
                 set: { launcher.ready = $0 })) { r in
                 Group {
-                    if r.isComic {
+                    if r.isVideo {
+                        SourceVideoScreen(book: r.book, chapters: r.chapters,
+                                          start: r.start, origin: r.origin)
+                    } else if r.isComic {
                         ChaiyueComicScreen(book: r.book, chapters: r.chapters,
                                            start: r.start, origin: r.origin)
                     } else {

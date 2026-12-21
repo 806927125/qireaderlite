@@ -60,6 +60,13 @@ struct BookDetailView: View {
         chaiyueBook.mediaKind(sourceType: source?.bookSourceType) == .comic
     }
 
+    /// ⭐⭐⭐ **视频判定**（2026-12-21 · 视频源播放）
+    ///   柴阅 `Book.mediaKind(sourceType:)`：iOS `type = 3` 且不是文件源 ⇒ `.video`
+    ///   ⇒ 视频**不参与**「手动选小说 / 漫画」那套 `readMode`（视频没有可切换的形态）⭐
+    private var detectedIsVideo: Bool {
+        chaiyueBook.mediaKind(sourceType: source?.bookSourceType) == .video
+    }
+
     /// ⭐⭐⭐⭐⭐ **生效形态**（手动选择盖过站方判定；只有「自动」才跟站方走）⭐⭐⭐
     ///   ⇒ 2026-12-03：站方没标形态时，用户可以在详情页自己选「小说 / 漫画」⭐⭐⭐
     private var isComicBook: Bool {
@@ -189,7 +196,9 @@ struct BookDetailView: View {
             //   ⇒ 正解：presentationBackground(.clear) ⇒ 详情页**留在下面**，柴阅那层压暗（0.42）盖在上面
             //     ⇒ 封面就在它原本的位置被翻开，合书时页面缩回封面、封面翻回去 ⇒ 才是「打开 / 关闭书本」⭐⭐⭐
             Group {
-                if isComicBook {
+                if detectedIsVideo {
+                    SourceVideoScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
+                } else if isComicBook {
                     ChaiyueComicScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
                 } else {
                     ChaiyueReaderScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)

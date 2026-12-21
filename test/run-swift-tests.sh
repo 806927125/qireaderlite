@@ -235,7 +235,9 @@ echo
 echo "=== 编译 Core/SourceDictCache.swift（swiftc 真编）==="
 mkdir -p "$TMP/dictcache"
 cp test/source-dict-cache-test.swift "$TMP/dictcache/main.swift"
-if ! "$SWIFTC" -O "$TMP/dictcache/main.swift" QiReaderLite/Core/BookSource.swift QiReaderLite/Core/SourceRawArchive.swift QiReaderLite/Core/SourceDictCache.swift -o "$TMP/dictcache-test" 2>"$TMP/err4c.txt"; then
+# ⚠️ 2026-12-21 补：**StationVarForm.swift 也要带上**
+#   ⇒ `SourceDictCache.swift` 用了 `StationVarFormScanner`（build940 引入）⇒ 漏了它这组编不过 ⭐⭐⭐
+if ! "$SWIFTC" -O "$TMP/dictcache/main.swift" QiReaderLite/Core/BookSource.swift QiReaderLite/Core/SourceRawArchive.swift QiReaderLite/Core/SourceDictCache.swift QiReaderLite/Core/StationVarForm.swift -o "$TMP/dictcache-test" 2>"$TMP/err4c.txt"; then
   echo "❌ 编译失败："
   cat "$TMP/err4c.txt" | head -30
   exit 1
@@ -470,6 +472,28 @@ else
   diff "$TMP/out_shape_engine.txt" "$TMP/out_shape_host.txt" | head -20
   SF=$((SF + 1))
 fi
+
+# ── 第四组之八：**书源视频地址解析**（视频源播放，2026-12-21）────
+# ⭐⭐⭐ 站方 `ruleContent.content` 给视频地址有四种形态：裸 URL / `,{…}` 请求头后缀 /
+#   JSON / 正文里混着 HTML ⇒ 解析错 ⇒ 播放页拿不到地址 ⇒ 「视频播不出来」⭐⭐⭐
+# ⇒ 解析器刻意做成**纯 Foundation**（不 import UIKit）⇒ 沙盒能真编真跑 ⭐⭐⭐
+echo
+echo "=== 编译 VideoURLResolver.swift（书源视频地址，swiftc 真编）==="
+mkdir -p "$TMP/video"
+cp test/video-url-resolver-test.swift "$TMP/video/main.swift"
+if ! "$SWIFTC" -O "$TMP/video/main.swift" \
+      QiReaderLite/Features/Reader/Video/VideoURLResolver.swift \
+      -o "$TMP/video-test" 2>"$TMP/err_video.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err_video.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/video-test" | tee "$TMP/out_video.txt"
+rcV=${PIPESTATUS[0]}
+[ $rcV -ne 0 ] && rc=$rcV
+_sum "$TMP/out_video.txt"
 
 # ⚠️ 汇总行必须**只有一行**、且是**合并后的总数** ——
 #    跑器的汇总解析取「最后一行」⇒ 三组各打一行会把总数算错。
