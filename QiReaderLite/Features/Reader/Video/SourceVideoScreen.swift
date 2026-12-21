@@ -106,7 +106,10 @@ struct SourceVideoScreen: View {
             }
             var options: [String: Any] = [:]
             if let fields = req.allHTTPHeaderFields, !fields.isEmpty {
-                options[AVURLAssetHTTPHeaderFieldsKey] = fields
+                // ⚠️⚠️ **必须用字面量**（CI build950 实证）：新 SDK 里常量
+                //   `AVURLAssetHTTPHeaderFieldsKey` **已被移除** ⇒ 直接写常量编译不过 ⭐⭐⭐
+                //   ⇒ 与柴阅 `SourcePresenter.swift:35` 同款写法 ⭐⭐⭐
+                options["AVURLAssetHTTPHeaderFieldsKey"] = fields
             }
             player.replaceCurrentItem(with: AVPlayerItem(asset: AVURLAsset(url: url, options: options)))
             player.play()
