@@ -558,6 +558,18 @@ declare -a GATES=(
   #     + CA 登记表/1A 全关/隔一帧提交（G6）+ 纯逻辑层 swiftc 真编真跑（G7）
   #   ⇒ 既有动画四门禁保持绿不削弱；本门禁是加的 ⭐⭐⭐
   "motion-engine:test/motion-engine.test.js"
+  # ⭐⭐⭐⭐⭐ **柴阅 vendor 改动必须登记 diff**（2026-12-15）⭐⭐⭐⭐⭐
+  #   ⇒ 清单里的每个 vendor 文件头注释都要有登记段 + 提到关键标识 ⇒ 「头注释说谎」也红
+  "vendor-diff-registration:test/vendor-diff-registration.test.js"
+  # ⭐⭐⭐⭐⭐ **图片 / 纹理引擎（ImageEngine）**（2026-12-21 · ①）⭐⭐⭐⭐⭐
+  #   ⇒ 像素预算按屏宽推 / 两级缓存 / 预取去重 / CoverLoader 只剩门面
+  "image-engine:test/image-engine.test.js"
+  # ⭐⭐⭐⭐⭐ **观测引擎（Observability）**（2026-12-21 · ③）⭐⭐⭐⭐⭐
+  #   ⇒ 五域一条时间线 + 发布构建零明细 + 热路径节流
+  "observability:test/observability.test.js"
+  # ⭐⭐⭐⭐⭐ **线路调度引擎（HostScheduler）**（2026-12-21 · ②）⭐⭐⭐⭐⭐
+  #   ⇒ 线路健康表 + 选线按健康排序 + 连挂进冷却
+  "host-scheduler:test/host-scheduler.test.js"
   # ⭐⭐⭐ **书源视频播放**（2026-12-21）：解析器四形态 + 播放页 + 两个入口分流 + 不引柴阅短剧页
   "source-video-player:test/source-video-player.test.js"
 )

@@ -216,6 +216,14 @@ struct EngineLogSheet: View {
             .navigationTitle("引擎自检")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // ⭐⭐⭐ **跨域观测时间线**（2026-12-21 · ③ 观测引擎）：帧率/动画/引擎/网络/图片一条线
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        ObsTimelineView()
+                    } label: {
+                        Label("观测", systemImage: "waveform.path.ecg")
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         UIPasteboard.general.string = EngineLogPanel.shared.fullLogText()

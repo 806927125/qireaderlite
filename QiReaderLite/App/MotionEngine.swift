@@ -64,8 +64,13 @@ enum MotionEngine {
                   kind.name, inputs.droppedRatio, inputs.thermal, inputs.reduceMotion ? 1 : 0)
             anim = nil
         }
-        MotionTrace.shared.record(kind: kind, tier: r.tier, backend: r.backend,
-                                  cost: Date().timeIntervalSince(start))
+        let cost = Date().timeIntervalSince(start)
+        MotionTrace.shared.record(kind: kind, tier: r.tier, backend: r.backend, cost: cost)
+        // ⭐⭐⭐ **观测引擎**（2026-12-21 · ③）：动画决策也进跨域时间线 ⭐⭐⭐
+        //   ⇒ 「掉帧那一刻，动画是不是降了档」一眼可见（原来只有 MotionTrace 自己知道）⭐⭐⭐
+        ObsBus.shared.record(.motion, kind.name, value: cost,
+                             tags: ["tier": String(describing: r.tier),
+                                    "backend": String(describing: r.backend)])
         return Decision(tier: r.tier, backend: r.backend, animation: anim)
     }
 

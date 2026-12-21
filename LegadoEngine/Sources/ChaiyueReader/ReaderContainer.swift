@@ -4,7 +4,10 @@
 // ⚠️ **为什么需要**：阅读器界面用满 UIKit（`UIScreen` / `UIApplication` / `UIImpactFeedbackGenerator` …）
 //   ⇒ **iOS-only** ⇒ Linux 沙盒编不到 SwiftUI/UIKit ⇒ 若不隔离，**整个包的 Linux 编译门禁全废** ⭐⭐⭐
 //   ⇒ 用 `#if canImport(UIKit)` 包裹：**Apple 平台功能完全不变**，Linux 上跳过这段界面代码 ⭐⭐⭐
-//   ⇒ 与上游的 diff 仅此两行（去掉即可回到柴阅原样）⭐⭐⭐
+//   ⇒ 与上游的 diff（**2026-12-13 更新**：不止那两行了 ⇒ 去掉下面这些才能回到柴阅原样）⭐⭐⭐
+//   ① **`model.sealPosition()`**（合书封口）⭐⭐⭐
+//      ⇒ 合书动画期间，网页/翻页视图的**重排回报一律作废**
+//      ⇒ 否则「章首 0」会把刚存好的进度打回开头 ⭐⭐⭐
 import ChaiyueReaderKit
 import ChaiyueModels
 import ChaiyueReaderServices

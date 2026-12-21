@@ -338,82 +338,29 @@ final class CoverLoader {
 
     struct Result: @unchecked Sendable { let image: UIImage?; let status: Int; let bytes: Int; var note: String = "" }
 
-    private let cache: NSCache<NSString, UIImage> = {
-        let c = NSCache<NSString, UIImage>()
-        c.countLimit = 160
-        c.totalCostLimit = 24 * 1024 * 1024   // ≈ 24MB 位图上限，超了系统自动逐出
-        return c
-    }()
-    private var inflight: [String: Task<Result, Never>] = [:]
-
-    private func key(_ url: String, _ pixel: Int) -> String { "\(url)|\(pixel)" }
+    /// ⭐⭐⭐⭐⭐ **实现已收进【图片引擎】**（2026-12-21 · Core/ImageEngine.swift）⭐⭐⭐⭐⭐
+    ///   · 两级缓存（内存按**字节预算** + 磁盘 LRU）⇒ 封面不再「退出 App 就白下」⭐⭐⭐
+    ///   · 缩样解码统一在引擎里（这里原来自己抄了一份 ImageIO 逻辑）⭐⭐⭐
+    ///   · 预取窗口统一由引擎管（可见窗口外 N 张，去重）⭐⭐⭐
+    /// ⇒ **这里只留门面** ⇒ 调用点零改动 ⭐⭐⭐
+    private let engine = ImageEngine.shared
 
     func cached(url: String, pixel: Int) -> UIImage? {
-        cache.object(forKey: key(url, pixel) as NSString)
+        engine.cached(url: url, pixelWidth: pixel)
     }
 
     func load(url: String, request: URLRequest, pixel: Int) async -> Result {
-        let k = key(url, pixel)
-        if let hit = cache.object(forKey: k as NSString) {
-            return Result(image: hit, status: 200, bytes: 0)
-        }
-        if let task = inflight[k] { return await task.value }
-        // detached：视图消失（.task 取消）不连带取消下载——别处可能还在等同一张图
-        let task = Task<Result, Never>.detached(priority: .userInitiated) {
-            await Self.fetch(request, pixel: pixel)
-        }
-        inflight[k] = task
-        let result = await task.value
-        inflight[k] = nil
-        if let img = result.image {
-            let cost = (img.cgImage?.bytesPerRow ?? 0) * (img.cgImage?.height ?? 0)
-            cache.setObject(img, forKey: k as NSString, cost: max(cost, 1))
-        }
+        let r = await engine.load(url: url, request: request, pixelWidth: pixel)
         // 日志留在主线程打（诊断体系不变）；缓存命中不打 ⇒ 滚动不再刷屏
         // ⭐ 「取消」不是「失败」：自检面板按关键词判红 ⇒ 取消单独归类，不污染错误计数
-        if result.status == -999 {
+        if r.status == -999 {
             engineLog("[封面] 请求已取消（视图已离开，正常）")
-        } else if result.status == -1 {
-            engineLog("[封面] 请求失败：\(String(result.note.prefix(80)))")
+        } else if r.status == -1 {
+            engineLog("[封面] 请求失败：\(String(r.note.prefix(80)))")
         } else {
-            engineLog("[封面] \(request.url?.absoluteString ?? "") 状态=\(result.status) 字节=\(result.bytes)")
+            engineLog("[封面] \(request.url?.absoluteString ?? "") 状态=\(r.status) 字节=\(r.bytes)")
         }
-        return result
-    }
-
-    /// 下载 + 缩样都在后台执行（nonisolated ⇒ 不占主线程）
-    private nonisolated static func fetch(_ request: URLRequest, pixel: Int) async -> Result {
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: request)
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
-            guard code == 200 else { return Result(image: nil, status: code, bytes: data.count) }
-            let img = downsample(data, maxPixel: pixel)
-            return Result(image: img, status: code, bytes: data.count)
-        } catch {
-            let nsErr = error as NSError
-            if nsErr.domain == NSURLErrorDomain, nsErr.code == NSURLErrorCancelled {
-                return Result(image: nil, status: -999, bytes: 0)
-            }
-            return Result(image: nil, status: -1, bytes: 0, note: error.localizedDescription)
-        }
-    }
-
-    /// ImageIO 缩样：只解出显示需要的像素量（几千像素宽的原图 → 几百像素的缩略图）
-    private nonisolated static func downsample(_ data: Data, maxPixel: Int) -> UIImage? {
-        let opts: [CFString: Any] = [kCGImageSourceShouldCache: false]
-        guard let src = CGImageSourceCreateWithData(data as CFData, opts as CFDictionary) else {
-            return UIImage(data: data)
-        }
-        let thumbOpts: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(maxPixel, 32),
-        ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts as CFDictionary) else {
-            return UIImage(data: data)
-        }
-        return UIImage(cgImage: cg)
+        return Result(image: r.image, status: r.status, bytes: r.bytes, note: r.note)
     }
 }
 

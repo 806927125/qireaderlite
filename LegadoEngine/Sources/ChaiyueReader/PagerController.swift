@@ -4,7 +4,15 @@
 // ⚠️ **为什么需要**：阅读器界面用满 UIKit（`UIScreen` / `UIApplication` / `UIImpactFeedbackGenerator` …）
 //   ⇒ **iOS-only** ⇒ Linux 沙盒编不到 SwiftUI/UIKit ⇒ 若不隔离，**整个包的 Linux 编译门禁全废** ⭐⭐⭐
 //   ⇒ 用 `#if canImport(UIKit)` 包裹：**Apple 平台功能完全不变**，Linux 上跳过这段界面代码 ⭐⭐⭐
-//   ⇒ 与上游的 diff 仅此两行（去掉即可回到柴阅原样）⭐⭐⭐
+//   ⇒ 与上游的 diff（**2026-12-13 更新**：不止那两行了 ⇒ 去掉下面这些才能回到柴阅原样）⭐⭐⭐
+//   ① **恢复进度时的三处竞态**（用户「重进书本回到退出时的页」· 数据侧本就正确，是视图在打架）⭐⭐⭐
+//      · `needsReload` + `reloadIfPending()`：`reload()` 撞上 `busy` 不再**直接丢**
+//        （丢了 ⇒ SwiftUI 那边 version 已更新 ⇒ 永远不再触发 reload ⇒ 界面停在占位的第 0 页）⭐⭐⭐
+//      · `wasTurning`：仿真 pageCurl 对**非动画**的 `setViewControllers` 也会补发
+//        `didFinishAnimating(completed: true)` ⇒ 那个「摆第 0 页占位」的伪回调若晚于进度恢复到达
+//        ⇒ `didShow(第 0 页)` 把刚恢复的页码打回 0 ⇒ 「章对了、页没了」⭐⭐⭐
+//        ⇒ 现在只认「真的在翻页」（回调前 busy 为真）才 didShow ⭐⭐⭐
+//   ② 各出口（翻页完成 / 水波 / 仿真 / 拖拽结束）都补一次 `reloadIfPending()`⭐⭐⭐
 import ChaiyueReaderKit
 import CoreImage
 import SwiftUI

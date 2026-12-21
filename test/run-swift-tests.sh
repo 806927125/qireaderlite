@@ -495,6 +495,70 @@ rcV=${PIPESTATUS[0]}
 [ $rcV -ne 0 ] && rc=$rcV
 _sum "$TMP/out_video.txt"
 
+# ── 第四组之九：**图片引擎的纯逻辑**（Core/ImagePolicy.swift，2026-12-21）────
+# ⭐⭐⭐ 条漫掉帧的真凶之一：按固定 24M 解码 ⇒ 一张长条漫画 96MB ⇒ 内存只装 1~2 张
+#   ⇒ 滑过去就重下 + 重解码 ⇒ 现在按**屏宽**推预算（屏宽px²×3）⭐⭐⭐
+# ⇒ 这组门禁把「预算公式 / 缓存键 / 磁盘名稳定 / 预取窗口」钉死（沙盒 swiftc 真编真跑）⭐⭐⭐
+echo
+echo "=== 编译 Core/ImagePolicy.swift（图片引擎纯逻辑，swiftc 真编）==="
+mkdir -p "$TMP/imgpolicy"
+cp test/image-policy-test.swift "$TMP/imgpolicy/main.swift"
+if ! "$SWIFTC" -O "$TMP/imgpolicy/main.swift" \
+      QiReaderLite/Core/ImagePolicy.swift \
+      -o "$TMP/imgpolicy-test" 2>"$TMP/err_imgpolicy.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err_imgpolicy.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/imgpolicy-test" | tee "$TMP/out_imgpolicy.txt"
+rcIP=${PIPESTATUS[0]}
+[ $rcIP -ne 0 ] && rc=$rcIP
+_sum "$TMP/out_imgpolicy.txt"
+
+# ── 第四组之十：**观测总线**（Core/ObsEvent.swift，2026-12-21）────
+# ⭐⭐⭐ 帧率/动画/引擎/网络/图片五域**一条时间线** ⇒ 一次卡顿能一屏归因 ⭐⭐⭐
+# ⚠️ **必须带 -D DEBUG 编译**：明细环在 #if DEBUG 里（发布构建零明细开销）⇒ 不带就验不到明细路径 ⭐⭐⭐
+echo
+echo "=== 编译 Core/ObsEvent.swift（观测总线，swiftc 真编）==="
+mkdir -p "$TMP/obs"
+cp test/obs-bus-test.swift "$TMP/obs/main.swift"
+if ! "$SWIFTC" -O -D DEBUG "$TMP/obs/main.swift" \
+      QiReaderLite/Core/ObsEvent.swift \
+      -o "$TMP/obs-test" 2>"$TMP/err_obs.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err_obs.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/obs-test" | tee "$TMP/out_obs.txt"
+rcOB=${PIPESTATUS[0]}
+[ $rcOB -ne 0 ] && rc=$rcOB
+_sum "$TMP/out_obs.txt"
+
+# ── 第四组之十一：**线路健康表**（Core/HostHealth.swift，2026-12-21）────
+# ⭐⭐⭐ 几套线路策略并存 ⇒ 「刚才哪条线路好使」这个信息到处都丢 ⇒ 每次重新试错 ⭐⭐⭐
+# ⇒ 一张健康表 + 统一入口（连挂进冷却、成功清冷却、选线按健康排序）⭐⭐⭐
+echo
+echo "=== 编译 Core/HostHealth.swift（线路健康表，swiftc 真编）==="
+mkdir -p "$TMP/hosthealth"
+cp test/host-health-test.swift "$TMP/hosthealth/main.swift"
+if ! "$SWIFTC" -O "$TMP/hosthealth/main.swift" \
+      QiReaderLite/Core/HostHealth.swift \
+      -o "$TMP/hosthealth-test" 2>"$TMP/err_hosthealth.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err_hosthealth.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/hosthealth-test" | tee "$TMP/out_hosthealth.txt"
+rcHH=${PIPESTATUS[0]}
+[ $rcHH -ne 0 ] && rc=$rcHH
+_sum "$TMP/out_hosthealth.txt"
+
 # ⚠️ 汇总行必须**只有一行**、且是**合并后的总数** ——
 #    跑器的汇总解析取「最后一行」⇒ 三组各打一行会把总数算错。
 echo

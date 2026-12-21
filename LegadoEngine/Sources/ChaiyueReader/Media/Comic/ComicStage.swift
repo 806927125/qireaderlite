@@ -13,6 +13,8 @@
 //      柴阅原版**每张新图都淡入 0.22s** ⇒ 滑动中图片不断在到 ⇒ **一直在做动画**
 //      ⇒ 每次淡入都要把一张大图光栅化上屏 ⇒ 卡顿 + 「总感觉不顺畅」⭐⭐⭐
 //      ⇒ 现在：**滑动中直接贴图（不动画）**，停下来时才淡入（保留柴阅的观感）⭐⭐⭐
+//   ⑥ ⭐⭐⭐ **2026-12-21（图片引擎 ①）：`imageView.layer.drawsAsynchronously = true`**（异步合成）⭐⭐⭐
+//      ⇒ 条漫的图又大又长 ⇒ 同步光栅化占住主线程 ⇒ 滑动掉帧 ⭐⭐⭐
 //   ⑤ ⭐⭐⭐ **2026-12-15 占位明确化**：没图时除了转圈再显示「第 N 页 · 加载中…」，
 //      占位底色加深一点 ⇒ 不再像一块和背景同色的空白（真机反馈「中间出现空白」）⭐⭐⭐
 //   ⑥ ⭐⭐⭐ **2026-12-15 包内左缘手势可关**（用户：「漫画左滑返回白屏闪一下，返回不了」）⭐⭐⭐
@@ -130,6 +132,9 @@ final class ComicTileView: UIView {
         super.init(frame: frame)
         imageView.contentMode = .scaleAspectFit
         imageView.clipsToBounds = true
+        // ⭐⭐⭐ **异步合成**（2026-12-21 · 图片引擎 ①）：大图上屏不再占主线程 ⭐⭐⭐
+        //   ⇒ 条漫的图又大又长 ⇒ 同步光栅化会把主线程占住 ⇒ 滑动掉帧 ⭐⭐⭐
+        imageView.layer.drawsAsynchronously = true
         addSubview(imageView)
         spinner.color = .comicInk
         spinner.hidesWhenStopped = true

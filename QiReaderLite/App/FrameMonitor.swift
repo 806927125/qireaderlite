@@ -23,6 +23,8 @@ final class FrameMonitor: NSObject {
     private var filled = 0
     /// 当前帧间隔（ProMotion 上会在 1/120 ~ 1/60 间浮动）
     private var frameInterval: CFTimeInterval = 1.0 / 60.0
+    /// 观测引擎的节流计数（每 30 帧报一次掉帧率）
+    private var framesSinceReport = 0
 
     private override init() { super.init() }
 
@@ -40,6 +42,15 @@ final class FrameMonitor: NSObject {
         stamps[head] = l.timestamp
         head = (head + 1) % stamps.count
         if filled < stamps.count { filled += 1 }
+        // ⭐⭐⭐ **观测引擎**（2026-12-21 · ③）：每 30 帧报一次掉帧率 ⭐⭐⭐
+        //   ⇒ **节流** ⇒ 热路径几乎零成本（一次整数比较）⭐⭐⭐
+        //   ⇒ 面板里就能看到「什么时候开始掉帧」，不用再对着录像猜 ⭐⭐⭐
+        framesSinceReport += 1
+        if framesSinceReport >= 30 {
+            framesSinceReport = 0
+            ObsBus.shared.record(.frame, "dropped", value: droppedRatio,
+                                 tags: ["fps": String(Int((1.0 / frameInterval).rounded()))])
+        }
     }
 
     /// 最近 0.5s 掉帧率（0 = 满帧率；1 = 全掉）。按需计算，零分配。

@@ -4,7 +4,10 @@
 // ⚠️ **为什么需要**：阅读器界面用满 UIKit（`UIScreen` / `UIApplication` / `UIImpactFeedbackGenerator` …）
 //   ⇒ **iOS-only** ⇒ Linux 沙盒编不到 SwiftUI/UIKit ⇒ 若不隔离，**整个包的 Linux 编译门禁全废** ⭐⭐⭐
 //   ⇒ 用 `#if canImport(UIKit)` 包裹：**Apple 平台功能完全不变**，Linux 上跳过这段界面代码 ⭐⭐⭐
-//   ⇒ 与上游的 diff 仅此两行（去掉即可回到柴阅原样）⭐⭐⭐
+//   ⇒ 与上游的 diff（**2026-12-13 更新**：不止那两行了 ⇒ 去掉下面这些才能回到柴阅原样）⭐⭐⭐
+//   ① **`restoredPointer` 闩锁**（用户「重进书本回到退出时的页」）⭐⭐⭐
+//      ⇒ `pendingOffset` 被消费掉之后就没有保护了 ⇒ 同章**迟到的第 0 页回报**会把刚恢复的页码打回 0
+//      ⇒ 现在：恢复过的那一章，迟到的第 0 页回报一律忽略 ⭐⭐⭐
 import Observation
 import ChaiyueReaderKit
 import ChaiyueModels

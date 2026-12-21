@@ -1393,7 +1393,16 @@ final class SourceService {
         //   ⇒ 排队 ⇒ 前一个 op 彻底结束才跑它 ⭐⭐⭐
         return (try? await LoginOpQueue.shared.run { [self] in
             guard let hosts = try? await sourceHosts(source: source), !hosts.isEmpty else { return "" }
-            guard let host = await LegadoCompat.pingHostsFirstOK(hosts, timeout: timeout) else { return "" }
+            // ⭐⭐⭐⭐⭐ **线路调度引擎**（2026-12-21 · ②）：**按健康表排序** ⇒ 优先试上次好使的那条 ⭐⭐⭐⭐⭐
+            //   ⇒ 以前每次都从第一条开始试 ⇒ 「刚才哪条好使」这个信息**到处都丢** ⇒ 每次重新试错 ⭐⭐⭐
+            //   ⇒ 冷却中的线路排到最后（连挂两次 ⇒ 冷却 60 秒）⇒ 别再拿死线路试 ⭐⭐⭐
+            let ordered = HostHealthTable.shared.ordered(hosts)
+            guard let host = await LegadoCompat.pingHostsFirstOK(ordered, timeout: timeout) else {
+                // 全挂 ⇒ 这一批都记一次失败 ⇒ 连挂的进冷却 ⇒ 下次先试别的 ⭐⭐⭐
+                for h in ordered { HostHealthTable.shared.record(host: h, ok: false) }
+                return ""
+            }
+            HostHealthTable.shared.record(host: host, ok: true)
             // ⭐ 写进书源变量（**以站方默认表做底**）
             let defaults = await sourceDefaultVars(source: source)
             let payload = "{\"server\":\"\(host)\"}"

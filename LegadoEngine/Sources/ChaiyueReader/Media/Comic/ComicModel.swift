@@ -9,6 +9,12 @@
 //      （模块改名，与本仓库其它 vendor 文件一致）⭐⭐⭐
 //   ② 整文件包进 `#if os(iOS)`（漫画阅读器用满 UIKit ⇒ macOS/Linux 编不到 ⇒ 与本仓库其它 iOS 界面件一致）⭐⭐⭐
 //   ③ `MediaKindStyle.swift` 里 `BookMediaKind` 的三个成员升 public（宿主要用「漫画」角标与「开始看漫画」文案）⭐⭐⭐
+//   ④ ⭐⭐⭐ **2026-12-21 掉帧续修（图片引擎 ①）：解码像素预算改为【按屏宽推】**⭐⭐⭐
+//      以前固定 **10M 像素** ⇒ 一张长条漫画 ≈ 40MB ⇒ 180MB 缓存**只装得下 4 张**
+//      ⇒ 而预取窗口要看 12 张 ⇒ **必然反复重下载 + 重解码** ⇒ 滑动中掉帧 ⭐⭐⭐
+//      ⇒ 现在 `decodePixelBudget(forPixelWidth:)` = 屏宽px² × 3（1179px ⇒ 4.17M ≈ 16MB）
+//        ⇒ 缓存能装十几张 ⇒ **预取窗口与缓存对得上** ⭐⭐⭐
+//      ⇒ 极端长条会被降采样（略糊）；普通页（2000~4000px 高）**完全不受影响** ⭐⭐⭐
 import ImageIO
 import ChaiyueModels
 import ChaiyueReaderServices
@@ -530,6 +536,14 @@ nonisolated enum ComicDecoder {
         return CGFloat(height / width)
     }
 
+    /// ⭐⭐⭐⭐⭐ **一张图允许解码到多少像素**（2026-12-21 · 图片引擎 ①）⭐⭐⭐⭐⭐
+    ///   ⇒ **按屏宽推**（屏宽px² × 3）：1179px 宽 ⇒ 约 4.17M 像素 ≈ 16MB 一张 ⭐⭐⭐
+    ///   ⇒ 以前固定 10M ⇒ 一张长条漫画 ≈ 40MB ⇒ 缓存只装 4 张 ⇒ 反复重解码 ⇒ 掉帧 ⭐⭐⭐
+    ///   ⇒ ⚠️ 不用 `UIScreen`（只能在主线程读，而解码在后台线程）⭐⭐⭐
+    static func decodePixelBudget(forPixelWidth width: CGFloat) -> Double {
+        max(1_200_000, Double(width) * Double(width) * 3)
+    }
+
     /// 缩到目标宽度并立即解码；超长条图再按总像素限一次，避免单张图占用几百兆内存
     static func decode(_ data: Data, pixelWidth: CGFloat) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
@@ -540,8 +554,11 @@ nonisolated enum ComicDecoder {
         let height = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue ?? 0
         guard width > 0, height > 0 else { return UIImage(data: data)?.preparingForDisplay() }
         var scale = min(1, Double(pixelWidth) / width)
-        // 2026-12-14：单图 24MP → 10MP（一张 RGBA 约 40MB），超长图再靠串行闸限 1 路
-        let maxPixels = 10_000_000.0
+        // ⭐⭐⭐⭐⭐ **总像素上限按「一屏的量级」算**（2026-12-21 · 图片引擎 ①）⭐⭐⭐⭐⭐
+        //   ⇒ 以前固定 10M ⇒ 一张长条漫画 ≈ **40MB** ⇒ 缓存只装 4 张
+        //     ⇒ 预取 12 张 ⇒ 反复重下载 + 重解码 ⇒ 掉帧 ⭐⭐⭐
+        //   ⇒ 现在按屏宽推（4.17M ≈ 16MB）⇒ 缓存装得下十几张 ⇒ 预取不再空转 ⭐⭐⭐
+        let maxPixels = Self.decodePixelBudget(forPixelWidth: pixelWidth)
         if width * height * scale * scale > maxPixels { scale = (maxPixels / (width * height)).squareRoot() }
         let options = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
