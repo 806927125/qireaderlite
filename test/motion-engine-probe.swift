@@ -29,11 +29,11 @@ let d1 = MotionEngine.play(kind: .cardEnter, animation: a)
 ok(d1.tier == .full && d1.backend == .swiftUI && d1.animation != nil,
    "① 默认 ⇒ cardEnter full + SwiftUI + 曲线原样")
 
-// ② 2A：三个登记 kind 默认走 CA；未登记一律 SwiftUI
+// ② CA 启用表：blockEnter/shimmer 走 CA；tabBump 已摘掉（949 真机回退）；未登记一律 SwiftUI
 ok(MotionEngine.play(kind: .blockEnter, animation: a).backend == .coreAnimation,
    "② blockEnter 默认 ⇒ coreAnimation")
-ok(MotionEngine.play(kind: .tabBump, animation: a).backend == .coreAnimation,
-   "② tabBump 默认 ⇒ coreAnimation")
+ok(MotionEngine.play(kind: .tabBump, animation: a).backend == .swiftUI,
+   "② tabBump 已摘出 caEnabled（949 真机回退）⇒ SwiftUI")
 ok(MotionEngine.play(kind: .shimmer, animation: a).backend == .coreAnimation,
    "② shimmer 默认 ⇒ coreAnimation")
 for k in [MotionKind.cardEnter, .press, .symbolBounce, .rollingNumber] {

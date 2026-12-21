@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# ⭐⭐⭐ 变异测试：MotionEngine 动画引擎门禁（2026-12-20 动画引擎 1B/2A/2B/2C）⭐⭐⭐
-#   十五个变异 = 十五种「把引擎改回去/改坏」：
+# ⭐⭐⭐ 变异测试：MotionEngine 动画引擎门禁（2026-12-20 动画引擎 1B/2A/2B/2C/950 修复）⭐⭐⭐
+#   十七个变异 = 十七种「把引擎改回去/改坏」：
 #     A 删 CardAppear 的引擎调用 / B 删隔一帧 / C 改 cardAppear 签名
 #     D 往 ExploreView 塞 withAnimation / E 阈值改 0（恒定降档）
 #     F 给引擎加 .blur / G 删一条 Trace 打点 / H 把 cardEnter 塞进 CA 登记表
 #     I 改坏 reduceMotion ⇒ instant 规则 / J 摘 BlockAppear 的 CA 分支（2A）
 #     K 让未登记 kind 碰 CA（2A）/ L 写死 transformOnly=false（2B）
 #     M transformOnly 分支挂回 opacity（2B）/ N 短路单 kind 回退通道（2C 行为件）
-#     O instant 不置 nil 曲线（2C 行为件）
+#     O instant 不置 nil 曲线（2C 行为件）/ P 宿主解析拆掉 hasContent（950 根因）
+#     Q 把 tabBump 塞回 caEnabled（950 真机回退被撤销）
 #   每个变异后门禁**必须红**；复原后必须绿。
 # ⚠️ 会真的改源码 ⇒ 跑之前必须 commit（run-all-gates 有脏树守卫）
 set -uo pipefail
@@ -16,10 +17,11 @@ GATE=test/motion-engine.test.js
 MO=QiReaderLite/App/Motion.swift
 PO=QiReaderLite/App/MotionPolicy.swift
 EN=QiReaderLite/App/MotionEngine.swift
+CA=QiReaderLite/App/MotionBackendCoreAnimation.swift
 EV=QiReaderLite/Features/Explore/ExploreView.swift
 TMP=$(mktemp -d); BAK=$TMP/b; mkdir -p $BAK
-cp $MO $BAK/mo; cp $PO $BAK/po; cp $EN $BAK/en; cp $EV $BAK/ev
-restore() { cp $BAK/mo $MO; cp $BAK/po $PO; cp $BAK/en $EN; cp $BAK/ev $EV; }
+cp $MO $BAK/mo; cp $PO $BAK/po; cp $EN $BAK/en; cp $CA $BAK/ca; cp $EV $BAK/ev
+restore() { cp $BAK/mo $MO; cp $BAK/po $PO; cp $BAK/en $EN; cp $BAK/ca $CA; cp $BAK/ev $EV; }
 trap 'restore; rm -rf $TMP' EXIT
 pass=0; fail=0
 ok() { if [ "$1" = 0 ]; then pass=$((pass+1)); echo '  ✓' $2; else fail=$((fail+1)); echo '  ✗' $2; fi; }
@@ -203,6 +205,28 @@ print('     (instant 不再置 nil 曲线 ⇒ 极端降档/无障碍仍带动画
 PY
 echo '▶ 变异 O：instant 不置 nil 曲线'
 run_mutation '变异 O' '2C instant 置 nil' $TMP/o.py
+
+cat > $TMP/p.py <<'PY'
+p='QiReaderLite/App/MotionBackendCoreAnimation.swift'
+s=open(p,encoding='utf-8').read()
+old=', hasContent(v) {'
+assert old in s, 'anchor p'
+open(p,'w',encoding='utf-8').write(s.replace(old,' {',1))
+print('     (宿主解析回到光尺寸匹配 ⇒ 空容器当宿主 = 949 根因 ⇒ 宿主探针① 必须红)')
+PY
+echo '▶ 变异 P：宿主解析拆掉 hasContent（回到 949 缺陷）'
+run_mutation '变异 P' '950 宿主有内容' $TMP/p.py
+
+cat > $TMP/q.py <<'PY'
+p='QiReaderLite/App/MotionEngine.swift'
+s=open(p,encoding='utf-8').read()
+old='var caEnabled: Set<MotionKind> = [.blockEnter, .shimmer]'
+assert old in s, 'anchor q'
+open(p,'w',encoding='utf-8').write(s.replace(old,'var caEnabled: Set<MotionKind> = [.blockEnter, .tabBump, .shimmer]',1))
+print('     (tabBump 被塞回 caEnabled ⇒ 949 真机回退被撤销 ⇒ G6 钉 + 探针② 必须红)')
+PY
+echo '▶ 变异 Q：把 tabBump 塞回 caEnabled'
+run_mutation '变异 Q' '950 tabBump 回退' $TMP/q.py
 
 echo '▶ 复原后必须恢复绿'
 restore

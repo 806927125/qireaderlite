@@ -10,7 +10,8 @@
  *   G3 默认输入 ⇒ full（行为件在探针里）；阈值常量在位
  *   G4 引擎 + modifier 只用 opacity/offset/scale/numericText/symbolEffect；禁 blur/drawingGroup
  *   G5 MotionKind 每个 case 都有 Trace 打点（静态覆盖 + 探针计数）
- *   G6 CA 后端只在登记 kind（blockEnter/tabBump/shimmer）启用；1A caEnabled=[]；隔一帧提交
+ *   G6 CA 后端只在登记 kind 启用（949 真机后 caEnabled=blockEnter/shimmer；tabBump 摘掉回退）；
+ *      隔一帧提交；宿主解析必须「尺寸匹配 ∧ 有内容」（build950：空容器不当宿主）
  *   G7 MotionPolicy/MotionTrace 沙盒 swiftc 真编真跑（DEBUG + Release 两份）
  *   2C/G6 行为件：抽**真 MotionEngine Decision/Flags/play/thermalLevel** + 桩注入
  *      （Animation/UIAccessibility/FrameMonitor/ScrollGate/ProcessInfo 同名遮蔽）
@@ -192,8 +193,8 @@ console.log('\n── G6 CA 只在登记 kind 启用；2A 三 kind 接线；隔�
 {
   ok(/static let caRegisteredKinds: Set<MotionKind> = \[\.blockEnter, \.tabBump, \.shimmer\]/.test(policy),
      'G6 登记表恰为 blockEnter/tabBump/shimmer（单一真相）');
-  ok(/var caEnabled: Set<MotionKind> = \[\.blockEnter, \.tabBump, \.shimmer\]/.test(engine),
-     'G6 2A caEnabled 恰为三个登记 kind（每 kind 独立开关）');
+  ok(/var caEnabled: Set<MotionKind> = \[\.blockEnter, \.shimmer\]/.test(engine),
+     'G6 caEnabled = blockEnter/shimmer（949 真机 tabBump 摘掉回退 SwiftUI；每 kind 独立开关）');
   ok(/guard MotionPolicy\.caRegisteredKinds\.contains\(kind\) else \{ return \}/.test(ca),
      'G6 CA commit 拒绝未登记 kind');
   ok(caCode.includes('DispatchQueue.main.asyncAfter(deadline: .now() + 0.02)'),
@@ -349,6 +350,74 @@ final class ProcessInfo {
         const run = spawnSync(path.join(tmp, bin), [], { encoding: 'utf8', env, timeout: 60000 });
         ok(run.status === 0 && /ENGINE_OK/.test(run.stdout || ''),
            '2C 引擎决策链探针真跑全过（' + label + '）',
+           (run.stdout || '').split('\n').filter((l) => l.includes('✗')).slice(0, 5).join(' | '));
+      }
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+console.log('\n── G6 宿主解析行为件（build950 修复：空容器不当宿主）──');
+{
+  // 静态钉：尺寸匹配必须串联 hasContent；hasContent 三条件逐字在位
+  ok(/if abs\(s\.width - target\.width\) <= 2, abs\(s\.height - target\.height\) <= 2, hasContent\(v\) \{/.test(ca),
+     'G6/950 尺寸匹配 ∧ hasContent 串联在位（光尺寸匹配 = 949 根因）');
+  const hasContentBlk = braceBlock(caCode, 'private static func hasContent');
+  ok(hasContentBlk.includes('v.layer.contents != nil || v.subviews.count > 1 || (v.layer.sublayers?.count ?? 0) > 1'),
+     'G6/950 hasContent 三条件逐字在位（有绘制/多子视图/多子层）');
+
+  const resolveBlk = braceBlock(caCode, 'static func resolveHostLayer');
+  const candidates3 = [process.env.HG_SWIFTC, '/tmp/swift/usr/bin/swiftc', 'swiftc'].filter(Boolean);
+  let swiftc3 = null;
+  for (const c of candidates3) {
+    try { execFileSync(c, ['--version'], { stdio: 'pipe' }); swiftc3 = c; break; } catch {}
+  }
+  if (!swiftc3 || !resolveBlk || !hasContentBlk) {
+    if (!swiftc3) console.log('  ⚠ 本机无 swiftc ⇒ 跳过编译真跑（正则钉住仍生效；CI macOS 会跑）');
+  } else {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-host-'));
+    const env = { ...process.env };
+    if (fs.existsSync('/tmp/swift/usr/lib/swift/linux')) {
+      env.LD_LIBRARY_PATH = '/tmp/swift/usr/lib/swift/linux' + (env.LD_LIBRARY_PATH ? ':' + env.LD_LIBRARY_PATH : '');
+    }
+    // 真解析逻辑：只抽 resolveHostLayer + hasContent，包回 enum（逐字，不改写）
+    const real = 'import Foundation\n\nenum MotionBackendCoreAnimation {\n'
+      + [resolveBlk, hasContentBlk].join('\n\n') + '\n}\n';
+    fs.writeFileSync(path.join(tmp, 'HostReal.swift'), real);
+    // 桩：只替身 UIKit 层级面（add 同步维护 subviews/superview/sublayers）
+    const stubs = `import Foundation
+
+class CALayer {
+    var contents: AnyObject?
+    var sublayers: [CALayer]?
+}
+class UIView {
+    var bounds = CGRect(x: 0, y: 0, width: 0, height: 0)
+    var superview: UIView?
+    var subviews: [UIView] = []
+    let layer = CALayer()
+    func add(_ child: UIView) {
+        subviews.append(child)
+        child.superview = self
+        var ls = layer.sublayers ?? []
+        ls.append(child.layer)
+        layer.sublayers = ls
+    }
+}
+class UIWindow: UIView {}
+`;
+    fs.writeFileSync(path.join(tmp, 'Stubs.swift'), stubs);
+    fs.copyFileSync(path.join(ROOT, 'test/motion-host-probe.swift'), path.join(tmp, 'main.swift'));
+    const files = ['HostReal.swift', 'Stubs.swift', 'main.swift'].map((f) => path.join(tmp, f));
+    for (const [label, flags, bin] of [['DEBUG', ['-D', 'DEBUG'], 'host-d'], ['Release', ['-O'], 'host-r']]) {
+      const build = spawnSync(swiftc3, [...flags, ...files, '-o', path.join(tmp, bin)],
+                              { encoding: 'utf8', env, timeout: 180000 });
+      ok(build.status === 0, 'G6/950 swiftc 真编译（' + label + '：真 resolveHostLayer/hasContent + 桩 + 探针）',
+         (build.stderr || '').split('\n').filter((l) => l.includes('error')).slice(0, 3).join(' | '));
+      if (build.status === 0) {
+        const run = spawnSync(path.join(tmp, bin), [], { encoding: 'utf8', env, timeout: 60000 });
+        ok(run.status === 0 && /HOST_OK/.test(run.stdout || ''),
+           'G6/950 宿主解析探针真跑全过（' + label + '）',
            (run.stdout || '').split('\n').filter((l) => l.includes('✗')).slice(0, 5).join(' | '));
       }
     }

@@ -30,8 +30,11 @@ enum MotionEngine {
     struct Flags {
         /// 参与引擎决策的 kind（摘掉某个 = 那个 kind 整体回退旧 SwiftUI 路径）
         var enabledKinds: Set<MotionKind> = Set(MotionKind.allCases)
-        /// CA 后端启用的 kind（2A：三个低频大块；任一实测不达标 ⇒ 单独摘掉回退 SwiftUI）
-        var caEnabled: Set<MotionKind> = [.blockEnter, .tabBump, .shimmer]
+        /// CA 后端启用的 kind（任一实测不达标 ⇒ 单独摘掉回退 SwiftUI）。
+        /// ⚠️ build949 真机：tabBump 的 CA 宿主匹配到 background 自己的空容器
+        ///   ⇒ 动画挂在空气上、SwiftUI 回退又不触发 ⇒ 切 tab 动画没了
+        ///   ⇒ 摘掉 tabBump 回退被验证过的 SwiftUI 旧路径（CA 分支保留，修好可随时加回）
+        var caEnabled: Set<MotionKind> = [.blockEnter, .shimmer]
         /// 2B：cardEnter 的 transformOnly 变体（掉帧时去 opacity 保位移/缩放）。
         /// 关掉 ⇒ 任何档位都走 full 旧路径（独立回退开关）
         var cardTransformOnly = true

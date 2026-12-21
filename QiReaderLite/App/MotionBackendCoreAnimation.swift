@@ -31,8 +31,12 @@ enum MotionBackendCoreAnimation {
         }
     }
 
-    /// ⭐⭐⭐ 从探针沿 superview 链找**尺寸匹配**的宿主层（background 探针与内容同尺寸）
+    /// ⭐⭐⭐ 从探针沿 superview 链找**尺寸匹配且真的有内容**的宿主层
     ///   ⇒ 匹配 = 这一块的宿主；找不到 / 只匹配到窗口 ⇒ nil ⇒ 调用方回退 SwiftUI ⭐⭐⭐
+    /// ⚠️⚠️⚠️ 光尺寸匹配不够（build949 真机「切 tab 动画没了」根因）：
+    ///   background 探针**自己的容器**也与内容同尺寸，但子树里只有透明探针
+    ///   ⇒ 把动画挂上去 = 动空气，且「找到了层」⇒ SwiftUI 回退永不触发 ⭐⭐⭐
+    ///   ⇒ 空过路容器（无绘制、单子视图、单子层）一律跳过，继续往上找。
     static func resolveHostLayer(from probe: UIView, maxLevels: Int = 8) -> CALayer? {
         let target = probe.bounds.size
         guard target.width > 1, target.height > 1 else { return nil }
@@ -41,13 +45,19 @@ enum MotionBackendCoreAnimation {
         while let v = cur, levels < maxLevels {
             if v is UIWindow { return nil }
             let s = v.bounds.size
-            if abs(s.width - target.width) <= 2, abs(s.height - target.height) <= 2 {
+            if abs(s.width - target.width) <= 2, abs(s.height - target.height) <= 2, hasContent(v) {
                 return v.layer
             }
             cur = v.superview
             levels += 1
         }
         return nil
+    }
+
+    /// 候选宿主必须真的承载内容：有绘制 / 多子视图 / 多子层。
+    /// 只包着探针链的空容器三条全不中 ⇒ 跳过（宁可 nil 回退，绝不动空气/乱动别人的层）
+    private static func hasContent(_ v: UIView) -> Bool {
+        v.layer.contents != nil || v.subviews.count > 1 || (v.layer.sublayers?.count ?? 0) > 1
     }
 
     /// SwiftUI 弹性曲线 → CASpringAnimation（mass=1；k=ω²；c=2ζω）
