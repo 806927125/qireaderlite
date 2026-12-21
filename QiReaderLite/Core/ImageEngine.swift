@@ -244,7 +244,7 @@ final class ImageEngine: @unchecked Sendable {
     /// ⭐⭐⭐ **按目标像素缩样解码**（不解原图 ⇒ 内存不会爆）⭐⭐⭐
     nonisolated static func downsample(_ data: Data, maxPixel: Int) -> CGImage? {
         let opts: [CFString: Any] = [kCGImageSourceShouldCache: false]
-        // ⚠️ 解析不出来就没有图（原来回退 UIImage(data:) ⇒ 现在后台路径不碰 UIKit ⇒ 直接 nil）⭐⭐⭐
+        // ⚠️ 解析不出来就没有图（原来会退回整张位图 ⇒ 现在后台路径不碰界面层 ⇒ 直接 nil）⭐⭐⭐
         guard let src = CGImageSourceCreateWithData(data as CFData, opts as CFDictionary) else {
             return nil
         }
