@@ -12,6 +12,9 @@
  *   G5 MotionKind 每个 case 都有 Trace 打点（静态覆盖 + 探针计数）
  *   G6 CA 后端只在登记 kind（blockEnter/tabBump/shimmer）启用；1A caEnabled=[]；隔一帧提交
  *   G7 MotionPolicy/MotionTrace 沙盒 swiftc 真编真跑（DEBUG + Release 两份）
+ *   2C/G6 行为件：抽**真 MotionEngine Decision/Flags/play/thermalLevel** + 桩注入
+ *      （Animation/UIAccessibility/FrameMonitor/ScrollGate/ProcessInfo 同名遮蔽）
+ *      与真 MotionPolicy + 真 MotionTrace 一起 swiftc 真编真跑（motion-engine-probe.swift）
  *
  * ⚠️ 既有动画四门禁（motion-max/motion-effects/scroll-perf-keep-animation/app-smoothness）
  *   保持绿不削弱——本门禁是**加**的，不是替代。
@@ -273,6 +276,79 @@ console.log('\n── G7 纯逻辑层沙盒 swiftc 真编真跑（DEBUG + Releas
         const run = spawnSync(path.join(tmp, bin), [], { encoding: 'utf8', env, timeout: 60000 });
         ok(run.status === 0 && /MOTION_OK/.test(run.stdout || ''),
            'G7 探针真跑全过（' + label + '）',
+           (run.stdout || '').split('\n').filter((l) => l.includes('✗')).slice(0, 5).join(' | '));
+      }
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+console.log('\n── 2C/G6 行为件：抽真 play + 桩注入沙盒真编真跑（DEBUG + Release）──');
+{
+  // 静态钉：四个抽取锚点 + flags 行必须逐字在位（抽不出来 = 引擎被搬空/改名）
+  const decisionBlk = braceBlock(engineCode, 'struct Decision');
+  const flagsBlk = braceBlock(engineCode, 'struct Flags');
+  const playBlk = braceBlock(engineCode, 'static func play');
+  const thermalBlk = braceBlock(engineCode, 'private static func thermalLevel');
+  const flagsLine = (engineCode.match(/^\s*static var flags = Flags\(\)\s*$/m) || [''])[0];
+  ok(decisionBlk && flagsBlk && playBlk && thermalBlk && flagsLine,
+     '2C 真 Decision/Flags/play/thermalLevel + flags 锚点全部在位');
+  ok(playBlk.includes('guard flags.enabledKinds.contains(kind) else {'),
+     '2C 单 kind 回退通道锚点在位（摘掉 enabledKinds ⇒ 不决策不降档）');
+  ok(playBlk.includes('anim = nil'),
+     '2C instant ⇒ 曲线置 nil 锚点在位');
+
+  const candidates2 = [process.env.HG_SWIFTC, '/tmp/swift/usr/bin/swiftc', 'swiftc'].filter(Boolean);
+  let swiftc2 = null;
+  for (const c of candidates2) {
+    try { execFileSync(c, ['--version'], { stdio: 'pipe' }); swiftc2 = c; break; } catch {}
+  }
+  if (!swiftc2 || !decisionBlk || !flagsBlk || !playBlk || !thermalBlk || !flagsLine) {
+    if (!swiftc2) console.log('  ⚠ 本机无 swiftc ⇒ 跳过编译真跑（正则钉住仍生效；CI macOS 会跑）');
+  } else {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-engine-2c-'));
+    const env = { ...process.env };
+    if (fs.existsSync('/tmp/swift/usr/lib/swift/linux')) {
+      env.LD_LIBRARY_PATH = '/tmp/swift/usr/lib/swift/linux' + (env.LD_LIBRARY_PATH ? ':' + env.LD_LIBRARY_PATH : '');
+    }
+    // 真引擎决策链：只抽决策相关四块 + flags 行，包回 enum MotionEngine（逐字，不改写）
+    const engineReal = 'import Foundation\n\nenum MotionEngine {\n'
+      + [decisionBlk, flagsBlk, flagsLine.trim(), playBlk, thermalBlk].join('\n\n') + '\n}\n';
+    fs.writeFileSync(path.join(tmp, 'EngineReal.swift'), engineReal);
+    // 桩：只替身 UIKit/SwiftUI 输入面；ProcessInfo 同名遮蔽 Foundation（热状态注入）
+    const stubs = `import Foundation
+
+struct Animation {}
+enum UIAccessibility { static var isReduceMotionEnabled = false }
+final class FrameMonitor {
+    static let shared = FrameMonitor()
+    var droppedRatio: Double = 0
+}
+final class ScrollGate {
+    static let shared = ScrollGate()
+    var depth = 0
+}
+final class ProcessInfo {
+    enum ThermalState { case nominal, fair, serious, critical }
+    static let processInfo = ProcessInfo()
+    var thermalState = ThermalState.nominal
+}
+`;
+    fs.writeFileSync(path.join(tmp, 'Stubs.swift'), stubs);
+    fs.copyFileSync(path.join(ROOT, 'QiReaderLite/App/MotionPolicy.swift'), path.join(tmp, 'MotionPolicy.swift'));
+    fs.copyFileSync(path.join(ROOT, 'QiReaderLite/App/MotionTrace.swift'), path.join(tmp, 'MotionTrace.swift'));
+    fs.copyFileSync(path.join(ROOT, 'test/motion-engine-probe.swift'), path.join(tmp, 'main.swift'));
+    const files = ['MotionPolicy.swift', 'MotionTrace.swift', 'EngineReal.swift', 'Stubs.swift', 'main.swift']
+      .map((f) => path.join(tmp, f));
+    for (const [label, flags, bin] of [['DEBUG', ['-D', 'DEBUG'], 'engine-d'], ['Release', ['-O'], 'engine-r']]) {
+      const build = spawnSync(swiftc2, [...flags, ...files, '-o', path.join(tmp, bin)],
+                              { encoding: 'utf8', env, timeout: 180000 });
+      ok(build.status === 0, '2C swiftc 真编译（' + label + '：真 play + 真 Policy/Trace + 桩 + 探针）',
+         (build.stderr || '').split('\n').filter((l) => l.includes('error')).slice(0, 3).join(' | '));
+      if (build.status === 0) {
+        const run = spawnSync(path.join(tmp, bin), [], { encoding: 'utf8', env, timeout: 60000 });
+        ok(run.status === 0 && /ENGINE_OK/.test(run.stdout || ''),
+           '2C 引擎决策链探针真跑全过（' + label + '）',
            (run.stdout || '').split('\n').filter((l) => l.includes('✗')).slice(0, 5).join(' | '));
       }
     }

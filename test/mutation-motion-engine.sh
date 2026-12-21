@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# ⭐⭐⭐ 变异测试：MotionEngine 动画引擎门禁（2026-12-20 动画引擎 1B/2A/2B）⭐⭐⭐
-#   十三个变异 = 十三种「把引擎改回去/改坏」：
+# ⭐⭐⭐ 变异测试：MotionEngine 动画引擎门禁（2026-12-20 动画引擎 1B/2A/2B/2C）⭐⭐⭐
+#   十五个变异 = 十五种「把引擎改回去/改坏」：
 #     A 删 CardAppear 的引擎调用 / B 删隔一帧 / C 改 cardAppear 签名
 #     D 往 ExploreView 塞 withAnimation / E 阈值改 0（恒定降档）
 #     F 给引擎加 .blur / G 删一条 Trace 打点 / H 把 cardEnter 塞进 CA 登记表
 #     I 改坏 reduceMotion ⇒ instant 规则 / J 摘 BlockAppear 的 CA 分支（2A）
 #     K 让未登记 kind 碰 CA（2A）/ L 写死 transformOnly=false（2B）
-#     M transformOnly 分支挂回 opacity（2B）
+#     M transformOnly 分支挂回 opacity（2B）/ N 短路单 kind 回退通道（2C 行为件）
+#     O instant 不置 nil 曲线（2C 行为件）
 #   每个变异后门禁**必须红**；复原后必须绿。
 # ⚠️ 会真的改源码 ⇒ 跑之前必须 commit（run-all-gates 有脏树守卫）
 set -uo pipefail
@@ -180,6 +181,28 @@ print('     (transformOnly 分支又挂回 opacity ⇒ 离屏合成组回来了 
 PY
 echo '▶ 变异 M：transformOnly 分支挂回 opacity'
 run_mutation '变异 M' '2B 去 opacity' $TMP/m.py
+
+cat > $TMP/n.py <<'PY'
+p='QiReaderLite/App/MotionEngine.swift'
+s=open(p,encoding='utf-8').read()
+old='guard flags.enabledKinds.contains(kind) else {'
+assert old in s, 'anchor n'
+open(p,'w',encoding='utf-8').write(s.replace(old,'guard flags.enabledKinds.contains(kind) || true else {',1))
+print('     (单 kind 回退通道被短路 ⇒ 摘掉 enabledKinds 也降档 ⇒ 2C 探针⑤ 必须红)')
+PY
+echo '▶ 变异 N：短路单 kind 回退通道（|| true）'
+run_mutation '变异 N' '2C 回退通道' $TMP/n.py
+
+cat > $TMP/o.py <<'PY'
+p='QiReaderLite/App/MotionEngine.swift'
+s=open(p,encoding='utf-8').read()
+old='anim = nil'
+assert old in s, 'anchor o'
+open(p,'w',encoding='utf-8').write(s.replace(old,'anim = animation',1))
+print('     (instant 不再置 nil 曲线 ⇒ 极端降档/无障碍仍带动画 ⇒ 2C 探针⑥⑦ 必须红)')
+PY
+echo '▶ 变异 O：instant 不置 nil 曲线'
+run_mutation '变异 O' '2C instant 置 nil' $TMP/o.py
 
 echo '▶ 复原后必须恢复绿'
 restore
