@@ -29,7 +29,10 @@ final class ImageEngine: @unchecked Sendable {
     static let shared = ImageEngine()
 
     struct Result: @unchecked Sendable {
-        let image: UIImage?
+        /// ⭐⭐⭐ **CGImage（不是 UIImage）**⭐⭐⭐
+        ///   ⇒ 后台解码路径**完全不碰 UIKit**（UIImage 属于 UIKit ⇒ 主线程门禁会拦）⭐⭐⭐
+        ///   ⇒ UIImage 只在 @MainActor 的门面里造（CoverLoader）⭐⭐⭐
+        let image: CGImage?
         let status: Int
         let bytes: Int
         var note: String = ""
@@ -38,7 +41,7 @@ final class ImageEngine: @unchecked Sendable {
     }
 
     /// 内存缓存：**按字节预算**（不是条数）⇒ 预算到了系统自己逐出
-    private let memory: NSCache<NSString, UIImage> = {
+    private let memory: NSCache<NSString, CGImage> = {
         let c = NSCache<NSString, UIImage>()
         c.countLimit = 400
         c.totalCostLimit = 96 * 1024 * 1024   // 96MB 位图上限
@@ -67,7 +70,7 @@ final class ImageEngine: @unchecked Sendable {
 
     // MARK: 内存
 
-    func cached(url: String, pixelWidth: Int) -> UIImage? {
+    func cached(url: String, pixelWidth: Int) -> CGImage? {
         memory.object(forKey: ImagePolicy.cacheKey(url: url, pixelWidth: pixelWidth) as NSString)
     }
 
@@ -141,8 +144,8 @@ final class ImageEngine: @unchecked Sendable {
         }
     }
 
-    private func put(_ img: UIImage, key: String) {
-        let cost = (img.cgImage?.bytesPerRow ?? 0) * (img.cgImage?.height ?? 0)
+    private func put(_ img: CGImage, key: String) {
+        let cost = img.bytesPerRow * img.height
         memory.setObject(img, forKey: key as NSString, cost: max(cost, 1))
     }
 
@@ -238,10 +241,10 @@ final class ImageEngine: @unchecked Sendable {
     // MARK: 解码（缩样）
 
     /// ⭐⭐⭐ **按目标像素缩样解码**（不解原图 ⇒ 内存不会爆）⭐⭐⭐
-    nonisolated static func downsample(_ data: Data, maxPixel: Int) -> UIImage? {
+    nonisolated static func downsample(_ data: Data, maxPixel: Int) -> CGImage? {
         let opts: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let src = CGImageSourceCreateWithData(data as CFData, opts as CFDictionary) else {
-            return UIImage(data: data)
+            return CGImageSourceCreateImageAtIndex(src, 0, nil)
         }
         let thumbOpts: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -250,8 +253,8 @@ final class ImageEngine: @unchecked Sendable {
             kCGImageSourceThumbnailMaxPixelSize: max(maxPixel, 32),
         ]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts as CFDictionary) else {
-            return UIImage(data: data)
+            return CGImageSourceCreateImageAtIndex(src, 0, nil)
         }
-        return UIImage(cgImage: cg)
+        return cg
     }
 }

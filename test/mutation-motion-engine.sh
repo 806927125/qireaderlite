@@ -103,11 +103,13 @@ run_mutation '变异 F' 'G4 禁 blur' $TMP/f.py
 cat > $TMP/g.py <<'PY'
 p='QiReaderLite/App/MotionEngine.swift'
 s=open(p,encoding='utf-8').read()
-old='''        MotionTrace.shared.record(kind: kind, tier: r.tier, backend: r.backend,
-                                  cost: Date().timeIntervalSince(start))
+old='''        let cost = Date().timeIntervalSince(start)
+        MotionTrace.shared.record(kind: kind, tier: r.tier, backend: r.backend, cost: cost)
+'''
+new='''        let cost = Date().timeIntervalSince(start)
 '''
 assert old in s, 'anchor g'
-open(p,'w',encoding='utf-8').write(s.replace(old,'',1))
+open(p,'w',encoding='utf-8').write(s.replace(old,new,1))
 print('     (正常路径不打点 ⇒ G5 必须红)')
 PY
 echo '▶ 变异 G：删一条 Trace 打点'

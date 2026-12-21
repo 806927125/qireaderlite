@@ -213,8 +213,9 @@ console.log('=== 5. 第 18 条：首个 ok 立即返回（其余立刻取消）=
 console.log('=== 6. 第 18 条：ensureFastLine 用首个 ok + 首屏并行 ===');
 {
   const ef = section(svc, /func ensureFastLine\(source: BookSource, timeout: Double = 5\) async -> String \{/);
-  ok(ef.includes('LegadoCompat.pingHostsFirstOK(hosts, timeout: timeout)'),
-     '⑥ ensureFastLine 用首个 ok');
+  // ⭐⭐⭐ 2026-12-21（线路调度引擎 ②）：选线**按健康表排序**后仍是「首个 ok 先用」⭐⭐⭐
+  ok(/LegadoCompat\.pingHostsFirstOK\((hosts|ordered), timeout: timeout\)/.test(ef),
+     '⑥ ensureFastLine 用首个 ok（按健康表排序后语义不变）');
   ok(!ef.includes('pingHosts('), '⑥ ensureFastLine 不再等「全部测完取最快」');
   ok(ef.includes('首个可用线路'), '⑥ 日志如实写「首个可用线路」（不再谎称「最快」）');
   ok(/return \(try\? await LoginOpQueue\.shared\.run \{ \[self\] in/.test(ef),

@@ -158,8 +158,12 @@ console.log('\n── ④ 掉帧元凶：全屏遮罩 + 大图上屏 ──');
   ok(/model\.images\.want\(list, hotCount: hot\)/.test(strip),
      '④ ⭐⭐ 条漫把「可见页数量」传给取图队列');
   // ⭐⭐⭐ 2026-12-14：单图 24MP → 10MP；超长图限 1 路并发
-  ok(/let maxPixels = 10_000_000\.0/.test(model),
-     '④ ⭐⭐⭐ 单图总像素上限降到 10MP（一张 RGBA 约 40MB）');
+  // ⭐⭐⭐ 2026-12-21（图片引擎 ①）：固定 10MP 改成**按屏宽推**（屏宽px²×3）
+  //   ⇒ 10MP 一张 40MB ⇒ 缓存只装 4 张 ⇒ 预取 12 张 ⇒ 必然反复重解码 ⇒ 掉帧 ⭐⭐⭐
+  ok(/let maxPixels = Self\.decodePixelBudget\(forPixelWidth: pixelWidth\)/.test(model)
+     && /static func decodePixelBudget\(forPixelWidth width: CGFloat\) -> Double/.test(model)
+     && /Double\(width\) \* Double\(width\) \* 3/.test(model),
+     '④ ⭐⭐⭐ 单图总像素上限按【屏宽推】（屏宽px²×3 ⇒ 一张约 16MB ⇒ 缓存装得下十几张）');
   ok(/actor ComicLongImageGate/.test(model)
      && /image = await ComicLongImageGate\.shared\.decode\(data, pixelWidth: width\)/.test(model)
      && /ratio >= Self\.longAspectRatio/.test(model),

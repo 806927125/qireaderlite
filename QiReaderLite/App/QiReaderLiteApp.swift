@@ -346,7 +346,9 @@ final class CoverLoader {
     private let engine = ImageEngine.shared
 
     func cached(url: String, pixel: Int) -> UIImage? {
-        engine.cached(url: url, pixelWidth: pixel)
+        // ⚠️ 引擎里存的是 CGImage（后台路径不碰 UIKit）⇒ 这里（@MainActor 门面）才造 UIImage ⭐⭐⭐
+        guard let cg = engine.cached(url: url, pixelWidth: pixel) else { return nil }
+        return UIImage(cgImage: cg)
     }
 
     func load(url: String, request: URLRequest, pixel: Int) async -> Result {
@@ -360,7 +362,9 @@ final class CoverLoader {
         } else {
             engineLog("[封面] \(request.url?.absoluteString ?? "") 状态=\(r.status) 字节=\(r.bytes)")
         }
-        return Result(image: r.image, status: r.status, bytes: r.bytes, note: r.note)
+        // ⚠️ 引擎给的是 CGImage ⇒ UIImage 在**这里**（@MainActor 门面）造 ⭐⭐⭐
+        let ui = r.image.map { UIImage(cgImage: $0) }
+        return Result(image: ui, status: r.status, bytes: r.bytes, note: r.note)
     }
 }
 

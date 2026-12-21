@@ -78,6 +78,7 @@ echo "▶ 类型检查 Foundation 层…"
   QiReaderLite/Core/LegadoCompat.swift \
   "$OUT/Store.swift" \
   QiReaderLite/Core/StableHash.swift \
+  QiReaderLite/Core/HostHealth.swift \
   QiReaderLite/Core/SourceService.swift \
   QiReaderLite/Core/SourceFileImport.swift \
   QiReaderLite/Core/SourceRawArchive.swift \

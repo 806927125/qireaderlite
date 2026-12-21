@@ -25,20 +25,23 @@ const ok = (c, m, extra) => {
 };
 
 const app = strip(read('QiReaderLite/App/QiReaderLiteApp.swift'));
+// ⭐⭐⭐ 2026-12-21（图片引擎 ①）：封面管线的**实现**搬进 Core/ImageEngine.swift ⇒ 断言要看两边 ⭐⭐⭐
+const engine = strip(read('QiReaderLite/Core/ImageEngine.swift'));
+const pipe = app + '\n' + engine;   // 封面管线 = 门面（app）+ 实现（engine）
 const panel = strip(read('QiReaderLite/Core/EngineLogPanel.swift'));
 
 console.log('── ① 封面管线：缓存 + 合流 + 后台缩样 ──');
 {
   ok(/final class CoverLoader/.test(app), '① 有 CoverLoader（封面加载器）');
-  ok(/NSCache<NSString, UIImage>/.test(app), '① 内存缓存用 NSCache（系统内存压力自动逐出）');
-  ok(/totalCostLimit/.test(app), '① 缓存有位图成本上限（不是无限攒）');
-  ok(/private var inflight: \[String: Task<Result, Never>\]/.test(app),
+  ok(/NSCache<NSString, CGImage>/.test(pipe), '① 内存缓存用 NSCache（后台路径存 CGImage ⇒ 不碰 UIKit）');
+  ok(/totalCostLimit/.test(pipe), '① 缓存有位图成本上限（不是无限攒）');
+  ok(/private var inflight: \[String: Task<Result, Never>\]/.test(pipe),
      '① ⭐ 同址合流：同一 URL 并发只下载一次');
-  ok(/CGImageSourceCreateThumbnailAtIndex/.test(app),
+  ok(/CGImageSourceCreateThumbnailAtIndex/.test(pipe),
      '① ⭐⭐⭐ ImageIO 缩样解码（只解显示需要的像素量，不全尺寸解码）');
-  ok(/kCGImageSourceThumbnailMaxPixelSize/.test(app), '① 缩样有最大像素限制');
-  ok(/nonisolated static func fetch/.test(app),
-     '① ⭐⭐⭐ 下载+解码 nonisolated（不占主线程）');
+  ok(/kCGImageSourceThumbnailMaxPixelSize/.test(pipe), '① 缩样有最大像素限制');
+  ok(/Task<Result, Never>\.detached\(priority: \.userInitiated\)/.test(pipe),
+     '① ⭐⭐⭐ 下载+解码在 detached 任务（不占主线程）');
   const iLoad = app.indexOf('private func load() async');
   const loadBody = app.slice(iLoad, iLoad + 900);
   const iCache = loadBody.indexOf('CoverLoader.shared.cached');

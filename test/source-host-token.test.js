@@ -149,7 +149,9 @@ if (!swiftc) {
 
 // ── ③ 封面「取消」不再判成失败 ─────────────────────────────────
 console.log('\n=== ③ 自检面板的错误计数要干净（取消≠失败）===');
-ok(/NSURLErrorCancelled/.test(appCode),
+// ⭐⭐⭐ 2026-12-21（图片引擎 ①）：取消判定搬进 Core/ImageEngine.swift ⇒ 两边都看 ⭐⭐⭐
+const engineCode = read('QiReaderLite/Core/ImageEngine.swift');
+ok(/NSURLErrorCancelled/.test(appCode) || /NSURLErrorCancelled/.test(engineCode),
    '⭐ 封面请求区分了「已取消」');
 ok(/\[封面\] 请求已取消/.test(appCode),
    '⭐ 取消时打的是「请求已取消」（不含「失败」⇒ 不进错误计数）');
