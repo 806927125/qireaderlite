@@ -272,7 +272,7 @@ enum SourceVariables {
         // ④ 登录信息（老键 sourcelogin.<url> 是**明文** ⇒ 加密后进柴阅的 cache_userInfo_）⭐⭐⭐
         let legacyLoginKey = legacyLoginPrefix + sourceUrl
         if let v = UserDefaults.standard.string(forKey: legacyLoginKey), !v.isEmpty {
-            UserDefaults.standard.set(loginInfoEncrypt(v), forKey: loginPrefix + sourceUrl)
+            writeLoginRaw(loginInfoEncrypt(v), sourceUrl)
             UserDefaults.standard.removeObject(forKey: legacyLoginKey)
             NSLog("[变量] 登录信息已迁移到流光引擎键空间（密文）：\(sourceUrl)")
         }
@@ -685,11 +685,10 @@ enum SourceVariables {
     /// ⭐⭐⭐ **把物理槽归一成【单密文】**（明文 ⇒ 加密一次；双密文 ⇒ 剥一层；单密文 ⇒ 不动）⭐⭐⭐
     static func normalizeLoginInfoIfNeeded(for sourceUrl: String) {
         guard !sourceUrl.isEmpty else { return }
-        let key = loginPrefix + sourceUrl
-        guard let stored = UserDefaults.standard.string(forKey: key), !stored.isEmpty else { return }
+        guard let stored = readLoginRaw(sourceUrl), !stored.isEmpty else { return }
         if isPlainLoginJSON(stored) {
             // 形态②：旧 setLoginInfoValue 直写的明文 ⇒ 补加密一次 ⭐⭐⭐
-            UserDefaults.standard.set(loginInfoEncrypt(stored), forKey: key)
+            writeLoginRaw(loginInfoEncrypt(stored), sourceUrl)
             return
         }
         let once = loginInfoDecrypt(stored)
@@ -697,7 +696,7 @@ enum SourceVariables {
         let twice = loginInfoDecrypt(once)
         guard isPlainLoginJSON(twice) else { return }  // 解不出 ⇒ 不是认识的形态 ⇒ 保守不动 ⭐⭐⭐
         // 形态③：双密文 ⇒ 剥到明文再加密一次（★ 用户已填的 Token 若还在里面 ⇒ 就地救回）⭐⭐⭐
-        UserDefaults.standard.set(loginInfoEncrypt(twice), forKey: key)
+        writeLoginRaw(loginInfoEncrypt(twice), sourceUrl)
         engineLog("[变量] 登录信息槽已归一为单密文（双密文自愈）· \(sourceUrl)")
     }
 
@@ -716,8 +715,7 @@ enum SourceVariables {
         guard !sourceUrl.isEmpty else { return }
         let form = loginFormValues(for: sourceUrl)
         guard !form.isEmpty else { return }
-        let key = loginPrefix + sourceUrl
-        let stored = UserDefaults.standard.string(forKey: key) ?? ""
+        let stored = readLoginRaw(sourceUrl) ?? ""
         let plain = stored.isEmpty ? "" : loginInfoDecrypt(stored)
         var map: [String: String] = [:]
         if let d = plain.data(using: .utf8),
@@ -729,7 +727,7 @@ enum SourceVariables {
         guard changed else { return }
         guard let d = try? JSONSerialization.data(withJSONObject: map),
               let json = String(data: d, encoding: .utf8) else { return }
-        UserDefaults.standard.set(loginInfoEncrypt(json), forKey: key)
+        writeLoginRaw(loginInfoEncrypt(json), sourceUrl)
         engineLog("[变量] 登录信息回灌表单值（Token 等空键自愈）· \(sourceUrl)")
     }
 
@@ -740,7 +738,7 @@ enum SourceVariables {
         migrateLegacyVarsIfNeeded(for: sourceUrl)
         normalizeLoginInfoIfNeeded(for: sourceUrl)
         backfillLoginFormIntoLoginInfo(for: sourceUrl)
-        return UserDefaults.standard.string(forKey: loginPrefix + sourceUrl) ?? ""
+        return readLoginRaw(sourceUrl) ?? ""
     }
 
     /// ⭐⭐⭐ **读 loginInfo 的 JSON 串**（UI/宿主要原文 ⇒ 不能只给字典）⭐⭐⭐
@@ -770,6 +768,13 @@ enum SourceVariables {
                 seen.insert(url)
                 out.append(url)
             }
+        }
+        // ⭐⭐⭐ **Keychain 索引**（2026-07 · 登录信息搬 Keychain 后 ⇒ UserDefaults 里没键了 ⇒ 要靠索引补回来）⭐⭐⭐
+        for account in LoginKeychain.index() {
+            let url = String(account.dropFirst(loginPrefix.count))
+            guard !url.isEmpty, !seen.contains(url) else { continue }
+            seen.insert(url)
+            out.append(url)
         }
         return out
     }
@@ -903,7 +908,7 @@ enum SourceVariables {
         clearVars(for: sourceUrl)                            // ⭐⭐⭐ 每项一键（2026-12-03）⭐⭐⭐
         UserDefaults.standard.removeObject(forKey: varsPrefix + sourceUrl)
         UserDefaults.standard.removeObject(forKey: knownVarsPrefix + sourceUrl)
-        UserDefaults.standard.removeObject(forKey: loginPrefix + sourceUrl)
+        deleteLoginRaw(sourceUrl)
         UserDefaults.standard.removeObject(forKey: variablePrefix + sourceUrl)
         UserDefaults.standard.removeObject(forKey: stationFormPrefix + sourceUrl)
         UserDefaults.standard.removeObject(forKey: defaultVarsPrefix + sourceUrl)
@@ -956,6 +961,50 @@ enum SourceVariables {
     //
     // ⚠️ **规则与理由全在 `SourceStateMerge.swift`**（纯逻辑 ⇒ 沙盒能编能跑 ⇒ 门禁能**真跑**）⭐⭐⭐⭐⭐
     //   ⇒ 这里只负责「读本地 / 写回本地」⭐⭐⭐
+
+    // MARK: - 登录信息的物理存储（**Keychain 优先** · 2026-07 移植 Yuedu-reader）⭐⭐⭐
+
+    /// ⭐⭐⭐⭐⭐ **读登录信息的物理值**（Keychain 优先 ⇒ 重启不丢）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ 以前只在 UserDefaults ⇒ ① 写入是**异步**的（登录后被杀就丢）② 系统可能清掉它 ⭐⭐⭐
+    ///   ⇒ 真机症状：「网页登录之后获取完 登录信息保存不了，尤其重启 App 之后」⭐⭐⭐
+    /// ⇒ 现在：**Keychain 优先**；没有 ⇒ 读旧 UserDefaults ⇒ **透明迁移**（搬完删旧）⭐⭐⭐
+    private static func readLoginRaw(_ sourceUrl: String) -> String? {
+        guard !sourceUrl.isEmpty else { return nil }
+        let account = loginPrefix + sourceUrl
+        if let v = LoginKeychain.load(account: account), !v.isEmpty { return v }
+        guard let old = UserDefaults.standard.string(forKey: account), !old.isEmpty else { return nil }
+        if LoginKeychain.save(old, account: account) {
+            // ⚠️ 只有【真 Keychain】才删旧的那份（沙盒兜底是同键 ⇒ 删了就丢）⭐⭐⭐
+            if LoginKeychain.isRealStore { UserDefaults.standard.removeObject(forKey: account) }
+            LoginKeychain.addToIndex(account)
+            engineLog("[变量] 登录信息已迁移到 Keychain（重启不再丢）：\(sourceUrl)")
+        }
+        return old
+    }
+
+    /// ⭐⭐⭐⭐⭐ **写登录信息的物理值**（Keychain 优先；失败回落 UserDefaults）⭐⭐⭐⭐⭐
+    private static func writeLoginRaw(_ value: String, _ sourceUrl: String) {
+        guard !sourceUrl.isEmpty, !value.isEmpty else { return }
+        let account = loginPrefix + sourceUrl
+        if LoginKeychain.save(value, account: account) {
+            // ⚠️ 只有【真 Keychain】才删旧的那份（沙盒兜底是同键 ⇒ 删了就丢）⭐⭐⭐
+            if LoginKeychain.isRealStore { UserDefaults.standard.removeObject(forKey: account) }
+            LoginKeychain.addToIndex(account)
+        } else {
+            UserDefaults.standard.set(value, forKey: account)   // 兜底（Keychain 不可用时）
+        }
+        invalidateKeyCache()
+    }
+
+    /// **删登录信息**（Keychain + UserDefaults 两处都删）
+    private static func deleteLoginRaw(_ sourceUrl: String) {
+        guard !sourceUrl.isEmpty else { return }
+        let account = loginPrefix + sourceUrl
+        LoginKeychain.delete(account: account)
+        LoginKeychain.removeFromIndex(account)
+        UserDefaults.standard.removeObject(forKey: account)
+    }
 
     /// ⭐⭐⭐⭐⭐ **写穿登录信息时用（不是整份覆盖）** ⭐⭐⭐⭐⭐
     static func mergeLoginInfoJSON(_ json: String, for sourceUrl: String) {
@@ -1097,8 +1146,7 @@ enum SourceVariables {
     static func setLoginInfoJSON(_ json: String, for sourceUrl: String) {
         guard !sourceUrl.isEmpty, !json.isEmpty else { return }
         // ⭐⭐⭐ **物理层存密文**（与柴阅一致）⇒ 门面负责加密；**引擎侧由柴阅自己解** ⭐⭐⭐
-        UserDefaults.standard.set(loginInfoEncrypt(json), forKey: loginPrefix + sourceUrl)
-        invalidateKeyCache()
+        writeLoginRaw(loginInfoEncrypt(json), sourceUrl)
     }
 
     // MARK: - loginHeader（栖阅机制）

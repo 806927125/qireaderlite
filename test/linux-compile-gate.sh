@@ -80,6 +80,7 @@ FILES=(
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编
+  "QiReaderLite/Core/LoginKeychain.swift"        # ⭐⭐⭐ 登录凭据 Keychain（沙盒走 canImport 兜底分支）
   "QiReaderLite/Core/ExploreDiagnostics.swift" # ⭐⭐⭐ 探索页归因判定（纯逻辑 ⇒ 门禁也能真跑它）
   "QiReaderLite/Core/BookSource.swift"
   "QiReaderLite/Core/Book.swift"

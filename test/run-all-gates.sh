@@ -570,6 +570,9 @@ declare -a GATES=(
   # ⭐⭐⭐⭐⭐ **线路调度引擎（HostScheduler）**（2026-12-21 · ②）⭐⭐⭐⭐⭐
   #   ⇒ 线路健康表 + 选线按健康排序 + 连挂进冷却
   "host-scheduler:test/host-scheduler.test.js"
+  # ⭐⭐⭐⭐⭐ **登录凭据存 Keychain**（2026-07 · 移植 Yuedu-reader）⭐⭐⭐⭐⭐
+  #   ⇒ 「网页登录后登录信息保存不了，尤其重启后」的根因：以前落在 UserDefaults
+  "login-keychain-persistence:test/login-keychain-persistence.test.js"
   # ⭐⭐⭐ **书源视频播放**（2026-12-21）：解析器四形态 + 播放页 + 两个入口分流 + 不引柴阅短剧页
   "source-video-player:test/source-video-player.test.js"
 )

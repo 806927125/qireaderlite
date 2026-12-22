@@ -46,6 +46,7 @@ function runUnify(swiftc) {
     fs.copyFileSync(path.join(ROOT, 'test/source-storage-unify-test.swift'), main);
     const files = ['QiReaderLite/Core/SourceVariables.swift', 'QiReaderLite/Core/SourceStateMerge.swift',
                    'QiReaderLite/Core/StationVarForm.swift',
+                   'QiReaderLite/Core/LoginKeychain.swift',
                    'QiReaderLite/Core/EngineLog.swift'].map(f => path.join(ROOT, f));
     const bin = path.join(TMP, 'unify');
     execFileSync(swiftc, ['-O', main, ...files, '-o', bin], { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] });
