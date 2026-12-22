@@ -212,6 +212,7 @@ cp test/station-var-form-test.swift "$TMP/form/main.swift"
 if ! "$SWIFTC" -O "$TMP/form/main.swift" \
       QiReaderLite/Core/StationVarForm.swift \
       QiReaderLite/Core/SourceVariables.swift \
+        QiReaderLite/Core/LoginKeychain.swift \
       QiReaderLite/Core/SourceStateMerge.swift \
       QiReaderLite/Core/EngineLog.swift \
       -o "$TMP/form-test" 2>"$TMP/err4f.txt"; then
@@ -333,6 +334,7 @@ mkdir -p "$TMP/lhs"
 cp test/login-header-selfheal-test.swift "$TMP/lhs/main.swift"
 if ! "$SWIFTC" -O "$TMP/lhs/main.swift" \
       QiReaderLite/Core/SourceVariables.swift \
+        QiReaderLite/Core/LoginKeychain.swift \
       QiReaderLite/Core/SourceStateMerge.swift \
       QiReaderLite/Core/StationVarForm.swift \
       QiReaderLite/Core/EngineLog.swift \
@@ -368,6 +370,7 @@ if [ -f "$LEGADO_MODULES/LegadoCore.swiftmodule" ]; then
         QiReaderLite/Core/SourceRawArchive.swift \
         QiReaderLite/Core/LegadoCompat.swift \
         QiReaderLite/Core/SourceVariables.swift \
+        QiReaderLite/Core/LoginKeychain.swift \
         QiReaderLite/Core/SourceStateMerge.swift \
         QiReaderLite/Core/EngineLog.swift \
         QiReaderLite/Core/StationVarForm.swift \
@@ -407,6 +410,7 @@ if [ -f "$LEGADO_MODULES/LegadoCore.swiftmodule" ]; then
         QiReaderLite/Core/SourceRawArchive.swift \
         QiReaderLite/Core/LegadoCompat.swift \
         QiReaderLite/Core/SourceVariables.swift \
+        QiReaderLite/Core/LoginKeychain.swift \
         QiReaderLite/Core/SourceStateMerge.swift \
         QiReaderLite/Core/EngineLog.swift \
         QiReaderLite/Core/StationVarForm.swift \
