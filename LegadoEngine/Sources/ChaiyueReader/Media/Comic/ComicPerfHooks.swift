@@ -16,13 +16,19 @@ import Foundation
 public enum ComicPerfHooks {
 
     /// 一条采样
+    ///
+    /// ⚠️⚠️ **属性必须标 nonisolated**（CI build959 实证）⭐⭐⭐
+    ///   ⇒ 本包是 Swift 6 + **默认 MainActor 隔离** ⇒ 存储属性默认是 MainActor 隔离的
+    ///   ⇒ 宿主的 `@Sendable` 闭包里读 `sample.name` 就**编不过**
+    ///     （error: main actor-isolated property 'name' can not be referenced from a Sendable closure）⭐⭐⭐
+    ///   ⇒ 标成 `nonisolated let`（不可变 + Sendable ⇒ 可以跨 actor 读）⭐⭐⭐
     public struct Sample: Sendable {
         /// 采样名（layoutTiles / applyDirtyHeights / prefetch / …）
-        public let name: String
+        public nonisolated let name: String
         /// 耗时（毫秒）
-        public let ms: Double
+        public nonisolated let ms: Double
         /// 附加信息（行数、页数…）
-        public let detail: String
+        public nonisolated let detail: String
 
         public init(name: String, ms: Double, detail: String = "") {
             self.name = name
