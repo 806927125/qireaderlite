@@ -88,13 +88,15 @@ final class EngineLogPanel: NSObject, ObservableObject {
         //   ⚠️ 只抹**值**、不改**结构** ⇒ 日志仍然可读（「有个 token」看得见，原文看不见）⭐⭐⭐
         // ⚠️ `currentStep` 是主线程状态 ⇒ 先在主线程取值，再带着进后台
         let step = currentStep
-        // ⭐⭐⭐ **观测引擎（2026-12-22）：错误类日志进 engine 域**（先脱敏 ⇒ 不泄凭据）⭐⭐⭐
-        if line.contains("失败") || line.contains("超时") || line.contains("错误") {
-            let safe = LogRedactor.redact(line)
-            ObsBus.shared.record(.engine, "log", tags: ["step": step, "m": String(safe.prefix(120))])
-        }
         Self.logIOQueue.async {
             let stamped = EngineLogStamp.make(line, fallbackStep: step)
+            // ⭐⭐⭐ **观测引擎（2026-12-22）：错误类日志进 engine 域**⭐⭐⭐
+            //   ⚠️⚠️ **必须在这里（后台）记，不能在主线程** ⭐⭐⭐
+            //     · 主线程记 ⇒ 要脱敏原文 ⇒ 违反「appendLog 主线程不做脱敏」那条性能修复（2026-10-13）⭐⭐⭐
+            //     · 这里记 ⇒ stamped **已经脱敏** ⇒ 不泄凭据，且不占主线程 ⭐⭐⭐
+            if stamped.contains("失败") || stamped.contains("超时") || stamped.contains("错误") {
+                ObsBus.shared.record(.engine, "log", tags: ["step": step, "m": String(stamped.suffix(160))])
+            }
             // 合并发布：攒到一个窗口再让 @Published 动一次
             if engineLogUIBuffer.append(stamped) {
                 Task { @MainActor in
