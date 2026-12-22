@@ -9,6 +9,11 @@
 //      （模块改名，与本仓库其它 vendor 文件一致）⭐⭐⭐
 //   ② 整文件包进 `#if os(iOS)`（漫画阅读器用满 UIKit ⇒ macOS/Linux 编不到 ⇒ 与本仓库其它 iOS 界面件一致）⭐⭐⭐
 //   ③ `MediaKindStyle.swift` 里 `BookMediaKind` 的三个成员升 public（宿主要用「漫画」角标与「开始看漫画」文案）⭐⭐⭐
+//   ⑧ ⭐⭐⭐ **2026-12-22 观测引擎 ③：三个热点函数加【性能采样】**（`layoutTiles` / `applyDirtyHeights` / `prefetch`）⭐⭐⭐
+//      ⇒ 条漫在 vendor 包里 ⇒ **不能引用宿主的 ObsBus** ⇒ 走 `ComicPerfHooks`（本包新增的单向钩子）⭐⭐⭐
+//      ⇒ 宿主在 App 启动时接上 ⇒ 转发进跨域观测时间线 ⇒ **函数级热点可见** ⭐⭐⭐
+//      ⇒ 不改任何行为（只多一次 systemUptime 取值）⭐⭐⭐
+//      ⇒ 打点用 `ComicPerfHooks.emit`（见本包新增的 ComicPerfHooks.swift）⭐⭐⭐
 //   ④ ⭐⭐⭐ **2026-12-12 掉帧修复（两处，只动主线程重活，不改行为）** ⭐⭐⭐：
 //      · **比例到手不再整条 `reload()`**：以前每张图的比例一到就可能触发一次**全量重排**
 //        （`buildRows` + `measure` + `applySize` + 锚点回写 + `layoutTiles`）⇒ 滑动中图一直在到
@@ -247,6 +252,9 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     // MARK: - 可见格子
 
     private func layoutTiles() {
+        // ⭐⭐⭐ **性能采样**（2026-12-22 · 观测引擎 ③）：布局格子是滑动期最重的活 ⭐⭐⭐
+        let __t0 = ProcessInfo.processInfo.systemUptime
+        defer { ComicPerfHooks.emit("layoutTiles", ms: (ProcessInfo.processInfo.systemUptime - __t0) * 1000) }
         guard let first = rowIndex(at: viewTop - viewHeight) else {
             lastLayoutRange = nil
             framesDirty = false
@@ -432,6 +440,9 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
     ///   ⇒ `.scaleAspectFit` 把图居中 ⇒ 页与页之间露出大段和背景同色的空白（真机反馈）⭐⭐⭐
     private func applyDirtyHeights(force: Bool = false) {
         guard !dirtyPages.isEmpty, width > 0, !rows.isEmpty else { dirtyPages.removeAll(); return }
+        // ⭐⭐⭐ **性能采样**（2026-12-22 · 观测引擎 ③）：改行高会触发重排 ⇒ 要看它多贵 ⭐⭐⭐
+        let __t0 = ProcessInfo.processInfo.systemUptime
+        defer { ComicPerfHooks.emit("applyDirtyHeights", ms: (ProcessInfo.processInfo.systemUptime - __t0) * 1000) }
         let scrolling = isScrolling && !force
         // ⭐⭐⭐ **滑动中限流**（2026-12-15 diff ⑨）：加载期图不断到 ⇒ 以前每个 runloop 都
         //   applySize + 重排格子 ⇒ 一秒几十次 contentSize 改写 ⇒ 一顿一顿；
@@ -516,6 +527,10 @@ final class ComicStripController: ComicStageController, UIScrollViewDelegate {
         //   ⇒ 120Hz 下每帧几百次分配是纯浪费 ⇒ 范围没变就什么都不做 ⭐⭐⭐
         let lastVisible = rowIndex(at: viewTop + viewHeight) ?? first
         if !force, let last = lastPrefetchRange, last.first == first, last.last == lastVisible { return }
+        // ⭐⭐⭐ **性能采样**（2026-12-22 · 观测引擎 ③）：只测「真干了活」的这次（早退那次不测 ⇒ 不刷屏）⭐⭐⭐
+        let __t0 = ProcessInfo.processInfo.systemUptime
+        defer { ComicPerfHooks.emit("prefetch", ms: (ProcessInfo.processInfo.systemUptime - __t0) * 1000,
+                                    detail: "rows " + String(first) + "-" + String(lastVisible)) }
         lastPrefetchRange = (first, lastVisible)
         let bottom = viewTop + viewHeight
         var visible: [Int] = []

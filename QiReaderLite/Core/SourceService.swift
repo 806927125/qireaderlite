@@ -1383,9 +1383,12 @@ final class SourceService {
     /// - Returns: 用上的线路（空 = 没挑到 / 不影响本次）
     @discardableResult
     func ensureFastLine(source: BookSource, timeout: Double = 5) async -> String {
+        // ⭐⭐⭐ **观测引擎（2026-12-22 · ③）：选线计时** ⭐⭐⭐
+        let __t0 = Date()
         // ⭐ 30 分钟内选过就不重选
         if let cached = Self.fastLineCache[source.bookSourceUrl],
            Date().timeIntervalSince(cached.at) < 30 * 60 {
+            ObsBus.shared.record(.net, "pickLine", value: 0, tags: ["r": "cache", "host": cached.host])
             return cached.host
         }
         // ⭐⭐⭐⭐⭐ **挑线路也必须排队**（2026-12-03）⭐⭐⭐⭐⭐
@@ -1400,9 +1403,15 @@ final class SourceService {
             guard let host = await LegadoCompat.pingHostsFirstOK(ordered, timeout: timeout) else {
                 // 全挂 ⇒ 这一批都记一次失败 ⇒ 连挂的进冷却 ⇒ 下次先试别的 ⭐⭐⭐
                 for h in ordered { HostHealthTable.shared.record(host: h, ok: false) }
+                // ⭐⭐⭐ **观测引擎（2026-12-22 · ③）：选线失败进 net 域**（能看出「探了几条都没成」）⭐⭐⭐
+                ObsBus.shared.record(.net, "pickLine", value: Date().timeIntervalSince(__t0) * 1000,
+                                    tags: ["r": "allfail", "n": String(ordered.count)])
                 return ""
             }
             HostHealthTable.shared.record(host: host, ok: true)
+            // ⭐⭐⭐ **观测引擎**：选线成功 ⇒ 记「试了几条、选中哪条、多久」⭐⭐⭐
+            ObsBus.shared.record(.net, "pickLine", value: Date().timeIntervalSince(__t0) * 1000,
+                                tags: ["r": "ok", "n": String(ordered.count), "host": host])
             // ⭐ 写进书源变量（**以站方默认表做底**）
             let defaults = await sourceDefaultVars(source: source)
             let payload = "{\"server\":\"\(host)\"}"

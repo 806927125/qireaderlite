@@ -65,6 +65,8 @@ struct QiReaderLiteApp: App {
         //   App 级 CADisplayLink（common modes）⇒ 每帧一次相减 + 定长写入，零分配零日志
         //   ⇒ 动画降档只在**实测掉帧**时发生（默认 full，动画一张卡都不砍）⭐⭐⭐
         FrameMonitor.shared.start()
+        // ⭐⭐⭐ **观测引擎接线**（2026-12-22 · ③）：条漫在 vendor 包里 ⇒ 走单向钩子 ⭐⭐⭐
+        ObsBootstrap.start()
         UserDefaults.standard.removeObject(forKey: "qr.useNewEngine")
         UserDefaults.standard.removeObject(forKey: "qr.fallbackLegacy")
         UserDefaults.standard.removeObject(forKey: "qr.engine.legacy240")

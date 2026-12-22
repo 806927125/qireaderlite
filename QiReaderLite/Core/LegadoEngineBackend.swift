@@ -40,6 +40,13 @@ final class LegadoEngineBackend {
 
     /// ⭐⭐⭐ **调用一个引擎操作**（带超时保护 ⇒ 站方死循环不会卡死 App）⭐⭐⭐
     func invoke(_ op: String, _ payload: [String: Any], source: BookSource) throws -> Any? {
+        // ⭐⭐⭐ **观测引擎（2026-12-22 · ③）：op 计时进 net 域** ⭐⭐⭐
+        //   ⇒ 「发现页卡」这类问题能直接看到**哪个 op 慢/超时**（以前只有一个总卡死）⭐⭐⭐
+        let __t0 = Date()
+        var __outcome = "ok"
+        defer { ObsBus.shared.record(.net, "op." + op,
+                                    value: Date().timeIntervalSince(__t0) * 1000,
+                                    tags: ["r": __outcome, "src": source.bookSourceName]) }
         let sem = DispatchSemaphore(value: 0)
         var result: Result<Any?, Error> = .success(nil)
         Task.detached(priority: .userInitiated) {
@@ -54,6 +61,7 @@ final class LegadoEngineBackend {
         // ⚠️ **必须有上限**：引擎内部死循环（站方脚本）⇒ 不加就会永久卡住 ⭐⭐⭐
         let budget = Self.timeoutSeconds(for: op)
         if sem.wait(timeout: .now() + budget) == .timedOut {
+            __outcome = "timeout"
             // ⭐⭐⭐⭐⭐ **超时 ⇒ 弃用这个源的温会话**（2026-12-14 · 清单第 15 条）
             //   ⇒ 卡死的 op 还占着那个专用线程/JSContext ⇒ 不换 ⇒ 后面的 op 全排队等它 ⭐⭐⭐
             LegadoEngineHost.WebBook.dropWarmSession(for: source.bookSourceUrl)
@@ -61,7 +69,9 @@ final class LegadoEngineBackend {
         }
         switch result {
         case .success(let v): return v
-        case .failure(let e): throw e
+        case .failure(let e):
+            __outcome = "err"
+            throw e
         }
     }
 

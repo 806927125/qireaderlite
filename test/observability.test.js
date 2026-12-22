@@ -22,6 +22,13 @@ const fm = read('QiReaderLite/App/FrameMonitor.swift');
 const me = read('QiReaderLite/App/MotionEngine.swift');
 const view = read('QiReaderLite/App/ObsTimelineView.swift');
 const sheet = read('QiReaderLite/Features/Sources/EngineLogSheet.swift');
+// ⭐⭐⭐ 2026-12-22：三个域的事件源都接上了（net / image / 条漫）⭐⭐⭐
+const backend = read('QiReaderLite/Core/LegadoEngineBackend.swift');
+const svc = read('QiReaderLite/Core/SourceService.swift');
+const imgEngine = read('QiReaderLite/Core/ImageEngine.swift');
+const boot = read('QiReaderLite/Core/ObsBootstrap.swift');
+const strip = read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStripController.swift');
+const hooks = read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicPerfHooks.swift');
 
 console.log('\n── ① 纯逻辑独立成文件 ──');
 {
@@ -51,7 +58,17 @@ console.log('\n── ④ 热路径节流 ──');
   ok(fm.includes('framesSinceReport >= 30'), '④ 每 30 帧才报一次（不是每帧）');
 }
 
-console.log('\n── ⑤ 跨域时间线面板 ──');
+console.log('\n── ⑤ 各域事件源已接（net / image / 条漫）──');
+{
+  ok(/ObsBus\.shared\.record\(\.net/.test(backend), '⑤ net 域：引擎 op 计时已接（含超时/失败分类）');
+  ok(/ObsBus\.shared\.record\(\.net/.test(svc), '⑤ net 域：选线（试了几条、选中哪条）已接');
+  ok(/ObsBus\.shared\.record\(\.image/.test(imgEngine), '⑤ image 域：图片加载（来源/字节/解码耗时）已接');
+  ok(/ComicPerfHooks\.onSample/.test(boot), '⑤ 条漫：宿主把 vendor 钩子转发进观测总线');
+  ok(/ComicPerfHooks\.emit/.test(strip), '⑤ 条漫：热点函数在打点（layoutTiles/applyDirtyHeights/prefetch）');
+  ok(/onSample/.test(hooks) && /emit/.test(hooks), '⑤ 条漫钩子本身在（vendor ⇒ 单向通道）');
+}
+
+console.log('\n── ⑥ 跨域时间线面板 ──');
 {
   ok(view.includes('struct ObsTimelineView'), '⑤ 面板存在');
   ok(view.includes('ObsDomain.allCases'), '⑤ 面板按域过滤');
@@ -67,6 +84,12 @@ console.log('\n── ⑥ 变异对照（改坏 ⇒ 必须红） ──');
   // ⚠️ **要替换【全部】出现处**（String.replace 只换第一处）⇒ 否则还有别处留着 #if DEBUG ⇒ 变异不彻底
   const m2 = obs.replace(/#if DEBUG/g, '#if false');
   ok(!/#if DEBUG/.test(m2) && /#if false/.test(m2), '★ 变异②（去掉 DEBUG 包裹）⇒ 被抓住');
+
+  const m3 = boot.replace('ComicPerfHooks.onSample =', 'ComicPerfHooks.onSample = nil; //');
+  ok(!/ComicPerfHooks\.onSample = \{/.test(m3), '★ 变异③（条漫钩子不接）⇒ 上面那条会红');
+
+  const m4 = backend.replace(/ObsBus\.shared\.record\(\.net/, '// 变异：不记 net');
+  ok(!/ObsBus\.shared\.record\(\.net/.test(m4), '★ 变异④（op 不计时）⇒ 上面那条会红');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

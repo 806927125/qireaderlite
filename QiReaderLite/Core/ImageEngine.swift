@@ -83,6 +83,8 @@ final class ImageEngine: @unchecked Sendable {
         let key = ImagePolicy.cacheKey(url: url, pixelWidth: pixelWidth)
 
         if let hit = cached(url: url, pixelWidth: pixelWidth) {
+            // ⭐⭐⭐ **观测引擎**：命中也记一条（命中率高 ⇒ 就不用重下）⭐⭐⭐
+            ObsBus.shared.record(.image, "load", value: 0, tags: ["origin": "memory"])
             return Result(image: hit, status: 200, bytes: 0, origin: "memory")
         }
 
@@ -109,8 +111,13 @@ final class ImageEngine: @unchecked Sendable {
     private func fetch(url: String, request: URLRequest?, pixelWidth: Int, key: String) async -> Result {
         // ① 磁盘缓存
         if let data = readDisk(key: key) {
+            let __t0 = Date()
             if let img = Self.downsample(data, maxPixel: pixelWidth) {
                 put(img, key: key)
+                // ⭐⭐⭐ **观测引擎（2026-12-22 · ③）：解码耗时进 image 域** ⭐⭐⭐
+                ObsBus.shared.record(.image, "load", value: Date().timeIntervalSince(__t0) * 1000,
+                                    tags: ["origin": "disk", "bytes": String(data.count),
+                                           "px": String(pixelWidth)])
                 return Result(image: img, status: 200, bytes: data.count, origin: "disk")
             }
         }
@@ -129,9 +136,14 @@ final class ImageEngine: @unchecked Sendable {
             let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
             guard code == 200 else { return Result(image: nil, status: code, bytes: data.count, note: "HTTP " + String(code)) }
             writeDisk(data, key: key)
+            let __t0 = Date()
             guard let img = Self.downsample(data, maxPixel: pixelWidth) else {
                 return Result(image: nil, status: code, bytes: data.count, note: "解码失败")
             }
+            // ⭐⭐⭐ **观测引擎（2026-12-22 · ③）：解码耗时 + 来源进 image 域** ⭐⭐⭐
+            ObsBus.shared.record(.image, "load", value: Date().timeIntervalSince(__t0) * 1000,
+                                tags: ["origin": "network", "bytes": String(data.count),
+                                       "px": String(pixelWidth)])
             put(img, key: key)
             return Result(image: img, status: code, bytes: data.count, origin: "network")
         } catch {
