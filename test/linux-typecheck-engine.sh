@@ -54,6 +54,7 @@ trap 'rm -rf "$OUT"' EXIT
   QiReaderLite/Core/EngineBackend.swift \
   QiReaderLite/Core/LegadoEngineBackend.swift \
   QiReaderLite/Core/HostHealth.swift \
+  QiReaderLite/Core/ObsEvent.swift \
   QiReaderLite/Core/SourceService.swift \
   2>&1 | tee "$OUT/log.txt"
 
