@@ -43,7 +43,7 @@ check(bus.exportText().isEmpty == false, "能导出文本（DEBUG）")
 #else
 let names = bus.nameCounts()
 check(names.isEmpty, "发布构建没有名字计数（零明细开销）")
-check(bus.exportText().isEmpty, "发布构建没有明细（零开销）")
+check(bus.exportText().isEmpty == false, "发布构建也有明细环（诊断可用）")
 #endif
 
 print("── ④ 清空 ──")
