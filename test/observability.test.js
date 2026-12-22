@@ -29,6 +29,7 @@ const imgEngine = read('QiReaderLite/Core/ImageEngine.swift');
 const boot = read('QiReaderLite/Core/ObsBootstrap.swift');
 const strip = read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicStripController.swift');
 const hooks = read('LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicPerfHooks.swift');
+const panelLog = read('QiReaderLite/Core/EngineLogPanel.swift');
 
 console.log('\n── ① 纯逻辑独立成文件 ──');
 {
@@ -45,11 +46,14 @@ console.log('\n── ② 各子系统已接 ──');
   ok(me.includes('ObsBus.shared.record(.motion'), '② 动画决策接上了');
 }
 
-console.log('\n── ③ 发布构建零明细 ──');
+console.log('\n── ③ 明细常驻（发布版也要能诊断）──');
 {
-  const dbg = codeOnly(obs).split('#if DEBUG')[1] || '';
-  ok(dbg.includes('ring') && dbg.includes('nameCountMap'), '③ 明细环与名字计数都在 #if DEBUG 里');
-  ok(obs.includes('domainCounts'), '③ 发布构建保留定长计数（零分配）');
+  const code = codeOnly(obs);
+  // ⚠️ 2026-12-22 真机反馈：「发布构建里面板啥也没有」⇒ 明细环**不许**被 #if DEBUG 包住 ⭐⭐⭐
+  ok(!/#if DEBUG[\s\S]{0,400}private var ring/.test(code), '③ 明细环不被 #if DEBUG 包住（发布版也能看）');
+  ok(/#if DEBUG[\s\S]{0,240}nameCountMap/.test(code), '③ 名字计数仍在 #if DEBUG 里（无界字典不进发布版）');
+  ok(code.includes('domainCounts'), '③ 各域计数照旧（零分配）');
+  ok(/static let ringSize = \d+/.test(code), '③ 明细环是**定长**（不会无限涨）');
 }
 
 console.log('\n── ④ 热路径节流 ──');
@@ -65,6 +69,7 @@ console.log('\n── ⑤ 各域事件源已接（net / image / 条漫）──'
   ok(/ObsBus\.shared\.record\(\.image/.test(imgEngine), '⑤ image 域：图片加载（来源/字节/解码耗时）已接');
   ok(/ComicPerfHooks\.onSample/.test(boot), '⑤ 条漫：宿主把 vendor 钩子转发进观测总线');
   ok(/ComicPerfHooks\.emit/.test(strip), '⑤ 条漫：热点函数在打点（layoutTiles/applyDirtyHeights/prefetch）');
+  ok(/ObsBus\.shared\.record\(\.engine/.test(panelLog), '⑤ engine 域：引擎日志里的错误类行已接（已脱敏）');
   ok(/onSample/.test(hooks) && /emit/.test(hooks), '⑤ 条漫钩子本身在（vendor ⇒ 单向通道）');
 }
 

@@ -13,7 +13,7 @@ import Foundation
 //  ⚠️ 纪律：
 //   · 本文件**只 import Foundation** ⇒ 沙盒 swiftc 真编真跑（门禁探针）⭐⭐⭐
 //   · **热路径零分配零日志**（发布构建只做一次数组自增）⭐⭐⭐
-//   · 发布构建**零明细**（事件明细只在 #if DEBUG）⭐⭐⭐
+//   · **明细环常驻**（定长 512 条）⇒ 发布版也能看/导出 ⭐⭐⭐（名字计数仍在 #if DEBUG）
 // ══════════════════════════════════════════════════════════════════
 
 /// **观测的域**（跨域时间线的分组）
@@ -60,7 +60,8 @@ struct ObsEvent: Sendable, Equatable {
 
 /// ⭐⭐⭐ **观测总线**（定长计数 + DEBUG 明细环）⭐⭐⭐
 ///
-/// ⚠️ **发布构建零分配**：只做一次数组自增（`domainCounts`），明细与名字计数都在 `#if DEBUG` 里 ⭐⭐⭐
+/// ⚠️ **明细环常驻**（定长 512 条 ⇒ 几十 KB）⇒ **发布版也能看/导出**（2026-12-22 真机反馈：「发布构建里面板啥也没有」）⭐⭐⭐
+///   ⇒ 只有**名字计数**（无界字典）留在 `#if DEBUG` 里 ⭐⭐⭐
 final class ObsBus: @unchecked Sendable {
 
     static let shared = ObsBus()
@@ -74,12 +75,14 @@ final class ObsBus: @unchecked Sendable {
     /// ⭐⭐⭐ 定长计数（每域一个）⇒ 发布构建**零分配** ⭐⭐⭐
     private var domainCounts: [Int] = [Int](repeating: 0, count: ObsDomain.allCases.count)
 
-    #if DEBUG
-    /// 明细环（DEBUG；发布构建不存在 ⇒ 零开销）
+    /// ⭐⭐⭐ **明细环（常驻！发布版也有）**⭐⭐⭐
+    ///   ⚠️⚠️ **2026-12-22 真机反馈：「发布构建里面板啥也没有」** ⇒ 诊断没法用 ⇒ **明细必须常驻** ⭐⭐⭐
+    ///   ⇒ 定长 512 条 ⇒ 内存几十 KB ⇒ 换「随时能看/导出」很划算 ⭐⭐⭐
     private var ring: [ObsEvent?] = [ObsEvent?](repeating: nil, count: ObsBus.ringSize)
     private var head = 0
     private var filled = 0
-    /// 按名字的计数（DEBUG）
+    #if DEBUG
+    /// 按名字的计数（**只在 DEBUG**：无界字典 ⇒ 不进发布版）⭐⭐⭐
     private var nameCountMap: [String: Int] = [:]
     #endif
 
@@ -93,11 +96,12 @@ final class ObsBus: @unchecked Sendable {
         let idx = ObsDomain.allCases.firstIndex(of: domain) ?? 0
         lock.lock()
         domainCounts[idx] += 1
-        #if DEBUG
+        // ⭐⭐⭐ **明细常驻**（发布版也要能看 ⇒ 面板/导出才有用）⭐⭐⭐
         let e = ObsEvent(time: clock(), domain: domain, name: name, value: value, tags: tags, level: level)
         ring[head] = e
         head = (head + 1) % ObsBus.ringSize
         if filled < ObsBus.ringSize { filled += 1 }
+        #if DEBUG
         let nk = domain.rawValue + "." + name
         nameCountMap[nk] = (nameCountMap[nk] ?? 0) + 1
         #endif
@@ -115,9 +119,8 @@ final class ObsBus: @unchecked Sendable {
         return out
     }
 
-    /// 明细（DEBUG；发布构建返回空）
+    /// 明细（**发布版也有** ⇒ 面板/导出随时可用）⭐⭐⭐
     func snapshot() -> [ObsEvent] {
-        #if DEBUG
         lock.lock()
         var out: [ObsEvent] = []
         out.reserveCapacity(filled)
@@ -127,9 +130,6 @@ final class ObsBus: @unchecked Sendable {
         }
         lock.unlock()
         return out
-        #else
-        return []
-        #endif
     }
 
     /// 按名字的计数（DEBUG）
@@ -147,10 +147,10 @@ final class ObsBus: @unchecked Sendable {
     func clear() {
         lock.lock()
         domainCounts = [Int](repeating: 0, count: ObsDomain.allCases.count)
-        #if DEBUG
         ring = [ObsEvent?](repeating: nil, count: ObsBus.ringSize)
         head = 0
         filled = 0
+        #if DEBUG
         nameCountMap = [:]
         #endif
         lock.unlock()

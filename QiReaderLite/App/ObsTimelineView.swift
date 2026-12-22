@@ -53,7 +53,7 @@ struct ObsTimelineView: View {
             }
             Section {
                 if events.isEmpty {
-                    Text("还没有事件（发布构建只留计数；Debug 版才有明细）")
+                    Text("还没有事件（先动一动：滑列表 / 进书源 / 打开漫画）")
                         .font(.caption)
                         .foregroundStyle(Theme.sub)
                 } else {
