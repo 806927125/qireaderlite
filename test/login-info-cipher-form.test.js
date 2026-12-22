@@ -65,8 +65,10 @@ ok(/guard isPlainLoginJSON\(twice\) else \{ return \}/.test(norm),
    '① 解不出的陌生形态 ⇒ 保守不动（不许乱清用户数据）');
 ok(/migrateLegacyVarsIfNeeded\(for: sourceUrl\)/.test(stored) && /normalizeLoginInfoIfNeeded\(for: sourceUrl\)/.test(stored),
    '① loginInfoStored 先迁移 + 归一');
-ok(/return UserDefaults\.standard\.string\(forKey: loginPrefix \+ sourceUrl\) \?\? ""/.test(stored)
-   && !/loginInfoDecrypt/.test(stored),
+// ⚠️ 2026-07-22：登录信息搬 Keychain ⇒ 读取改走 readLoginRaw 门面（**形态不变**：仍是原始密文）⭐⭐⭐
+ok(/return readLoginRaw\(sourceUrl\) \?\? ""/.test(stored)
+   && !/loginInfoDecrypt/.test(stored)
+   && !/loginInfoDecrypt/.test(fnBody(vars, 'readLoginRaw')),
    '① ⭐ loginInfoStored 返回【原始密文】（绝不解密 ⇒ 给引擎的就是柴阅要的形态）');
 ok(/let stored = loginInfoStored\(for: sourceUrl\)/.test(json) && /return loginInfoDecrypt\(stored\)/.test(json),
    '① loginInfoJSON = 归一后的密文解【一次】（UI 拿明文）');
@@ -78,7 +80,8 @@ ok(/let raw = loginInfoJSON\(for: sourceUrl\)/.test(liFn) && !/UserDefaults\.sta
 const setVal = fnBody(vars, 'setLoginInfoValue');
 ok(/setLoginInfoJSON\(json, for: sourceUrl\)/.test(setVal) && !/UserDefaults\.standard\.set\(json/.test(setVal),
    '① ⭐ setLoginInfoValue 走 setLoginInfoJSON（加密落盘 ⇒ 不再直写明文）');
-ok(/UserDefaults\.standard\.set\(loginInfoEncrypt\(json\), forKey: loginPrefix \+ sourceUrl\)/.test(vars),
+// ⚠️ 2026-07-22：落盘改走 writeLoginRaw 门面（Keychain 优先）⇒ 仍是【加密一次】⭐⭐⭐
+ok(/writeLoginRaw\(loginInfoEncrypt\(json\), sourceUrl\)/.test(fnBody(vars, 'setLoginInfoJSON')),
    '① setLoginInfoJSON 仍加密一次落盘（单密文的唯一写入口）');
 ok(/setLoginInfoJSON\(json\.isEmpty \? "\{\}" : json/.test(vars),
    '① mergeLoginInfoJSON 整份写穿语义不变（logout 仍生效）');
@@ -126,7 +129,7 @@ const mutants = [
   ['双密文归一时把 once 再加密（还是双密文）',
     () => [vars.replace('loginInfoEncrypt(twice)', 'loginInfoEncrypt(once)'), runtime]],
   ['loginInfoStored 顺手解密（引擎又拿到明文）',
-    () => [vars.replace('return UserDefaults.standard.string(forKey: loginPrefix + sourceUrl) ?? ""', 'return loginInfoDecrypt(UserDefaults.standard.string(forKey: loginPrefix + sourceUrl) ?? "")'), runtime]],
+    () => [vars.replace('return readLoginRaw(sourceUrl) ?? ""', 'return loginInfoDecrypt(readLoginRaw(sourceUrl) ?? "")'), runtime]],
   ['makeStore 注入加解密闭包（双重加解密回归）',
     () => [vars, runtime.replace('readSlot: { readSlot($0) },', 'readSlot: { readSlot($0) },\n            loginInfoFromChaiyue: { loginInfoFromChaiyue($0) },')]],
   ['loginInfoJSON 绕过归一（明文/双密文永不自愈）',
@@ -149,7 +152,7 @@ ok(/if \(map\[k\] \?\? ""\)\.isEmpty \{ map\[k\] = v; changed = true \}/.test(ba
    '⑥ ⭐ 只补【空/缺键】（绝不覆盖引擎已有的非空值 ⇒ 站方 token/uid 不动）');
 ok(/for \(k, v\) in form where !k\.isEmpty && !v\.isEmpty/.test(backfill),
    '⑥ 只用表单里【非空】的值回灌（空值不填 ⇒ 不会拿空盖非空）');
-ok(/UserDefaults\.standard\.set\(loginInfoEncrypt\(json\), forKey: key\)/.test(backfill),
+ok(/writeLoginRaw\(loginInfoEncrypt\(json\), sourceUrl\)/.test(backfill),
    '⑥ 回灌后加密一次落盘（单密文形态不破坏）');
 ok(/backfillLoginFormIntoLoginInfo\(for: sourceUrl\)/.test(stored),
    '⑥ ⭐ loginInfoStored 读时真的调回灌（引擎读到的就是补好的 Token）');

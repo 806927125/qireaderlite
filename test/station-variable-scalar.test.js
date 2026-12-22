@@ -54,7 +54,8 @@ if (!swiftc) {
     const main = path.join(TMP, 'main.swift');
     fs.copyFileSync(path.join(ROOT, 'test/station-variable-scalar-test.swift'), main);
     const files = ['QiReaderLite/Core/SourceVariables.swift', 'QiReaderLite/Core/SourceStateMerge.swift',
-                   'QiReaderLite/Core/StationVarForm.swift', 'QiReaderLite/Core/EngineLog.swift'].map(f => path.join(ROOT, f));
+                   'QiReaderLite/Core/StationVarForm.swift', 'QiReaderLite/Core/EngineLog.swift',
+                   'QiReaderLite/Core/LoginKeychain.swift'].map(f => path.join(ROOT, f));
     const bin = path.join(TMP, 'svs');
     const c = spawnSync(swiftc, ['-O', main, ...files, '-o', bin], { encoding: 'utf8' });
     if (c.status !== 0) {
