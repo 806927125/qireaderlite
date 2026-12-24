@@ -78,6 +78,7 @@ FILES=(
   #   ⇒ 独立成文件 ⇒ 对拍门禁能【直接编它】⇒ App 与门禁同源 ⇒ 永不漂 ⭐⭐⭐
   "QiReaderLite/Core/ExploreKindsNormalizer.swift"
   "QiReaderLite/Core/SourceDiag.swift"         # ⭐⭐⭐ 引擎诊断 → 人话（2026-12-25：空结果要说「为啥空」）
+  "QiReaderLite/Core/SourceStaticCheck.swift"  # ⭐⭐⭐ 书源静态检测（规则缺失 / jsLib 语法；JavaScriptCore 只在 iOS 用）
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编

@@ -32,6 +32,8 @@ struct SourceTestView: View {
     /// ⭐ **本源本轮测试的日志快照**（2026-12-25 用户：「给 ai 的信息只给当前书源的诊断记录，不要给其他的」）
     ///   测书源前 `clearLogs()` ⇒ 跑完后的 recentLogs 全是本源这一轮的 ⇒ 拍下来给 AI（不带磁盘日志 / 别的源）
     @State private var testLogs: [String] = []
+    /// ⭐ 静态检测结果（规则缺失 / jsLib 语法 / @js 语法）—— 2026-12-25 用户：「书源检测…jsLib 里也要算进去」
+    @State private var staticIssues: [SourceStaticIssue] = []
 
     private var logs: [String] { EngineLogPanel.shared.recentLogs }
     private var groups: [EngineLogTimeline.Group] { EngineLogTimeline.groups(logs) }
@@ -42,6 +44,7 @@ struct SourceTestView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     headCard
+                    staticCard
                     if let r = report { resultCard(r) }
                     codeCard
                     if !groups.isEmpty { timelineCard }
@@ -85,9 +88,14 @@ struct SourceTestView: View {
             }
             // ⭐⭐⭐ **AI 修源面板**（2026-12-24）：输入 = 本源名称/地址 + 测试结果 + 五段规则 + 诊断日志
             .sheet(isPresented: $aiFix) {
-                AIFixSheet(source: current, report: report, logs: testLogs, onApplied: { report = nil })
+                AIFixSheet(source: current, report: report, logs: testLogs, onApplied: {
+                    report = nil
+                    // 写回后重算静态检测（规则变了）
+                    staticIssues = SourceStaticCheck.check(store.source(id: source.bookSourceUrl) ?? source)
+                })
                     .environmentObject(store)
             }
+            .task { staticIssues = SourceStaticCheck.check(current) }
         }
     }
 
@@ -166,6 +174,38 @@ struct SourceTestView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
+        .background(Terminal.glass2, in: .rect(cornerRadius: 12))
+    }
+
+    // MARK: - 静态检测（规则缺失 / jsLib 语法 / @js 语法）
+
+    private var staticCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("静态检测（规则 + jsLib + 脚本语法）")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                Text(staticIssues.isEmpty ? "通过" : "\(staticIssues.count) 项")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(staticIssues.isEmpty ? .green : .orange)
+            }
+            if staticIssues.isEmpty {
+                Text("没发现问题（规则齐全；jsLib / @js 脚本语法 OK）")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.sub)
+            } else {
+                ForEach(staticIssues.indices, id: \.self) { i in
+                    Text("· [\(staticIssues[i].whereKey)] \(staticIssues[i].message)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Terminal.glass2, in: .rect(cornerRadius: 12))
     }
 
@@ -384,6 +424,15 @@ struct SourceTestView: View {
         } else {
             lines.append("（这个源还没跑过测试）")
         }
+        // ⭐ 静态检测（2026-12-25 用户：「书源检测…jsLib 里也要算进去」）—— 不联网就能看出的问题也发给 AI
+        lines.append("")
+        lines.append("======== 静态检测（规则缺失 / jsLib 语法 / @js 脚本语法）========")
+        let issues = SourceStaticCheck.check(source)
+        if issues.isEmpty {
+            lines.append("（没发现问题）")
+        } else {
+            for it in issues { lines.append("· [\(it.whereKey)] \(it.message)") }
+        }
         // ⭐ 这个书源之前的修改记录（2026-12-25 用户：「把修改记录加上，不然修改好几次同样的规则在来回改」）
         let hist = SourceFixHistory.promptText(for: source.bookSourceUrl)
         if !hist.isEmpty {
@@ -446,6 +495,7 @@ struct SourceTestView: View {
         report = nil
         // ⚠️ **开始测试前先清空日志** ⇒ 报告里只有**本次**的日志，
         //    不会混着上一次跑剩下的（用户要「测试完日志要清空」）
+        staticIssues = SourceStaticCheck.check(current)
         EngineLogPanel.shared.clearLogs()
         let r = await SourceTestRunner.run(current)
         // 等一下把日志缓冲刷进 recentLogs，然后**只拍这一轮**（=本源的诊断记录）

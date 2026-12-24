@@ -150,6 +150,36 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     ok(!/SourceDiag\.text\(dict\["__diag"\] as\? \[String: String\], fallback: "目录 0 章"\)/.test(mToc), '变异：把 toc 原因改回干巴巴「目录 0 章」⇒ 上面那条会红');
   }
 
+  console.log('\n=== ⑨ 书源静态检测：规则缺失 + jsLib / @js 语法（学 Yuedu 的書源校驗）===');
+  {
+    const staticCheck = read('QiReaderLite/Core/SourceStaticCheck.swift');
+    ok(/struct SourceStaticIssue/.test(staticCheck) && /enum SourceStaticCheck/.test(staticCheck), '有 SourceStaticCheck');
+    ok(/canImport\(JavaScriptCore\)/.test(staticCheck) && /evaluateScript\("\(function\(\)\{/.test(staticCheck), 'JS 语法检查：JavaScriptCore 只 parse（(function(){…}) 不执行）');
+    ok(/jsLib 语法错误/.test(staticCheck) && /ruleToc\.chapterList 为空/.test(staticCheck) && /ruleToc\.chapterUrl 为空/.test(staticCheck) && /ruleContent\.content 为空/.test(staticCheck), '检测：jsLib 语法 + 目录/正文/搜索 等规则缺失');
+    ok(/jsLib\[/.test(staticCheck) && /hasPrefix\("http:\/\/"\)/.test(staticCheck), 'jsLib 是 JSON 对象（名称→URL/代码）时：内联代码查语法，URL 库跳过');
+    ok(/static func jsCode\(in rule: String\)/.test(staticCheck) && /hasPrefix\("@js:"\)/.test(staticCheck) && /<js>/.test(staticCheck), 'jsCode：抠 @js: 与 <js>…</js>');
+    // JS 端口：jsCode 提取
+    function jsCode(rule) {
+      const t = String(rule || '').trim();
+      if (t.startsWith('@js:')) return t.slice(4);
+      if (t.startsWith('<js>')) {
+        let b = t.slice(4);
+        const e = b.lastIndexOf('</js>');
+        if (e >= 0) b = b.slice(0, e);
+        return b;
+      }
+      return null;
+    }
+    ok(jsCode('@js:var x=1;') === 'var x=1;', '端口：@js: ⇒ 取后面代码');
+    ok(jsCode('<js>let a=1</js>') === 'let a=1', '端口：<js>…</js> ⇒ 取中间');
+    ok(jsCode('@css:div.list > li') === null && jsCode('$.data.list') === null, '端口：非 JS 规则 ⇒ null（不查语法）');
+    ok(/staticIssues = SourceStaticCheck\.check\(current\)/.test(view) && /private var staticCard/.test(view) && /静态检测（规则 \+ jsLib \+ 脚本语法）/.test(view), '测书源页：静态检测卡片（规则 + jsLib + 脚本语法）');
+    ok(/staticIssues = SourceStaticCheck\.check\(store\.source\(id: source\.bookSourceUrl\) \?\? source\)/.test(view), 'AI 写回后重算静态检测');
+    ok(/静态检测（规则缺失 \/ jsLib 语法 \/ @js 脚本语法）/.test(view) && /SourceStaticCheck\.check\(source\)/.test(view), 'AI 修源输入带静态检测（含 jsLib 语法）');
+    const mStat = view.split('staticIssues = SourceStaticCheck.check(current)').join('');
+    ok(!/staticIssues = SourceStaticCheck\.check\(current\)/.test(mStat), '变异：摘掉静态检测 ⇒ 上面那条会红');
+  }
+
   console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('炸了：', e); process.exit(2); });
