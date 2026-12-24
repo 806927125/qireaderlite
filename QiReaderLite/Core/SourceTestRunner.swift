@@ -66,6 +66,24 @@ struct SourceTestReport {
         ms < 1000 ? "\(ms)ms" : String(format: "%.2fs", Double(ms) / 1000.0)
     }
 
+    /// ⭐⭐ **只有测试环节的报告（不含引擎日志）**（2026-12-25 用户：「给 ai 的信息只给当前书源的诊断记录，不要给其他的」）
+    ///   `reportText()` 末尾会拼 `EngineLogPanel.shared.fullLogText()`（内存 + 磁盘日志，含别的源 / 旧会话）
+    ///   ⇒ AI 修源不能用它；AI 用这份 + 本源本轮日志（测书源前 clearLogs，跑完快照 recentLogs）
+    func stageText() -> String {
+        var lines: [String] = []
+        lines.append("======== 轻阅 测书源报告 ========")
+        lines.append("书源：\(sourceName)")
+        lines.append("地址：\(sourceURL)")
+        lines.append("时间：\(DateFormatter.localizedString(from: startedAt, dateStyle: .medium, timeStyle: .medium))")
+        lines.append("结果：\(headLine)")
+        lines.append("")
+        for s in stages {
+            lines.append("\(s.ok ? "✅" : "❌") \(s.kind.title)　\(SourceTestReport.fmtMS(s.ms))"
+                + (s.ok ? "　\(s.summary)" : "　\(s.error)"))
+        }
+        return lines.joined(separator: "\n")
+    }
+
     /// **复制测试报告**（栖阅面板的「复制测试报告」）
     ///
     /// ⚠️ 必须标 `@MainActor`：`RuleSandbox` 整个类是 @MainActor，

@@ -16,6 +16,8 @@ import SwiftUI
 struct AIFixSheet: View {
     let source: BookSource
     let report: SourceTestReport?
+    /// ⭐ 本源本轮测试的日志快照（**只有这个书源**的；不带磁盘日志 / 别的源）
+    let logs: [String]
     /// 写回成功后的回调（测书源页用来清掉旧报告，提示重新测试）
     var onApplied: (() -> Void)? = nil
 
@@ -32,9 +34,10 @@ struct AIFixSheet: View {
     @State private var applied = false
     @State private var applyError: String?
 
-    init(source: BookSource, report: SourceTestReport?, onApplied: (() -> Void)? = nil) {
+    init(source: BookSource, report: SourceTestReport?, logs: [String], onApplied: (() -> Void)? = nil) {
         self.source = source
         self.report = report
+        self.logs = logs
         self.onApplied = onApplied
         // 默认 = 本次测试失败的那一环（没有失败 / 没测过 ⇒ 全部）
         _scope = State(initialValue: AIFixSheet.failedScope(report))
@@ -298,7 +301,7 @@ struct AIFixSheet: View {
         applied = false
         applyError = nil
         // 输入现拍：按当前选的环节（全部 / 搜索 / 发现 / 详情 / 目录 / 正文）
-        inputText = SourceTestView.aiFixInput(source: source, report: report, scope: scope)
+        inputText = SourceTestView.aiFixInput(source: source, report: report, scope: scope, logs: logs)
         if inputText.isEmpty {
             loading = false
             errorText = "没有可分析的诊断内容"

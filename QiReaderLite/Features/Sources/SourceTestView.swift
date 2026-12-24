@@ -28,6 +28,9 @@ struct SourceTestView: View {
     @State private var showCode: String?
     /// ⭐⭐⭐ **AI 修源面板**（2026-12-24 用户：「修源应该在这个书源里」）
     @State private var aiFix = false
+    /// ⭐ **本源本轮测试的日志快照**（2026-12-25 用户：「给 ai 的信息只给当前书源的诊断记录，不要给其他的」）
+    ///   测书源前 `clearLogs()` ⇒ 跑完后的 recentLogs 全是本源这一轮的 ⇒ 拍下来给 AI（不带磁盘日志 / 别的源）
+    @State private var testLogs: [String] = []
 
     private var logs: [String] { EngineLogPanel.shared.recentLogs }
     private var groups: [EngineLogTimeline.Group] { EngineLogTimeline.groups(logs) }
@@ -81,7 +84,7 @@ struct SourceTestView: View {
             }
             // ⭐⭐⭐ **AI 修源面板**（2026-12-24）：输入 = 本源名称/地址 + 测试结果 + 五段规则 + 诊断日志
             .sheet(isPresented: $aiFix) {
-                AIFixSheet(source: current, report: report, onApplied: { report = nil })
+                AIFixSheet(source: current, report: report, logs: testLogs, onApplied: { report = nil })
                     .environmentObject(store)
             }
         }
@@ -338,7 +341,7 @@ struct SourceTestView: View {
     ///   ③ 完整测试报告 reportText()  ④ **全部**引擎诊断日志 fullLogText()
     ///   ⭐ 2026-12-25 用户：「把搜索，详情，目录，正文，发现，这些分开来」⇒ scope = AIFixScope?（nil = 全部）
     @MainActor
-    static func aiFixInput(source: BookSource, report: SourceTestReport?, scope: AIFixScope?) -> String {
+    static func aiFixInput(source: BookSource, report: SourceTestReport?, scope: AIFixScope?, logs: [String]) -> String {
         var lines: [String] = []
         lines.append("======== 书源 ========")
         lines.append("名称：\(source.name)")
@@ -371,14 +374,14 @@ struct SourceTestView: View {
         lines.append("")
         lines.append("======== 测试结果 ========")
         if let report {
-            lines.append(report.reportText())
+            // ⚠️ 用 stageText()（只有环节 + 摘要），**不用 reportText**：它末尾拼了全局 fullLogText（含别的源 / 磁盘日志）
+            lines.append(report.stageText())
         } else {
             lines.append("（这个源还没跑过测试）")
         }
         lines.append("")
-        lines.append("======== 诊断日志（全部）========")
-        let log = EngineLogPanel.shared.fullLogText()
-        lines.append(log.isEmpty ? "（日志是空的）" : log)
+        lines.append("======== 本源诊断日志（只有这个书源、这一轮测试）========")
+        lines.append(logs.isEmpty ? "（还没有本源日志——先在测书源页点「开始测试」）" : logs.joined(separator: "\n"))
         return lines.joined(separator: "\n")
     }
 
@@ -424,6 +427,9 @@ struct SourceTestView: View {
         //    不会混着上一次跑剩下的（用户要「测试完日志要清空」）
         EngineLogPanel.shared.clearLogs()
         let r = await SourceTestRunner.run(current)
+        // 等一下把日志缓冲刷进 recentLogs，然后**只拍这一轮**（=本源的诊断记录）
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        testLogs = EngineLogPanel.shared.recentLogs
         report = r
         running = false
     }
