@@ -11,7 +11,8 @@ import Foundation
 //  本文件做两件纯 Foundation 的事（沙盒 swiftc 能真编真跑真值表 ⇒ 门禁能钉）：
 //    ① `parsePlan`：从 AI 文本里抠出这个 JSON（容错：json 代码块围栏 / 前后废话）→ `AIFixPlan`
 //    ② `applyToRaw`：把 changes 按**点路径**写进书源 JSON（`ruleToc.chapterList` ⇒ raw["ruleToc"]["chapterList"]）
-//       · 白名单：顶层键以 `rule` 开头，或 header / loginUrl / loginUi / loginCheckJs / loginHeader / exploreUrl / searchUrl
+//       · **任何字段都能改**（2026-12-24 用户：「只能改 5 个字段？？？不应该是全部吗」）
+//         ⇒ 不再设字段白名单，只要求路径合法（非空、点分、没有空段）
 //       · **全有或全无**：任何一条路径不合法 ⇒ 一条都不改（返回 .failure）
 //
 //  写回书源：宿主 `AIFixSheet` 拿改后的 raw → `BookSourceParser.parse` → `store.importSources` 落盘
@@ -33,14 +34,14 @@ struct AIFixPlan {
 /// 应用修改时的错误（都是中文人话）
 enum AIFixError: Error, LocalizedError, Equatable {
     case emptyPath
-    case pathNotAllowed(String)
+    case badPath(String)
     case notAnObject(String)
     case invalidValue(String)
 
     var errorDescription: String? {
         switch self {
         case .emptyPath: return "AI 给了一条空路径"
-        case let .pathNotAllowed(p): return "不许改这个字段：\(p)（只允许 rule* / header / login* / exploreUrl / searchUrl）"
+        case let .badPath(p): return "路径不合法：\(p)（不能有空段）"
         case let .notAnObject(p): return "路径 \(p) 的上一层不是对象，改不了"
         case let .invalidValue(p): return "路径 \(p) 的新值不合法（null / 空路径）"
         }
@@ -48,17 +49,12 @@ enum AIFixError: Error, LocalizedError, Equatable {
 }
 
 enum AISourceFix {
-    /// 允许修改的顶层键（白名单）：以 rule 开头的全部允许（ruleSearch / ruleExplore / ...）
-    static let allowedTops: Set<String> = [
-        "header", "loginUrl", "loginUi", "loginCheckJs", "loginHeader", "exploreUrl", "searchUrl",
-    ]
-
-    /// 路径是否允许覆写：首段必须以 rule 开头或命中白名单，且不能有空段
+    /// 路径是否合法：**任何字段都能改**（不设白名单）；只要求点分路径没有空段
+    ///   （2026-12-24 用户：「只能改 5 个字段？？？不应该是全部吗」）
     static func isAllowedPath(_ path: String) -> Bool {
         let parts = path.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard let top = parts.first, !top.isEmpty else { return false }
-        if parts.contains(where: { $0.isEmpty }) { return false }
-        return top.hasPrefix("rule") || allowedTops.contains(top)
+        return !parts.contains(where: { $0.isEmpty })
     }
 
     /// 从 AI 回答里抠出 JSON → `AIFixPlan`（解不出 / 不是约定格式 ⇒ nil）
@@ -87,7 +83,7 @@ enum AISourceFix {
         for change in plan.changes {
             let path = change.path.trimmingCharacters(in: .whitespacesAndNewlines)
             if path.isEmpty { return .failure(.emptyPath) }
-            guard isAllowedPath(path) else { return .failure(.pathNotAllowed(path)) }
+            guard isAllowedPath(path) else { return .failure(.badPath(path)) }
             if change.value is NSNull { return .failure(.invalidValue(path)) }
             let parts = path.split(separator: ".").map(String.init)
             if case .failure(let e) = setValue(change.value, path: parts, into: &copy) {

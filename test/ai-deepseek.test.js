@@ -224,7 +224,7 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(/static func fixMessages\(log: String\) -> \[\[String: String\]\]/.test(core), '⑨ ⭐ 修源提示词函数签名');
   ok(!/maxFixChars/.test(core) && !/String\(t\.suffix\(/.test(core) && /let t = log\.trimmingCharacters\(in: \.whitespacesAndNewlines\)\n        let system/.test(core), '⑨ ⭐⭐⭐ 修源输入不截断（全部诊断原样发给 AI）');
   ok(/"changes"/.test(core) && /"path"/.test(core) && /"value"/.test(core) && /只输出一个 JSON/.test(core), '⑨ ⭐⭐⭐ 提示词：只回一个 JSON（reason + changes[path,value]）');
-  ok(/不要碰 bookSourceUrl/.test(core) && /ruleSearch\.ruleUrl/.test(core) && /ruleToc\.chapterList/.test(core) && /ruleContent\.content/.test(core), '⑨ ⭐⭐ 提示词：点名可改字段 + 不许碰 bookSourceUrl');
+  ok(/任何字段都能改/.test(core) && /ruleSearch\.ruleUrl/.test(core) && /ruleToc\.chapterList/.test(core) && /bookSourceName/.test(core), '⑨ ⭐⭐⭐ 提示词：书源 JSON 里任何字段都能改（含 bookSourceName / bookSourceUrl）');
   const mNoJson = core.replace('只输出一个 JSON 对象', '随便回答');
   ok(!/只输出一个 JSON/.test(mNoJson), '⑨ 变异：提示词不要求 JSON ⇒ 上面那条会红');
 
@@ -232,7 +232,7 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(/struct AIFixPlan/.test(fixCore) && /struct AIFixChange/.test(fixCore), '⑨ ⭐⭐ AIFixPlan / AIFixChange 结构在');
   ok(/static func parsePlan\(_ answer: String\) -> AIFixPlan\?/.test(fixCore), '⑨ ⭐⭐⭐ parsePlan：从 AI 文本里抠 JSON');
   ok(/static func applyToRaw\(_ plan: AIFixPlan, raw: \[String: Any\]\) -> Result<\[String: Any\], AIFixError>/.test(fixCore), '⑨ ⭐⭐⭐ applyToRaw：按点路径写回书源 JSON');
-  ok(/top\.hasPrefix\("rule"\) \|\| allowedTops\.contains\(top\)/.test(fixCore) && /"header", "loginUrl"/.test(fixCore), '⑨ ⭐⭐⭐ 路径白名单：rule* / header / login* / exploreUrl / searchUrl');
+  ok(!/allowedTops/.test(fixCore) && /return !parts\.contains\(where: \{ \$0\.isEmpty \}\)/.test(fixCore), '⑨ ⭐⭐⭐ 不再设字段白名单：任何字段都能改（只拒空段路径）');
   ok(/全有或全无/.test(fixCore) && /return \.success\(copy\)/.test(fixCore), '⑨ ⭐⭐ 全有或全无（一条不合法 ⇒ 整批不应用）');
   ok(/^import Foundation$/m.test(fixCore) && !/import (SwiftUI|UIKit)/.test(fixCore), '⑨ ⭐⭐ AISourceFix 纯 Foundation（沙盒 swiftc 能真编真跑）');
 
@@ -253,15 +253,13 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   }
   function allowedPath(p) {
     const parts = p.split('.');
-    if (parts.some(x => !x)) return false;
-    const top = parts[0];
-    return top.startsWith('rule') || ['header', 'loginUrl', 'loginUi', 'loginCheckJs', 'loginHeader', 'exploreUrl', 'searchUrl'].includes(top);
+    return parts.length > 0 && !parts.some(x => !x);
   }
   function applyToRaw(plan, raw) {
     const copy = JSON.parse(JSON.stringify(raw));
     for (const ch of plan.changes) {
       if (!ch.path.trim()) return { ok: false, err: 'emptyPath' };
-      if (!allowedPath(ch.path)) return { ok: false, err: 'pathNotAllowed:' + ch.path };
+      if (!allowedPath(ch.path)) return { ok: false, err: 'badPath:' + ch.path };
       const parts = ch.path.split('.');
       let node = copy;
       for (let i = 0; i < parts.length - 1; i++) {
@@ -285,10 +283,12 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(a1.ok && a1.raw.ruleToc.chapterList === 'new' && a1.raw.ruleContent.content === 'old', '⑨ ⭐⭐⭐ 端口：ruleToc.chapterList 写回成功，别的字段不动');
   const a2 = applyToRaw({ changes: [{ path: 'ruleSearch.ruleUrl', value: 'https://x/search?q={{key}}' }, { path: 'header', value: '{"UA":"x"}' }] }, r0);
   ok(a2.ok && a2.raw.ruleSearch.ruleUrl.includes('{{key}}') && a2.raw.header === '{"UA":"x"}', '⑨ ⭐⭐ 端口：多段路径 + 顶层 header 也能写');
-  const a3 = applyToRaw({ changes: [{ path: 'bookSourceUrl', value: 'https://evil' }] }, r0);
-  ok(!a3.ok && a3.err === 'pathNotAllowed:bookSourceUrl', '⑨ ⭐⭐⭐ 端口：bookSourceUrl 不在白名单 ⇒ 拒绝');
-  const a4 = applyToRaw({ changes: [{ path: 'ruleToc.chapterList', value: 'new' }, { path: 'bookSourceName', value: 'x' }] }, r0);
-  ok(!a4.ok && r0.ruleToc.chapterList === 'old', '⑨ ⭐⭐⭐ 端口：全有或全无（第二条不合法 ⇒ 第一条也不生效）');
+  const a3 = applyToRaw({ changes: [{ path: 'bookSourceName', value: '新名字' }] }, r0);
+  ok(a3.ok && a3.raw.bookSourceName === '新名字', '⑨ ⭐⭐⭐ 端口：任何字段都能改（bookSourceName 也允许）');
+  const a4 = applyToRaw({ changes: [{ path: 'ruleToc.chapterList', value: 'new' }, { path: 'ruleToc..bad', value: 'x' }] }, r0);
+  ok(!a4.ok && r0.ruleToc.chapterList === 'old', '⑨ ⭐⭐⭐ 端口：全有或全无（第二条路径不合法 ⇒ 第一条也不生效）');
+  const a6 = applyToRaw({ changes: [{ path: 'bookSourceUrl', value: 'https://new.example' }] }, r0);
+  ok(a6.ok && a6.raw.bookSourceUrl === 'https://new.example', '⑨ ⭐⭐ 端口：bookSourceUrl 也能改（宿主负责删旧 key）');
   const a5 = applyToRaw({ changes: [{ path: 'ruleToc.chapterList', value: 'x' }] }, { ruleToc: 'not-an-object' });
   ok(!a5.ok && a5.err === 'notAnObject', '⑨ ⭐⭐ 端口：上一层不是对象 ⇒ 报错不硬改');
 
@@ -298,6 +298,7 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(/@EnvironmentObject private var store: SourceStore/.test(fixSheet) && /store\.importSources\(parsed\.list, raws: parsed\.raws\)/.test(fixSheet), '⑨ ⭐⭐⭐ 应用修改 = store.importSources 写回书源（与编辑器保存同一条路）');
   ok(/AISourceFix\.applyToRaw\(plan, raw: base\)/.test(fixSheet) && /SourceRawArchive\.raw\(for: source\.bookSourceUrl\)/.test(fixSheet) && /BookSourceParser\.parse\(data, archive: false\)/.test(fixSheet), '⑨ ⭐⭐⭐ 写回基准 = 原始 JSON 存档；改完再解析 → 落盘');
   ok(/应用修改（写入书源）/.test(fixSheet) && /onApplied\?\(\)/.test(fixSheet) && /applyError/.test(fixSheet), '⑨ ⭐⭐ 「应用修改」按钮 + 写回回调 + 失败提示');
+  ok(/if updated\.bookSourceUrl != source\.bookSourceUrl \{[\s\S]{0,120}?store\.remove\(ids: \[source\.bookSourceUrl\]\)/.test(fixSheet), '⑨ ⭐⭐ 连 bookSourceUrl 都改了 ⇒ 删旧 key（不多出一条源）');
   ok(/struct AIFixSheet: View/.test(fixSheet) && !/只给建议/.test(fixSheet), '⑨ ⭐ 面板文案已改成自动写回（不再是「只给建议」）');
 
   // ── 测书源页：完整诊断 + 按钮 + 本源的 sheet ──
@@ -317,8 +318,8 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(!/store\.importSources\(parsed\.list, raws: parsed\.raws\)/.test(mApply), '⑨ 变异：摘掉写回 store ⇒ 上面那条会红');
   const mFull = testView.replace('let log = EngineLogPanel.shared.fullLogText()', 'let log = String(EngineLogPanel.shared.fullLogText().suffix(2500))');
   ok(/suffix\(2500\)/.test(mFull) && !/suffix\(2500\)/.test(testView), '⑨ 变异：日志改回截断 ⇒ 上面那条会红');
-  const mGuard = fixCore.replace('guard isAllowedPath(path) else { return .failure(.pathNotAllowed(path)) }', '');
-  ok(!/guard isAllowedPath\(path\) else \{ return \.failure\(\.pathNotAllowed\(path\)\) \}/.test(mGuard), '⑨ 变异：拿掉白名单守卫 ⇒ 上面那条会红');
+  const mGuard = fixCore.replace('guard isAllowedPath(path) else { return .failure(.badPath(path)) }', '');
+  ok(!/guard isAllowedPath\(path\) else \{ return \.failure\(\.badPath\(path\)\) \}/.test(mGuard), '⑨ 变异：拿掉路径守卫 ⇒ 上面那条会红');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

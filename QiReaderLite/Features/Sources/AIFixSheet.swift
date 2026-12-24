@@ -9,7 +9,7 @@ import SwiftUI
 //        → `AISourceFix.parsePlan` 解析 → 面板列出将改的字段 → 点「应用修改」
 //        → `AISourceFix.applyToRaw`（全有或全无）→ `BookSourceParser.parse` → `store.importSources` **写回书源**
 //  ⚠️ 关着 AI / 没 key 时也会弹本面板，只给引导和去设置页的话（不发明请求）⭐⭐⭐
-//  ⚠️ 写回的是**这个源**（source.bookSourceUrl 定位），白名单之外的字段（如 bookSourceUrl）一律不许改 ⭐⭐⭐
+//  ⚠️ 写回的是**这个源**（source.bookSourceUrl 定位）；**书源 JSON 的任何字段都能改**（含 bookSourceUrl —— 改了会删旧 key）⭐⭐⭐
 
 struct AIFixSheet: View {
     let input: String
@@ -207,6 +207,10 @@ struct AIFixSheet: View {
                     return
                 }
                 store.importSources(parsed.list, raws: parsed.raws)
+                // ⭐ 如果连 bookSourceUrl 都改了（现在全部字段都能改）⇒ 旧 key 那条要删，不然一个源变两条
+                if updated.bookSourceUrl != source.bookSourceUrl {
+                    store.remove(ids: [source.bookSourceUrl])
+                }
                 applied = true
                 Toast.show("已写回书源：改了 \(plan.changes.count) 处")
                 engineLog("[AI 修源] 已写回书源《\(updated.name)》· \(plan.changes.count) 处")
