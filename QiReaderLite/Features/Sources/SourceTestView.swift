@@ -242,6 +242,13 @@ struct SourceTestView: View {
                             .foregroundStyle(s.ok ? Theme.sub : .red)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
+                        // ⭐ 「怎么改」一句话（2026-12-25 用户：「你这样的发现谁知道怎么改啊」）
+                        if !s.ok, let hint = SourceFixHint.suggestion(for: s.error) {
+                            Text(hint)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(Theme.accent)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 0)
                 }

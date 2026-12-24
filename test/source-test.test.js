@@ -92,11 +92,13 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     const codeOnly = (t) => t.replace(/\/\/[^\n]*/g, '');   // 注释不算（只查用户看得见的字符串）
     const diag = read('QiReaderLite/Core/ExploreDiagnostics.swift');
     ok(!/聚合源/.test(codeOnly(diag)), 'ExploreDiagnostics 的失败提示不再出现「聚合源」');
-    ok(/该源接口要鉴权/.test(diag) && /该站的 token/.test(diag), '提示改成「该站 / 该源」口径');
+    ok(/该源接口要鉴权/.test(diag) && /很多站的 token/.test(diag), '提示改成「该站 / 该源」口径');
+    ok(!/\*\*/.test(codeOnly(diag)), '用户可见文案里没有 ** 这类 Markdown 标记');
+    ok(/怎么改：回书源详情/.test(diag), '401/403 提示直接说「怎么改：回书源详情 → 登录 里获取 token」');
     ok(!/聚合源/.test(codeOnly(read('QiReaderLite/Core/LoginServicing.swift'))), 'LoginServicing 的 verdict 不再出现「聚合源」');
     ok(!/聚合源/.test(codeOnly(read('QiReaderLite/Features/Explore/ExploreView.swift'))), '发现页加载提示不再说「聚合源」');
     ok(!/聚合源/.test(codeOnly(read('QiReaderLite/Features/Sources/SourceVariablesSheet.swift'))), '变量设置说明不再说「聚合源」');
-    const mDiag = diag.replace('该站的 token 常见有效期只有 3 天', '聚合源令牌常见 3 天有效期');
+    const mDiag = diag.replace('很多站的 token 3 天就过期', '聚合源令牌常见 3 天有效期');
     ok(/聚合源/.test(mDiag), '变异：把「聚合源」写回提示 ⇒ 上面那条会红');
   }
 
@@ -178,6 +180,35 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     ok(/静态检测（规则缺失 \/ jsLib 语法 \/ @js 脚本语法）/.test(view) && /SourceStaticCheck\.check\(source\)/.test(view), 'AI 修源输入带静态检测（含 jsLib 语法）');
     const mStat = view.split('staticIssues = SourceStaticCheck.check(current)').join('');
     ok(!/staticIssues = SourceStaticCheck\.check\(current\)/.test(mStat), '变异：摘掉静态检测 ⇒ 上面那条会红');
+  }
+
+  console.log('\n=== ⑩ 失败原因说人话：中文 op 名 + 不吐 engineFailed("…") + 「怎么改」 ===');
+  {
+    const svc = read('QiReaderLite/Core/SourceService.swift');
+    ok(/static func opLabel\(_ op: String\) -> String/.test(svc) && /case "explore": return "发现页"/.test(svc) && /case "toc": return "目录"/.test(svc), 'SourceService.opLabel：explore/toc/... → 中文名（发现页/目录…）');
+    ok(/static func errorText\(_ e: Error\) -> String/.test(svc) && /\(e as\? LocalizedError\)\?\.errorDescription \?\? String\(describing: e\)/.test(svc), 'SourceService.errorText：LocalizedError 人话（不吐 engineFailed("…")）');
+    ok(/EngineBackend\.lastError = "\\\(label\)结果不可信：\\\(why\)"/.test(svc) && /EngineBackend\.lastError = "\\\(Self\.opLabel\(op\)\)：\\\(detail\)"/.test(svc), 'lastError 用中文 op 名 + 人话');
+    ok(!/EngineBackend\.lastError = "「\\\(op\)」失败：\\\(error\)"/.test(svc), '不再把「「op」失败：engineFailed("…")」塞进失败原因');
+    const diag = read('QiReaderLite/Core/SourceDiag.swift');
+    ok(/enum SourceFixHint/.test(diag) && /static func suggestion\(for error: String\) -> String\?/.test(diag), '有 SourceFixHint（怎么改一句话）');
+    function suggestion(error) {
+      const e = String(error || '').toLowerCase();
+      if (e.includes('401') || e.includes('403') || e.includes('要鉴权') || e.includes('token') || e.includes('登录')) return 'auth';
+      if (e.includes('规则未匹配') || e.includes('规则过时') || e.includes('没有匹配')) return 'rule';
+      if (e.includes('门禁') || e.includes('验证码') || e.includes('解锁')) return 'blocked';
+      if (e.includes('站方接口')) return 'station';
+      if (e.includes('空内容') || e.includes('0 本') || e.includes('0 章') || e.includes('是空的')) return 'empty';
+      if (e.includes('超时') || e.includes('timed out') || e.includes('timeout') || e.includes('网络')) return 'network';
+      return null;
+    }
+    ok(suggestion('发现页结果不可信：书单 0 本（站方返回 HTTP 403：该源接口要鉴权。怎么改：…）') === 'auth', '端口：403/要鉴权 ⇒ 登录/token 提示');
+    ok(suggestion('搜索 0 本（关键词「都市」）｜判定：站方有内容但搜索规则未匹配（书源规则过时）｜HTTP 403｜…') === 'auth', '端口：403 优先于规则未匹配（要先登录）');
+    ok(suggestion('书单 0 本（站方有内容 1234 字节，但书的解析规则没匹配上 ⇒ 书源规则过时）') === 'rule', '端口：规则未匹配 ⇒ AI 修源提示');
+    ok(suggestion('站方接口报错：EOF') === 'station' && suggestion('站方返回空内容，0 字节 ⇒ 源站/站方问题') === 'empty', '端口：站方接口 / 空内容各自有提示');
+    ok(suggestion('请求超时') === 'network' && suggestion('莫名其妙') === null, '端口：超时 ⇒ 换网络；不知道 ⇒ null（不乱猜）');
+    ok(/SourceFixHint\.suggestion\(for: s\.error\)/.test(view), '测书源页失败阶段下面显示「怎么改」');
+    const mHint = view.replace('SourceFixHint.suggestion(for: s.error)', 'nil');
+    ok(!/SourceFixHint\.suggestion\(for: s\.error\)/.test(mHint), '变异：摘掉「怎么改」⇒ 上面那条会红');
   }
 
   console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail);

@@ -28,3 +28,31 @@ enum SourceDiag {
         return fallback + "｜" + parts.joined(separator: "｜")
     }
 }
+
+/// ⭐⭐ **「怎么改」一句话**（2026-12-25 用户：「你这样的发现谁知道怎么改啊」）
+///   只看错误文本里**明确出现的关键词**（不乱猜；匹配不上 ⇒ nil，不显示）
+///   ⇒ 测书源页在每个失败阶段的原因下面加一行「怎么改：…」
+enum SourceFixHint {
+    static func suggestion(for error: String) -> String? {
+        let e = error.lowercased()
+        if e.contains("401") || e.contains("403") || e.contains("要鉴权") || e.contains("token") || e.contains("登录") {
+            return "怎么改：这个源要登录 / token —— 回书源详情 →「登录」里获取或粘贴 token 保存，再回来点「重新测试」"
+        }
+        if e.contains("规则未匹配") || e.contains("规则过时") || e.contains("没有匹配") {
+            return "怎么改：规则没匹配上 —— 点右上角「AI 修源」改这一环的规则（改完自动写回）"
+        }
+        if e.contains("门禁") || e.contains("验证码") || e.contains("解锁") {
+            return "怎么改：站方要解锁 / 验证码 —— 回书源详情 →「登录」里解锁后再测"
+        }
+        if e.contains("站方接口") {
+            return "怎么改：站方接口报错 —— 过会儿再试，或在书源详情里换一条线路"
+        }
+        if e.contains("空内容") || e.contains("0 本") || e.contains("0 章") || e.contains("是空的") {
+            return "怎么改：站方给的是空数据 —— 换时间再试；一直空就是规则没匹配上，点右上角「AI 修源」"
+        }
+        if e.contains("超时") || e.contains("timed out") || e.contains("timeout") || e.contains("网络") {
+            return "怎么改：网络 / 超时 —— 换网络或换线路再试"
+        }
+        return nil
+    }
+}

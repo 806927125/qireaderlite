@@ -493,13 +493,15 @@ final class SourceService {
             let why = Self.untrustworthyReason(op, r, source: source)
             EngineLogPanel.shared.appendLog(
                 "[引擎] 新引擎的「\(op)」结果不可信（\(why)）")
-            EngineBackend.lastError = "「\(op)」结果不可信：\(why)"
-            throw ServiceError.engineFailed("「\(op)」结果不可信：\(why)")
+            let label = Self.opLabel(op)
+            EngineBackend.lastError = "\(label)结果不可信：\(why)"
+            throw ServiceError.engineFailed("\(label)结果不可信：\(why)")
         } catch {
-            let msg = "[引擎] 新引擎跑「\(op)」失败：\(error)"
+            let detail = Self.errorText(error)
+            let msg = "[引擎] 新引擎跑「\(op)」失败：\(detail)"
             EngineLogPanel.shared.appendLog(msg)
-            // ⭐⭐⭐ **失败原因留下来** ⇒ UI 能直接告诉用户「为什么」
-            EngineBackend.lastError = "「\(op)」失败：\(error)"
+            // ⭐⭐⭐ **失败原因留下来** ⇒ UI 能直接告诉用户「为什么」（用中文 op 名 + 人话，不吐 engineFailed("…")）
+            EngineBackend.lastError = "\(Self.opLabel(op))：\(detail)"
             throw error
         }
     }
@@ -841,6 +843,25 @@ final class SourceService {
         default:
             return "结果不可信"
         }
+    }
+
+    /// 给用户看的 op 名（错误文案里不出现 explore / toc 这类内部名）
+    static func opLabel(_ op: String) -> String {
+        switch op {
+        case "explore": return "发现页"
+        case "exploreKinds": return "发现分类"
+        case "search": return "搜索"
+        case "bookInfo": return "详情页"
+        case "toc": return "目录"
+        case "content": return "正文"
+        default: return op
+        }
+    }
+
+    /// 错误的人话（LocalizedError.errorDescription；没有才 String(describing:)）
+    ///   ⇒ 不把 engineFailed("…") 这种枚举形状吐给用户（2026-12-25 截图：失败原因里全是 engineFailed("…")）
+    static func errorText(_ e: Error) -> String {
+        (e as? LocalizedError)?.errorDescription ?? String(describing: e)
     }
 
     /// 新引擎每个 op 的超时（秒）
