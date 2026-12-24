@@ -117,6 +117,148 @@ extension WebBook {
             return (books, diag)
         }
     }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ⭐⭐⭐⭐⭐ **搜索 / 目录 / 正文的诊断出口**（2026-12-25 用户：「比如目录，只给个目录为空，
+    //   这让 ai 猜吗，总要知道为啥空啊」）⭐⭐⭐⭐⭐
+    //   ⇒ 与 exploreBookWithDiagnostics 同一套键名：请求URL/最终URL/状态码/响应字节/
+    //     规则长度/规则是不是JS/规则首段/解析出/判定/站方code/站方msg
+    //   ⇒ 只发【一次】请求 —— 结果与诊断来自同一份响应
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /// 站方 JSON 错误信封：{"code":非0,"msg":"…"}（这是站方接口报错，不是书源规则问题）
+    static func stationEnvelope(_ body: String) -> (code: Int, msg: String)? {
+        guard let data = body.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        guard let n = obj["code"] as? NSNumber, n.intValue != 0 else { return nil }
+        return (n.intValue, (obj["msg"] as? String) ?? "")
+    }
+
+    /// 公共收尾：把「站方信封 / 空内容 / 规则未匹配 / 正常」填进 diag["判定"]
+    static func fillVerdict(_ diag: inout [String: String], body: String, empty: Bool, what: String) {
+        if let env = stationEnvelope(body) {
+            diag["站方code"] = String(env.code)
+            diag["站方msg"] = env.msg
+            diag["判定"] = "站方接口报错：\(env.msg.isEmpty ? "（无 msg）" : env.msg)"
+            return
+        }
+        let looksEmpty = body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if !empty {
+            diag["判定"] = "正常"
+        } else if looksEmpty {
+            diag["判定"] = "站方返回空内容（源站/站方问题）"
+        } else {
+            diag["判定"] = "站方有内容但\(what)规则未匹配（书源规则过时）"
+        }
+    }
+
+    /// ⭐⭐⭐ **搜索 + 诊断**（一次请求）
+    public func searchBookWithDiagnostics(_ key: String, page: Int = 1) async throws -> ([SearchBook], [String: String]) {
+        guard let searchUrl = source.searchUrl, !searchUrl.isBlank else { throw RuleError.message("搜索地址为空") }
+        return try await run { session in
+            let ruleData = RuleData()
+            let analyzeUrl = try AnalyzeUrl(searchUrl, key: key, page: page, baseUrl: session.source.key,
+                                            session: session, ruleData: ruleData)
+            let res = try WebBook.loginCheck(session, analyzeUrl, try analyzeUrl.getStrResponse())
+            let body = res.body()
+            var diag: [String: String] = [:]
+            diag["请求URL"] = analyzeUrl.url
+            diag["最终URL"] = res.url()
+            diag["状态码"] = String(res.statusCode())
+            diag["响应字节"] = String(body.utf8.count)
+            let rule = self.source.searchRule.bookList ?? ""
+            diag["规则长度"] = String(rule.count)
+            diag["规则是不是JS"] = (rule.hasPrefix("@js:") || rule.hasPrefix("<js>")) ? "是" : "否"
+            diag["规则首段"] = String(rule.prefix(48)).replacingOccurrences(of: "\n", with: " ")
+            let books = try BookListParser.analyze(session: session, ruleData: ruleData, analyzeUrl: analyzeUrl,
+                                                   baseUrl: res.url(), body: body, isSearch: true,
+                                                   isRedirect: res.url() != analyzeUrl.url)
+            diag["解析出"] = "\(books.count) 本"
+            WebBook.fillVerdict(&diag, body: body, empty: books.isEmpty, what: "搜索")
+            return (books, diag)
+        }
+    }
+
+    /// ⭐⭐⭐ **目录 + 诊断**（一次请求；chapters 为空时 diag["判定"] 说清为啥空）
+    public func getChapterListWithDiagnostics(_ book: Book) async throws -> (book: Book, chapters: [BookChapter], diag: [String: String]) {
+        try await run { session in
+            let ref = BookRef(book)
+            ref.book.type = session.source.bookSource?.bookSourceType ?? book.type
+            let rule = session.source.bookSource?.tocRule.chapterList ?? ""
+            var diag: [String: String] = [:]
+            diag["请求URL"] = book.tocUrl
+            diag["bookUrl"] = book.bookUrl
+            diag["规则长度"] = String(rule.count)
+            diag["规则是不是JS"] = (rule.hasPrefix("@js:") || rule.hasPrefix("<js>")) ? "是" : "否"
+            diag["规则首段"] = String(rule.prefix(48)).replacingOccurrences(of: "\n", with: " ")
+            var body = ""
+            let chapters: [BookChapter]
+            if book.bookUrl == book.tocUrl, let html = book.tocHtml, !html.isEmpty {
+                body = html
+                diag["状态码"] = "0（用缓存 tocHtml，没再请求）"
+                chapters = try ChapterListParser.analyze(session: session, ref: ref, baseUrl: book.tocUrl,
+                                                         redirectUrl: book.tocUrl, body: html)
+            } else {
+                let analyzeUrl = try AnalyzeUrl(book.tocUrl, baseUrl: book.bookUrl, session: session, ruleData: ref)
+                let res = try Self.loginCheck(session, analyzeUrl, try analyzeUrl.getStrResponse())
+                body = res.body()
+                diag["最终URL"] = res.url()
+                diag["状态码"] = String(res.statusCode())
+                chapters = try ChapterListParser.analyze(session: session, ref: ref, baseUrl: book.tocUrl,
+                                                         redirectUrl: res.url(), body: body)
+            }
+            diag["响应字节"] = String(body.utf8.count)
+            diag["解析出"] = "\(chapters.count) 章"
+            WebBook.fillVerdict(&diag, body: body, empty: chapters.isEmpty, what: "目录")
+            ref.book.tocHtml = nil
+            return (ref.book, chapters, diag)
+        }
+    }
+
+    /// ⭐⭐⭐ **正文 + 诊断**（一次请求；正文为空时 diag["判定"] 说清为啥空）
+    public func getContentWithDiagnostics(_ book: Book, chapter: BookChapter) async throws -> (content: String, chapter: BookChapter, diag: [String: String]) {
+        try await run { session in
+            let ref = BookRef(book)
+            let chapterRef = ChapterRef(chapter)
+            let absolute = chapter.absoluteURL
+            var diag: [String: String] = [:]
+            diag["请求URL"] = absolute
+            diag["章节"] = chapter.title
+            guard let rule = session.source.bookSource?.contentRule, let contentRule = rule.content, !contentRule.isEmpty else {
+                diag["规则长度"] = "0"
+                diag["判定"] = "没写 ruleContent.content（书源规则缺失）"
+                return (chapter.url, chapterRef.chapter, diag)
+            }
+            diag["规则长度"] = String(contentRule.count)
+            diag["规则是不是JS"] = (contentRule.hasPrefix("@js:") || contentRule.hasPrefix("<js>")) ? "是" : "否"
+            diag["规则首段"] = String(contentRule.prefix(48)).replacingOccurrences(of: "\n", with: " ")
+            if chapter.isVolume, chapter.url.hasPrefix(chapter.title) {
+                diag["判定"] = "卷名不是正文"
+                return (chapter.tag ?? "", chapterRef.chapter, diag)
+            }
+            var body = ""
+            let content: String
+            if chapter.url == book.bookUrl, let html = book.tocHtml, !html.isEmpty {
+                body = html
+                diag["状态码"] = "0（用缓存 tocHtml，没再请求）"
+                content = try ContentParser.analyze(session: session, ref: ref, chapter: chapterRef, baseUrl: absolute,
+                                                    redirectUrl: absolute, body: html, nextChapterUrl: nil)
+            } else {
+                let analyzeUrl = try AnalyzeUrl(absolute, baseUrl: book.tocUrl, session: session, ruleData: ref, chapter: chapterRef)
+                let res = try Self.loginCheck(session, analyzeUrl,
+                                              try analyzeUrl.getStrResponse(jsStr: rule.webJs, sourceRegex: rule.sourceRegex))
+                body = res.body()
+                diag["最终URL"] = res.url()
+                diag["状态码"] = String(res.statusCode())
+                content = try ContentParser.analyze(session: session, ref: ref, chapter: chapterRef, baseUrl: absolute,
+                                                    redirectUrl: res.url(), body: body, nextChapterUrl: nil)
+            }
+            diag["响应字节"] = String(body.utf8.count)
+            diag["正文字数"] = String(content.count)
+            WebBook.fillVerdict(&diag, body: body, empty: content.isEmpty, what: "正文")
+            return (content, chapterRef.chapter, diag)
+        }
+    }
 }
 
 

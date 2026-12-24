@@ -709,6 +709,10 @@ final class SourceService {
         case "toc":
             let chapters = dict["chapters"] as? [[String: Any]] ?? []
             return !chapters.isEmpty
+        case "content":
+            // ⭐ 2026-12-25：空正文也算不可信 ⇒ 走 untrustworthyReason 把引擎诊断说出来（为啥空）
+            let content = dict["content"] as? String ?? ""
+            return !content.isEmpty
         default:
             return true
         }
@@ -829,7 +833,12 @@ final class SourceService {
             }
             return "\(missing.joined(separator: "、"))是空的（\(got)）"
         case "toc":
-            return "目录 0 章"
+            // ⭐ 2026-12-25 用户：「比如目录，只给个目录为空，这让 ai 猜吗」⇒ 把引擎诊断（判定/状态码/字节/规则）拼出来
+            return SourceDiag.text(dict["__diag"] as? [String: String], fallback: "目录 0 章")
+        case "content":
+            return SourceDiag.text(dict["__diag"] as? [String: String], fallback: "正文是空的")
+        case "search":
+            return SourceDiag.text(dict["__diag"] as? [String: String], fallback: "搜索 0 本")
         default:
             return "结果不可信"
         }
@@ -976,6 +985,8 @@ final class SourceService {
         /// 引擎失败时会把原因放在这里。以前这个字段直接被丢掉，
         /// 结果就是「搜不出东西」但界面什么都不显示。
         var error: String? = nil
+        /// ⭐ 引擎诊断（2026-12-25）：0 本时为什么 0 本（判定 / 状态码 / 响应字节 / 规则首段…）
+        var diag: [String: String]? = nil
 
         init() {}
 
@@ -985,8 +996,9 @@ final class SourceService {
             total    = (try? c.decodeIfPresent(Int.self, forKey: .total)) as? Int ?? 0
             nextUrl  = (try? c.decodeIfPresent(String.self, forKey: .nextUrl)) as? String ?? ""
             error    = try? c.decodeIfPresent(String.self, forKey: .error)
+            diag     = try? c.decodeIfPresent([String: String].self, forKey: .diag)
         }
-        private enum K: String, CodingKey { case books, total, nextUrl, error }
+        private enum K: String, CodingKey { case books, total, nextUrl, error, diag = "__diag" }
 
         /// 从 WKWebView 桥过来的字典里**尽力**取出书单。
         /// 之前是整份 JSON 丢给 JSONDecoder，一旦有**一本书**的字段形状对不上，
@@ -996,6 +1008,7 @@ final class SourceService {
             guard let dict = obj as? [String: Any] else { return nil }
             var out = BookListDTO()
             out.error = dict["error"] as? String
+            out.diag = dict["__diag"] as? [String: String]
             out.total = (dict["total"] as? NSNumber)?.intValue ?? 0
             out.nextUrl = (dict["nextUrl"] as? String) ?? ""
             var list: [BookDTO] = []
@@ -1191,10 +1204,15 @@ final class SourceService {
     // MARK: 对外方法
 
     func search(source: BookSource, keyword: String, page: Int = 1) async throws -> [Book] {
+        try await searchWithDiag(source: source, keyword: keyword, page: page).books
+    }
+
+    /// ⭐ 搜索 + 引擎诊断（2026-12-25）：0 本时把「为啥 0 本」一起带回来（测书源用）
+    func searchWithDiag(source: BookSource, keyword: String, page: Int = 1) async throws -> (books: [Book], diag: [String: String]) {
         let dto: BookListDTO = try await call("search",
             json(["keyword": keyword, "page": page]), as: BookListDTO.self, source: source)
         if let e = dto.error, !e.isEmpty { throw ServiceError.engineFailed(e) }
-        return dto.books.map { $0.toBook(origin: source.bookSourceUrl, sourceName: source.name) }
+        return (dto.books.map { $0.toBook(origin: source.bookSourceUrl, sourceName: source.name) }, dto.diag ?? [:])
     }
 
     // MARK: - 自动选线

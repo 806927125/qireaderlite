@@ -198,9 +198,16 @@ final class LegadoEngineBackend {
         case "search":
             let key = (payload["keyword"] as? String) ?? ""
             let page = (payload["page"] as? Int) ?? 1
-            let books = try await web.searchBook(key, page: page)
-            let items: [[String: Any]] = books.map { bookListItem($0) }
-            return ["books": items, "total": books.count, "nextUrl": ""]
+            // ⭐ 诊断版（2026-12-25 用户：「比如目录，只给个目录为空，这让 ai 猜吗」）：0 结果时把「为啥」带回去
+            let r = try await web.searchBookWithDiagnostics(key, page: page)
+            let items: [[String: Any]] = r.0.map { bookListItem($0) }
+            var out: [String: Any] = ["books": items, "total": r.0.count, "nextUrl": ""]
+            out["__diag"] = r.1
+            if r.0.isEmpty {
+                let summary = r.1.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
+                engineLog("[search] 0 本 ⇒ \(summary)")
+            }
+            return out
 
         case "exploreKinds":
             // ⭐⭐⭐⭐⭐ **分类 + 筛选栏**：柴阅原生求值 `@js:` 的 `exploreUrl` ⭐⭐⭐
@@ -303,7 +310,8 @@ final class LegadoEngineBackend {
 
         case "toc":
             let b = book(from: payload)
-            let result = try await web.getChapterList(b)
+            // ⭐ 诊断版（2026-12-25）：0 章时把状态码 / 响应字节 / 规则是否命中 / 判定 一起带回去
+            let result = try await web.getChapterListWithDiagnostics(b)
             let list: [[String: Any]] = result.chapters.map { c -> [String: Any] in
                 var item: [String: Any] = [:]
                 item["url"] = c.url
@@ -323,13 +331,24 @@ final class LegadoEngineBackend {
             //   ⇒ **形态还有第二路**：聚合站方在**目录脚本**里按设备写 `book.type`（iOS 2=图片）⭐⭐⭐
             //   ⇒ 之前这个值在引擎→宿主这一层**被丢了** ⇒ 宿主判不出漫画 ⇒ 打不开 ⭐⭐⭐
             //   ⇒ 这里把它带出来（`result.book.type` 在目录解析后就是最终值）⭐⭐⭐
+            if result.chapters.isEmpty {
+                let summary = result.diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
+                engineLog("[toc] 0 章 ⇒ \(summary)")
+            }
             return ["chapters": list, "rawCount": result.chapters.count,
-                    "bookName": result.book.name, "bookType": result.book.type]
+                    "bookName": result.book.name, "bookType": result.book.type,
+                    "__diag": result.diag]
 
         case "content":
             let ch = chapter(from: payload)
-            let result = try await web.getContent(book(from: payload), chapter: ch)
-            return ["title": result.chapter.title, "content": result.content, "nextUrl": ""]
+            // ⭐ 诊断版（2026-12-25）：正文为空时把状态码 / 响应字节 / 规则是否命中 / 判定 带回去
+            let result = try await web.getContentWithDiagnostics(book(from: payload), chapter: ch)
+            if result.content.isEmpty {
+                let summary = result.diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
+                engineLog("[content] 0 字 ⇒ \(summary)")
+            }
+            return ["title": result.chapter.title, "content": result.content, "nextUrl": "",
+                    "__diag": result.diag]
 
         case "filterAction":
             // ⭐⭐⭐ **筛选栏动作**（站方 `source.put(...)` 写回变量 ⇒ 柴阅自己落盘）⭐⭐⭐

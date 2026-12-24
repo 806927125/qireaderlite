@@ -38,14 +38,14 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
   const list = read(listPath);
 
   console.log('\n=== ② 五个阶段一个都不能漏（2026-12-25 补上「搜索」）===');
-  for (const pair of [['搜索', 'search'], ['发现', 'exploreKinds'], ['详情', 'bookInfo'], ['目录', 'toc'], ['正文', 'content']]) {
+  for (const pair of [['搜索', 'searchWithDiag'], ['发现', 'exploreKinds'], ['详情', 'bookInfo'], ['目录', 'toc'], ['正文', 'content']]) {
     const stage = pair[0], call = pair[1];
     ok(runner.includes('.' + call + '('), '编排器调了 ' + call + '（' + stage + '阶段）');
   }
   ok(runner.includes('case .search') && runner.includes('case .discover') && runner.includes('case .detail')
      && runner.includes('case .toc') && runner.includes('case .content'),
      '五个阶段的 Kind 都定义了（search/discover/detail/toc/content）');
-  ok(/search\(source:/.test(runner), '发现失败时能回落搜索');
+  ok(/books = searchBooks/.test(runner) && /搜索「\\\(keyword\)」/.test(runner), '发现 0 本时回落 ① 的搜索结果（不重复请求）');
   ok(/searchBooks\.first/.test(runner) && /book \?\? searchBooks\.first/.test(runner), '发现没书/挂掉 ⇒ 用①搜索拿到的书继续测详情/目录/正文');
   ok(/跳过：搜索和发现都没拿到书/.test(runner), '都没拿到书 ⇒ 后三段也列出来写「跳过」（不是悄悄少三段）');
   const mStage = runner.replace('case search, discover, detail, toc, content', 'case discover, detail, toc, content');
@@ -98,6 +98,49 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     ok(!/聚合源/.test(codeOnly(read('QiReaderLite/Features/Sources/SourceVariablesSheet.swift'))), '变量设置说明不再说「聚合源」');
     const mDiag = diag.replace('该站的 token 常见有效期只有 3 天', '聚合源令牌常见 3 天有效期');
     ok(/聚合源/.test(mDiag), '变异：把「聚合源」写回提示 ⇒ 上面那条会红');
+  }
+
+  console.log('\n=== ⑧ 空结果要给「为啥空」：引擎诊断出口 + 拼进原因（2026-12-25 用户：「目录为空，这让 ai 猜吗」）===');
+  {
+    const api = read('LegadoEngine/Sources/ChaiyueEngine/Compat/LegadoPublicAPI.swift');
+    const host = read('QiReaderLite/Core/LegadoEngineBackend.swift');
+    const svc = read('QiReaderLite/Core/SourceService.swift');
+    const diagMod = read('QiReaderLite/Core/SourceDiag.swift');
+    ok(/public func searchBookWithDiagnostics\(_ key: String, page: Int = 1\)/.test(api), '引擎：搜索诊断出口 searchBookWithDiagnostics');
+    ok(/public func getChapterListWithDiagnostics\(_ book: Book\)/.test(api), '引擎：目录诊断出口 getChapterListWithDiagnostics');
+    ok(/public func getContentWithDiagnostics\(_ book: Book, chapter: BookChapter\)/.test(api), '引擎：正文诊断出口 getContentWithDiagnostics');
+    ok(/static func stationEnvelope\(_ body: String\)/.test(api) && /static func fillVerdict\(_ diag: inout \[String: String\]/.test(api), '引擎：站方错误信封识别 + 判定填充（站方接口报错 / 空内容 / 规则未匹配 / 正常）');
+    for (const k of ['状态码', '响应字节', '解析出', '规则首段', '规则是不是JS', '判定', '站方code', '站方msg']) {
+      ok(api.includes('"' + k + '"'), '引擎：诊断含「' + k + '」');
+    }
+    ok(/web\.searchBookWithDiagnostics\(key, page: page\)/.test(host) && /web\.getChapterListWithDiagnostics\(b\)/.test(host) && /web\.getContentWithDiagnostics\(book\(from: payload\), chapter: ch\)/.test(host), '宿主：search / toc / content 三个 op 都走诊断版');
+    ok(/out\["__diag"\] = r\.1/.test(host) && /"__diag": result\.diag\]/.test(host), '宿主：把 __diag 带回给 SourceService（toc/content/search）');
+    ok(/func searchWithDiag\(source: BookSource, keyword: String, page: Int = 1\)/.test(svc) && /dto\.diag \?\? \[:\]/.test(svc), 'SourceService：searchWithDiag 带回 diag');
+    ok(/case "content":/.test(svc) && /SourceDiag\.text\(dict\["__diag"\] as\? \[String: String\], fallback: "目录 0 章"\)/.test(svc) && /fallback: "正文是空的"\)/.test(svc), 'SourceService：toc / content 的「不可信」原因改用 SourceDiag.text（带引擎诊断）');
+    ok(/searchWithDiag\(source: source, keyword: keyword, page: 1\)/.test(runner) && /SourceDiag\.text\(sr\.diag, fallback: "搜索 0 本/.test(runner), '测书源：搜索 0 本时也带引擎诊断');
+    // JS 端口（与 Swift 同构）真值表
+    function diagText(d, fallback) {
+      if (!d || Object.keys(d).length === 0) return fallback;
+      const parts = [];
+      if (d['判定']) parts.push('判定：' + d['判定']);
+      if (d['状态码']) parts.push('HTTP ' + d['状态码']);
+      if (d['响应字节']) parts.push('响应 ' + d['响应字节'] + ' 字节');
+      if (d['解析出']) parts.push('解析出 ' + d['解析出']);
+      if (d['站方code']) parts.push('站方 code=' + d['站方code'] + (d['站方msg'] ? ' msg=' + d['站方msg'] : ''));
+      if (d['规则首段']) parts.push('规则首段「' + d['规则首段'] + '」');
+      if (d['规则是不是JS'] === '是') parts.push('规则是 JS');
+      if (d['最终URL']) parts.push('最终URL ' + d['最终URL'].slice(0, 120));
+      return parts.length ? fallback + '｜' + parts.join('｜') : fallback;
+    }
+    ok(diagText(null, '目录 0 章') === '目录 0 章', '端口：没诊断 ⇒ 只给 fallback');
+    const t1 = diagText({ '判定': '站方有内容但目录规则未匹配（书源规则过时）', '状态码': '200', '响应字节': '1234', '解析出': '0 章', '规则首段': 'class.odd' }, '目录 0 章');
+    ok(t1.startsWith('目录 0 章｜判定：站方有内容但目录规则未匹配') && t1.includes('HTTP 200') && t1.includes('响应 1234 字节') && t1.includes('解析出 0 章') && t1.includes('规则首段「class.odd」'), '端口：目录 0 章带 判定/HTTP/字节/解析出/规则首段');
+    const t2 = diagText({ '站方code': '-1', '站方msg': 'EOF', '判定': '站方接口报错：EOF' }, '搜索 0 本');
+    ok(t2.includes('站方 code=-1 msg=EOF') && t2.includes('站方接口报错'), '端口：站方错误信封 ⇒ 带 code/msg');
+    const t3 = diagText({ '规则是不是JS': '是', '最终URL': 'https://x/y' }, '正文是空的');
+    ok(t3.includes('规则是 JS') && t3.includes('最终URL https://x/y'), '端口：JS 规则 / 最终 URL 也带出');
+    const mToc = svc.replace('SourceDiag.text(dict["__diag"] as? [String: String], fallback: "目录 0 章")', '"目录 0 章"');
+    ok(!/SourceDiag\.text\(dict\["__diag"\] as\? \[String: String\], fallback: "目录 0 章"\)/.test(mToc), '变异：把 toc 原因改回干巴巴「目录 0 章」⇒ 上面那条会红');
   }
 
   console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail);

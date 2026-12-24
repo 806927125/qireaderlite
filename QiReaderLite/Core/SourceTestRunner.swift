@@ -132,10 +132,12 @@ enum SourceTestRunner {
         var stSearch = SourceTestReport.Stage(kind: .search)
         let ts = Date()
         do {
-            searchBooks = try await service.search(source: source, keyword: keyword, page: 1)
+            // ⭐ 诊断版（2026-12-25）：0 本时把引擎说的「为啥 0 本」拼出来（判定 / HTTP / 字节 / 规则首段）
+            let sr = try await service.searchWithDiag(source: source, keyword: keyword, page: 1)
+            searchBooks = sr.books
             stSearch.ms = Int(Date().timeIntervalSince(ts) * 1000)
             if searchBooks.isEmpty {
-                stSearch.error = "搜索 0 本（关键词「\(keyword)」）"
+                stSearch.error = SourceDiag.text(sr.diag, fallback: "搜索 0 本（关键词「\(keyword)」）")
             } else {
                 stSearch.ok = true
                 let head = searchBooks.first?.name ?? ""
