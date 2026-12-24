@@ -274,5 +274,21 @@ function mutatedService(replacement) {
   ok(!/return\s+false/.test(mg), '变异③（形状守卫恒 true）⇒ 会被 ③ 抓住');
 }
 
+// ⭐⭐⭐⭐⭐ 2026-12-24 回归：「登录后分类出来、重启又没了」的两条覆盖路径 ⭐⭐⭐⭐⭐
+{
+  // ① setLineVars 的 map 分支必须是【合并】（只动 server），不是裸 setVariable(merged)
+  const li = vars.indexOf('static func setLineVars');
+  const lEnd = vars.indexOf('\n    }', li) + 6;
+  const lBody = vars.slice(li, lEnd);
+  ok(!/setVariable\(merged, for: sourceUrl, origin: \.app\)/.test(lBody),
+     'setLineVars 不再整份覆盖站方变量（会把 tok/sourl/lines 换掉）');
+  ok(/decodeStringMap\(variable\(for: sourceUrl\)\)/.test(lBody) && /out\["server"\] = s/.test(lBody),
+     'setLineVars 合并进现有站方变量（只动 server + 补缺失键）');
+
+  // ② 老键迁移：新槽非空就不搬（否则每次启动把好值盖回旧值）
+  ok(!/legacyVarKey\), !v\.isEmpty \{\s*\n\s*UserDefaults\.standard\.set\(v, forKey: variablePrefix \+ sourceUrl\)/.test(vars),
+     '老键迁移不再无条件覆盖新槽（只在新槽为空时才搬）');
+}
+
 console.log(`\n${fail === 0 ? '✅' : '❌'} 通过 ${pass} / 失败 ${fail}`);
 process.exit(fail === 0 ? 0 : 1);

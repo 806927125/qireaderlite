@@ -265,21 +265,30 @@ enum SourceVariables {
         // ③ 站方变量（老键 sourcevariable.<url> ⇒ 柴阅的 cache_sourceVariable_）⭐⭐⭐
         let legacyVarKey = legacyVariablePrefix + sourceUrl
         if let v = UserDefaults.standard.string(forKey: legacyVarKey), !v.isEmpty {
-            UserDefaults.standard.set(v, forKey: variablePrefix + sourceUrl)
+            // ⚠️⚠️ 只有新槽**空**才搬（2026-12-24：不然旧值会在每次启动把好值盖回去）⭐⭐⭐
+            if (UserDefaults.standard.string(forKey: variablePrefix + sourceUrl) ?? "").isEmpty {
+                UserDefaults.standard.set(v, forKey: variablePrefix + sourceUrl)
+            }
             UserDefaults.standard.removeObject(forKey: legacyVarKey)
             NSLog("[变量] 站方变量已迁移到流光引擎键空间：\(sourceUrl)")
         }
         // ④ 登录信息（老键 sourcelogin.<url> 是**明文** ⇒ 加密后进柴阅的 cache_userInfo_）⭐⭐⭐
         let legacyLoginKey = legacyLoginPrefix + sourceUrl
         if let v = UserDefaults.standard.string(forKey: legacyLoginKey), !v.isEmpty {
-            writeLoginRaw(loginInfoEncrypt(v), sourceUrl)
+            // ⚠️ 只有新槽空才搬（否则重启把 Keychain 里的好值盖回旧明文）⭐⭐⭐
+            if (readLoginRaw(sourceUrl) ?? "").isEmpty {
+                writeLoginRaw(loginInfoEncrypt(v), sourceUrl)
+            }
             UserDefaults.standard.removeObject(forKey: legacyLoginKey)
             NSLog("[变量] 登录信息已迁移到流光引擎键空间（密文）：\(sourceUrl)")
         }
         // ⑤ 登录头（老键 sourceheader.<url> ⇒ 柴阅的 cache_loginHeader_）⭐⭐⭐
         let legacyHeaderKey = legacyHeaderPrefix + sourceUrl
         if let v = UserDefaults.standard.string(forKey: legacyHeaderKey), !v.isEmpty {
-            UserDefaults.standard.set(v, forKey: headerPrefix + sourceUrl)
+            // ⚠️ 只有新槽空才搬 ⭐⭐⭐
+            if (UserDefaults.standard.string(forKey: headerPrefix + sourceUrl) ?? "").isEmpty {
+                UserDefaults.standard.set(v, forKey: headerPrefix + sourceUrl)
+            }
             UserDefaults.standard.removeObject(forKey: legacyHeaderKey)
             NSLog("[变量] 登录头已迁移到流光引擎键空间：\(sourceUrl)")
         }
@@ -800,7 +809,17 @@ enum SourceVariables {
         setVars(merged, for: sourceUrl)                    // 书源变量：总是写 ⭐
         if isMapStyle {
             guard canWriteMapIntoVariable(variable(for: sourceUrl)) else { return }  // ⭐ 凭据形态 ⇒ 不许覆盖
-            setVariable(merged, for: sourceUrl, origin: .app)
+            // ⭐⭐⭐⭐⭐ **合并，不是整份覆盖**（2026-12-24 真机：「登录后分类出来了，重启又没了」）⭐⭐⭐⭐⭐
+            //   ⚠️ 以前直接 `setVariable(merged)`：merged 里只有 {"server":host}+站方默认表
+            //     ⇒ 把站方自己写的动态 map（{tok, sourl, lines…} —— 登录 / 选站源都在里面）**整份换掉**
+            //     ⇒ 重启后 source.getVariable() 没 tok/sourl ⇒ 分类 / 登录态全没 ⭐⭐⭐
+            //   ⇒ 现在：**只动 server**（+ 补缺失的默认键），站方写的键一个不动 ⭐⭐⭐
+            let curMap = SourceStateMerge.decodeStringMap(variable(for: sourceUrl))
+            let incMap = SourceStateMerge.decodeStringMap(merged)
+            var out = curMap
+            for (k, v) in incMap where out[k] == nil { out[k] = v }   // 只补缺
+            if let s = incMap["server"], !s.isEmpty { out["server"] = s }  // server 以测速结果为准
+            setVariable(jsonString(out.mapValues { $0 as Any }), for: sourceUrl, origin: .app)
             return
         }
         // ⭐⭐⭐⭐⭐ **迁移**：旧实现把「线路表」整份灌进了站方变量 ⇒ 对「凭据形态」的源那是**污染** ⭐⭐⭐
