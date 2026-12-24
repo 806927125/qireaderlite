@@ -28,24 +28,24 @@ func check(_ name: String, _ cond: Bool, _ detail: String = "") {
 
 // ── ① 401 = 要鉴权 ⇒ 必须带【可操作的下一步】──
 let r401 = ExploreDiagnostics.reason(statusCode: 401, verdict: "", bytes: "0", stationMsg: "", stationCode: "?", ruleJS: "?")
-check("401 的归因带「登录面板」", r401.contains("登录面板"), r401)
+check("401 的归因说清在哪儿登录（回书源详情 →「登录」）", r401.contains("登录") && r401.contains("怎么改"), r401)
 check("401 的归因带「token」", r401.contains("token"), r401)
 check("401 的归因带「该源接口要鉴权」", r401.contains("该源接口要鉴权"), r401)
 check("401 的归因提了 token 有效期（3 天）", r401.contains("3 天"), r401)
 
 // ── ② 403 同样要鉴权（站方口径：token 过期 / 账号无权）──
 let r403 = ExploreDiagnostics.reason(statusCode: 403, verdict: "", bytes: "0", stationMsg: "", stationCode: "?", ruleJS: "?")
-check("403 的归因也带「登录面板」+「token」", r403.contains("登录面板") && r403.contains("token"), r403)
+check("403 的归因也说清去登录 + token", r403.contains("登录") && r403.contains("token") && r403.contains("怎么改"), r403)
 
 // ── ③ 其它 4xx/5xx **不能**误导成「去取 token」──
 for code in [404, 429, 500, 502] {
     let r = ExploreDiagnostics.reason(statusCode: code, verdict: "", bytes: "0", stationMsg: "", stationCode: "?", ruleJS: "?")
-    check("HTTP \(code) 不给「取 token」的误导引导", !r.contains("登录面板"), r)
+    check("HTTP \(code) 不给「取 token」的误导引导", !r.contains("该源接口要鉴权") && !r.contains("token"), r)
 }
 
 // ── ④ 拿不到状态码 ⇒ 不给鉴权引导 ──
 let rNil = ExploreDiagnostics.reason(statusCode: nil, verdict: "", bytes: "0", stationMsg: "", stationCode: "?", ruleJS: "?")
-check("拿不到状态码时不给鉴权引导", !rNil.contains("登录面板"), rNil)
+check("拿不到状态码时不给鉴权引导", !rNil.contains("该源接口要鉴权") && !rNil.contains("token"), rNil)
 
 // ── ⑤ 其它诊断分支的归因不被破坏 ──
 let rEmpty = ExploreDiagnostics.reason(statusCode: 200, verdict: "站方返回空", bytes: "123", stationMsg: "", stationCode: "?", ruleJS: "?")
@@ -61,12 +61,12 @@ check("所有归因都以「书单 0 本」开头", r401.hasPrefix("书单 0 本
 // ── ⑥之二 ⭐⭐⭐ **token 存了多久 ⇒ 提示要点破「多半过期」**（2026-12-11 真机）⭐⭐⭐
 //   症状：面板显示「Token:已就绪」却 403 ⇒ 用户只会反复重试 ⇒ 不知道是过期了
 let rOld = ExploreDiagnostics.reason(statusCode: 403, verdict: "", bytes: "0", stationMsg: "", stationCode: "?", ruleJS: "?", tokenAgeDays: 5)
-check("403 + token 存了 5 天 ⇒ 提示说「多半已过期」", rOld.contains("5 天前存") && rOld.contains("多半已过期"), rOld)
-check("403 + token 存了 5 天 ⇒ 仍要说出「下一步做什么」", rOld.contains("取游客 Token"), rOld)
+check("403 + token 存了 5 天 ⇒ 提示说「多半过期了」", rOld.contains("5 天前存") && rOld.contains("多半过期"), rOld)
+check("403 + token 存了 5 天 ⇒ 仍要说出「怎么改」", rOld.contains("怎么改") && rOld.contains("重新获取 token"), rOld)
 let rFresh = ExploreDiagnostics.reason(statusCode: 403, verdict: "", bytes: "0", stationMsg: "", stationCode: "?", ruleJS: "?", tokenAgeDays: 1)
-check("token 只存了 1 天 ⇒ 不说「过期」（免得制造焦虑）", !rFresh.contains("多半已过期"), rFresh)
+check("token 只存了 1 天 ⇒ 不说「过期」（免得制造焦虑）", !rFresh.contains("多半过期"), rFresh)
 let rNoAge = ExploreDiagnostics.reason(statusCode: 403, verdict: "", bytes: "0", stationMsg: "", stationCode: "?", ruleJS: "?")
-check("不知道 token 年龄 ⇒ 退回老文案（带 3 天有效期说明）", rNoAge.contains("3 天") && !rNoAge.contains("多半已过期"), rNoAge)
+check("不知道 token 年龄 ⇒ 退回老文案（带 3 天有效期说明）", rNoAge.contains("3 天") && !rNoAge.contains("多半过期"), rNoAge)
 
 // ── ⑦ isAuthRequired 的判定边界 ──
 check("isAuthRequired(401) = true", ExploreDiagnostics.isAuthRequired(statusCode: 401))
