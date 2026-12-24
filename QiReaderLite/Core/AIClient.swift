@@ -271,15 +271,13 @@ enum AIClient {
         ]
     }
 
-    /// ⭐⭐⭐⭐⭐ **AI 修源**（2026-12-24 用户：「等的时间把后续的功能也做了」）⭐⭐⭐⭐⭐
-    ///   输入 = **某一个书源**的名称/地址 + 测试结果 + 五段规则 + 诊断日志（**留尾巴**截断 ≤8000 字 ⇒ 最新报错一定在内）
-    ///   输出 = 出错环节 + 原因 + 可直接动手的规则改法（点名这个源要改的字段）
-    static let maxFixChars = 8000
-
+    /// ⭐⭐⭐⭐⭐ **AI 修源**（2026-12-24 用户：「自动把规则给改好」「把诊断全部内容丢给 ai」）⭐⭐⭐⭐⭐
+    ///   输入 = **某一个书源**的名称/地址 + 完整书源 JSON + 完整测试报告 + 全部诊断日志（**不截断**，原样全发）
+    ///   输出 = **只回一个 JSON**：`{"reason":"…","changes":[{"path":"ruleToc.chapterList","value":"…"}],"note":"…"}`
+    ///          ⇒ `AISourceFix.parsePlan` 解析 → `AIFixSheet` 点「应用修改」→ `applyToRaw` 写回书源
     static func fixMessages(log: String) -> [[String: String]] {
-        var t = log.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.count > maxFixChars { t = "…（前文已截断）\n" + String(t.suffix(maxFixChars)) }
-        let system = "你是轻阅书源的排障助手。用户给了你【某一个书源】的名称/地址、书源规则（ruleSearch / ruleExplore / ruleBookInfo / ruleToc / ruleContent）、测书源结果和诊断日志，请只针对这个书源用简体中文回答三件事：① 出错环节（搜索/发现/详情/目录/正文）；② 最可能的原因（对照上面的规则原文说）；③ 具体怎么改（指明要改的规则字段与改成什么，例如 ruleSearch.ruleUrl、ruleToc.chapterList、ruleContent.content 这些字段该写什么选择器，或请求头 / cookie / 登录态问题）。总长不超过 300 字；只给材料里能看出来的判断，不要编造材料里没有的内容。"
+        let t = log.trimmingCharacters(in: .whitespacesAndNewlines)
+        let system = "你是轻阅书源的排障助手。用户给了你【某一个书源】的完整诊断材料：名称/地址、书源完整 JSON（含 ruleSearch / ruleExplore / ruleBookInfo / ruleToc / ruleContent 等规则原文）、测书源结果、全部引擎诊断日志。请只针对这个书源找出问题，并给出**可以直接写回书源的修改**。\n只输出一个 JSON 对象，不要解释文字、不要 Markdown 代码块，格式：\n{\"reason\":\"不超过 80 字的原因\",\"changes\":[{\"path\":\"ruleToc.chapterList\",\"value\":\"新的规则值\"}],\"note\":\"可选说明\"}\n要求：① path 是书源 JSON 的点路径（如 ruleSearch.ruleUrl、ruleToc.chapterList、ruleContent.content、header）；只改确实有问题的字段，绝不要碰 bookSourceUrl / bookSourceName；② value 是要写入的新值（字符串即规则原文；数组/对象按 bookSource JSON 原样）；③ 不确定或无需修改时 changes 给空数组；④ 只依据材料里的规则原文与日志判断，不要编造。"
         return [
             ["role": "system", "content": system],
             ["role": "user", "content": t],

@@ -71,7 +71,7 @@ struct SourcesView: View {
         // ⭐ 测书源：长按书源行 → 测书源…
         //    单独挑一个源跑完整链路（发现→详情→目录→正文），每步计时。
         .sheet(item: $testTarget) { src in
-            SourceTestView(source: src)
+            SourceTestView(source: src).environmentObject(store)
         }
         // ⭐⭐⭐ 书源编辑器（2026-12-18）：app 内改 JSON + 校验 + 保存并测试 ⭐⭐⭐
         .sheet(item: $editTarget) { src in

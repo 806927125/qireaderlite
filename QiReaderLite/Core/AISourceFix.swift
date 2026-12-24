@@ -1,0 +1,120 @@
+import Foundation
+
+// =============================================================================
+// ⭐⭐⭐⭐⭐ **AI 修源 · 结构化修改与应用**（2026-12-24 用户：「AI 修源你要自动把规则给改好啊」）⭐⭐⭐⭐⭐
+//
+//  AI 的回答约定是**一个 JSON**：
+//    { "reason": "为什么错（≤80字）",
+//      "changes": [ { "path": "ruleToc.chapterList", "value": "新的规则值" } ],
+//      "note": "可选说明" }
+//
+//  本文件做两件纯 Foundation 的事（沙盒 swiftc 能真编真跑真值表 ⇒ 门禁能钉）：
+//    ① `parsePlan`：从 AI 文本里抠出这个 JSON（容错：json 代码块围栏 / 前后废话）→ `AIFixPlan`
+//    ② `applyToRaw`：把 changes 按**点路径**写进书源 JSON（`ruleToc.chapterList` ⇒ raw["ruleToc"]["chapterList"]）
+//       · 白名单：顶层键以 `rule` 开头，或 header / loginUrl / loginUi / loginCheckJs / loginHeader / exploreUrl / searchUrl
+//       · **全有或全无**：任何一条路径不合法 ⇒ 一条都不改（返回 .failure）
+//
+//  写回书源：宿主 `AIFixSheet` 拿改后的 raw → `BookSourceParser.parse` → `store.importSources` 落盘
+// =============================================================================
+
+/// 一条改动：`path` 是书源 JSON 的点路径；`value` 是新值（JSON 值：字符串 / 数字 / 数组 / 对象）
+struct AIFixChange {
+    let path: String
+    let value: Any
+}
+
+/// AI 给的修改方案
+struct AIFixPlan {
+    let reason: String
+    let changes: [AIFixChange]
+    let note: String
+}
+
+/// 应用修改时的错误（都是中文人话）
+enum AIFixError: Error, LocalizedError, Equatable {
+    case emptyPath
+    case pathNotAllowed(String)
+    case notAnObject(String)
+    case invalidValue(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyPath: return "AI 给了一条空路径"
+        case let .pathNotAllowed(p): return "不许改这个字段：\(p)（只允许 rule* / header / login* / exploreUrl / searchUrl）"
+        case let .notAnObject(p): return "路径 \(p) 的上一层不是对象，改不了"
+        case let .invalidValue(p): return "路径 \(p) 的新值不合法（null / 空路径）"
+        }
+    }
+}
+
+enum AISourceFix {
+    /// 允许修改的顶层键（白名单）：以 rule 开头的全部允许（ruleSearch / ruleExplore / ...）
+    static let allowedTops: Set<String> = [
+        "header", "loginUrl", "loginUi", "loginCheckJs", "loginHeader", "exploreUrl", "searchUrl",
+    ]
+
+    /// 路径是否允许覆写：首段必须以 rule 开头或命中白名单，且不能有空段
+    static func isAllowedPath(_ path: String) -> Bool {
+        let parts = path.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard let top = parts.first, !top.isEmpty else { return false }
+        if parts.contains(where: { $0.isEmpty }) { return false }
+        return top.hasPrefix("rule") || allowedTops.contains(top)
+    }
+
+    /// 从 AI 回答里抠出 JSON → `AIFixPlan`（解不出 / 不是约定格式 ⇒ nil）
+    static func parsePlan(_ answer: String) -> AIFixPlan? {
+        let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.firstIndex(of: "{"), let last = trimmed.lastIndex(of: "}"), first <= last else { return nil }
+        let json = String(trimmed[first...last])
+        guard let data = json.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        guard let arr = obj["changes"] as? [[String: Any]] else { return nil }
+        let reason = (obj["reason"] as? String) ?? (obj["diagnosis"] as? String) ?? ""
+        let note = (obj["note"] as? String) ?? ""
+        var changes: [AIFixChange] = []
+        for item in arr {
+            guard let path = (item["path"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !path.isEmpty else { return nil }
+            guard let value = item["value"], !(value is NSNull) else { return nil }
+            changes.append(AIFixChange(path: path, value: value))
+        }
+        return AIFixPlan(reason: reason, changes: changes, note: note)
+    }
+
+    /// 把 plan 的 changes 全部写进 raw；**全有或全无**（任何一条不合法 ⇒ 整批不生效）
+    static func applyToRaw(_ plan: AIFixPlan, raw: [String: Any]) -> Result<[String: Any], AIFixError> {
+        var copy = raw
+        for change in plan.changes {
+            let path = change.path.trimmingCharacters(in: .whitespacesAndNewlines)
+            if path.isEmpty { return .failure(.emptyPath) }
+            guard isAllowedPath(path) else { return .failure(.pathNotAllowed(path)) }
+            if change.value is NSNull { return .failure(.invalidValue(path)) }
+            let parts = path.split(separator: ".").map(String.init)
+            if case .failure(let e) = setValue(change.value, path: parts, into: &copy) {
+                return .failure(e)
+            }
+        }
+        return .success(copy)
+    }
+
+    /// 递归写入：最后一段直接 set；中间段不存在就建对象，存在但不是对象 ⇒ 报错
+    private static func setValue(_ value: Any, path: [String], into node: inout [String: Any]) -> Result<Void, AIFixError> {
+        guard let head = path.first else { return .failure(.emptyPath) }
+        let full = path.joined(separator: ".")
+        if path.count == 1 {
+            node[head] = value
+            return .success(())
+        }
+        var child: [String: Any]
+        if let existing = node[head] {
+            guard let dict = existing as? [String: Any] else { return .failure(.notAnObject(full)) }
+            child = dict
+        } else {
+            child = [:]
+        }
+        let r = setValue(value, path: Array(path.dropFirst()), into: &child)
+        guard case .success = r else { return r }
+        node[head] = child
+        return .success(())
+    }
+}

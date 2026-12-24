@@ -13,7 +13,7 @@
  *   ⑥ 接线：设置页入口 + AI 设置页（开关/预设/Key/测试连接）+ 阅读器划词钩子（AIExplainCenter + sheet）
  *   ⑦ 红线：禁 try! / fatalError；不内置任何 key
  *   ⑧ 场景二：本章小结（更多菜单钩子 → 宿主取当前章 → AISummaryCenter/AISummarySheet）
- *   ⑨ 场景三：AI 修源（**对应书源**的测书源页 → aiFixInput(source:report:) → AIFixSheet）
+ *   ⑨ 场景三：AI 修源（测书源页 → 完整诊断不截断 → AI 回 JSON → AISourceFix 自动写回规则）
  *   ⑩ 变异：上面每条改坏 ⇒ 对应断言必须红
  */
 const fs = require('fs');
@@ -41,6 +41,7 @@ const fixSheet = read('QiReaderLite/Features/Sources/AIFixSheet.swift');
 const logSheet = read('QiReaderLite/Features/Sources/EngineLogSheet.swift');
 const hostFile = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderHost.swift');
 const testView = read('QiReaderLite/Features/Sources/SourceTestView.swift');
+const fixCore = read('QiReaderLite/Core/AISourceFix.swift');
 
 console.log('\n── ① 默认 DeepSeek + 预设（都 OpenAI 兼容）──');
 {
@@ -217,32 +218,107 @@ console.log('\n── ⑧ 场景二：AI 本章小结（更多菜单 → 宿主�
   ok(cutS('字'.repeat(9000)).length === 6000, '⑧ ⭐⭐ 端口：9000 字 ⇒ 6000 字');
 }
 
-console.log('\n── ⑨ 场景三：AI 修源（**对应书源**的「测书源」页 → AIFixSheet）──');
+console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 → AI 回 JSON → 自动写回规则）──');
 {
-  ok(/static let maxFixChars = 8000/.test(core), '⑨ ⭐⭐⭐ 修源输入上限 8000 字');
+  // ── 提示词：完整诊断不截断 + 只回一个 JSON（reason + changes[path,value]）──
   ok(/static func fixMessages\(log: String\) -> \[\[String: String\]\]/.test(core), '⑨ ⭐ 修源提示词函数签名');
-  ok(/if t\.count > maxFixChars \{ t = "…（前文已截断）\\n" \+ String\(t\.suffix\(maxFixChars\)\) \}/.test(core), '⑨ ⭐⭐⭐ 超长留尾巴截断（最新报错一定在内）');
-  ok(/ruleSearch/.test(core) && /ruleToc\.chapterList/.test(core) && /ruleContent\.content/.test(core), '⑨ ⭐⭐ 提示词点名规则字段（ruleSearch / ruleToc / ruleContent）');
-  ok(/不超过 300 字/.test(core) && /只针对这个书源/.test(core) && /测试结果/.test(core), '⑨ ⭐⭐⭐ 提示词：只针对这个书源 / 对照测试结果 / ≤300 字');
-  const mFixCut = core.replace('if t.count > maxFixChars { t = "…（前文已截断）\\n" + String(t.suffix(maxFixChars)) }', '');
-  ok(!/String\(t\.suffix\(maxFixChars\)\)/.test(mFixCut), '⑨ 变异：去掉留尾截断 ⇒ 上面那条会红');
+  ok(!/maxFixChars/.test(core) && !/String\(t\.suffix\(/.test(core) && /let t = log\.trimmingCharacters\(in: \.whitespacesAndNewlines\)\n        let system/.test(core), '⑨ ⭐⭐⭐ 修源输入不截断（全部诊断原样发给 AI）');
+  ok(/"changes"/.test(core) && /"path"/.test(core) && /"value"/.test(core) && /只输出一个 JSON/.test(core), '⑨ ⭐⭐⭐ 提示词：只回一个 JSON（reason + changes[path,value]）');
+  ok(/不要碰 bookSourceUrl/.test(core) && /ruleSearch\.ruleUrl/.test(core) && /ruleToc\.chapterList/.test(core) && /ruleContent\.content/.test(core), '⑨ ⭐⭐ 提示词：点名可改字段 + 不许碰 bookSourceUrl');
+  const mNoJson = core.replace('只输出一个 JSON 对象', '随便回答');
+  ok(!/只输出一个 JSON/.test(mNoJson), '⑨ 变异：提示词不要求 JSON ⇒ 上面那条会红');
+
+  // ── AISourceFix：解析 + 应用（纯函数；JS 端口真值表）──
+  ok(/struct AIFixPlan/.test(fixCore) && /struct AIFixChange/.test(fixCore), '⑨ ⭐⭐ AIFixPlan / AIFixChange 结构在');
+  ok(/static func parsePlan\(_ answer: String\) -> AIFixPlan\?/.test(fixCore), '⑨ ⭐⭐⭐ parsePlan：从 AI 文本里抠 JSON');
+  ok(/static func applyToRaw\(_ plan: AIFixPlan, raw: \[String: Any\]\) -> Result<\[String: Any\], AIFixError>/.test(fixCore), '⑨ ⭐⭐⭐ applyToRaw：按点路径写回书源 JSON');
+  ok(/top\.hasPrefix\("rule"\) \|\| allowedTops\.contains\(top\)/.test(fixCore) && /"header", "loginUrl"/.test(fixCore), '⑨ ⭐⭐⭐ 路径白名单：rule* / header / login* / exploreUrl / searchUrl');
+  ok(/全有或全无/.test(fixCore) && /return \.success\(copy\)/.test(fixCore), '⑨ ⭐⭐ 全有或全无（一条不合法 ⇒ 整批不应用）');
+  ok(/^import Foundation$/m.test(fixCore) && !/import (SwiftUI|UIKit)/.test(fixCore), '⑨ ⭐⭐ AISourceFix 纯 Foundation（沙盒 swiftc 能真编真跑）');
+
+  // JS 端口（与 Swift 同构）——parsePlan / applyToRaw 真值表
+  function parsePlan(answer) {
+    const t = String(answer || '').trim();
+    const a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a < 0 || b < a) return null;
+    let obj;
+    try { obj = JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
+    if (!obj || !Array.isArray(obj.changes)) return null;
+    const changes = [];
+    for (const it of obj.changes) {
+      if (!it || typeof it.path !== 'string' || !it.path.trim() || it.value === undefined || it.value === null) return null;
+      changes.push({ path: it.path.trim(), value: it.value });
+    }
+    return { reason: obj.reason || obj.diagnosis || '', note: obj.note || '', changes };
+  }
+  function allowedPath(p) {
+    const parts = p.split('.');
+    if (parts.some(x => !x)) return false;
+    const top = parts[0];
+    return top.startsWith('rule') || ['header', 'loginUrl', 'loginUi', 'loginCheckJs', 'loginHeader', 'exploreUrl', 'searchUrl'].includes(top);
+  }
+  function applyToRaw(plan, raw) {
+    const copy = JSON.parse(JSON.stringify(raw));
+    for (const ch of plan.changes) {
+      if (!ch.path.trim()) return { ok: false, err: 'emptyPath' };
+      if (!allowedPath(ch.path)) return { ok: false, err: 'pathNotAllowed:' + ch.path };
+      const parts = ch.path.split('.');
+      let node = copy;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const k = parts[i];
+        if (node[k] === undefined) node[k] = {};
+        if (typeof node[k] !== 'object' || node[k] === null || Array.isArray(node[k])) return { ok: false, err: 'notAnObject' };
+        node = node[k];
+      }
+      node[parts[parts.length - 1]] = ch.value;
+    }
+    return { ok: true, raw: copy };
+  }
+  const p1 = parsePlan('{"reason":"目录规则失效","changes":[{"path":"ruleToc.chapterList","value":"class.odd a"}]}');
+  ok(p1 && p1.changes.length === 1 && p1.changes[0].path === 'ruleToc.chapterList' && p1.changes[0].value === 'class.odd a' && p1.reason === '目录规则失效', '⑨ ⭐⭐⭐ 端口：纯 JSON ⇒ plan（reason + change）');
+  const p2 = parsePlan('好的，修改如下：\n\`\`\`json\n{"changes":[{"path":"ruleContent.content","value":"#content@html"}]}\n\`\`\`\n以上。');
+  ok(p2 && p2.changes.length === 1 && p2.changes[0].path === 'ruleContent.content', '⑨ ⭐⭐⭐ 端口：代码块围栏 / 前后废话也能抠出 JSON');
+  ok(parsePlan('我不知道') === null && parsePlan('{"reason":"x"}') === null && parsePlan('{"changes":[{"path":"ruleToc.chapterList"}]}') === null, '⑨ ⭐⭐ 端口：非 JSON / 没 changes / 缺 value ⇒ null');
+  ok(parsePlan('{"reason":"没辙","changes":[]}').changes.length === 0, '⑨ ⭐ 端口：changes 空数组 = 合法（无需修改）');
+  const r0 = { ruleToc: { chapterList: 'old' }, ruleContent: { content: 'old' } };
+  const a1 = applyToRaw({ changes: [{ path: 'ruleToc.chapterList', value: 'new' }] }, r0);
+  ok(a1.ok && a1.raw.ruleToc.chapterList === 'new' && a1.raw.ruleContent.content === 'old', '⑨ ⭐⭐⭐ 端口：ruleToc.chapterList 写回成功，别的字段不动');
+  const a2 = applyToRaw({ changes: [{ path: 'ruleSearch.ruleUrl', value: 'https://x/search?q={{key}}' }, { path: 'header', value: '{"UA":"x"}' }] }, r0);
+  ok(a2.ok && a2.raw.ruleSearch.ruleUrl.includes('{{key}}') && a2.raw.header === '{"UA":"x"}', '⑨ ⭐⭐ 端口：多段路径 + 顶层 header 也能写');
+  const a3 = applyToRaw({ changes: [{ path: 'bookSourceUrl', value: 'https://evil' }] }, r0);
+  ok(!a3.ok && a3.err === 'pathNotAllowed:bookSourceUrl', '⑨ ⭐⭐⭐ 端口：bookSourceUrl 不在白名单 ⇒ 拒绝');
+  const a4 = applyToRaw({ changes: [{ path: 'ruleToc.chapterList', value: 'new' }, { path: 'bookSourceName', value: 'x' }] }, r0);
+  ok(!a4.ok && r0.ruleToc.chapterList === 'old', '⑨ ⭐⭐⭐ 端口：全有或全无（第二条不合法 ⇒ 第一条也不生效）');
+  const a5 = applyToRaw({ changes: [{ path: 'ruleToc.chapterList', value: 'x' }] }, { ruleToc: 'not-an-object' });
+  ok(!a5.ok && a5.err === 'notAnObject', '⑨ ⭐⭐ 端口：上一层不是对象 ⇒ 报错不硬改');
+
+  // ── 面板：解析 → 列出修改 → 点「应用修改」→ 写回 store ──
   ok(/struct AIFixSheet: View/.test(fixSheet) && /AIClient\.ask\(messages: AIClient\.fixMessages\(log: input\)\)/.test(fixSheet), '⑨ ⭐⭐⭐ 面板里真调 AIClient.ask(fixMessages)');
-  // ⭐⭐⭐ 2026-12-24 用户：「修源应该在这个书源里」⇒ 入口在【对应书源】的测书源页（不再是全局引擎自检）
+  ok(/plan = AISourceFix\.parsePlan\(r\)/.test(fixSheet), '⑨ ⭐⭐⭐ 回答用 parsePlan 解析成修改方案');
+  ok(/@EnvironmentObject private var store: SourceStore/.test(fixSheet) && /store\.importSources\(parsed\.list, raws: parsed\.raws\)/.test(fixSheet), '⑨ ⭐⭐⭐ 应用修改 = store.importSources 写回书源（与编辑器保存同一条路）');
+  ok(/AISourceFix\.applyToRaw\(plan, raw: base\)/.test(fixSheet) && /SourceRawArchive\.raw\(for: source\.bookSourceUrl\)/.test(fixSheet) && /BookSourceParser\.parse\(data, archive: false\)/.test(fixSheet), '⑨ ⭐⭐⭐ 写回基准 = 原始 JSON 存档；改完再解析 → 落盘');
+  ok(/应用修改（写入书源）/.test(fixSheet) && /onApplied\?\(\)/.test(fixSheet) && /applyError/.test(fixSheet), '⑨ ⭐⭐ 「应用修改」按钮 + 写回回调 + 失败提示');
+  ok(/struct AIFixSheet: View/.test(fixSheet) && !/只给建议/.test(fixSheet), '⑨ ⭐ 面板文案已改成自动写回（不再是「只给建议」）');
+
+  // ── 测书源页：完整诊断 + 按钮 + 本源的 sheet ──
   ok(/static func aiFixInput\(source: BookSource, report: SourceTestReport\?\) -> String/.test(testView), '⑨ ⭐⭐⭐ 修源输入按【这个书源】生成（aiFixInput(source:report:)）');
   ok(/lines\.append\("名称：\\\(source\.name\)"\)/.test(testView) && /lines\.append\("地址：\\\(source\.bookSourceUrl\)"\)/.test(testView), '⑨ ⭐⭐⭐ 输入开头写着源名 + 地址（AI 知道在修哪个源）');
+  ok(/SourceRawArchive\.raw\(for: source\.bookSourceUrl\)/.test(testView) && /书源完整 JSON/.test(testView), '⑨ ⭐⭐⭐ 输入带完整书源 JSON（原始存档优先）');
   ok(/report\.reportText\(\)/.test(testView) && /这个源还没跑过测试/.test(testView), '⑨ ⭐⭐ 输入带本源测试结果（没测过也说明）');
-  ok(/for item in codeKeys/.test(testView) && /ruleJSON\(source, item\.key\)/.test(testView) && /clip\(text, 900\)/.test(testView), '⑨ ⭐⭐⭐ 输入带本源五段规则（每段截断 900 字）');
-  ok(/String\(log\.suffix\(2500\)\)/.test(testView), '⑨ ⭐⭐ 日志只留最后 2500 字（总量压 ≤8000）');
-  ok(/@State private var aiFix = false/.test(testView) && /aiFixText = Self\.aiFixInput\(source: source, report: report\)/.test(testView) && /Label\("AI 修源", systemImage: "wand\.and\.stars"\)/.test(testView), '⑨ ⭐⭐⭐ 测书源工具栏有「AI 修源」按钮（点击时拍本源信息）');
-  ok(/\.sheet\(isPresented: \$aiFix\)/.test(testView) && /AIFixSheet\(input: aiFixText\)/.test(testView), '⑨ ⭐⭐⭐ 点了弹 AIFixSheet（输入 = 拍下来的 aiFixInput）');
+  ok(/EngineLogPanel\.shared\.fullLogText\(\)/.test(testView) && !/suffix\(2500\)/.test(testView) && !/clip\(text, 900\)/.test(testView), '⑨ ⭐⭐⭐ 日志/规则不截断：全部诊断都发（用户：「全部内容丢给 ai」）');
+  ok(/@EnvironmentObject private var store: SourceStore/.test(testView) && /private var current: BookSource/.test(testView), '⑨ ⭐⭐ 测书源页认 store 的实时书源（写回后页面跟着变）');
+  ok(/@State private var aiFix = false/.test(testView) && /aiFixText = Self\.aiFixInput\(source: current, report: report\)/.test(testView) && /Label\("AI 修源", systemImage: "wand\.and\.stars"\)/.test(testView), '⑨ ⭐⭐⭐ 测书源工具栏有「AI 修源」按钮（点击时拍本源完整诊断）');
+  ok(/\.sheet\(isPresented: \$aiFix\)/.test(testView) && /AIFixSheet\(input: aiFixText, source: current, onApplied: \{ report = nil \}\)/.test(testView) && /\.environmentObject\(store\)/.test(testView), '⑨ ⭐⭐⭐ 弹 AIFixSheet：带本源 + 写回后清旧报告 + 注入 store');
+  ok(/SourceTestRunner\.run\(current\)/.test(testView) && /Self\.ruleJSON\(current, key\)/.test(testView), '⑨ ⭐⭐ 测试与规则展示都用写回后的那份');
   ok(!/AI 修源/.test(logSheet) && !/AIFixSheet/.test(logSheet), '⑨ ⭐⭐⭐ 全局「引擎自检」页不再挂修源（挪回对应书源）');
   ok(!/AIConfig\.apiKey/.test(testView) && !/AIConfig\.apiKey/.test(fixSheet), '⑨ ⭐⭐⭐ 修源输入/面板里绝不带 API Key');
-  const mFix = testView.replace('AIFixSheet(input: aiFixText)', 'EmptyView()');
-  ok(!/AIFixSheet\(input: aiFixText\)/.test(mFix), '⑨ 变异：摘掉面板 ⇒ 上面那条会红');
-  const mSrc = testView.replace('lines.append("名称：\\(source.name)")', '');
-  ok(!/lines\.append\("名称：\\\(source\.name\)"\)/.test(mSrc), '⑨ 变异：输入不写源名 ⇒ 上面那条会红');
-  const cutF = (t) => (t.length > 8000 ? t.slice(-8000) : t);
-  ok(cutF('a'.repeat(5000) + 'ERROR_TAIL').slice(-10) === 'ERROR_TAIL' && cutF('x'.repeat(9000)).length === 8000, '⑨ ⭐⭐ 端口：留尾截断 9000 ⇒ 8000 且保住最新报错');
+
+  const mApply = fixSheet.replace('store.importSources(parsed.list, raws: parsed.raws)', '');
+  ok(!/store\.importSources\(parsed\.list, raws: parsed\.raws\)/.test(mApply), '⑨ 变异：摘掉写回 store ⇒ 上面那条会红');
+  const mFull = testView.replace('let log = EngineLogPanel.shared.fullLogText()', 'let log = String(EngineLogPanel.shared.fullLogText().suffix(2500))');
+  ok(/suffix\(2500\)/.test(mFull) && !/suffix\(2500\)/.test(testView), '⑨ 变异：日志改回截断 ⇒ 上面那条会红');
+  const mGuard = fixCore.replace('guard isAllowedPath(path) else { return .failure(.pathNotAllowed(path)) }', '');
+  ok(!/guard isAllowedPath\(path\) else \{ return \.failure\(\.pathNotAllowed\(path\)\) \}/.test(mGuard), '⑨ 变异：拿掉白名单守卫 ⇒ 上面那条会红');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

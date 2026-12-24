@@ -15,6 +15,11 @@ import UIKit
 struct SourceTestView: View {
     let source: BookSource
     @Environment(\.dismiss) private var dismiss
+    /// AI 修源写回 / 刷新用（书源仓）
+    @EnvironmentObject private var store: SourceStore
+
+    /// 实时取书源（AI 写回后 store 里那份已更新 ⇒ 页面跟着用新的）
+    private var current: BookSource { store.source(id: source.bookSourceUrl) ?? source }
 
     @State private var report: SourceTestReport?
     @State private var running = false
@@ -59,7 +64,7 @@ struct SourceTestView: View {
                 //   ⚠️ 就是这个源自己的面板 ⇒ 输入开头写着源名/地址 ⇒ AI 知道在修哪个源 ⭐⭐⭐
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        aiFixText = Self.aiFixInput(source: source, report: report)
+                        aiFixText = Self.aiFixInput(source: current, report: report)
                         aiFix = true
                     } label: {
                         Label("AI 修源", systemImage: "wand.and.stars")
@@ -79,7 +84,8 @@ struct SourceTestView: View {
             }
             // ⭐⭐⭐ **AI 修源面板**（2026-12-24）：输入 = 本源名称/地址 + 测试结果 + 五段规则 + 诊断日志
             .sheet(isPresented: $aiFix) {
-                AIFixSheet(input: aiFixText)
+                AIFixSheet(input: aiFixText, source: current, onApplied: { report = nil })
+                    .environmentObject(store)
             }
         }
     }
@@ -88,11 +94,11 @@ struct SourceTestView: View {
 
     private var headCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(source.name)
+            Text(current.name)
                 .font(.headline)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(source.bookSourceUrl)
+            Text(current.bookSourceUrl)
                 .font(.caption2.monospaced())
                 .foregroundStyle(Theme.sub)
                 .textSelection(.enabled)
@@ -259,7 +265,7 @@ struct SourceTestView: View {
 
     /// 从书源 JSON 里取出某个规则的原文
     private func sourceJSON(_ key: String) -> String {
-        Self.ruleJSON(source, key)
+        Self.ruleJSON(current, key)
     }
 
     /// 从【任意】书源 JSON 里取出某个规则的原文（静态版：AI 修源的输入也用它）
@@ -330,9 +336,9 @@ struct SourceTestView: View {
 
     // MARK: - AI 修源（【改造·新增】2026-12-24 用户：「修源应该在这个书源里」）
 
-    /// ⭐⭐⭐ **AI 修源的输入**：**这个书源**的规则 + 测试结果 + 诊断日志
-    ///   ⚠️ 开头就写「源名 + 地址」⇒ AI 知道在修哪个源（不再是全局日志瞎猜）⭐⭐⭐
-    ///   ⚠️ 规则每段截断 900 字、日志只留最后 2500 字 ⇒ 总量压在 ≤8000 字以内
+    /// ⭐⭐⭐ **AI 修源的输入 = 完整诊断（全部发，不截断）**（2026-12-24 用户：「把诊断全部内容丢给 ai」）
+    ///   ① 本源名称/地址/类型/分组  ② **完整书源 JSON**（原始存档优先：模型不认识的字段也在）
+    ///   ③ 完整测试报告 reportText()  ④ **全部**引擎诊断日志 fullLogText()
     @MainActor
     static func aiFixInput(source: BookSource, report: SourceTestReport?) -> String {
         var lines: [String] = []
@@ -342,6 +348,18 @@ struct SourceTestView: View {
         lines.append("类型：\(source.bookSourceType)")
         if !source.bookSourceGroup.isEmpty { lines.append("分组：\(source.bookSourceGroup)") }
         lines.append("")
+        lines.append("======== 书源完整 JSON（要修的就是这份）========")
+        if let raw = SourceRawArchive.raw(for: source.bookSourceUrl),
+           JSONSerialization.isValidJSONObject(raw),
+           let d = try? JSONSerialization.data(withJSONObject: raw, options: [.prettyPrinted, .sortedKeys]),
+           let s = String(data: d, encoding: .utf8) {
+            lines.append(s)
+        } else if let d = try? AppEncoder.encode(source), let s = String(data: d, encoding: .utf8) {
+            lines.append(s)
+        } else {
+            lines.append("（拿不到这个书源的 JSON）")
+        }
+        lines.append("")
         lines.append("======== 测试结果 ========")
         if let report {
             lines.append(report.reportText())
@@ -349,22 +367,10 @@ struct SourceTestView: View {
             lines.append("（这个源还没跑过测试）")
         }
         lines.append("")
-        lines.append("======== 书源规则（要修的就是这些）========")
-        for item in codeKeys {
-            let text = ruleJSON(source, item.key)
-            lines.append("【\(item.title) \(item.key)】")
-            lines.append(text.isEmpty ? "（空）" : clip(text, 900))
-        }
-        lines.append("")
-        lines.append("======== 诊断日志（最新在最后）========")
+        lines.append("======== 诊断日志（全部）========")
         let log = EngineLogPanel.shared.fullLogText()
-        lines.append(log.isEmpty ? "（日志是空的）" : String(log.suffix(2500)))
+        lines.append(log.isEmpty ? "（日志是空的）" : log)
         return lines.joined(separator: "\n")
-    }
-
-    /// 截断一段文本（多了就加省略号，别把整份 JSON 发出去）
-    private static func clip(_ s: String, _ n: Int) -> String {
-        s.count > n ? String(s.prefix(n)) + "…（截断）" : s
     }
 
     // MARK: - 跑
@@ -379,7 +385,7 @@ struct SourceTestView: View {
         // ⚠️ **开始测试前先清空日志** ⇒ 报告里只有**本次**的日志，
         //    不会混着上一次跑剩下的（用户要「测试完日志要清空」）
         EngineLogPanel.shared.clearLogs()
-        let r = await SourceTestRunner.run(source)
+        let r = await SourceTestRunner.run(current)
         report = r
         running = false
     }
