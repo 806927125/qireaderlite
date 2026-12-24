@@ -74,8 +74,8 @@ echo "▶ [⑤] 变异 D：RuleSession 不检查 compat 指纹"
 python3 - <<'PY'
 p = "LegadoEngine/Sources/ChaiyueEngine/Engine/RuleSession.swift"
 s = open(p, encoding="utf-8").read()
-old = " || !runtime.matchesCompat(compat)"
-assert old in s, "没找到 matchesCompat(compat)"
+old = "        if let runtime, !runtime.matchesCompat(env.compatScripts(forURL: descriptor.key, name: descriptor.name)) { self.runtime = nil }\n"
+assert old in s, "没找到 matchesCompat 那一行"
 open(p, "w", encoding="utf-8").write(s.replace(old, "", 1))
 PY
 if node "$GATE" > "$TMP/mutD.txt" 2>&1; then ok 1 "变异 D 后门禁还是绿的 ⇒ 假绿"; else ok 0 "⭐ 变异 D 后门禁红了"; grep -E "✗" "$TMP/mutD.txt" | head -2 | sed 's/^/     /'; fi

@@ -205,10 +205,8 @@ final class RuleSession {
 
     /// 会话复用前把书源描述换成**最新一份**（用户可能改过规则）；jsLib 变了 ⇒ 旧 JSContext 已不可用
     func updateSource(_ descriptor: SourceDescriptor) {
-        if let runtime {
-            let compat = env.compatScripts(forURL: descriptor.key, name: descriptor.name)
-            if !runtime.matchesJSLib(descriptor.jsLib) || !runtime.matchesCompat(compat) { self.runtime = nil }
-        }
+        if let runtime, !runtime.matchesJSLib(descriptor.jsLib) { self.runtime = nil }
+        if let runtime, !runtime.matchesCompat(env.compatScripts(forURL: descriptor.key, name: descriptor.name)) { self.runtime = nil }
         source = descriptor
     }
 

@@ -62,6 +62,16 @@ const REGISTERED = {
   // ⚠️⭐⭐⭐ **改名等价**（不是真缺口，但必须登记，否则门禁红）⭐⭐⭐
   'java.getAbsoluteURL': '**改名等价**：柴阅叫 `java.resolveURL(base, rel)`（`JavaBridge.swift` · 注释「与 Legado NetworkUtils.getAbsoluteURL 一致」）⇒ 语义相同',
   'cache.reduce': '误报（正则把 `Object.keys(…).sort().reduce(…)` 当成了 cache.reduce）· 不修',
+  // ⚠️⭐⭐⭐ 2026-12-25 番茄源（六神本地）—— 适配规则库（热更新）post / 源 jsLib 垫片兜底，不是引擎必补能力
+  'java.getThemeMode': '适配规则库（热更新）post 给番茄源兜底默认值（0=跟随系统）；不影响取书',
+  'java.getThemeConfigMap': '适配规则库 post 兜底 `{}`（番茄段评主题色，缺省走默认）',
+  'java.getReadBookConfigMap': '适配规则库 post 兜底 `{}`（番茄阅读配置）',
+  'java.upConfig': '适配规则库 post 兜底空函数（番茄设置回写）',
+  'java.downloadFile': '适配规则库 post 兜底成 java.cacheFile（番茄音视频缓存用）',
+  'java.deleteFile': '适配规则库 post 兜底空函数（番茄清理缓存用）',
+  'java.removeCookie': '番茄 ruleContent 里 try { java.removeCookie(...) } catch（真正清 Cookie 走 cookie.removeCookie）',
+  'source.delete': '番茄 jsLib 里 try { source.delete(KEY) } catch（缓存清理防御式调用）',
+  'chapter.putImgUrl': '番茄 jsLib 里 try { chapter.putImgUrl("") } catch（插图 URL 清理防御式调用）',
 };
 
 // ── ① 语料：站方用到的 API 面 ─────────────────────────────────────
