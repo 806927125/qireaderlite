@@ -11,7 +11,11 @@ import FoundationNetworking
 //      ⚠️ 2026-12-24：**就是 MCode（MiniMax Code）里「DeepSeek-Flash」那个模型**（用户：「我要接入的是你这个 DeepSeek」）
 //      ⇒ DeepSeek 官方文档当前模型名：`deepseek-flash`（= DeepSeek-V4.1-Flash-1214）与 `deepseek-v4-pro`
 //        （旧一代 `deepseek-chat` / `deepseek-reasoner` 已不在价目表里，写错「测试连接」会回 404/模型不存在的人话）⭐⭐⭐
-//    · 同一份代码通吃 通义千问 / 智谱 / OpenRouter / 自建网关（都是 `/chat/completions`）
+//    · ⭐ 2026-12-24：用户反馈「用 minimax 的 apikey 连不了」⇒ MiniMax 开放平台（platform.minimax.cn）
+//      同样有 **OpenAI 兼容** 端点 `https://api.minimax.cn/v1`，并且上面也有三方模型 **DeepSeek-Flash**
+//      （就是 MCode 里那个）+ 自家 MiniMax-M4 / MiniMax-M3.1-Flash ⇒ 用 MiniMax 的 **M Plan 订阅 Key**
+//      （控制台 Billing → M Plan，与按量 API Key 是两把）就能调到同一个 DeepSeek-Flash ⭐⭐⭐
+//    · 同一份代码通吃 通义千问 / 智谱 / OpenRouter / MiniMax / 自建网关（都是 `/chat/completions`）
 //    · **Key 存 Keychain**（复用 `LoginKeychain` 的 service，account=`ai.apiKey`）
 //      ⇒ 不进 UserDefaults、不进日志（任何日志只打脱敏后的形态）⭐⭐⭐
 //    · 默认**关**（`ai.enabled`）⇒ 没开 / 没 key ⇒ 入口给引导，**不发任何请求** ⭐⭐⭐
@@ -40,9 +44,18 @@ enum AIConfig {
 
     /// 服务商预设（下拉选一个 ⇒ 写入 baseURL / model；key 还是要自己填）
     /// ⚠️ 模型名随服务商更新，填错也不崩 —— 「测试连接」会回人话（404 / model not found）⭐⭐
+    /// MiniMax 开放平台的 OpenAI 兼容端点（platform.minimax.cn 文档口径）
+    /// ⚠️ 上面也有三方模型 `DeepSeek-Flash`（= DeepSeek V4.1 Flash 1214，就是 MCode 里那个）
+    ///   ⇒ api_key 用 **M Plan 订阅 Key**（Billing → M Plan；不是按量 API Key）⭐⭐⭐
+    static let minimaxBaseURL = "https://api.minimax.cn/v1"
+    static let minimaxDeepSeekModel = "DeepSeek-Flash"
+
     static let presets: [(name: String, base: String, model: String)] = [
         (name: "DeepSeek Flash（默认）", base: defaultBaseURL, model: defaultModel),
         (name: "DeepSeek V4 Pro", base: defaultBaseURL, model: "deepseek-v4-pro"),
+        (name: "MiniMax · DeepSeek-Flash（M Plan）", base: minimaxBaseURL, model: minimaxDeepSeekModel),
+        (name: "MiniMax · M4", base: minimaxBaseURL, model: "MiniMax-M4"),
+        (name: "MiniMax · M3.1-Flash", base: minimaxBaseURL, model: "MiniMax-M3.1-Flash"),
         (name: "通义千问", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus"),
         (name: "智谱 GLM", base: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4-flash"),
         (name: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "deepseek/deepseek-chat"),

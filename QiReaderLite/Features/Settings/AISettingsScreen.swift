@@ -145,6 +145,12 @@ struct AISettingsScreen: View {
             .padding(.horizontal, 14)
             .glassCard(cornerRadius: 16, strong: true)
 
+            Text("Key 从哪来：DeepSeek 官方 → platform.deepseek.com（API keys）；MiniMax → platform.minimax.cn\n（控制台 Billing → M Plan 里的「订阅 Key」——和按量 API Key 是两把）。\n选「MiniMax · DeepSeek-Flash（M Plan）」+ MiniMax 订阅 Key，就能调到同一个 DeepSeek-Flash。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.sub)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+
             Text("说明：Key 只存在本机 Keychain，不进 UserDefaults、不进日志；划词解释只把你选中的那段话（最多 1200 字）发给\n\(AIConfig.baseURL) 的服务商。")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.sub)

@@ -42,6 +42,13 @@ console.log('\n── ① 默认 DeepSeek + 预设（都 OpenAI 兼容）──'
   ok(/name: "DeepSeek Flash（默认）", base: defaultBaseURL, model: defaultModel/.test(core), '① ⭐ 预设第一项就是 DeepSeek Flash');
   ok(/name: "DeepSeek V4 Pro", base: defaultBaseURL, model: "deepseek-v4-pro"/.test(core), '① ⭐ 同时给 DeepSeek V4 Pro 预设（想要更稳可切）');
   ok(/compatible-mode\/v1/.test(core) && /open\.bigmodel\.cn/.test(core), '① ⭐ 还有通义/智谱预设（同一套 /chat/completions）');
+  // ⭐ 2026-12-24：用户用 MiniMax 的 key ⇒ 预设里必须有 MiniMax（OpenAI 兼容 api.minimax.cn/v1）
+  ok(/static let minimaxBaseURL = "https:\/\/api\.minimax\.cn\/v1"/.test(core), '① ⭐⭐⭐ MiniMax 开放平台 OpenAI 端点 = https://api.minimax.cn/v1（文档口径）');
+  ok(/static let minimaxDeepSeekModel = "DeepSeek-Flash"/.test(core), '① ⭐⭐⭐ MiniMax 那边也有三方模型 DeepSeek-Flash（就是 MCode 里那个）');
+  ok(/name: "MiniMax · DeepSeek-Flash（M Plan）", base: minimaxBaseURL, model: minimaxDeepSeekModel/.test(core), '① ⭐⭐⭐ 预设：MiniMax · DeepSeek-Flash（M Plan）');
+  ok(/name: "MiniMax · M4", base: minimaxBaseURL, model: "MiniMax-M4"/.test(core) && /name: "MiniMax · M3.1-Flash", base: minimaxBaseURL, model: "MiniMax-M3.1-Flash"/.test(core), '① ⭐ MiniMax 自家 M4 / M3.1-Flash 也有预设');
+  const mMini = core.split('minimaxBaseURL = "https://api.minimax.cn/v1"').join('minimaxBaseURL = ""');
+  ok(!/static let minimaxBaseURL = "https:\/\/api\.minimax\.cn\/v1"/.test(mMini), '① 变异：把 MiniMax 地址改空 ⇒ 上面那条会红');
   ok(/static var baseURL: String \{[\s\S]*?nonEmpty\(UserDefaults\.standard\.string\(forKey: baseURLKey\)\) \?\? defaultBaseURL/.test(core),
      '① ⭐⭐⭐ 没填 baseURL ⇒ 回落 DeepSeek 默认（不会空地址请求）');
   const mDef = core.replace('nonEmpty(UserDefaults.standard.string(forKey: baseURLKey)) ?? defaultBaseURL', 'nonEmpty(UserDefaults.standard.string(forKey: baseURLKey)) ?? ""');
@@ -151,6 +158,7 @@ console.log('\n── ⑥ 接线：设置入口 / AI 页 / 划词钩子 / 面板
   ok(/ForEach\(Array\(AIConfig\.presets\.enumerated\(\)\)/.test(screen), '⑥ ⭐ 服务商预设列表');
   ok(/SecureField\("粘贴 API Key", text: \$keyDraft\)/.test(screen) && /AIConfig\.setKey\(keyDraft\)/.test(screen), '⑥ ⭐⭐⭐ Key 输入是 SecureField + 走 setKey（Keychain）');
   ok(/AIClient\.ping\(\)/.test(screen) && /测试连接/.test(screen), '⑥ ⭐⭐ 「测试连接」按钮 → AIClient.ping');
+  ok(/platform\.minimax\.cn/.test(screen) && /订阅 Key/.test(screen), '⑥ ⭐⭐ 设置页说清 MiniMax 的 Key = M Plan 「订阅 Key」（和按量 API Key 是两把）');
   ok(/AIConfig\.maskKey\(k\)/.test(screen) && !/keyDraft.*foregroundStyle[^\n]*\n[^\n]*Text\(AIConfig\.apiKey\)/.test(screen), '⑥ ⭐ 界面只显示脱敏 Key');
   ok(/final class AIExplainCenter: ObservableObject/.test(sheet) && /func request\(_ text: String\)/.test(sheet), '⑥ ⭐⭐⭐ AIExplainCenter（钩子中转）');
   ok(/struct AIExplainSheet: View/.test(sheet) && /AIClient\.ask\(messages: AIClient\.explainMessages\(text: text\)\)/.test(sheet), '⑥ ⭐⭐⭐ 面板里真调 AIClient.ask(explainMessages)');
