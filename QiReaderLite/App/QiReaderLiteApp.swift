@@ -121,6 +121,9 @@ struct QiReaderLiteApp: App {
                     appLock.unlock()
                     // 订阅自动刷新：只刷超过 24 小时没刷的（不挡启动）
                     await SourceSubscriptionStore.shared.refreshDue(into: sources)
+                    // ⭐ 兼容规则库热更新（2026-12-25）：24h 一次，拉远端 JS 预置层（补引擎没模拟的 API）
+                    SourceCompatCenter.shared.applyToEngine()
+                    await SourceCompatCenter.shared.refreshIfDue()
                     // ⭐ 适配补丁热更新（2026-12-25）：24h 一次，拉远端补丁改本机书源规则（不用发新包）
                     await SourcePatchCenter.shared.refreshIfDue(store: sources)
                 }

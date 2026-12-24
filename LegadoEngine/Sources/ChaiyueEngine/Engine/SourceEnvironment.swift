@@ -75,6 +75,65 @@ public final class SourceEnvironment: @unchecked Sendable {
         webViewUserAgent = userAgent
     }
 
+    // MARK: - 适配规则库（热更新）
+
+    /// 引擎 JS 预置层：JSPrelude 之后、书源 jsLib 之前（pre）/ 之后（post）执行的脚本。
+    /// 来源：App 启动时拉远端规则库（sources/qireaderlite-compat.json）⇒ 不用发新包就能补引擎没模拟的 JS API。
+    struct SourceCompatScripts: Sendable {
+        var pre: String?
+        var post: String?
+    }
+
+    struct SourceCompatEntry: Sendable {
+        var url: String
+        var nameContains: String
+        var pre: String
+        var post: String
+    }
+
+    struct SourceCompatLibrary: Sendable {
+        var globalPre: String = ""
+        var globalPost: String = ""
+        var entries: [SourceCompatEntry] = []
+
+        func scripts(forURL url: String, name: String) -> SourceCompatScripts {
+            var preParts: [String] = []
+            var postParts: [String] = []
+            if !globalPre.trimmedWhitespace.isEmpty { preParts.append(globalPre) }
+            if !globalPost.trimmedWhitespace.isEmpty { postParts.append(globalPost) }
+            for e in entries {
+                let hit = (!e.url.isEmpty && e.url == url) || (!e.nameContains.isEmpty && name.contains(e.nameContains))
+                guard hit else { continue }
+                if !e.pre.trimmedWhitespace.isEmpty { preParts.append(e.pre) }
+                if !e.post.trimmedWhitespace.isEmpty { postParts.append(e.post) }
+            }
+            return SourceCompatScripts(pre: preParts.isEmpty ? nil : preParts.joined(separator: "\n;\n"),
+                                       post: postParts.isEmpty ? nil : postParts.joined(separator: "\n;\n"))
+        }
+    }
+
+    private var compatLibraryStorage = SourceCompatLibrary()
+
+    var compatLibrary: SourceCompatLibrary {
+        get { lock.withLock { compatLibraryStorage } }
+        set { lock.withLock { compatLibraryStorage = newValue } }
+    }
+
+    /// 宿主设置「适配规则库」（热更新）：globalPre/globalPost 对所有源生效；rules 按 url 精确 / nameContains 匹配
+    public func setCompatLibrary(globalPre: String = "", globalPost: String = "",
+                                 rules: [(url: String, nameContains: String, pre: String, post: String)] = []) {
+        let entries = rules.map {
+            SourceCompatEntry(url: $0.url.trimmingCharacters(in: .whitespacesAndNewlines),
+                              nameContains: $0.nameContains.trimmingCharacters(in: .whitespacesAndNewlines),
+                              pre: $0.pre, post: $0.post)
+        }
+        compatLibrary = SourceCompatLibrary(globalPre: globalPre, globalPost: globalPost, entries: entries)
+    }
+
+    func compatScripts(forURL url: String, name: String) -> SourceCompatScripts {
+        compatLibrary.scripts(forURL: url, name: name)
+    }
+
     public var ui: SourceUIDelegate {
         lock.withLock { uiDelegate } ?? headless
     }

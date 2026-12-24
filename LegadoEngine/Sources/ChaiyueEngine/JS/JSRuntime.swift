@@ -13,11 +13,17 @@ final class JSRuntime {
     private var hostStack: [JSAnalyzerHost?] = []
     /// 创建时这份上下文加载的是哪一版 jsLib（温会话复用时据此判断要不要换上下文）
     private let libFingerprint: String?
+    /// 适配规则库（热更新）的 pre/post 脚本：pre 在 JSPrelude 之后、jsLib 之前；post 在 jsLib 之后
+    private let compatPre: String?
+    private let compatPost: String?
     private(set) var bridge: JavaBridge!
 
     init(session: RuleSession) {
         self.session = session
         libFingerprint = session.source.jsLib
+        let compat = session.env.compatScripts(forURL: session.source.key, name: session.source.name)
+        compatPre = compat.pre
+        compatPost = compat.post
         context = JSContext()!
         context.name = "Source: \(session.source.name)"
         context.exceptionHandler = { [weak self] _, exception in
@@ -32,6 +38,11 @@ final class JSRuntime {
     /// 这个上下文里的 jsLib 还是不是当前书源那一版
     func matchesJSLib(_ jsLib: String?) -> Bool {
         libFingerprint == jsLib
+    }
+
+    /// 这个上下文里的「适配规则库」还是不是当前那一版（热更新后要换上下文）
+    func matchesCompat(_ scripts: SourceEnvironment.SourceCompatScripts) -> Bool {
+        compatPre == scripts.pre && compatPost == scripts.post
     }
 
     /// 同一个上下文跑下一个 op 之前：清掉上一个 op 可能残留的执行态
@@ -57,22 +68,38 @@ final class JSRuntime {
         bridge.installNativeHelpers()
         context.evaluateScript(JSPrelude.packages)
         lastException = nil
+        // ⭐ 适配规则库 pre（动态加载，不用重新发版）：补 Packages / java.* / okhttp 之类引擎没模拟的 API
+        applyCompat(compatPre, tag: "pre")
+    }
+
+    /// 执行适配规则库脚本；出错只记日志，不打死整个上下文
+    private func applyCompat(_ script: String?, tag: String) {
+        guard let script, !script.trimmedWhitespace.isEmpty else { return }
+        do {
+            _ = try evaluateRaw(script, sourceURL: "compat-\(tag)")
+        } catch {
+            session.env.log(session.source.key, "适配规则库(\(tag))脚本出错：\(error)")
+        }
+        lastException = nil
     }
 
     /// jsLib 只在首次执行 JS 时加载
     private func loadJSLibIfNeeded() throws {
         guard !jsLibLoaded else { return }
         jsLibLoaded = true
-        guard let lib = session.source.jsLib, !lib.isBlank else { return }
-        if lib.trimmedWhitespace.hasPrefix("{"), let map = LenientJSON.stringMap(lib) {
-            // JSON 形式：{"name": "url或代码"}
-            for value in map.values {
-                let code = value.isAbsUrl ? ((try? session.fetchText(url: value)) ?? "") : value
-                _ = try evaluateRaw(code, sourceURL: "jsLib")
+        if let lib = session.source.jsLib, !lib.isBlank {
+            if lib.trimmedWhitespace.hasPrefix("{"), let map = LenientJSON.stringMap(lib) {
+                // JSON 形式：{"name": "url或代码"}
+                for value in map.values {
+                    let code = value.isAbsUrl ? ((try? session.fetchText(url: value)) ?? "") : value
+                    _ = try evaluateRaw(code, sourceURL: "jsLib")
+                }
+            } else {
+                _ = try evaluateRaw(lib, sourceURL: "jsLib")
             }
-        } else {
-            _ = try evaluateRaw(lib, sourceURL: "jsLib")
         }
+        // ⭐ 适配规则库 post（书源 jsLib 之后）：覆盖站方自带的 okhttp / 补 java.* 默认值
+        applyCompat(compatPost, tag: "post")
     }
 
     private func evaluateRaw(_ script: String, sourceURL: String) throws -> JSValue? {

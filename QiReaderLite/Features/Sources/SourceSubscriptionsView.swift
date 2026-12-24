@@ -8,6 +8,7 @@ struct SourceSubscriptionsView: View {
     @EnvironmentObject private var store: SourceStore
     @ObservedObject private var subs = SourceSubscriptionStore.shared
     @ObservedObject private var patches = SourcePatchCenter.shared
+    @ObservedObject private var compat = SourceCompatCenter.shared
     @Environment(\.dismiss) private var dismiss
     @State private var newURL = ""
     @State private var addError: String?
@@ -22,6 +23,7 @@ struct SourceSubscriptionsView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         patchCard
+                        compatCard
                         addCard
                         if subs.items.isEmpty {
                             EmptyHint(icon: "antenna.radiowaves.left.and.right",
@@ -100,6 +102,50 @@ struct SourceSubscriptionsView: View {
             }
             if patches.lastCheck != nil || !patches.lastResult.isEmpty {
                 Text((patches.lastCheck.map { Self.patchTimeText($0) } ?? "") + (patches.lastResult.isEmpty ? "" : " · " + patches.lastResult))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(Terminal.glass2, in: .rect(cornerRadius: 12))
+    }
+
+    /// ⭐ 兼容规则库（热更新）卡片（2026-12-25）：引擎 JS 预置层，补 Packages / java.* / okhttp 这类 API 缺口
+    private var compatCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("兼容规则库（热更新）", systemImage: "puzzlepiece.extension")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                if compat.checking { ProgressView().controlSize(.small) }
+            }
+            Text("引擎 JS 预置层：补「引擎没模拟、书源却要用」的 API（如 Packages.android.os.Build、okhttp → java.ajax、java.* 默认值）。它会在书源 jsLib 前后自动执行，更新后不用发新包；只能补 JS/API 层，改不了引擎的 Swift 行为。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.sub)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(compat.hasLibrary ? "当前：\(compat.loadedSummary)" : "当前：未加载规则库（用内置默认）")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.sub)
+            HStack {
+                Toggle("自动检查", isOn: Binding(get: { compat.autoCheck }, set: { compat.setAutoCheck($0) }))
+                    .font(.system(size: 13))
+                    .tint(Theme.accent)
+                Spacer()
+                Button {
+                    Task {
+                        let r = await compat.refresh()
+                        Toast.show(r)
+                    }
+                } label: {
+                    Label("检查规则库更新", systemImage: "arrow.clockwise")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .disabled(compat.checking)
+            }
+            if compat.lastCheck != nil || !compat.lastResult.isEmpty {
+                Text((compat.lastCheck.map { Self.patchTimeText($0) } ?? "") + (compat.lastResult.isEmpty ? "" : " · " + compat.lastResult))
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.sub)
                     .fixedSize(horizontal: false, vertical: true)

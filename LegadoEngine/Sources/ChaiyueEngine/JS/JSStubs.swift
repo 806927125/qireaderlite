@@ -38,6 +38,8 @@ final class JSRuntime {
     /// 温会话复用：桩永远按「当前源」算（Linux 上 JS 不可用 ⇒ 不会真的复用出错误结果）
     func matchesJSLib(_ jsLib: String?) -> Bool { true }
 
+    func matchesCompat(_ scripts: SourceEnvironment.SourceCompatScripts) -> Bool { true }
+
     /// ⭐⭐⭐ **如实抛错**（不伪装成功 ⇒ 门禁不会假绿）
     func eval(_ script: String, bindings: JSBindings) throws -> Any? {
         throw RuleError.js("当前平台没有 JavaScriptCore，无法求值 JavaScript（Linux 沙盒桩）")
