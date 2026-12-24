@@ -3,6 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # ⭐ 只改「适配补丁表」时不触发打 IPA（2026-12-25 用户：「热更新 git 仓库会推包？」）
+    #   ⇒ 推补丁只改 JSON，不用出包（否则每推一条补丁就多一个 ipa build）
+    paths-ignore:
+      - 'sources/qireaderlite-adapter-patches.json'
 permissions:
   contents: write
 concurrency:
