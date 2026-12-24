@@ -55,14 +55,14 @@ ok(!/getVariable\(key: String\)[^{]*\{\s*sourceVars\[key\]/.test(state),
 
 console.log('\n=== 3. 宿主接线：走柴阅的 WebBook，不再自建 bridge ===');
 ok(/LegadoEngineHost\.WebBook\(source: parsed, environment: env\)/.test(host), '主链用 `LegadoEngineHost.WebBook`');
-ok(/web\.searchBook\(/.test(host), 'search → web.searchBook');
+ok(/web\.searchBookWithDiagnostics\(/.test(host), 'search → web.searchBookWithDiagnostics（带诊断）');
 ok(/web\.exploreKinds\(refresh:\s*true\)/.test(host), '★ exploreKinds → web.exploreKinds(refresh: true)（柴阅原生求值 `@js:`）');
 ok(!/web\.exploreKinds\(\)/.test(host), '★ 没有「不 refresh」的调用（★ 默认 false ⇒ 命中旧缓存 ⇒ 筛选无效）');
 ok(/web\.exploreBookWithDiagnostics\(/.test(host),
    'explore → web.exploreBookWithDiagnostics（柴阅的解析链 + 诊断 ⇒ 能定责）');
 ok(/web\.getBookInfo\(/.test(host), 'bookInfo → web.getBookInfo');
-ok(/web\.getChapterList\(/.test(host), 'toc → web.getChapterList');
-ok(/web\.getContent\(/.test(host), 'content → web.getContent');
+ok(/web\.getChapterListWithDiagnostics\(/.test(host), 'toc → web.getChapterListWithDiagnostics（带诊断）');
+ok(/web\.getContentWithDiagnostics\(/.test(host), 'content → web.getContentWithDiagnostics（带诊断）');
 ok(/web\.runExploreAction\(/.test(host), 'filterAction → web.runExploreAction');
 ok(/web\.runLoginAction\(/.test(host), 'login → web.runLoginAction');
 ok(!/LegadoEngineHost\.Bridge\(/.test(host), '★ 不再自建 JS bridge（⇒ 少一层语义风险）');
@@ -109,8 +109,8 @@ console.log('\n=== 7. 变异对照（改坏 ⇒ 必须红） ===');
     ['exploreKinds 不 refresh（★ 命中柴阅旧缓存 ⇒ 筛选无效）',
       () => host.replace('web.exploreKinds(refresh: true)', 'web.exploreKinds()')],
     ['宿主又开始回传站方变量（旧坑回归）',
-      () => host.replace('return ["books": items, "total": books.count, "nextUrl": ""]',
-                         'out["__sourceVars"] = "{}"\n            return ["books": items, "total": books.count, "nextUrl": ""]')],
+      () => host.replace('var out: [String: Any] = ["books": items, "total": r.0.count, "nextUrl": ""]',
+                         'var out: [String: Any] = ["books": items, "total": r.0.count, "nextUrl": ""]\n            out["__sourceVars"] = "{}"')],
     ['书源变量写回时整份覆盖（丢掉其它项）',
       () => runtime.replace('SourceVariables.setSourceVarItem(name, value ?? "", for: sourceKey)', 'SourceVariables.setVars("{}", for: sourceKey)')],
     ['站方变量与书源变量混成一格（build302 的老 bug）',

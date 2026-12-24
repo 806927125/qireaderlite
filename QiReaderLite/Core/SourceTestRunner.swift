@@ -152,6 +152,7 @@ enum SourceTestRunner {
 
         // ── ② 发现：先试发现页（explore），0 本回落 ① 的搜索结果 ──────
         var book: Book?
+        var expDiag: [String: String] = [:]
         var stage = SourceTestReport.Stage(kind: .discover)
         let t0 = Date()
         do {
@@ -174,16 +175,24 @@ enum SourceTestRunner {
             let realKinds = kinds.filter { !$0.url.isEmpty && !isAction($0.title) }
             let pick = realKinds.first ?? kinds.first(where: { !$0.url.isEmpty })
             if let k = pick {
-                books = try await service.explore(source: source, kindUrl: k.url, page: 1)
+                // ⭐ 诊断版（2026-12-25 用户：「还有发现。。」）：0 本时带上 判定/HTTP/字节/解析出/规则首段
+                let er = try await service.exploreWithDiag(source: source, kindUrl: k.url, page: 1)
+                books = er.books
+                expDiag = er.diag
                 how = "发现页「\(k.title.isEmpty ? k.url : k.title)」"
+            } else {
+                let titles = kinds.prefix(4).map { $0.title.isEmpty ? "(无标题)" : $0.title }.joined(separator: "、")
+                how = "发现页没有可用分类（共 \(kinds.count) 个\(titles.isEmpty ? "" : "：\(titles)")）"
             }
             if books.isEmpty, !searchBooks.isEmpty {
                 books = searchBooks      // ① 已经搜过 ⇒ 不再重复请求
+                expDiag = [:]
                 how = "搜索「\(keyword)」"
             }
             stage.ms = Int(Date().timeIntervalSince(t0) * 1000)
             if books.isEmpty {
-                stage.error = "没找到书（\(how.isEmpty ? "发现页没有可用分类" : "\(how) 返回 0 本")）"
+                let base = how.isEmpty ? "没找到书" : "没找到书（\(how) 返回 0 本）"
+                stage.error = SourceDiag.text(expDiag, fallback: base)
             } else {
                 stage.ok = true
                 stage.summary = "\(books.count) 本书　来源：\(how)"

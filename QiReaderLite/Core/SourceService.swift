@@ -1668,12 +1668,17 @@ final class SourceService {
     private static let exploreCacheTTL: TimeInterval = 30 * 60
 
     func explore(source: BookSource, kindUrl: String, page: Int = 1, force: Bool = false) async throws -> [Book] {
+        try await exploreWithDiag(source: source, kindUrl: kindUrl, page: page, force: force).books
+    }
+
+    /// ⭐ 发现 + 引擎诊断（2026-12-25 用户：「还有发现。。」）：0 本时把「为啥 0 本」一起带回来
+    func exploreWithDiag(source: BookSource, kindUrl: String, page: Int = 1, force: Bool = false) async throws -> (books: [Book], diag: [String: String]) {
         let key = Self.kindsCacheKey(source: source) + "|" + kindUrl
         if page == 1, !force,
            let hit = Self.exploreCache[key],
            let at = Self.exploreCacheAt[key],
            Date().timeIntervalSince(at) < Self.exploreCacheTTL {
-            return hit
+            return (hit, [:])
         }
         let dto: BookListDTO = try await call("explore",
             json(["kindUrl": kindUrl, "page": page]), as: BookListDTO.self, source: source)
@@ -1691,7 +1696,7 @@ final class SourceService {
                 }
             }
         }
-        return books
+        return (books, dto.diag ?? [:])
     }
 
     /// 诊断一次目录请求：URL / 状态 / 命中数 / 第一条章节的 HTML 都摆出来

@@ -118,6 +118,9 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     ok(/func searchWithDiag\(source: BookSource, keyword: String, page: Int = 1\)/.test(svc) && /dto\.diag \?\? \[:\]/.test(svc), 'SourceService：searchWithDiag 带回 diag');
     ok(/case "content":/.test(svc) && /SourceDiag\.text\(dict\["__diag"\] as\? \[String: String\], fallback: "目录 0 章"\)/.test(svc) && /fallback: "正文是空的"\)/.test(svc), 'SourceService：toc / content 的「不可信」原因改用 SourceDiag.text（带引擎诊断）');
     ok(/searchWithDiag\(source: source, keyword: keyword, page: 1\)/.test(runner) && /SourceDiag\.text\(sr\.diag, fallback: "搜索 0 本/.test(runner), '测书源：搜索 0 本时也带引擎诊断');
+    ok(/func exploreWithDiag\(source: BookSource, kindUrl: String, page: Int = 1, force: Bool = false\)/.test(svc) && /return \(books, dto\.diag \?\? \[:\]\)/.test(svc), 'SourceService：exploreWithDiag 带回 diag');
+    ok(/exploreWithDiag\(source: source, kindUrl: k\.url, page: 1\)/.test(runner) && /SourceDiag\.text\(expDiag, fallback: base\)/.test(runner), '测书源：发现 0 本时也带引擎诊断（用户：「还有发现。。」）');
+    ok(/发现页没有可用分类（共/.test(runner) && /kinds\.count/.test(runner) && /kinds\.prefix\(4\)/.test(runner), '测书源：发现页没有可用分类时把分类数/前几个标题摆出来');
     // JS 端口（与 Swift 同构）真值表
     function diagText(d, fallback) {
       if (!d || Object.keys(d).length === 0) return fallback;
