@@ -9,6 +9,8 @@
 //   ② **划线批注**（2026-12-16 用户拍板）：菜单「划线」+ `TextAction.annotate` + `ReaderAnnotation`
 //   ③ **AI 解释**（2026-12-24 用户：「那就接入你的 DeepSeek 吧」）：菜单「AI 解释」+ `TextAction.aiExplain`
 //      + 公开的 `ReaderAIAction.onExplain` 钩子（宿主注册 ⇒ 弹自家 AI 面板；未注册 ⇒ island 提示）⭐⭐⭐
+//   ④ **AI 本章小结**（2026-12-24 用户：「等的时间把后续的功能也做了」）：公开的 `ReaderAIAction.onSummarize` 钩子
+//      （阅读器「更多」菜单点 ⇒ 宿主取当前章正文 ⇒ 弹 AISummarySheet）⭐⭐⭐
 import ChaiyueReaderKit
 import ChaiyueModels
 import ChaiyueReaderServices
@@ -22,6 +24,8 @@ enum TextAction {
 public enum ReaderAIAction {
     /// 划词菜单点「AI 解释」时调；参数 = 选中的文字
     nonisolated(unsafe) public static var onExplain: ((String) -> Void)?
+    /// 阅读器「更多 → AI 本章小结」时调（无参数：宿主自己去取当前章正文）⭐⭐⭐
+    nonisolated(unsafe) public static var onSummarize: (() -> Void)?
 }
 
 /// 选中的文字及其在章内的位置（稳定偏移，朗读与书签使用）

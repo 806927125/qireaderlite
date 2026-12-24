@@ -50,6 +50,8 @@ struct ChaiyueReaderScreen: View {
     /// ⭐⭐⭐ **划词「AI 解释」面板**（2026-12-24）：vendor 划词菜单的钩子 
     /// `ReaderAIAction.onExplain` 把选中的字丢给 `AIExplainCenter` ⇒ 这里 .sheet 弹出来
     @ObservedObject private var aiExplain = AIExplainCenter.shared
+    /// ⭐⭐⭐ **AI 本章小结面板**（2026-12-24）：更多菜单钩子 `ReaderAIAction.onSummarize` ⇒ `AISummaryCenter` ⇒ 这里 .sheet
+    @ObservedObject private var aiSummary = AISummaryCenter.shared
     /// ⭐⭐⭐⭐⭐ **退出时问一句「是否加入书架」**（2026-12-10 用户：「退出阅读要弹出是否加入书架」）⭐⭐⭐⭐⭐
     ///   ⇒ 已经在书架上的不打扰；没在架上的才问
     ///   ⇒ 选「加入」后【继续退出】，进度一并写回轻阅的书库 ⭐⭐⭐
@@ -110,6 +112,10 @@ struct ChaiyueReaderScreen: View {
         .sheet(item: $aiExplain.ask) { ask in
             AIExplainSheet(text: ask.text)
         }
+        // ⭐⭐⭐ **AI 本章小结面板**（2026-12-24）：浮在阅读器之上（同 AI 解释那条路）⭐
+        .sheet(item: $aiSummary.ask) { ask in
+            AISummarySheet(ask: ask)
+        }
         .onAppear {
             // ⭐ 把 vendor 划词菜单的「AI 解释」接到宿主（不接 ⇒ 菜单点了只 island 提示）
             ReaderAIAction.onExplain = { text in AIExplainCenter.shared.request(text) }
@@ -122,6 +128,8 @@ struct ChaiyueReaderScreen: View {
             // ⚠️ 用户直接关阅读器而浏览器还开着 ⇒ 收掉浏览器并**回调空结果**
             //   （不回调 ⇒ 站方等的 `startBrowserAwait` 结果永远不来 ⇒ 卡死）⭐⭐⭐
             BrowserPresenter.shared.dismissIfReading()
+            // ⭐ 离场摘掉「AI 本章小结」钩子（闭包弱引用 host ⇒ 不留环）
+            ReaderAIAction.onSummarize = nil
             // ⭐ 离场解除冻结 ⇒ 宿主背景无缝续播（合书转场期间仍冻着，转场完才恢复）⭐
             if bgGate { bgGate = false; ScrollGate.shared.depth -= 1 }
         }
@@ -172,6 +180,8 @@ struct ChaiyueReaderScreen: View {
         }
         host = h
         launch = h.launch
+        // ⭐ 把 vendor「更多 → AI 本章小结」接到宿主（弱引用 host：阅读器关了自动失效）
+        ReaderAIAction.onSummarize = { [weak h] in h?.requestChapterSummary() }
         engineLog("[流光阅读器] prepare 完成 · launch=\(h.launch == nil ? "nil(漫画)" : "有")")
     }
 

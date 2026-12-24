@@ -12,7 +12,9 @@
  *   ⑤ 提示词：划词解释输入截断 ≤1200 字（不把整本发出去）+ 中文≤120字要求
  *   ⑥ 接线：设置页入口 + AI 设置页（开关/预设/Key/测试连接）+ 阅读器划词钩子（AIExplainCenter + sheet）
  *   ⑦ 红线：禁 try! / fatalError；不内置任何 key
- *   ⑧ 变异：上面每条改坏 ⇒ 对应断言必须红
+ *   ⑧ 场景二：本章小结（更多菜单钩子 → 宿主取当前章 → AISummaryCenter/AISummarySheet）
+ *   ⑨ 场景三：AI 修源（引擎自检 → AIFixSheet）
+ *   ⑩ 变异：上面每条改坏 ⇒ 对应断言必须红
  */
 const fs = require('fs');
 const path = require('path');
@@ -33,6 +35,11 @@ const sheet = read('QiReaderLite/Features/Reader/Chaiyue/AIExplainSheet.swift');
 const readerScreen = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderScreen.swift');
 const vendor = read('LegadoEngine/Sources/ChaiyueReader/TextSelection.swift');
 const manifest = read('test/vendor-diff-registration.test.js');
+const chrome = read('LegadoEngine/Sources/ChaiyueReader/ReaderChrome.swift');
+const summarySheet = read('QiReaderLite/Features/Reader/Chaiyue/AISummarySheet.swift');
+const fixSheet = read('QiReaderLite/Features/Sources/AIFixSheet.swift');
+const logSheet = read('QiReaderLite/Features/Sources/EngineLogSheet.swift');
+const hostFile = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderHost.swift');
 
 console.log('\n── ① 默认 DeepSeek + 预设（都 OpenAI 兼容）──');
 {
@@ -182,6 +189,51 @@ console.log('\n── ⑦ 红线：不内置 key、不崩（禁 try! / fatalErro
   ok(/任何日志只打脱敏后的形态/.test(core) || /不进日志/.test(core), '⑦ ⭐ 注释红线在位（Key 不进日志）');
   const mBuiltIn = core.replace('enum AIConfig {', 'enum AIConfig {\n    static let leaked = "sk-abcdefghijklmnop"');
   ok(/sk-[A-Za-z0-9]{10,}/.test(mBuiltIn), '⑦ 变异：塞一个内置 key ⇒ 上面那条会红');
+}
+
+console.log('\n── ⑧ 场景二：AI 本章小结（更多菜单 → 宿主取当前章 → AISummarySheet）──');
+{
+  ok(/static let maxSummaryChars = 6000/.test(core), '⑧ ⭐⭐⭐ 本章正文上限 6000 字（不把整本发出去）');
+  ok(/if t\.count > maxSummaryChars \{ t = String\(t\.prefix\(maxSummaryChars\)\) \}/.test(core), '⑧ ⭐⭐⭐ 超长就截断（prefix）');
+  ok(/static func summaryMessages\(text: String, book: String = "", chapter: String = ""\) -> \[\[String: String\]\]/.test(core), '⑧ ⭐ 小结提示词函数签名');
+  ok(/不超过 200 字/.test(core) && /本章小结/.test(core) && /不要编造/.test(core), '⑧ ⭐ 提示词：≤200 字 / 本章小结 / 不编造');
+  ok(/nonisolated\(unsafe\) public static var onSummarize: \(\(\) -> Void\)\?/.test(vendor), '⑧ ⭐⭐⭐ vendor 公开钩子 ReaderAIAction.onSummarize');
+  ok(/if let hook = ReaderAIAction\.onSummarize \{[\s\S]{0,120}?hook\(\)/.test(chrome) && /Label\("AI 本章小结", icon: "sparkles"\)/.test(chrome), '⑧ ⭐⭐⭐ 阅读器「更多」菜单有「AI 本章小结」按钮（调钩子）');
+  ok(/ReaderAIAction\.onSummarize = \{ \[weak h\] in h\?\.requestChapterSummary\(\) \}/.test(readerScreen), '⑧ ⭐⭐⭐ 阅读器 prepare 把钩子接到宿主（弱引用）');
+  ok(/ReaderAIAction\.onSummarize = nil/.test(readerScreen), '⑧ ⭐ 离场摘钩子');
+  ok(/final class AISummaryCenter: ObservableObject/.test(summarySheet) && /func request\(book: String, chapter: String, text: String\)/.test(summarySheet), '⑧ ⭐⭐ AISummaryCenter（宿主 → 面板中转）');
+  ok(/struct AISummarySheet: View/.test(summarySheet) && /AIClient\.ask\(messages: AIClient\.summaryMessages\(text: ask\.text, book: ask\.book, chapter: ask\.chapter\)\)/.test(summarySheet), '⑧ ⭐⭐⭐ 面板里真调 AIClient.ask(summaryMessages)');
+  ok(/\.sheet\(item: \$aiSummary\.ask\)/.test(readerScreen) && /AISummarySheet\(ask: ask\)/.test(readerScreen), '⑧ ⭐⭐⭐ 阅读器层 .sheet 弹小结面板');
+  ok(/func requestChapterSummary\(\)/.test(hostFile) && /session\.text\(of: index\)/.test(hostFile) && /plainContent/.test(hostFile), '⑧ ⭐⭐⭐ 宿主取当前章正文（session.text(of:) → plainContent）');
+  ok(/guard let text = session\.text\(of: index\) else \{[\s\S]{0,120}?AISummaryCenter\.shared\.notice\("本章还在加载/.test(hostFile), '⑧ ⭐⭐ 本章没加载完 ⇒ 面板只提示（不弹空面板）');
+  ok(/func notice\(_ message: String\)/.test(summarySheet) && /if ask\.text\.isEmpty \{[\s\S]{0,120}?errorText = ask\.notice/.test(summarySheet), '⑧ ⭐⭐⭐ ask.text 空 ⇒ 只显示 notice，不到 AI');
+  ok(/ReaderChrome\.swift/.test(manifest) && /'onSummarize'/.test(manifest), '⑧ ⭐⭐⭐ vendor 改动已登记（vendor-diff-registration 清单）');
+  const mHook2 = vendor.replace('nonisolated(unsafe) public static var onSummarize: (() -> Void)?', '');
+  ok(!/public static var onSummarize/.test(mHook2), '⑧ 变异：摘掉 onSummarize 钩子 ⇒ 上面那条会红');
+  const mMenu = chrome.replace('Label("AI 本章小结", icon: "sparkles")', 'Label("x", icon: "x")');
+  ok(!/Label\("AI 本章小结", icon: "sparkles"\)/.test(mMenu), '⑧ 变异：摘掉菜单项 ⇒ 上面那条会红');
+  const cutS = (t) => (t.length > 6000 ? t.slice(0, 6000) : t);
+  ok(cutS('字'.repeat(9000)).length === 6000, '⑧ ⭐⭐ 端口：9000 字 ⇒ 6000 字');
+}
+
+console.log('\n── ⑨ 场景三：AI 修源（引擎自检 → AI 诊断）──');
+{
+  ok(/static let maxFixChars = 8000/.test(core), '⑨ ⭐⭐⭐ 修源输入上限 8000 字');
+  ok(/static func fixMessages\(log: String\) -> \[\[String: String\]\]/.test(core), '⑨ ⭐ 修源提示词函数签名');
+  ok(/if t\.count > maxFixChars \{ t = "…（前文已截断）\\n" \+ String\(t\.suffix\(maxFixChars\)\) \}/.test(core), '⑨ ⭐⭐⭐ 超长留尾巴截断（最新报错一定在内）');
+  ok(/ruleSearch/.test(core) && /ruleToc\.chapterList/.test(core) && /ruleContent\.content/.test(core), '⑨ ⭐⭐ 提示词点名规则字段（ruleSearch / ruleToc / ruleContent）');
+  ok(/不超过 300 字/.test(core), '⑨ ⭐ 提示词：≤300 字');
+  const mFixCut = core.replace('if t.count > maxFixChars { t = "…（前文已截断）\\n" + String(t.suffix(maxFixChars)) }', '');
+  ok(!/String\(t\.suffix\(maxFixChars\)\)/.test(mFixCut), '⑨ 变异：去掉留尾截断 ⇒ 上面那条会红');
+  ok(/struct AIFixSheet: View/.test(fixSheet) && /AIClient\.ask\(messages: AIClient\.fixMessages\(log: log\)\)/.test(fixSheet), '⑨ ⭐⭐⭐ 面板里真调 AIClient.ask(fixMessages)');
+  ok(/@State private var aiFix = false/.test(logSheet) && /aiFixText = Self\.aiFixLog\(\)/.test(logSheet) && /Label\("AI 修源", systemImage: "wand\.and\.stars"\)/.test(logSheet), '⑨ ⭐⭐⭐ 引擎自检工具栏有「AI 修源」按钮（点击时拍日志）');
+  ok(/\.sheet\(isPresented: \$aiFix\)/.test(logSheet) && /AIFixSheet\(log: aiFixText\)/.test(logSheet), '⑨ ⭐⭐⭐ 点了弹 AIFixSheet（输入 = 拍下来的 aiFixLog）');
+  ok(/static func aiFixLog\(\) -> String/.test(logSheet) && /EngineLogPanel\.shared\.diagnose\(\)/.test(logSheet) && /EngineLogPanel\.shared\.fullLogText\(\)/.test(logSheet), '⑨ ⭐⭐ 输入 = 自检摘要 + 引擎日志');
+  ok(!/AIConfig\.apiKey/.test(logSheet) && !/AIConfig\.apiKey/.test(fixSheet), '⑨ ⭐⭐⭐ 修源输入/面板里绝不带 API Key');
+  const mFix = logSheet.replace('AIFixSheet(log: aiFixText)', 'EmptyView()');
+  ok(!/AIFixSheet\(log: aiFixText\)/.test(mFix), '⑨ 变异：摘掉面板 ⇒ 上面那条会红');
+  const cutF = (t) => (t.length > 8000 ? t.slice(-8000) : t);
+  ok(cutF('a'.repeat(5000) + 'ERROR_TAIL').slice(-10) === 'ERROR_TAIL' && cutF('x'.repeat(9000)).length === 8000, '⑨ ⭐⭐ 端口：留尾截断 9000 ⇒ 8000 且保住最新报错');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

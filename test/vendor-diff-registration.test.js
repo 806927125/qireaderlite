@@ -41,7 +41,9 @@ const MANIFEST = [
   { file: 'LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicPerfHooks.swift',
     must: ['onSample', 'emit'] },
   { file: 'LegadoEngine/Sources/ChaiyueReader/TextSelection.swift',
-    must: ['annotate', 'aiExplain', 'ReaderAIAction'] },
+    must: ['annotate', 'aiExplain', 'onSummarize', 'ReaderAIAction'] },
+  { file: 'LegadoEngine/Sources/ChaiyueReader/ReaderChrome.swift',
+    must: ['onSummarize', 'ReaderAIAction'] },
   // 下面这些是**原样搬运**（我们没改）⇒ 只要有 GPL 署名就行（许可合规）
   { file: 'LegadoEngine/Sources/ChaiyueReader/Shims/Support/DesignComponents.swift', mode: 'verbatim' },
   { file: 'LegadoEngine/Sources/ChaiyueReader/Shims/Support/SettingRows.swift', mode: 'verbatim' },

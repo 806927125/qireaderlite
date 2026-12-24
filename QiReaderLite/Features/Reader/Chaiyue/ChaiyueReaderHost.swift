@@ -407,6 +407,35 @@ final class ChaiyueReaderHost {
         }
     }
 
+    // MARK: - AI 本章小结（2026-12-24 用户：「等的时间把后续的功能也做了」）
+
+    /// 「更多 → AI 本章小结」点下来 ⇒ 取**当前章**正文交给 `AISummaryCenter` 弹面板
+    /// ⚠️ 取不到（漫画模式 / 目录没就绪 / 本章还在加载 / 没正文）⇒ 面板只提示一句（**不到 AI**），不弹空请求 ⭐⭐⭐
+    @MainActor
+    func requestChapterSummary() {
+        guard let session else {
+            AISummaryCenter.shared.notice("漫画没有本章小结")
+            return
+        }
+        let index = session.position.chapterIndex
+        guard session.chapters.indices.contains(index) else {
+            AISummaryCenter.shared.notice("目录还没就绪，稍后再试")
+            return
+        }
+        guard let text = session.text(of: index) else {
+            AISummaryCenter.shared.notice("本章还在加载，稍后再试")
+            return
+        }
+        let plain = text.plainContent.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !plain.isEmpty else {
+            AISummaryCenter.shared.notice("本章没有正文可总结")
+            return
+        }
+        let chapterTitle = session.chapters[index].title
+        engineLog("[AI 小结] 请求 · 《\(session.book.name)》· \(chapterTitle) · \(plain.count) 字")
+        AISummaryCenter.shared.request(book: session.book.name, chapter: chapterTitle, text: plain)
+    }
+
     // MARK: - 回写
 
     /// ⭐⭐⭐ **退出阅读：把进度回写回轻阅的书架** ⭐⭐⭐

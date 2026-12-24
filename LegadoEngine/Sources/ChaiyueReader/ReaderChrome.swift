@@ -4,7 +4,13 @@
 // ⚠️ **为什么需要**：阅读器界面用满 UIKit（`UIScreen` / `UIApplication` / `UIImpactFeedbackGenerator` …）
 //   ⇒ **iOS-only** ⇒ Linux 沙盒编不到 SwiftUI/UIKit ⇒ 若不隔离，**整个包的 Linux 编译门禁全废** ⭐⭐⭐
 //   ⇒ 用 `#if canImport(UIKit)` 包裹：**Apple 平台功能完全不变**，Linux 上跳过这段界面代码 ⭐⭐⭐
-//   ⇒ 与上游的 diff 仅此两行（去掉即可回到柴阅原样）⭐⭐⭐
+//   ⇒ 与上游的 diff（**2026-12-24 更新**：不止条件编译那两行 ⇒ 去掉下面这些才能回到柴阅原样）⭐⭐⭐
+//   ① `#if os(iOS)` 条件编译包裹整个文件（Linux 编译门禁能过）
+//   ② 阅读菜单「更多」新增：繁简转换 / 批注 / 正文净化 / 音量键翻页（2026-12-16）
+//   ③ 底部工具栏第 5 个 tool「自动翻页」（index: 4，2026-12-16）
+//   ④ 朗读条 / 自动翻页条把「在场」透给宿主（readerSpeechVisible / readerAutoTurnVisible）
+//   ⑤ **AI 本章小结**（2026-12-24）：更多菜单 `ReaderAIAction.onSummarize` 钩子（宿主弹 AISummarySheet）
+//      没注册 ⇒ island 给引导；宿主侧在 ChaiyueReaderScreen.prepare 里接
 import ChaiyueReaderKit
 import ChaiyueModels
 import ChaiyueReaderServices
@@ -196,6 +202,17 @@ struct ReaderChrome: View {
             Button { splitting = true } label: { Label("重新分章", icon: "list.number") }
         }
         Button { model.retry(model.pointer.chapter) } label: { Label("刷新本章", icon: "arrow.clockwise") }
+        // ⭐⭐⭐ 【改造·新增】AI 本章小结（2026-12-24 用户：「等的时间把后续的功能也做了」）：vendor 钩子 ⇒ 宿主弹 AISummarySheet ⭐⭐⭐
+        //   ⚠️ 没接钩子（漫画模式 / 宿主没注册）⇒ 给引导，不静默
+        Button {
+            if let hook = ReaderAIAction.onSummarize {
+                hook()
+            } else {
+                app.island.show("sparkles", "AI 还没接：到 设置 → AI 里配置")
+            }
+        } label: {
+            Label("AI 本章小结", icon: "sparkles")
+        }
         // ⭐⭐⭐ 【改造·新增】繁简转换（2026-12-16 用户拍板）：不转换 → 繁转简 → 简转繁 循环 ⭐⭐⭐
         //   走 session.updateConversion ⇒ 从缓存重新处理（不重新下载），当前章立刻变字 ⭐⭐⭐
         Button {

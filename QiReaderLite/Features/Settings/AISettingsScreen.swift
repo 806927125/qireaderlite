@@ -151,7 +151,7 @@ struct AISettingsScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 4)
 
-            Text("说明：Key 只存在本机 Keychain，不进 UserDefaults、不进日志；划词解释只把你选中的那段话（最多 1200 字）发给\n\(AIConfig.baseURL) 的服务商。")
+            Text("说明：Key 只存在本机 Keychain，不进 UserDefaults、不进日志；划词解释（最多 1200 字）/ 本章小结（最多 6000 字）/ AI 修源（最多 8000 字）各自只把对应文本发给\n\(AIConfig.baseURL) 的服务商。")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.sub)
                 .frame(maxWidth: .infinity, alignment: .leading)

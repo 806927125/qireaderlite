@@ -250,4 +250,39 @@ enum AIClient {
             ["role": "user", "content": head + t],
         ]
     }
+
+    /// ⭐⭐⭐⭐⭐ **本章小结**（2026-12-24 用户：「等的时间把后续的功能也做了」）⭐⭐⭐⭐⭐
+    ///   把当前章正文（截断 ≤6000 字）发给 AI ⇒ 一段 ≤200 字的回顾
+    static let maxSummaryChars = 6000
+
+    static func summaryMessages(text: String, book: String = "", chapter: String = "") -> [[String: String]] {
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.count > maxSummaryChars { t = String(t.prefix(maxSummaryChars)) }
+        let system = "你是中文小说阅读助手。用户在追更时想快速回顾刚刚读完的这一章，请用简体中文写一段「本章小结」：先用一句话概括本章主线，再用不超过 3 个短句点出关键人物、转折或伏笔；总长不超过 200 字；不要复述整段原文，不要加标题和 Markdown 标记，不要编造原文没有的情节。"
+        let head: String
+        if book.isEmpty && chapter.isEmpty {
+            head = ""
+        } else {
+            head = "（书名：\(book)；章节：\(chapter)）\n"
+        }
+        return [
+            ["role": "system", "content": system],
+            ["role": "user", "content": head + t],
+        ]
+    }
+
+    /// ⭐⭐⭐⭐⭐ **AI 修源**（2026-12-24 用户：「等的时间把后续的功能也做了」）⭐⭐⭐⭐⭐
+    ///   输入 = 引擎自检日志（**留尾巴**截断 ≤8000 字 ⇒ 最新的报错一定在内）
+    ///   输出 = 出错环节 + 原因 + 可直接动手的规则改法
+    static let maxFixChars = 8000
+
+    static func fixMessages(log: String) -> [[String: String]] {
+        var t = log.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.count > maxFixChars { t = "…（前文已截断）\n" + String(t.suffix(maxFixChars)) }
+        let system = "你是 Legado / 轻阅书源的排障助手。用户给了你引擎自检日志（可能含搜索、发现、详情、目录、正文的报错），请用简体中文回答三件事：① 出错环节（搜索/发现/详情/目录/正文）；② 最可能的原因；③ 具体的修法（要指明改哪条规则字段，例如 ruleSearch.ruleUrl、ruleToc.chapterList、ruleContent.content，或请求头 / cookie / 登录态问题）。总长不超过 300 字；只给日志里能看出来的判断，不要编造日志里没有的内容。"
+        return [
+            ["role": "system", "content": system],
+            ["role": "user", "content": t],
+        ]
+    }
 }
