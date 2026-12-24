@@ -36,9 +36,11 @@ const manifest = read('test/vendor-diff-registration.test.js');
 
 console.log('\n── ① 默认 DeepSeek + 预设（都 OpenAI 兼容）──');
 {
-  ok(/static let defaultBaseURL = "https:\/\/api\.deepseek\.com\/v1"/.test(core), '① ⭐⭐⭐ 默认 baseURL = DeepSeek');
-  ok(/static let defaultModel = "deepseek-chat"/.test(core), '① ⭐⭐⭐ 默认模型 = deepseek-chat');
-  ok(/name: "DeepSeek（默认）", base: defaultBaseURL, model: defaultModel/.test(core), '① ⭐ 预设第一项就是 DeepSeek');
+  ok(/static let defaultBaseURL = "https:\/\/api\.deepseek\.com"/.test(core), '① ⭐⭐⭐ 默认 baseURL = https://api.deepseek.com（官方文档口径）');
+  // ⭐ 2026-12-24 修正：用户要的「你这个 DeepSeek」= MCode 里的 DeepSeek-Flash（官方模型名 deepseek-flash）
+  ok(/static let defaultModel = "deepseek-flash"/.test(core), '① ⭐⭐⭐ 默认模型 = deepseek-flash（DeepSeek V4.1 Flash，就是 MCode 里那个 DeepSeek-Flash）');
+  ok(/name: "DeepSeek Flash（默认）", base: defaultBaseURL, model: defaultModel/.test(core), '① ⭐ 预设第一项就是 DeepSeek Flash');
+  ok(/name: "DeepSeek V4 Pro", base: defaultBaseURL, model: "deepseek-v4-pro"/.test(core), '① ⭐ 同时给 DeepSeek V4 Pro 预设（想要更稳可切）');
   ok(/compatible-mode\/v1/.test(core) && /open\.bigmodel\.cn/.test(core), '① ⭐ 还有通义/智谱预设（同一套 /chat/completions）');
   ok(/static var baseURL: String \{[\s\S]*?nonEmpty\(UserDefaults\.standard\.string\(forKey: baseURLKey\)\) \?\? defaultBaseURL/.test(core),
      '① ⭐⭐⭐ 没填 baseURL ⇒ 回落 DeepSeek 默认（不会空地址请求）');

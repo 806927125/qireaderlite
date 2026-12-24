@@ -7,7 +7,10 @@ import FoundationNetworking
 // ⭐⭐⭐⭐⭐ **AI 接入 · DeepSeek**（2026-12-24 用户：「那就接入你的 DeepSeek 吧」）⭐⭐⭐⭐⭐
 //
 //  方案：**BYOK（用户自己填 API Key）+ OpenAI 兼容协议**
-//    · 默认 = DeepSeek：`https://api.deepseek.com/v1` / `deepseek-chat`
+//    · 默认 = DeepSeek：`https://api.deepseek.com` / `deepseek-flash`
+//      ⚠️ 2026-12-24：**就是 MCode（MiniMax Code）里「DeepSeek-Flash」那个模型**（用户：「我要接入的是你这个 DeepSeek」）
+//      ⇒ DeepSeek 官方文档当前模型名：`deepseek-flash`（= DeepSeek-V4.1-Flash-1214）与 `deepseek-v4-pro`
+//        （旧一代 `deepseek-chat` / `deepseek-reasoner` 已不在价目表里，写错「测试连接」会回 404/模型不存在的人话）⭐⭐⭐
 //    · 同一份代码通吃 通义千问 / 智谱 / OpenRouter / 自建网关（都是 `/chat/completions`）
 //    · **Key 存 Keychain**（复用 `LoginKeychain` 的 service，account=`ai.apiKey`）
 //      ⇒ 不进 UserDefaults、不进日志（任何日志只打脱敏后的形态）⭐⭐⭐
@@ -30,13 +33,16 @@ enum AIConfig {
     static let keychainAccount = "ai.apiKey"
 
     /// DeepSeek 默认（OpenAI 兼容）
-    static let defaultBaseURL = "https://api.deepseek.com/v1"
-    static let defaultModel = "deepseek-chat"
+    /// ⚠️ 模型名照 DeepSeek 官方文档（2026-12）：`deepseek-flash` = DeepSeek-V4.1-Flash-1214
+    ///   （即 MCode 模型选择器里那个「DeepSeek-Flash」）
+    static let defaultBaseURL = "https://api.deepseek.com"
+    static let defaultModel = "deepseek-flash"
 
     /// 服务商预设（下拉选一个 ⇒ 写入 baseURL / model；key 还是要自己填）
     /// ⚠️ 模型名随服务商更新，填错也不崩 —— 「测试连接」会回人话（404 / model not found）⭐⭐
     static let presets: [(name: String, base: String, model: String)] = [
-        (name: "DeepSeek（默认）", base: defaultBaseURL, model: defaultModel),
+        (name: "DeepSeek Flash（默认）", base: defaultBaseURL, model: defaultModel),
+        (name: "DeepSeek V4 Pro", base: defaultBaseURL, model: "deepseek-v4-pro"),
         (name: "通义千问", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus"),
         (name: "智谱 GLM", base: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4-flash"),
         (name: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "deepseek/deepseek-chat"),
