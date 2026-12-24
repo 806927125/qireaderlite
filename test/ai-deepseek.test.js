@@ -347,7 +347,7 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(!/suffix\(2500\)/.test(testView) && !/clip\(text, 900\)/.test(testView) && /logs\.isEmpty/.test(fixInputBody), '⑨ ⭐⭐ 不截断 + 没测过时说明「还没有本源日志」');
   ok(/@EnvironmentObject private var store: SourceStore/.test(testView) && /private var current: BookSource/.test(testView), '⑨ ⭐⭐ 测书源页认 store 的实时书源（写回后页面跟着变）');
   ok(/@State private var aiFix = false/.test(testView) && /aiFix = true/.test(testView) && /Label\("AI 修源", systemImage: "wand\.and\.stars"\)/.test(testView), '⑨ ⭐⭐⭐ 测书源工具栏有「AI 修源」按钮（打开面板现拍本源的完整诊断）');
-  ok(/\.sheet\(isPresented: \$aiFix\)/.test(testView) && /AIFixSheet\(source: current, report: report, logs: testLogs, onApplied: \{ report = nil \}\)/.test(testView) && /\.environmentObject\(store\)/.test(testView), '⑨ ⭐⭐⭐ 弹 AIFixSheet：带本源 + 本次报告 + 本源日志 + 写回后清旧报告 + 注入 store');
+  ok(/\.sheet\(isPresented: \$aiFix\)/.test(testView) && /AIFixSheet\(source: current, report: report, logs: testLogs, onApplied: \{/.test(testView) && /onApplied: \{[\s\S]{0,200}?report = nil/.test(testView) && /\.environmentObject\(store\)/.test(testView), '⑨ ⭐⭐⭐ 弹 AIFixSheet：带本源 + 本次报告 + 本源日志 + 写回后清旧报告 + 注入 store');
   ok(/SourceTestRunner\.run\(current\)/.test(testView) && /Self\.ruleJSON\(current, key\)/.test(testView), '⑨ ⭐⭐ 测试与规则展示都用写回后的那份');
   ok(!/AI 修源/.test(logSheet) && !/AIFixSheet/.test(logSheet), '⑨ ⭐⭐⭐ 全局「引擎自检」页不再挂修源（挪回对应书源）');
   ok(!/AIConfig\.apiKey/.test(testView) && !/AIConfig\.apiKey/.test(fixSheet), '⑨ ⭐⭐⭐ 修源输入/面板里绝不带 API Key');
