@@ -72,13 +72,15 @@ console.log('\n── ① 工具箱 + 两条铁律 ──');
      '① 变异：摘掉 spring 的 reduceMotion ⇒ 会被上面那条抓住');
 }
 
-console.log('\n── ② 列表卡片入场（淡入 + 上浮 + 轻微放大 + 错峰）──');
+console.log('\n── ② 列表卡片入场（淡入 + 原地 pop + 轻微放大 + 错峰）──');
 {
+  // ⭐ 2026-12-24 用户：「卡片先出现再往上弹一下…应该直接弹出来，不应该在中间卡一下」
+  //   ⇒ 去掉上浮（offset）—— 只留「淡入 + 原地 pop（scale）」
   ok(/private struct CardAppear: ViewModifier/.test(motion)
      && /\.opacity\(shown \? 1 : 0\)/.test(motion)
-     && /\.offset\(y: shown \? 0 : rise\)/.test(motion)
-     && /\.scaleEffect\(shown \? 1 : startScale\)/.test(motion),
-     '② ⭐⭐⭐ 入场是「淡入 + 上浮 + 放大」三件套');
+     && /\.scaleEffect\(shown \? 1 : startScale\)/.test(motion)
+     && !/\.offset\(y: shown \? 0 : rise\)/.test(motion),
+     '② ⭐⭐⭐ 入场是「淡入 + 放大」（2026-12-24 起不再上浮）');
   ok(/guard !shown else \{ return \}/.test(motion),
      '② ⭐⭐ 只播一次（滚回去不反复重播）');
   // ⭐⭐⭐ 2026-12-15 用户：「别把我动画去了啊」⇒ 每一张卡片都要有入场动画
@@ -118,10 +120,10 @@ console.log('\n── ② 列表卡片入场（淡入 + 上浮 + 轻微放大 + 
                        .join('let anim = Motion.enter(index)');
   ok(!/fresh \? Motion\.enter\(index\) : Motion\.spring\(\)/.test(mFresh),
      '② 变异：滚进来的卡也吃错峰延迟 ⇒ 上面那条会红（又是「顿一下才出来」）');
-  ok(/private func play\(\) \{[\s\S]*?DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.02\) \{[\s\S]*?guard !shown else \{ return \}[\s\S]*?withAnimation\(anim\) \{ shown = true \}/.test(motion),
+  ok(/private func play\(\) \{[\s\S]*?DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.02\) \{[\s\S]*?guard !shown else \{ return \}[\s\S]*?withAnimation\(playAnim\) \{ shown = true \}/.test(motion),
      '② ⭐⭐⭐ CardAppear 隔一帧再动（滚动布局同一事务里 withAnimation 会被吞，同 BlockAppear/tabBump）');
-  const mFrame = motion.split('withAnimation(anim) { shown = true }').join('shown = true');
-  ok(!/withAnimation\(anim\) \{ shown = true \}/.test(mFrame),
+  const mFrame = motion.split('withAnimation(playAnim) { shown = true }').join('shown = true');
+  ok(!/withAnimation\(playAnim\) \{ shown = true \}/.test(mFrame),
      '② 变异：摘掉 withAnimation（裸赋值）⇒ 上面那条会红（卡片瞬现，没动画）');
   ok(/let immediate: Bool/.test(motion)
      && /immediate: Bool = false/.test(motion)

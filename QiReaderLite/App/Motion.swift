@@ -66,6 +66,9 @@ enum Motion {
 ///     滚进来的老行 ⇒ 无延迟立即播（再等错峰就又是「顿一下才出来」）
 ///   · immediate = true：调用点**不在滚动容器里**（骨架卡那处 VStack）
 ///     ⇒ onScrollVisibilityChange 永不触发 ⇒ 必须走 onAppear ⭐⭐⭐
+/// ⚠️⚠️ **2026-12-24 用户：「发现页弹出动画…卡片先出现再往上弹一下，这样不对，应该直接弹出来，
+///   不应该在中间卡一下」** ⇒ 入场改成【原地 pop】：**去掉上浮 offset**（淡入/缩放照旧）+ transformOnly 档
+///   不吃错峰延迟（那一档没有淡入遮着 ⇒ 等延迟 = 先在下面出现、卡一下、再弹）⭐⭐⭐
 private struct CardAppear: ViewModifier {
     let index: Int
     let rise: CGFloat
@@ -79,14 +82,18 @@ private struct CardAppear: ViewModifier {
 
     func body(content: Content) -> some View {
         if transformOnly {
-            // transformOnly：不挂 opacity ⇒ 淡入没了，但上浮 + 放大照播（每张卡都有入场）
+            // transformOnly：不挂 opacity ⇒ 淡入没了
+            // ⚠️⚠️⚠️ **2026-12-24 用户：「卡片先出现再往上弹一下，这样不对，应该直接弹出来，
+            //   不应该在中间卡一下」** ⭐⭐⭐
+            //   ⇒ 这一档**没有淡入遮住起始帧** ⇒ 卡片在做动画之前就已经是可见的
+            //     ⇒ **绝不能再上浮**（offset 26pt 的位移 = 先在下面出现、再往上弹）
+            //   ⇒ 只留**原地 pop**：scaleEffect startScale → 1（play() 里这一档也不吃错峰延迟）
             triggers(content
-                .offset(y: shown ? 0 : rise)
                 .scaleEffect(shown ? 1 : startScale))
         } else {
+            // full 档：淡入 + 原地 pop（同样不再上浮 —— 用户 2026-12-24「往上弹一下这样不对」）
             triggers(content
                 .opacity(shown ? 1 : 0)
-                .offset(y: shown ? 0 : rise)
                 .scaleEffect(shown ? 1 : startScale))
         }
     }
@@ -114,13 +121,17 @@ private struct CardAppear: ViewModifier {
         let decision = MotionEngine.play(kind: .cardEnter, animation: anim)
         // 2B：每次 play 实时判定；独立开关关掉 ⇒ 永远走 full 旧路径
         transformOnly = decision.tier == .transformOnly && MotionEngine.flags.cardTransformOnly
+        // ⭐⭐⭐ **2026-12-24：transformOnly 档不吃错峰延迟** ⭐⭐⭐
+        //   那一档没有淡入遮罩 ⇒ 卡片在被 delay 的这段时间里「已经出现」（略小/偏下）
+        //   ⇒ 看起来就是「先出现 → 卡一下 → 再弹」⇒ 这一档无延迟一步 pop
+        let playAnim = transformOnly ? Motion.spring() : anim
         // ⚠️ 必须隔一帧再动：滚动布局同一事务里 withAnimation 会被吞（同 BlockAppear/tabBump）⭐⭐⭐
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
             guard !shown else { return }
             if decision.tier == .instant {
                 shown = true
             } else {
-                withAnimation(anim) { shown = true }
+                withAnimation(playAnim) { shown = true }
             }
         }
     }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ⭐⭐⭐ 变异测试：MotionEngine 动画引擎门禁（2026-12-20 动画引擎 1B/2A/2B/2C/950 修复）⭐⭐⭐
-#   十七个变异 = 十七种「把引擎改回去/改坏」：
+#   十八个变异 = 十八种「把引擎改回去/改坏」：
 #     A 删 CardAppear 的引擎调用 / B 删隔一帧 / C 改 cardAppear 签名
 #     D 往 ExploreView 塞 withAnimation / E 阈值改 0（恒定降档）
 #     F 给引擎加 .blur / G 删一条 Trace 打点 / H 把 cardEnter 塞进 CA 登记表
@@ -9,6 +9,7 @@
 #     M transformOnly 分支挂回 opacity（2B）/ N 短路单 kind 回退通道（2C 行为件）
 #     O instant 不置 nil 曲线（2C 行为件）/ P 宿主解析拆掉 hasContent（950 根因）
 #     Q 把 tabBump 塞回 caEnabled（950 真机回退被撤销）
+#     R transformOnly 分支把上浮加回去（2026-12-24 用户：「先出现再往上弹」）
 #   每个变异后门禁**必须红**；复原后必须绿。
 # ⚠️ 会真的改源码 ⇒ 跑之前必须 commit（run-all-gates 有脏树守卫）
 set -uo pipefail
@@ -175,16 +176,31 @@ cat > $TMP/m.py <<'PY'
 p='QiReaderLite/App/Motion.swift'
 s=open(p,encoding='utf-8').read()
 old='''            triggers(content
-                .offset(y: shown ? 0 : rise)'''
+                .scaleEffect(shown ? 1 : startScale))'''
 assert old in s, 'anchor m'
 new='''            triggers(content
                 .opacity(shown ? 1 : 0)
-                .offset(y: shown ? 0 : rise)'''
+                .scaleEffect(shown ? 1 : startScale))'''
 open(p,'w',encoding='utf-8').write(s.replace(old,new,1))
 print('     (transformOnly 分支又挂回 opacity ⇒ 离屏合成组回来了 ⇒ 必须红)')
 PY
 echo '▶ 变异 M：transformOnly 分支挂回 opacity'
 run_mutation '变异 M' '2B 去 opacity' $TMP/m.py
+
+cat > $TMP/r.py <<'PY'
+p='QiReaderLite/App/Motion.swift'
+s=open(p,encoding='utf-8').read()
+old='''            triggers(content
+                .scaleEffect(shown ? 1 : startScale))'''
+assert old in s, 'anchor r'
+new='''            triggers(content
+                .offset(y: shown ? 0 : rise)
+                .scaleEffect(shown ? 1 : startScale))'''
+open(p,'w',encoding='utf-8').write(s.replace(old,new,1))
+print('     (transformOnly 分支又把上浮 offset 加回去 ⇒ 又变成「先出现再往上弹」⇒ 必须红)')
+PY
+echo '▶ 变异 R：transformOnly 分支把上浮加回去（2026-12-24 用户反馈）'
+run_mutation '变异 R' '先出现再往上弹' $TMP/r.py
 
 cat > $TMP/n.py <<'PY'
 p='QiReaderLite/App/MotionEngine.swift'

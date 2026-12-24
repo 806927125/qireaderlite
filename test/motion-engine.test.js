@@ -229,16 +229,22 @@ console.log('\n── 2B cardEnter transform-only 变体（掉帧才降；full �
   const cardBlk2 = braceBlock(motionCode, 'private struct CardAppear');
   ok(cardBlk2.includes('transformOnly = decision.tier == .transformOnly && MotionEngine.flags.cardTransformOnly'),
      '2B 每次 play 实时判定 + 独立开关串联');
-  // transformOnly 分支：无 opacity、位移/缩放照播（I1：不是「不播」）
+  // transformOnly 分支：无 opacity、只留原地 pop（scale）——**不许再上浮**
   const toBranch = (cardBlk2.split('if transformOnly {')[1] || '').split('} else {')[0] || '';
   ok(toBranch.length > 0 && !/\.opacity\(/.test(toBranch),
      '2B transformOnly 分支不挂 opacity（少一层离屏合成组）');
-  ok(toBranch.includes('.offset(y: shown ? 0 : rise)') && toBranch.includes('.scaleEffect(shown ? 1 : startScale)'),
-     '2B/I1 transformOnly 分支位移/缩放照播（每张卡都有入场，不是砍动画）');
+  // ⭐ 2026-12-24 用户：「发现页…卡片先出现再往上弹一下，这样不对，应该直接弹出来，不应该在中间卡一下」
+  //   ⇒ transformOnly 档没有淡入遮住起始帧（卡片本就可见）⇒ 上浮 offset 会变成「先出现再往上弹」
+  //      ⇒ 去掉上浮，只留 scaleEffect 原地 pop
+  ok(!/\.offset\(/.test(toBranch) && toBranch.includes('.scaleEffect(shown ? 1 : startScale)'),
+     '2026-12-24 transformOnly 只留原地 pop（无 offset 上浮，不再「先出现再往上弹」）');
   const fullBranch = (cardBlk2.split('} else {')[1] || '');
-  ok(fullBranch.includes('.opacity(shown ? 1 : 0)') && fullBranch.includes('.offset(y: shown ? 0 : rise)')
-     && fullBranch.includes('.scaleEffect(shown ? 1 : startScale)'),
-     '2B full 分支三件套逐字不变');
+  ok(fullBranch.includes('.opacity(shown ? 1 : 0)') && fullBranch.includes('.scaleEffect(shown ? 1 : startScale)')
+     && !/\.offset\(/.test(fullBranch),
+     '2026-12-24 full 分支：淡入 + 原地 pop（不再上浮）');
+  ok(cardBlk2.includes('let playAnim = transformOnly ? Motion.spring() : anim')
+     && cardBlk2.includes('withAnimation(playAnim) { shown = true }'),
+     '2026-12-24 transformOnly 档不吃错峰延迟（无延迟一步 pop，不「卡一下」）');
   // 两条触发通道两个档位共用（不许 transformOnly 绕开真进屏触发）
   ok((cardBlk2.match(/triggers\(content/g) || []).length === 2,
      '2B 两个档位走同一 triggers（onScrollVisibilityChange/onAppear 不丢）');
