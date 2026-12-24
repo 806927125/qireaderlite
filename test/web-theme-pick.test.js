@@ -36,7 +36,9 @@ const manifest = read('test/vendor-diff-registration.test.js');
 console.log('\n── ① baseCSS：关原生选区 + 自家高亮/菜单样式 ──');
 {
   ok(/-webkit-user-select: none; user-select: none;/.test(runtime), '① ⭐⭐⭐ 关掉原生长按选区（否则弹 WebKit 系统菜单）');
-  ok(/::highlight\(reader-sel\)\s*\{[^}]*background-color/.test(runtime), '① ⭐⭐⭐ 自家划词高亮（CSS Highlight API）');
+  ok(/#pickhl\s*\{[^}]*position:\s*fixed/.test(runtime) && /#pickhl i\s*\{[^}]*background/.test(runtime), '① ⭐⭐⭐ 自家划词高亮层 #pickhl（fixed 的 overlay 矩形；不依赖 CSS Highlight API）');
+  ok(/pick\.range\.getClientRects\(\)/.test(runtime) && /pickHlEl\.appendChild\(d\)/.test(runtime), '① ⭐⭐⭐ 高亮矩形来自 range.getClientRects（多栏/换行都对）');
+  ok(!/::highlight\(reader-sel\)/.test(runtime), '① ⭐⭐ 不再用 ::highlight（WKWebView 实测不显影，改自绘层）');
   ok(/#pickmenu\s*\{[^}]*position:\s*fixed/.test(runtime), '① ⭐⭐ 页内划词菜单 #pickmenu（fixed 定位）');
   ok(/#pickmenu button\s*\{[^}]*padding/.test(runtime), '① ⭐ 菜单按钮样式（够大好点）');
   const mNoSel = runtime.split('-webkit-user-select: none; user-select: none;').join('');

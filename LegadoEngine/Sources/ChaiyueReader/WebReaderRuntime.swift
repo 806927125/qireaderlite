@@ -12,7 +12,8 @@
 //      （原则搬自参考项目 Yuedu-reader：偏移是真相、页码是派生）⭐⭐⭐
 //   ② **网页主题划词菜单**（2026-12-24 用户：「正文长按文字弹出的是系统的窗口」= 网页主题不适配）⭐⭐⭐
 //      · baseCSS 关掉原生 `-webkit-user-select`（否则长按弹 WebKit 系统菜单：拷贝/查询/翻译）
-//      · `R.selectWord` 改成**自己做选区**：Range + CSS Highlight（`::highlight(reader-sel)`）画高亮 +
+//      · `R.selectWord` 改成**自己做选区**：Range + 自绘高亮层（`#pickhl`：range.getClientRects() 的矩形） +
+//        （build975 用 ::highlight 真机 WKWebView 上不显影 ⇒ build977 改自绘 overlay，不依赖 CSS Highlight API）
 //        页内 `#pickmenu`（AI 解释 / 复制 / 划线 / ✕）⇒ `post('textAction', …)` 回原生复用 TextAction
 //      · 长按检测也在 JS（`lpTimer` 420ms）⇒ 不依赖原生卷页手势，**所有翻页模式**都能划词 ⭐⭐⭐
 import Foundation
@@ -82,7 +83,9 @@ enum WebReaderRuntime {
       line-height: var(--reader-line-height); color: var(--reader-ink); background-color: var(--reader-paper);
     }
     /* 【改造·新增】划词高亮 + 自己的菜单（网页主题原来长按弹的是 WebKit 系统菜单） */
-    ::highlight(reader-sel) { background-color: rgba(57, 132, 255, 0.30); }
+    /* 高亮用自绘 overlay 层（range.getClientRects 的矩形）——CSS Highlight API 在 WKWebView 上实测不显影（build975 真机） */
+    #pickhl { position: fixed; inset: 0; z-index: 29; pointer-events: none; display: none; }
+    #pickhl i { position: absolute; background: rgba(57, 132, 255, 0.30); border-radius: 4px; }
     #pickmenu {
       position: fixed; z-index: 30; display: none; align-items: center; gap: 2px; padding: 6px;
       border-radius: 14px; background: rgba(28, 28, 30, 0.94); box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
@@ -1014,19 +1017,33 @@ enum WebReaderRuntime {
       //         动作 post('textAction', {action, text, chapter, offset, length}) ⇒ 原生复用 TextAction（同原生模式一套）
       let pick = null;
       let pickMenuEl = null;
+      let pickHlEl = null;
       let pickTimer = 0;
-      function highlightFor() {
-        try {
-          if (!(window.CSS && CSS.highlights && window.Highlight)) return null;
-          let h = CSS.highlights.get('reader-sel');
-          if (!h) { h = new Highlight(); CSS.highlights.set('reader-sel', h); }
-          return h;
-        } catch (e) { return null; }
-      }
+      /// 高亮：自绘 overlay 矩形（range.getClientRects）——build975 用 ::highlight 在真机 WKWebView 上不显影
       function paintPick() {
-        const h = highlightFor();
-        if (!h) return;
-        try { h.clear(); if (pick && pick.range) h.add(pick.range); } catch (e) {}
+        if (!pickHlEl) {
+          pickHlEl = document.createElement('div');
+          pickHlEl.id = 'pickhl';
+          document.body.appendChild(pickHlEl);
+        }
+        while (pickHlEl.firstChild) pickHlEl.removeChild(pickHlEl.firstChild);
+        if (!pick || !pick.range) { pickHlEl.style.display = 'none'; return; }
+        let rects = [];
+        try { rects = Array.prototype.slice.call(pick.range.getClientRects()); } catch (e) {}
+        const vw = window.innerWidth || W, vh = window.innerHeight || H;
+        let shown = 0;
+        for (const rc of rects) {
+          if (!rc || rc.width < 1 || rc.height < 1) continue;
+          if (rc.right < 0 || rc.left > vw || rc.bottom < 0 || rc.top > vh) continue;
+          const d = document.createElement('i');
+          d.style.left = rc.left + 'px';
+          d.style.top = rc.top + 'px';
+          d.style.width = rc.width + 'px';
+          d.style.height = rc.height + 'px';
+          pickHlEl.appendChild(d);
+          shown += 1;
+        }
+        pickHlEl.style.display = shown ? 'block' : 'none';
       }
       function clearPick(silent) {
         clearTimeout(pickTimer);
@@ -1318,6 +1335,7 @@ enum WebReaderRuntime {
       /// 滑动途中只更新装饰层（每帧一次）；换章、上报位置、排队的重排都等停稳。截图滚动不排队
       function onScroll() {
         if (quiet) return;
+        if (hasSelection()) clearPick();   // 【改造·新增】overlay 不跟着滚 ⇒ 一滚就收
         scrolling = true;
         if (!motionFrame) motionFrame = requestAnimationFrame(follow);
         clearTimeout(scrollTimer);
