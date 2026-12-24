@@ -7,6 +7,8 @@
 //   ⇒ 与上游的 diff（**2026-12-13 更新**：不止那两行了 ⇒ 去掉下面这些才能回到柴阅原样）⭐⭐⭐
 //   ① **`engine.onMessage = nil`**（拆毁的网页不能再往模型里报位置）⭐⭐⭐
 //      ⇒ 垂死的网页重排时会报「章首 0」⇒ 把刚存好的进度打回开头 ⭐⭐⭐
+//   ② **网页主题划词动作回传**（2026-12-24 用户：「正文长按文字弹出的是系统的窗口」= 网页主题不适配）⭐⭐⭐
+//      ⇒ JS 自己的划词菜单（AI 解释 / 复制 / 划线）发 `textAction` ⇒ 复用原生 TextAction（与原生模式一套）⭐⭐⭐
 import CoreImage
 import CoreText
 import ChaiyueReaderKit
@@ -1504,6 +1506,25 @@ struct WebReaderView: UIViewControllerRepresentable {
                 }
                 guard let comment = text.extras[paragraph]?.comment else { return }
                 model.perform(.comment(comment), chapter: chapter)
+            case "textAction":
+                // ⭐⭐⭐ 【改造·新增】网页主题划词（2026-12-24）：JS 菜单（AI 解释 / 复制 / 划线）⇒
+                //   复用原生同一套 TextAction（ReaderStage 的 model.onTextAction）= 两条路行为一致 ⭐⭐⭐
+                let name = body["action"] as? String ?? ""
+                let text = (body["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else { return }
+                let action: TextAction?
+                switch name {
+                case "ai": action = .aiExplain
+                case "copy": action = .copy
+                case "annotate": action = .annotate
+                default: action = nil
+                }
+                guard let action else { return }
+                let chapter = Self.int(body["chapter"]) ?? model.pointer.chapter
+                let pick = TextPick(text: text, chapter: chapter,
+                                    offset: Self.int(body["offset"]) ?? 0,
+                                    length: max(1, Self.int(body["length"]) ?? text.count))
+                model.onTextAction?(action, pick)
             case "retry":
                 windowKey = ""
                 model.retry(model.pointer.chapter)

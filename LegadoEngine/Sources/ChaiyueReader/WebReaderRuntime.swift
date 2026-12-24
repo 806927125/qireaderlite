@@ -10,6 +10,11 @@
 //      · `pinSpot(offset)`：把**命令去处**的精确偏移钉成真相
 //        ⇒ 字体到达重排后 anchor 仍回到这里 ⭐⭐⭐
 //      （原则搬自参考项目 Yuedu-reader：偏移是真相、页码是派生）⭐⭐⭐
+//   ② **网页主题划词菜单**（2026-12-24 用户：「正文长按文字弹出的是系统的窗口」= 网页主题不适配）⭐⭐⭐
+//      · baseCSS 关掉原生 `-webkit-user-select`（否则长按弹 WebKit 系统菜单：拷贝/查询/翻译）
+//      · `R.selectWord` 改成**自己做选区**：Range + CSS Highlight（`::highlight(reader-sel)`）画高亮 +
+//        页内 `#pickmenu`（AI 解释 / 复制 / 划线 / ✕）⇒ `post('textAction', …)` 回原生复用 TextAction
+//      · 长按检测也在 JS（`lpTimer` 420ms）⇒ 不依赖原生卷页手势，**所有翻页模式**都能划词 ⭐⭐⭐
 import Foundation
 
 /// 网页模式的页面骨架与分页运行时。
@@ -69,11 +74,25 @@ enum WebReaderRuntime {
       margin: 0; padding: 0; height: 100%; overflow: hidden;
       -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
       -webkit-touch-callout: none;
+      /* 【改造·新增】网页主题划词（2026-12-24）：关掉原生长按选区 ⇒ 不弹系统菜单（自己的菜单在 #pickmenu） */
+      -webkit-user-select: none; user-select: none;
     }
     :where(body) {
       font-family: var(--reader-font); font-size: var(--reader-font-size);
       line-height: var(--reader-line-height); color: var(--reader-ink); background-color: var(--reader-paper);
     }
+    /* 【改造·新增】划词高亮 + 自己的菜单（网页主题原来长按弹的是 WebKit 系统菜单） */
+    ::highlight(reader-sel) { background-color: rgba(57, 132, 255, 0.30); }
+    #pickmenu {
+      position: fixed; z-index: 30; display: none; align-items: center; gap: 2px; padding: 6px;
+      border-radius: 14px; background: rgba(28, 28, 30, 0.94); box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
+      font: 600 14px -apple-system, system-ui, sans-serif; white-space: nowrap;
+    }
+    #pickmenu button {
+      appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: #fff;
+      padding: 8px 12px; border-radius: 10px; font: inherit; margin: 0;
+    }
+    #pickmenu button:active { background: rgba(255, 255, 255, .18); }
     :where(.page) {
       position: fixed; inset: 0; overflow: hidden; box-sizing: border-box;
       padding: 30px 26px 25px; background-color: var(--reader-paper); color: inherit;
@@ -514,6 +533,7 @@ enum WebReaderRuntime {
         clearTimeout(relayoutTimer);
         relayoutTimer = setTimeout(() => {
           if (busy() || quiet) { dirty = true; return; }
+          clearPick(true);          // 【改造·新增】重排后 Range 会失效 ⇒ 收掉划词
           rebuild(anchor());
         }, 60);
       }
@@ -962,6 +982,14 @@ enum WebReaderRuntime {
       }
       /// 点在系统卷页上时，先问网页这下是翻页、菜单，还是贴纸
       R.hit = function (x, y) {
+        // 【改造·新增】划词在场：点菜单 = 交给 JS；点别处 = 取消选择（不翻页）
+        if (hasSelection()) {
+          const pm = document.getElementById('pickmenu');
+          const el = document.elementFromPoint(x, y);
+          if (pm && el && pm.contains(el)) return 'used';
+          clearPick();
+          return 'used';
+        }
         const target = document.elementFromPoint(x, y);
         const closest = sel => target && target.closest && target.closest(sel);
         if (closest('#scrub-hit, [data-scrub]')) return 'scrub';
@@ -980,30 +1008,135 @@ enum WebReaderRuntime {
         if (cfg.menu) return 'menu';
         return zoneAct(x);
       };
-      /// 长按选词：交给系统的词粒度，选中后网页自己弹出选区
+      // ⭐⭐⭐ 【改造·新增】网页主题划词（2026-12-24 用户：「正文长按文字弹出的是系统的窗口」= 网页主题不适配）
+      //   以前：`selectWord` 用系统 selection ⇒ 长按出的是 WebKit 系统菜单（拷贝/查询/翻译）⇒ 没有 划线 / AI 解释
+      //   现在：原生 user-select 关掉（baseCSS）⇒ 自己算 Range + CSS Highlight 画高亮 + 页内 #pickmenu
+      //         动作 post('textAction', {action, text, chapter, offset, length}) ⇒ 原生复用 TextAction（同原生模式一套）
+      let pick = null;
+      let pickMenuEl = null;
+      let pickTimer = 0;
+      function highlightFor() {
+        try {
+          if (!(window.CSS && CSS.highlights && window.Highlight)) return null;
+          let h = CSS.highlights.get('reader-sel');
+          if (!h) { h = new Highlight(); CSS.highlights.set('reader-sel', h); }
+          return h;
+        } catch (e) { return null; }
+      }
+      function paintPick() {
+        const h = highlightFor();
+        if (!h) return;
+        try { h.clear(); if (pick && pick.range) h.add(pick.range); } catch (e) {}
+      }
+      function clearPick(silent) {
+        clearTimeout(pickTimer);
+        hidePickMenu();
+        if (!pick) return;
+        pick = null;
+        paintPick();
+        if (!silent) post('selection', { active: false });
+      }
+      function hidePickMenu() { if (pickMenuEl) pickMenuEl.style.display = 'none'; }
+      function showPickMenu(range) {
+        if (!pickMenuEl) {
+          pickMenuEl = document.createElement('div');
+          pickMenuEl.id = 'pickmenu';
+          const add = (name, label) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = label;
+            b.dataset.a = name;
+            const fire = ev => { if (ev) { ev.preventDefault(); ev.stopPropagation(); } pickAction(name); };
+            b.addEventListener('pointerdown', fire);
+            b.addEventListener('click', fire);
+            pickMenuEl.appendChild(b);
+          };
+          add('ai', 'AI 解释');
+          add('copy', '复制');
+          add('annotate', '划线');
+          add('close', '✕');
+          document.body.appendChild(pickMenuEl);
+        }
+        let r;
+        try { r = range.getBoundingClientRect(); } catch (e) { return; }
+        pickMenuEl.style.display = 'flex';
+        const m = pickMenuEl.getBoundingClientRect();
+        const x = Math.max(8, Math.min(Math.max(8, W - m.width - 8), r.left + r.width / 2 - m.width / 2));
+        let y = r.top - m.height - 10;
+        if (y < 8) y = Math.min(H - m.height - 8, r.bottom + 10);
+        pickMenuEl.style.left = Math.round(x) + 'px';
+        pickMenuEl.style.top = Math.round(y) + 'px';
+      }
+      function pickAction(name) {
+        if (!pick) return;
+        if (name === 'close') { clearPick(); return; }
+        const body = { action: name, text: pick.text, chapter: pick.chapter, offset: pick.offset, length: pick.length };
+        clearPick(true);
+        post('selection', { active: false });
+        post('textAction', body);
+      }
+      /// 词边界：Intl.Segmenter 优先（中文分词）；不行退「连续同类字符」（中文会是一句）
+      function pickWordBounds(node, offset) {
+        const s = node.data || '';
+        if (!s) return null;
+        let a = Math.max(0, Math.min(offset, s.length));
+        if (a === s.length && a > 0) a -= 1;
+        try {
+          if (window.Intl && Intl.Segmenter) {
+            const seg = new Intl.Segmenter('zh', { granularity: 'word' });
+            for (const part of seg.segment(s)) {
+              const st = part.index, en = part.index + part.segment.length;
+              if (a >= st && a < en) {
+                if (!part.isWordLike) break;
+                return [st, en];
+              }
+            }
+          }
+        } catch (e) {}
+        const isW = c => /[\u4e00-\u9fff\u3400-\u4dbf]/.test(c) || /[A-Za-z0-9_]/.test(c);
+        if (!isW(s[a])) { if (a > 0 && isW(s[a - 1])) a -= 1; else return null; }
+        let b = a + 1;
+        while (a > 0 && isW(s[a - 1])) a -= 1;
+        while (b < s.length && isW(s[b])) b += 1;
+        if (b <= a) return null;
+        return [a, b];
+      }
+      /// 长按选词（我们自己做；Swift 卷页模式调它，JS 的 lpTimer 也调它）
       R.selectWord = function (x, y) {
         const hit = document.elementFromPoint(x, y);
-        if (!hit || (hit.closest && hit.closest('#scrub-hit, [data-scrub], [data-tap], button, a'))) return;
+        if (!hit || (hit.closest && hit.closest('#scrub-hit, [data-scrub], [data-tap], button, a, #pickmenu'))) return;
         let range = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
         if (!range && document.caretPositionFromPoint) {
           const pos = document.caretPositionFromPoint(x, y);
           if (pos) { range = document.createRange(); range.setStart(pos.offsetNode, pos.offset); range.collapse(true); }
         }
         if (!range) return;
-        const sel = getSelection();
-        sel.removeAllRanges();
-        sel.collapse(range.startContainer, range.startOffset);
+        const node = range.startContainer;
+        if (!node || node.nodeType !== 3) return;
+        const wb = pickWordBounds(node, range.startOffset);
+        if (!wb) return;
+        const r = document.createRange();
+        try { r.setStart(node, wb[0]); r.setEnd(node, wb[1]); } catch (e) { return; }
+        const text = String(r.toString());
+        if (!text) return;
+        const holder = (node.parentElement || node.parentNode);
+        const el = holder && holder.closest ? holder.closest('[data-o]') : null;
+        if (!el || !cur) return;
+        let off = 0;
         try {
-          sel.modify('move', 'backward', 'word');
-          sel.modify('extend', 'forward', 'word');
-        } catch (e) {}
-        if (sel.isCollapsed) return;
+          const pre = document.createRange();
+          pre.setStart(el, 0);
+          pre.setEnd(node, wb[0]);
+          off = pre.toString().length;
+        } catch (e) { off = 0; }
+        pick = { range: r, text: text, chapter: cur.index,
+                 offset: (+el.dataset.o || 0) + off, length: Math.max(1, text.length) };
+        paintPick();
+        showPickMenu(r);
+        post('selection', { active: true });
       };
 
-      function hasSelection() {
-        const s = window.getSelection();
-        return s && !s.isCollapsed && s.toString().length > 0;
-      }
+      function hasSelection() { return !!(pick && pick.text); }
 
       /// 【改造】点按分发与原生一致：左/中/右按设置选动作（zoneAct）；滚动模式仍点按出菜单
       function tap(cx) {
@@ -1015,6 +1148,8 @@ enum WebReaderRuntime {
       }
 
       let touch = null;
+      /// 【改造·新增】网页主题长按定时器（2026-12-24）：按满 420ms 不动 ⇒ 自己划词（不靠原生手势）
+      let lpTimer = 0;
       /// 仿真拖动：{ forward, from, to, progress, edge }
       let curl = null;
       /// 卷页手势进行中把正文钉在起始页，避免手指把横向滚动容器带走；截下一页前会放开
@@ -1028,6 +1163,10 @@ enum WebReaderRuntime {
         touch = { x: t.clientX, y: t.clientY, dx: 0, dy: 0, t: Date.now(), left: viewport.scrollLeft, top: viewport.scrollTop,
                   moved: false, selecting: hasSelection(), scrubbing: scrubbing, wave: false, waveForward: true,
                   cover: false, coverForward: true, stagger: false, staggerForward: true };
+        // 【改造·新增】长按 420ms 不动 ⇒ 自己划词（菜单在页内；不靠原生卷页手势）
+        clearTimeout(lpTimer);
+        const own = touch;
+        if (own) lpTimer = setTimeout(() => { if (touch === own && !own.moved) R.selectWord(t.clientX, t.clientY); }, 420);
       }
       /// 水波波前（按页宽归一）：起点在屏边，按手指的位移推
       function waveFront(dx, forward) {
@@ -1040,7 +1179,11 @@ enum WebReaderRuntime {
         const dx = t.clientX - touch.x;
         touch.dx = dx;
         touch.dy = t.clientY - touch.y;
-        if (Math.abs(dx) > 10 || Math.abs(touch.dy) > 10) touch.moved = true;
+        if (Math.abs(dx) > 10 || Math.abs(touch.dy) > 10) {
+          touch.moved = true;
+          clearTimeout(lpTimer);
+          if (hasSelection()) clearPick();   // 划词后一滑动就收掉（选区跟着滚会错位）
+        }
         // 水波跟手：横向拖动时波前跟着手指走；截图和放水波都交给原生
         if (cfg.turn === 'wave' && !cfg.menu && !touch.scrubbing && !touch.selecting && paged()
             && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(touch.dy)) {
@@ -1098,6 +1241,7 @@ enum WebReaderRuntime {
       }
       function onEnd(e) {
         touching = e.touches.length > 0;
+        clearTimeout(lpTimer);
         const tt = touch;
         touch = null;
         if (curl) { endCurl(); return; }
@@ -1139,7 +1283,7 @@ enum WebReaderRuntime {
         if ((cfg.turn === 'wave' || cfg.turn === 'none') && !cfg.menu && tt.moved && !tt.scrubbing && !tt.selecting
             && Math.abs(tt.dx) > 36 && Math.abs(tt.dx) > Math.abs(tt.dy)) return turn(tt.dx < 0);
         if (tt.moved || scrolled || Date.now() - tt.t > 380) return;
-        if (tt.selecting || hasSelection()) { window.getSelection().removeAllRanges(); return; }
+        if (tt.selecting || hasSelection()) { clearPick(); return; }
         const target = e.target;
         if (target.closest && target.closest('[data-comment]')) {
           return post('action', { paragraph: +target.closest('[data-comment]').dataset.comment });

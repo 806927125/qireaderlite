@@ -580,6 +580,10 @@ declare -a GATES=(
   #   ⇒ Key 只存 Keychain（不进 UserDefaults/日志）、没开/没 key 不发请求、划词解释输入截断 1200 字
   #   ⇒ 设置页入口 + AI 设置页（开关/预设/Key/测试连接）+ 阅读器划词钩子（vendor 登记）
   "ai-deepseek:test/ai-deepseek.test.js"
+  # ⭐⭐⭐⭐⭐ **网页主题划词菜单**（2026-12-24 用户：「正文长按文字弹出的是系统的窗口」= 网页主题不适配）⭐⭐⭐⭐⭐
+  #   ⇒ baseCSS 关原生 user-select + 自己算 Range/CSS Highlight + 页内 #pickmenu（AI 解释/复制/划线）
+  #   ⇒ post('textAction') ⇒ Swift 复用原生 TextAction；长按在 JS（lpTimer 420ms）⇒ 各翻页模式都有效
+  "web-theme-pick:test/web-theme-pick.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
