@@ -307,14 +307,25 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(/struct AIFixSheet: View/.test(fixSheet) && !/只给建议/.test(fixSheet), '⑨ ⭐ 面板文案已改成自动写回（不再是「只给建议」）');
 
   // ── 测书源页：完整诊断 + 按钮 + 本源的 sheet ──
-  ok(/static func aiFixInput\(source: BookSource, report: SourceTestReport\?\) -> String/.test(testView), '⑨ ⭐⭐⭐ 修源输入按【这个书源】生成（aiFixInput(source:report:)）');
+  ok(/static func aiFixInput\(source: BookSource, report: SourceTestReport\?, scope: AIFixScope\?\) -> String/.test(testView), '⑨ ⭐⭐⭐ 修源输入按【这个书源】生成（aiFixInput(source:report:scope:)）');
+  // ⭐ 2026-12-25 用户：「把搜索，详情，目录，正文，发现，这些分开来」
+  ok(/enum AIFixScope: String, CaseIterable, Identifiable \{[\s\S]{0,400}?case search, explore, detail, toc, content/.test(fixCore), '⑨ ⭐⭐⭐ AIFixScope：搜索 / 发现 / 详情 / 目录 / 正文 五个环节');
+  ok(/case \.search: return "ruleSearch"[\s\S]{0,200}?case \.explore: return "ruleExplore"[\s\S]{0,200}?case \.detail: return "ruleBookInfo"[\s\S]{0,200}?case \.toc: return "ruleToc"[\s\S]{0,200}?case \.content: return "ruleContent"/.test(fixCore), '⑨ ⭐⭐⭐ 每个环节对应一条规则字段（ruleSearch/ruleExplore/ruleBookInfo/ruleToc/ruleContent）');
+  ok(/if let scope \{[\s\S]{0,200}?本次要修的环节/.test(testView) && /scopeJSON\(source: source, scope: scope\)/.test(testView) && /pick\[scope\.ruleKey\]/.test(testView), '⑨ ⭐⭐⭐ 分环节输入：只带这一环的规则 + header（搜索再带 searchUrl、发现带 exploreUrl）');
+  ok(/只修这一环/.test(testView) && /全部（整个书源都能修）/.test(testView), '⑨ ⭐⭐ 输入里写明「只修这一环」/「全部」');
+  ok(/@State private var scope: AIFixScope\?/.test(fixSheet) && /ForEach\(AIFixScope\.allCases\)/.test(fixSheet) && /scopeChip\(nil, "全部"\)/.test(fixSheet), '⑨ ⭐⭐⭐ 面板顶部 chips：全部 + 搜索/发现/详情/目录/正文');
+  ok(/static func failedScope\(_ report: SourceTestReport\?\) -> AIFixScope\?/.test(fixSheet) && /case \.discover: return \.explore/.test(fixSheet) && /_scope = State\(initialValue: AIFixSheet\.failedScope\(report\)\)/.test(fixSheet), '⑨ ⭐⭐⭐ 默认选中本次测试失败的那一环（没有 ⇒ 全部）');
+  ok(/inputText = SourceTestView\.aiFixInput\(source: source, report: report, scope: scope\)/.test(fixSheet) && /scope = s\s+Task \{ await run\(\) \}/.test(fixSheet), '⑨ ⭐⭐⭐ 切换环节就按新范围重新分析');
+  ok(/本次要修的环节/.test(core) && /只修那一环/.test(core), '⑨ ⭐⭐ 提示词：材料写了环节就只修那一环');
+  const mScope = fixSheet.replace('ForEach(AIFixScope.allCases)', '');
+  ok(!/ForEach\(AIFixScope\.allCases\)/.test(mScope), '⑨ 变异：摘掉环节 chips ⇒ 上面那条会红');
   ok(/lines\.append\("名称：\\\(source\.name\)"\)/.test(testView) && /lines\.append\("地址：\\\(source\.bookSourceUrl\)"\)/.test(testView), '⑨ ⭐⭐⭐ 输入开头写着源名 + 地址（AI 知道在修哪个源）');
   ok(/SourceRawArchive\.raw\(for: source\.bookSourceUrl\)/.test(testView) && /书源完整 JSON/.test(testView), '⑨ ⭐⭐⭐ 输入带完整书源 JSON（原始存档优先）');
   ok(/report\.reportText\(\)/.test(testView) && /这个源还没跑过测试/.test(testView), '⑨ ⭐⭐ 输入带本源测试结果（没测过也说明）');
   ok(/EngineLogPanel\.shared\.fullLogText\(\)/.test(testView) && !/suffix\(2500\)/.test(testView) && !/clip\(text, 900\)/.test(testView), '⑨ ⭐⭐⭐ 日志/规则不截断：全部诊断都发（用户：「全部内容丢给 ai」）');
   ok(/@EnvironmentObject private var store: SourceStore/.test(testView) && /private var current: BookSource/.test(testView), '⑨ ⭐⭐ 测书源页认 store 的实时书源（写回后页面跟着变）');
-  ok(/@State private var aiFix = false/.test(testView) && /aiFixText = Self\.aiFixInput\(source: current, report: report\)/.test(testView) && /Label\("AI 修源", systemImage: "wand\.and\.stars"\)/.test(testView), '⑨ ⭐⭐⭐ 测书源工具栏有「AI 修源」按钮（点击时拍本源完整诊断）');
-  ok(/\.sheet\(isPresented: \$aiFix\)/.test(testView) && /AIFixSheet\(input: aiFixText, source: current, onApplied: \{ report = nil \}\)/.test(testView) && /\.environmentObject\(store\)/.test(testView), '⑨ ⭐⭐⭐ 弹 AIFixSheet：带本源 + 写回后清旧报告 + 注入 store');
+  ok(/@State private var aiFix = false/.test(testView) && /aiFix = true/.test(testView) && /Label\("AI 修源", systemImage: "wand\.and\.stars"\)/.test(testView), '⑨ ⭐⭐⭐ 测书源工具栏有「AI 修源」按钮（打开面板现拍本源的完整诊断）');
+  ok(/\.sheet\(isPresented: \$aiFix\)/.test(testView) && /AIFixSheet\(source: current, report: report, onApplied: \{ report = nil \}\)/.test(testView) && /\.environmentObject\(store\)/.test(testView), '⑨ ⭐⭐⭐ 弹 AIFixSheet：带本源 + 本次报告 + 写回后清旧报告 + 注入 store');
   ok(/SourceTestRunner\.run\(current\)/.test(testView) && /Self\.ruleJSON\(current, key\)/.test(testView), '⑨ ⭐⭐ 测试与规则展示都用写回后的那份');
   ok(!/AI 修源/.test(logSheet) && !/AIFixSheet/.test(logSheet), '⑨ ⭐⭐⭐ 全局「引擎自检」页不再挂修源（挪回对应书源）');
   ok(!/AIConfig\.apiKey/.test(testView) && !/AIConfig\.apiKey/.test(fixSheet), '⑨ ⭐⭐⭐ 修源输入/面板里绝不带 API Key');

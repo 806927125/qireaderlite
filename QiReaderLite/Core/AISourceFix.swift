@@ -18,6 +18,56 @@ import Foundation
 //  写回书源：宿主 `AIFixSheet` 拿改后的 raw → `BookSourceParser.parse` → `store.importSources` 落盘
 // =============================================================================
 
+/// ⭐⭐⭐ **AI 修源「按环节分开修」**（2026-12-25 用户：「把搜索，详情，目录，正文，发现，这些分开来」）
+///   · 每个环节对应一条规则字段（`ruleKey`）；`stageKind` = 测书源报告里的阶段 rawValue（搜索没有阶段）
+enum AIFixScope: String, CaseIterable, Identifiable {
+    case search, explore, detail, toc, content
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .search: return "搜索"
+        case .explore: return "发现"
+        case .detail: return "详情"
+        case .toc: return "目录"
+        case .content: return "正文"
+        }
+    }
+
+    /// 该环节对应的规则字段名
+    var ruleKey: String {
+        switch self {
+        case .search: return "ruleSearch"
+        case .explore: return "ruleExplore"
+        case .detail: return "ruleBookInfo"
+        case .toc: return "ruleToc"
+        case .content: return "ruleContent"
+        }
+    }
+
+    var ruleTitle: String {
+        switch self {
+        case .search: return "搜索页规则"
+        case .explore: return "发现页规则"
+        case .detail: return "详情页规则"
+        case .toc: return "目录页规则"
+        case .content: return "正文页规则"
+        }
+    }
+
+    /// 对应测书源报告的 Stage.Kind rawValue（搜索不在测书源链路里 ⇒ nil）
+    var stageKind: String? {
+        switch self {
+        case .search: return nil
+        case .explore: return "discover"
+        case .detail: return "detail"
+        case .toc: return "toc"
+        case .content: return "content"
+        }
+    }
+}
+
 /// 一条改动：`path` 是书源 JSON 的点路径；`value` 是新值（JSON 值：字符串 / 数字 / 数组 / 对象）
 struct AIFixChange {
     let path: String

@@ -1,30 +1,58 @@
 import SwiftUI
 
-// ⭐⭐⭐⭐⭐ **「AI 修源」**（2026-12-24 用户：「AI 修源你要自动把规则给改好啊」「把诊断全部内容丢给 ai」）⭐⭐⭐⭐⭐
+// ⭐⭐⭐⭐⭐ **「AI 修源」**（2026-12-24 用户：「自动把规则给改好」「诊断全部内容丢给 ai」；2026-12-25：「把搜索，详情，目录，正文，发现，这些分开来」）⭐⭐⭐⭐⭐
 //
 //  链路：**对应书源的「测书源」页**（SourceTestView）工具栏「AI 修源」按钮 → 弹本面板
-//        → `AIClient.ask(messages: AIClient.fixMessages(log: input))`（DeepSeek，OpenAI 兼容）
-//        → 输入 = **本源**名称/地址 + 完整书源 JSON + 完整测试报告 + 全部诊断日志（**不截断**）
-//        → AI 按约定回一个 JSON（reason + changes[path,value]）
-//        → `AISourceFix.parsePlan` 解析 → 面板列出将改的字段 → 点「应用修改」
-//        → `AISourceFix.applyToRaw`（全有或全无）→ `BookSourceParser.parse` → `store.importSources` **写回书源**
+//        → 顶部 chips 选**环节**：全部 / 搜索 / 发现 / 详情 / 目录 / 正文（默认选中本次测试失败的那一环）
+//        → 输入由 `SourceTestView.aiFixInput(source:report:scope:)` 生成（**不截断**）：
+//            · 分环节：该环节的规则原文 + header（搜索再带 searchUrl、发现带 exploreUrl）+ 完整测试报告 + 全部日志
+//            · 全部：完整书源 JSON + 完整测试报告 + 全部日志
+//        → `AIClient.ask(messages: AIClient.fixMessages(log: input), timeout: 180)`（DeepSeek，OpenAI 兼容）
+//        → AI 按约定回一个 JSON（reason + changes[path,value]）→ `AISourceFix.parsePlan` → 列出将改的字段
+//        → 点「应用修改（写入书源）」→ `AISourceFix.applyToRaw`（全有或全无）→ `BookSourceParser.parse` → `store.importSources` **写回书源**
 //  ⚠️ 关着 AI / 没 key 时也会弹本面板，只给引导和去设置页的话（不发明请求）⭐⭐⭐
 //  ⚠️ 写回的是**这个源**（source.bookSourceUrl 定位）；**书源 JSON 的任何字段都能改**（含 bookSourceUrl —— 改了会删旧 key）⭐⭐⭐
 
 struct AIFixSheet: View {
-    let input: String
     let source: BookSource
+    let report: SourceTestReport?
     /// 写回成功后的回调（测书源页用来清掉旧报告，提示重新测试）
     var onApplied: (() -> Void)? = nil
 
     @EnvironmentObject private var store: SourceStore
     @Environment(\.dismiss) private var dismiss
+    /// 修哪一环（nil = 全部）
+    @State private var scope: AIFixScope?
+    /// 本次发给 AI 的输入（跑的时候现拍）
+    @State private var inputText = ""
     @State private var loading = true
     @State private var answer: String?
     @State private var errorText: String?
     @State private var plan: AIFixPlan?
     @State private var applied = false
     @State private var applyError: String?
+
+    init(source: BookSource, report: SourceTestReport?, onApplied: (() -> Void)? = nil) {
+        self.source = source
+        self.report = report
+        self.onApplied = onApplied
+        // 默认 = 本次测试失败的那一环（没有失败 / 没测过 ⇒ 全部）
+        _scope = State(initialValue: AIFixSheet.failedScope(report))
+    }
+
+    /// 测试报告里第一个失败的阶段 → 对应环节（没有 ⇒ nil = 全部）
+    static func failedScope(_ report: SourceTestReport?) -> AIFixScope? {
+        guard let report else { return nil }
+        for st in report.stages where !st.ok {
+            switch st.kind {
+            case .discover: return .explore
+            case .detail: return .detail
+            case .toc: return .toc
+            case .content: return .content
+            }
+        }
+        return nil
+    }
 
     var body: some View {
         ZStack {
@@ -41,7 +69,17 @@ struct AIFixSheet: View {
                             .foregroundStyle(Theme.accent)
                     }
 
-                    Text("《\(source.name)》· 完整诊断 \(input.count) 字（全部发给 AI，不截断）")
+                    // ⭐ 按环节分开修（2026-12-25 用户：「把搜索，详情，目录，正文，发现，这些分开来」）
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            scopeChip(nil, "全部")
+                            ForEach(AIFixScope.allCases) { s in
+                                scopeChip(s, s.title)
+                            }
+                        }
+                    }
+
+                    Text("《\(source.name)》· 范围：\(scope?.title ?? "全部") · 输入 \(inputText.count) 字（诊断不截断）")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.sub)
 
@@ -78,7 +116,7 @@ struct AIFixSheet: View {
                             .font(.system(size: 13))
                             .foregroundStyle(.orange)
                             .padding(.top, 4)
-                        Text("没配好的话：去「设置 → AI」里打开开关、填 API Key（只存 Keychain）。\n诊断内容较多时 AI 要算一会儿（最多等 180 秒）。")
+                        Text("没配好的话：去「设置 → AI」里打开开关、填 API Key（只存 Keychain）。\n诊断内容较多时 AI 要算一会儿（最多等 180 秒）；也可以换个范围小一点的环节再试。")
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.sub)
                         // ⭐ 「请求超时」时不用关掉重开：原地再试一次（2026-12-25 用户真机：「网络失败：请求超时」）
@@ -97,6 +135,25 @@ struct AIFixSheet: View {
             }
         }
         .task { await run() }
+    }
+
+    // MARK: - 环节 chip
+
+    private func scopeChip(_ s: AIFixScope?, _ title: String) -> some View {
+        let on = scope == s
+        return Button {
+            guard !loading, scope != s else { return }
+            scope = s
+            Task { await run() }
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? .white : Theme.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(on ? Theme.accent : Terminal.glass2, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 方案视图
@@ -240,14 +297,16 @@ struct AIFixSheet: View {
         plan = nil
         applied = false
         applyError = nil
-        if input.isEmpty {
+        // 输入现拍：按当前选的环节（全部 / 搜索 / 发现 / 详情 / 目录 / 正文）
+        inputText = SourceTestView.aiFixInput(source: source, report: report, scope: scope)
+        if inputText.isEmpty {
             loading = false
             errorText = "没有可分析的诊断内容"
             return
         }
         do {
             // ⚠️ 全量诊断 prompt 很大 ⇒ 给 180s（默认 90s 真机会「请求超时」）⭐⭐⭐
-            let r = try await AIClient.ask(messages: AIClient.fixMessages(log: input), timeout: 180)
+            let r = try await AIClient.ask(messages: AIClient.fixMessages(log: inputText), timeout: 180)
             answer = r
             plan = AISourceFix.parsePlan(r)
         } catch {

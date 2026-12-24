@@ -28,8 +28,6 @@ struct SourceTestView: View {
     @State private var showCode: String?
     /// ⭐⭐⭐ **AI 修源面板**（2026-12-24 用户：「修源应该在这个书源里」）
     @State private var aiFix = false
-    /// 点按钮那一刻把「本源名称/地址 + 测试结果 + 五段规则 + 诊断日志」拍下来（sheet 里只摆 View）
-    @State private var aiFixText = ""
 
     private var logs: [String] { EngineLogPanel.shared.recentLogs }
     private var groups: [EngineLogTimeline.Group] { EngineLogTimeline.groups(logs) }
@@ -64,7 +62,6 @@ struct SourceTestView: View {
                 //   ⚠️ 就是这个源自己的面板 ⇒ 输入开头写着源名/地址 ⇒ AI 知道在修哪个源 ⭐⭐⭐
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        aiFixText = Self.aiFixInput(source: current, report: report)
                         aiFix = true
                     } label: {
                         Label("AI 修源", systemImage: "wand.and.stars")
@@ -84,7 +81,7 @@ struct SourceTestView: View {
             }
             // ⭐⭐⭐ **AI 修源面板**（2026-12-24）：输入 = 本源名称/地址 + 测试结果 + 五段规则 + 诊断日志
             .sheet(isPresented: $aiFix) {
-                AIFixSheet(input: aiFixText, source: current, onApplied: { report = nil })
+                AIFixSheet(source: current, report: report, onApplied: { report = nil })
                     .environmentObject(store)
             }
         }
@@ -337,10 +334,11 @@ struct SourceTestView: View {
     // MARK: - AI 修源（【改造·新增】2026-12-24 用户：「修源应该在这个书源里」）
 
     /// ⭐⭐⭐ **AI 修源的输入 = 完整诊断（全部发，不截断）**（2026-12-24 用户：「把诊断全部内容丢给 ai」）
-    ///   ① 本源名称/地址/类型/分组  ② **完整书源 JSON**（原始存档优先：模型不认识的字段也在）
+    ///   ① 本源名称/地址/类型/分组  ② 规则：**按环节分开**（scope 给了 ⇒ 只带这一环的规则 + header；nil ⇒ 完整书源 JSON）
     ///   ③ 完整测试报告 reportText()  ④ **全部**引擎诊断日志 fullLogText()
+    ///   ⭐ 2026-12-25 用户：「把搜索，详情，目录，正文，发现，这些分开来」⇒ scope = AIFixScope?（nil = 全部）
     @MainActor
-    static func aiFixInput(source: BookSource, report: SourceTestReport?) -> String {
+    static func aiFixInput(source: BookSource, report: SourceTestReport?, scope: AIFixScope?) -> String {
         var lines: [String] = []
         lines.append("======== 书源 ========")
         lines.append("名称：\(source.name)")
@@ -348,16 +346,27 @@ struct SourceTestView: View {
         lines.append("类型：\(source.bookSourceType)")
         if !source.bookSourceGroup.isEmpty { lines.append("分组：\(source.bookSourceGroup)") }
         lines.append("")
-        lines.append("======== 书源完整 JSON（要修的就是这份）========")
-        if let raw = SourceRawArchive.raw(for: source.bookSourceUrl),
-           JSONSerialization.isValidJSONObject(raw),
-           let d = try? JSONSerialization.data(withJSONObject: raw, options: [.prettyPrinted, .sortedKeys]),
-           let s = String(data: d, encoding: .utf8) {
-            lines.append(s)
-        } else if let d = try? AppEncoder.encode(source), let s = String(data: d, encoding: .utf8) {
-            lines.append(s)
+        if let scope {
+            lines.append("======== 本次要修的环节 ========")
+            lines.append("\(scope.title)（\(scope.ruleKey)）—— 只修这一环；公共字段（header 等）确有问题也可改")
+            lines.append("")
+            lines.append("======== 本环节规则原文（\(scope.ruleTitle)）========")
+            lines.append(scopeJSON(source: source, scope: scope))
         } else {
-            lines.append("（拿不到这个书源的 JSON）")
+            lines.append("======== 本次要修的环节 ========")
+            lines.append("全部（整个书源都能修）")
+            lines.append("")
+            lines.append("======== 书源完整 JSON（要修的就是这份）========")
+            if let raw = SourceRawArchive.raw(for: source.bookSourceUrl),
+               JSONSerialization.isValidJSONObject(raw),
+               let d = try? JSONSerialization.data(withJSONObject: raw, options: [.prettyPrinted, .sortedKeys]),
+               let s = String(data: d, encoding: .utf8) {
+                lines.append(s)
+            } else if let d = try? AppEncoder.encode(source), let s = String(data: d, encoding: .utf8) {
+                lines.append(s)
+            } else {
+                lines.append("（拿不到这个书源的 JSON）")
+            }
         }
         lines.append("")
         lines.append("======== 测试结果 ========")
@@ -371,6 +380,35 @@ struct SourceTestView: View {
         let log = EngineLogPanel.shared.fullLogText()
         lines.append(log.isEmpty ? "（日志是空的）" : log)
         return lines.joined(separator: "\n")
+    }
+
+    /// 只取这个环节要修的字段：规则原文 + header（搜索再带 searchUrl、发现带 exploreUrl）
+    ///   ⇒ 「分开修」时输入更小、AI 更聚焦（2026-12-25 用户：「把搜索，详情，目录，正文，发现，这些分开来」）
+    private static func scopeJSON(source: BookSource, scope: AIFixScope) -> String {
+        let raw: [String: Any]
+        if let archived = SourceRawArchive.raw(for: source.bookSourceUrl) {
+            raw = archived
+        } else if let d = try? AppEncoder.encode(source),
+                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+            raw = o
+        } else {
+            return "（拿不到这个书源的 JSON）"
+        }
+        var pick: [String: Any] = [:]
+        if let r = raw[scope.ruleKey], !(r is NSNull) { pick[scope.ruleKey] = r } else { pick[scope.ruleKey] = [:] }
+        if let h = raw["header"], !(h is NSNull) { pick["header"] = h }
+        switch scope {
+        case .search:
+            if let u = raw["searchUrl"], !(u is NSNull) { pick["searchUrl"] = u }
+        case .explore:
+            if let u = raw["exploreUrl"], !(u is NSNull) { pick["exploreUrl"] = u }
+        default:
+            break
+        }
+        guard JSONSerialization.isValidJSONObject(pick),
+              let d = try? JSONSerialization.data(withJSONObject: pick, options: [.prettyPrinted, .sortedKeys]),
+              let s = String(data: d, encoding: .utf8) else { return "（拼不出这一环的 JSON）" }
+        return s
     }
 
     // MARK: - 跑

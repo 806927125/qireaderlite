@@ -279,7 +279,7 @@ enum AIClient {
     ///          ⇒ `AISourceFix.parsePlan` 解析 → `AIFixSheet` 点「应用修改」→ `applyToRaw` 写回书源
     static func fixMessages(log: String) -> [[String: String]] {
         let t = log.trimmingCharacters(in: .whitespacesAndNewlines)
-        let system = "你是轻阅书源的排障助手。用户给了你【某一个书源】的完整诊断材料：名称/地址、书源完整 JSON（含 ruleSearch / ruleExplore / ruleBookInfo / ruleToc / ruleContent 等规则原文）、测书源结果、全部引擎诊断日志。请只针对这个书源找出问题，并给出**可以直接写回书源的修改**。\n只输出一个 JSON 对象，不要解释文字、不要 Markdown 代码块，格式：\n{\"reason\":\"不超过 80 字的原因\",\"changes\":[{\"path\":\"ruleToc.chapterList\",\"value\":\"新的规则值\"}],\"note\":\"可选说明\"}\n要求：① path 是书源 JSON 的点路径（如 ruleSearch.ruleUrl、ruleToc.chapterList、ruleContent.content、header、bookSourceName、exploreUrl …）——**书源 JSON 里的任何字段都能改**，只改确实有问题的；② value 是要写入的新值（字符串即规则原文；数组/对象按 bookSource JSON 原样）；③ 不确定或无需修改时 changes 给空数组；④ 只依据材料里的规则原文与日志判断，不要编造。"
+        let system = "你是轻阅书源的排障助手。用户给了你【某一个书源】的完整诊断材料：名称/地址、书源完整 JSON（含 ruleSearch / ruleExplore / ruleBookInfo / ruleToc / ruleContent 等规则原文）、测书源结果、全部引擎诊断日志。请只针对这个书源找出问题，并给出**可以直接写回书源的修改**。\n只输出一个 JSON 对象，不要解释文字、不要 Markdown 代码块，格式：\n{\"reason\":\"不超过 80 字的原因\",\"changes\":[{\"path\":\"ruleToc.chapterList\",\"value\":\"新的规则值\"}],\"note\":\"可选说明\"}\n要求：① 材料里若写明「本次要修的环节」（搜索 / 发现 / 详情 / 目录 / 正文之一）⇒ **只修那一环对应的规则字段**，除非公共字段（如 header）确实有问题；若写的是「全部」则整个书源都能修；② path 是书源 JSON 的点路径（如 ruleSearch.ruleUrl、ruleToc.chapterList、ruleContent.content、header、bookSourceName、exploreUrl …）——**书源 JSON 里的任何字段都能改**，只改确实有问题的；③ value 是要写入的新值（字符串即规则原文；数组/对象按 bookSource JSON 原样）；④ 不确定或无需修改时 changes 给空数组；⑤ 只依据材料里的规则原文与日志判断，不要编造。"
         return [
             ["role": "system", "content": system],
             ["role": "user", "content": t],
