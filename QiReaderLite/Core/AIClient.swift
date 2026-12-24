@@ -279,7 +279,7 @@ enum AIClient {
     static func fixMessages(log: String) -> [[String: String]] {
         var t = log.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.count > maxFixChars { t = "…（前文已截断）\n" + String(t.suffix(maxFixChars)) }
-        let system = "你是 Legado / 轻阅书源的排障助手。用户给了你引擎自检日志（可能含搜索、发现、详情、目录、正文的报错），请用简体中文回答三件事：① 出错环节（搜索/发现/详情/目录/正文）；② 最可能的原因；③ 具体的修法（要指明改哪条规则字段，例如 ruleSearch.ruleUrl、ruleToc.chapterList、ruleContent.content，或请求头 / cookie / 登录态问题）。总长不超过 300 字；只给日志里能看出来的判断，不要编造日志里没有的内容。"
+        let system = "你是轻阅书源的排障助手。用户给了你引擎自检日志（可能含搜索、发现、详情、目录、正文的报错），请用简体中文回答三件事：① 出错环节（搜索/发现/详情/目录/正文）；② 最可能的原因；③ 具体的修法（要指明改哪条规则字段，例如 ruleSearch.ruleUrl、ruleToc.chapterList、ruleContent.content，或请求头 / cookie / 登录态问题）。总长不超过 300 字；只给日志里能看出来的判断，不要编造日志里没有的内容。"
         return [
             ["role": "system", "content": system],
             ["role": "user", "content": t],
