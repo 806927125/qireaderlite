@@ -31,7 +31,7 @@ struct LoginHeaderSnapshot: Equatable {
         switch kind {
         case .token:
             if let ageDays, ageDays >= 2 {
-                return "裸凭据（站方的 token 本体）· 存了 \(ageDays) 天 ⇒ 聚合源令牌常见 3 天有效期，**多半已过期**"
+                return "裸凭据（站方的 token 本体）· 存了 \(ageDays) 天 ⇒ token 常见有效期只有 3 天，**多半已过期**"
             }
             return "裸凭据（站方的 token 本体）⇒ 站方自己的 header JS 用 source.getLoginHeader() 取"
         case .jsonMap, .headerLines:

@@ -456,7 +456,7 @@ struct ExploreView: View {
                     Text("在等书源服务器…")
                         .font(.subheadline)
                         .foregroundStyle(Theme.sub)
-                    Text("聚合源要自己跑站方脚本再问服务器，慢的话可能要几十秒\n（不会超过 60 秒；超时会自动报错并可换线路）")
+                    Text("发现页要跑站方脚本再问服务器，慢的话可能要几十秒\n（不会超过 60 秒；超时会自动报错并可换线路）")
                         .font(.caption2)
                         .foregroundStyle(Theme.sub)
                         .multilineTextAlignment(.center)

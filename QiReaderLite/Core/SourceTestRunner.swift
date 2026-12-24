@@ -19,9 +19,11 @@ struct SourceTestReport {
     /// 一个阶段的结果
     struct Stage: Identifiable {
         enum Kind: String, CaseIterable {
-            case discover, detail, toc, content
+            // ⭐ 2026-12-25 用户：「书源测试功能好好完善一下」⇒ 补上「搜索」阶段（原来只有发现/详情/目录/正文）
+            case search, discover, detail, toc, content
             var title: String {
                 switch self {
+                case .search: return "搜索功能"
                 case .discover: return "发现功能"
                 case .detail: return "书籍详情"
                 case .toc: return "目录列表"
@@ -30,7 +32,8 @@ struct SourceTestReport {
             }
             var icon: String {
                 switch self {
-                case .discover: return "magnifyingglass"
+                case .search: return "magnifyingglass"
+                case .discover: return "square.grid.2x2"
                 case .detail: return "doc.text"
                 case .toc: return "list.bullet"
                 case .content: return "text.alignleft"
@@ -49,6 +52,10 @@ struct SourceTestReport {
         var book: Book?
         /// 这一阶段用到的章节
         var chapter: Chapter?
+        /// 失败归类（ok 时 nil）—— 2026-12-25 用户：「引擎返回的失败原因准确点」
+        var failureKind: SourceFailureKind? {
+            ok ? nil : SourceFailureKind.classify(error)
+        }
     }
 
     var stages: [Stage] = []
@@ -110,18 +117,105 @@ struct SourceTestReport {
     }
 }
 
+/// ⭐⭐⭐ **失败原因归类**（测书源页给失败的阶段挂个「这是什么问题」的标签 + 一句能动手的提示）
+///   2026-12-25 用户：「引擎返回的失败原因准确点，有些单源返回原因是什么聚合源什么鬼」
+///   ⇒ 归类只看**错误文本**（纯逻辑 ⇒ 门禁能真跑真值表）；措辞里不再假设「聚合源」
+enum SourceFailureKind: String, CaseIterable {
+    case auth       // 要鉴权 / token 过期 / 登录态
+    case blocked    // 门禁 / 验证码 / 人机
+    case network    // 网络 / 超时 / 连不上
+    case station    // 站方接口 / 站方返回 4xx/5xx / 站方报错
+    case rule       // 规则不匹配 / 解析不到字段
+    case empty      // 空结果（0 本 / 0 章 / 空正文）
+    case unknown
+
+    var title: String {
+        switch self {
+        case .auth: return "要鉴权（token）"
+        case .blocked: return "门禁 / 验证"
+        case .network: return "网络"
+        case .station: return "站方接口"
+        case .rule: return "规则不匹配"
+        case .empty: return "空结果"
+        case .unknown: return "未归类"
+        }
+    }
+
+    var tip: String {
+        switch self {
+        case .auth: return "去该源的登录面板拿 / 刷新 token 后再试"
+        case .blocked: return "站方要解锁 / 验证码 ⇒ 先去该源的登录面板解锁"
+        case .network: return "检查网络或换线路再试"
+        case .station: return "站方接口报错 / 返回异常 ⇒ 多为站方问题，过会儿再试"
+        case .rule: return "站方页面结构变了 ⇒ 改这个环节的规则（可用「AI 修源」）"
+        case .empty: return "站方给的数据是空的 ⇒ 换关键词 / 换分类，或规则没匹配上"
+        case .unknown: return "看上面的原因原文 / 诊断日志"
+        }
+    }
+
+    /// 按错误文本归类（顺序：鉴权 → 门禁 → 网络 → 站方 → 规则 → 空结果）
+    static func classify(_ error: String) -> SourceFailureKind {
+        let e = error.lowercased()
+        if e.contains("401") || e.contains("403") || e.contains("token") || e.contains("鉴权")
+            || e.contains("登录") || e.contains("unauthorized") || e.contains("forbidden") || e.contains("cookie") {
+            return .auth
+        }
+        if e.contains("门禁") || e.contains("验证码") || e.contains("人机") || e.contains("解锁") {
+            return .blocked
+        }
+        if e.contains("超时") || e.contains("网络") || e.contains("timed out") || e.contains("timeout")
+            || e.contains("无法连接") || e.contains("连接失败") || e.contains("offline") || e.contains("nsurlerror") {
+            return .network
+        }
+        if e.contains("站方") || e.contains("http 4") || e.contains("http 5") || e.contains("接口") {
+            return .station
+        }
+        if e.contains("规则") || e.contains("选择器") || e.contains("解析") || e.contains("没解析出") || e.contains("未匹配") {
+            return .rule
+        }
+        if e.contains("0 本") || e.contains("0 章") || e.contains("空的") || e.contains("没找到书") || e.contains("没有章节") || e.contains("空结果") {
+            return .empty
+        }
+        return .unknown
+    }
+}
+
 /// **测书源的编排器**
 enum SourceTestRunner {
-    /// 跑完整链路：发现 → 详情 → 目录 → 正文
+    /// 跑完整链路：**搜索 → 发现 → 详情 → 目录 → 正文**
     ///
     /// ⚠️ 每一步都**独立计时**、**失败不中断** ⇒ 一次跑完就知道哪个环节能用。
+    /// ⭐ 2026-12-25 用户：「书源测试功能好好完善一下」⇒ 补上「搜索」阶段（原来只有发现/详情/目录/正文）；
+    ///    发现失败不再「无书可测」—— ① 搜索拿到的书可以接着测详情/目录/正文；都没书时后面三步也照常列出来（写「跳过」）
     static func run(_ source: BookSource,
                     service: SourceService = .shared) async -> SourceTestReport {
         var report = SourceTestReport()
         report.sourceName = source.name
         report.sourceURL = source.bookSourceUrl
+        let keyword = "都市"
 
-        // ── ① 发现：先试发现页（explore），不行再回落搜索 ────────────
+        // ── ① 搜索 ────────────────────────────────────────────────────
+        var searchBooks: [Book] = []
+        var stSearch = SourceTestReport.Stage(kind: .search)
+        let ts = Date()
+        do {
+            searchBooks = try await service.search(source: source, keyword: keyword, page: 1)
+            stSearch.ms = Int(Date().timeIntervalSince(ts) * 1000)
+            if searchBooks.isEmpty {
+                stSearch.error = "搜索 0 本（关键词「\(keyword)」）"
+            } else {
+                stSearch.ok = true
+                let head = searchBooks.first?.name ?? ""
+                stSearch.summary = "共 \(searchBooks.count) 本" + (head.isEmpty ? "" : "　首本《\(head)》")
+                stSearch.book = searchBooks.first
+            }
+        } catch {
+            stSearch.ms = Int(Date().timeIntervalSince(ts) * 1000)
+            stSearch.error = Self.short(error)
+        }
+        report.stages.append(stSearch)
+
+        // ── ② 发现：先试发现页（explore），0 本回落 ① 的搜索结果 ──────
         var book: Book?
         var stage = SourceTestReport.Stage(kind: .discover)
         let t0 = Date()
@@ -148,13 +242,13 @@ enum SourceTestRunner {
                 books = try await service.explore(source: source, kindUrl: k.url, page: 1)
                 how = "发现页「\(k.title.isEmpty ? k.url : k.title)」"
             }
-            if books.isEmpty {
-                books = try await service.search(source: source, keyword: "都市", page: 1)
-                how = "搜索「都市」"
+            if books.isEmpty, !searchBooks.isEmpty {
+                books = searchBooks      // ① 已经搜过 ⇒ 不再重复请求
+                how = "搜索「\(keyword)」"
             }
             stage.ms = Int(Date().timeIntervalSince(t0) * 1000)
             if books.isEmpty {
-                stage.error = "没找到书（\(how) 返回 0 本）"
+                stage.error = "没找到书（\(how.isEmpty ? "发现页没有可用分类" : "\(how) 返回 0 本")）"
             } else {
                 stage.ok = true
                 stage.summary = "\(books.count) 本书　来源：\(how)"
@@ -166,12 +260,22 @@ enum SourceTestRunner {
             stage.error = Self.short(error)
         }
         report.stages.append(stage)
+
+        // 用哪本书往下测：发现拿到的优先，没有再退回 ① 搜索拿到的
         // ⚠️ `guard var b = book` 会让 b **保持 Optional** ⇒ 后面 `b.bookUrl` 编译不过
         //    ⇒ 必须先解包再声明成非 Optional 的 var（详情阶段会更新它）
-        guard let first = book else { return report }   // 没有书，后面三步没法测
-        var b = first
+        guard let firstBook = book ?? searchBooks.first else {
+            // 没书可测：后面三步也照常列出来（明确写「跳过」），不是悄悄少三段
+            for k in [SourceTestReport.Stage.Kind.detail, .toc, .content] {
+                var st = SourceTestReport.Stage(kind: k)
+                st.error = "跳过：搜索和发现都没拿到书（先把「搜索」或「发现」修好）"
+                report.stages.append(st)
+            }
+            return report
+        }
+        var b = firstBook
 
-        // ── ② 详情 ────────────────────────────────────────────────────
+        // ── ③ 详情 ────────────────────────────────────────────────────
         var st2 = SourceTestReport.Stage(kind: .detail)
         let t1 = Date()
         do {
@@ -190,7 +294,7 @@ enum SourceTestRunner {
         }
         report.stages.append(st2)
 
-        // ── ③ 目录 ────────────────────────────────────────────────────
+        // ── ④ 目录 ────────────────────────────────────────────────────
         var st3 = SourceTestReport.Stage(kind: .toc)
         let t2 = Date()
         var chapters: [Chapter] = []
@@ -200,7 +304,7 @@ enum SourceTestRunner {
                                               bookUrl: b.bookUrl, book: b)
             st3.ms = Int(Date().timeIntervalSince(t2) * 1000)
             if chapters.isEmpty {
-                st3.error = "目录 0 章（URL：\(Self.shorten(tocURL, 80))）"
+                st3.error = "目录 0 章（URL：\(Self.shorten(tocURL, 80))）｜常见：ruleToc.chapterUrl 为空 / 列表规则不匹配"
             } else {
                 st3.ok = true
                 st3.summary = "共 \(chapters.count) 章"
@@ -212,13 +316,13 @@ enum SourceTestRunner {
         }
         report.stages.append(st3)
 
-        // ── ④ 正文 ────────────────────────────────────────────────────
+        // ── ⑤ 正文 ────────────────────────────────────────────────────
         var st4 = SourceTestReport.Stage(kind: .content)
         let t3 = Date()
         do {
             guard let ch = chapters.first(where: { !$0.isVolume }) ?? chapters.first else {
                 st4.ms = Int(Date().timeIntervalSince(t3) * 1000)
-                st4.error = "没有章节可取正文"
+                st4.error = "没有章节可取正文（上一步目录 0 章）"
                 report.stages.append(st4)
                 return report
             }
@@ -243,8 +347,10 @@ enum SourceTestRunner {
     }
 
     /// 错误压成一行（栖阅的诊断也这样，否则面板全是长堆栈）
+    /// ⚠️ 用 `LocalizedError.errorDescription`（中文人话）—— 以前用 `String(describing:)` 会把
+    ///    `engineFailed("…")` 整个枚举形状吐给用户看（2026-12-25 用户：「失败原因准确点」）
     private static func short(_ e: Error) -> String {
-        var s = String(describing: e)
+        var s = (e as? LocalizedError)?.errorDescription ?? String(describing: e)
         if let t = s.range(of: "\n") { s = String(s[s.startIndex..<t.lowerBound]) }
         return shorten(s, 160)
     }

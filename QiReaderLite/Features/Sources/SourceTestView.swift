@@ -6,7 +6,8 @@ import UIKit
 /// ⭐ 对齐栖阅的 `SourceFullTestView`（用户给的截图）：
 ///   · 顶部「开始测试」+ 源名 + 地址
 ///   · 「测试结果：通过 4 · 失败 0 · 耗时…」
-///   · 四个阶段各带 ✅/❌ + 摘要 + **分步计时**（目录 2.32s / 正文 1.38s）
+///   · **五个阶段**（搜索 / 发现 / 详情 / 目录 / 正文）各带 ✅/❌ + 摘要 + **分步计时**
+///     + 失败归类标签（要鉴权 / 站方接口 / 规则不匹配 / 空结果 / 网络 / 门禁）
 ///   · 五份源码（搜索/发现/详情/目录/正文）—— 这里是**书源的规则原文**
 ///   · 诊断时间线（引擎日志按步骤分组）
 ///   · 「复制测试报告」
@@ -103,6 +104,10 @@ struct SourceTestView: View {
                 .foregroundStyle(Theme.sub)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
+            Text("类型：\(Self.typeTitle(current.bookSourceType))　分组：\(current.bookSourceGroup.isEmpty ? "无" : current.bookSourceGroup)")
+                .font(.caption2)
+                .foregroundStyle(Theme.sub)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Button {
                     Task { await run() }
@@ -197,6 +202,21 @@ struct SourceTestView: View {
                             .foregroundStyle(s.ok ? Theme.sub : .red)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
+                        // ⭐ 失败归类标签 + 一句能动手的提示（2026-12-25 用户：「失败原因准确点」）
+                        if !s.ok, let fk = s.failureKind {
+                            HStack(alignment: .top, spacing: 5) {
+                                Text(fk.title)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.orange, in: Capsule())
+                                Text(fk.tip)
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.sub)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -383,6 +403,16 @@ struct SourceTestView: View {
         lines.append("======== 本源诊断日志（只有这个书源、这一轮测试）========")
         lines.append(logs.isEmpty ? "（还没有本源日志——先在测书源页点「开始测试」）" : logs.joined(separator: "\n"))
         return lines.joined(separator: "\n")
+    }
+
+    /// 书源类型（0 文本 / 1 图片 / 2 音频 / 3 视频）
+    static func typeTitle(_ t: Int) -> String {
+        switch t {
+        case 1: return "图片"
+        case 2: return "音频"
+        case 3: return "视频"
+        default: return "文本"
+        }
     }
 
     /// 只取这个环节要修的字段：规则原文 + header（搜索再带 searchUrl、发现带 exploreUrl）

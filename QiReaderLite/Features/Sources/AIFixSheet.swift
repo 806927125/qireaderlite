@@ -48,6 +48,7 @@ struct AIFixSheet: View {
         guard let report else { return nil }
         for st in report.stages where !st.ok {
             switch st.kind {
+            case .search: return .search
             case .discover: return .explore
             case .detail: return .detail
             case .toc: return .toc

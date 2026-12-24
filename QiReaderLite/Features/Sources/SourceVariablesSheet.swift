@@ -83,7 +83,7 @@ struct SourceVariablesSheet: View {
             Text("站方变量（线路 / 服务器 / token）")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.field)
-            Text("⭐ 流光引擎的「源变量」：**一整串**。聚合源把服务器地址存这儿（默认线路不通时详情页会逐条试 8 条，很慢 ⇒ 把 server 改成一条通的线路）；token / 凭据也放这儿。")
+            Text("⭐ 流光引擎的「源变量」：**一整串**。有些书源会把服务器地址 / 线路存在这儿（线路不通时很慢 ⇒ 可把 server 改成一条通的）；token / 凭据也放这儿。")
                 .font(.caption2).foregroundStyle(palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // ⭐⭐⭐ **用 LimitedTextEditor**（不是 TextEditor）

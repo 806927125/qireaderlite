@@ -56,10 +56,10 @@ enum AIFixScope: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 对应测书源报告的 Stage.Kind rawValue（搜索不在测书源链路里 ⇒ nil）
+    /// 对应测书源报告的 Stage.Kind rawValue（2026-12-25 起测书源也测「搜索」⇒ search 有对应阶段）
     var stageKind: String? {
         switch self {
-        case .search: return nil
+        case .search: return "search"
         case .explore: return "discover"
         case .detail: return "detail"
         case .toc: return "toc"
