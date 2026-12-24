@@ -71,9 +71,9 @@ echo "=== ③ 变异：宿主又开始回传站方变量（build302 的老坑回
 python3 - <<'PYMUT'
 p = "QiReaderLite/Core/LegadoEngineBackend.swift"
 s = open(p, encoding="utf-8").read()
-old = 'return ["books": items, "total": books.count, "nextUrl": ""]'
+old = 'var out: [String: Any] = ["books": items, "total": r.0.count, "nextUrl": ""]'
 assert old in s, "锚点没找到（代码形状变了？）"
-s = s.replace(old, 'out["__sourceVars"] = "{}"\n            return ["books": items, "total": books.count, "nextUrl": ""]')
+s = s.replace(old, old + '\n            out["__sourceVars"] = "{}"')
 open(p, "w", encoding="utf-8").write(s)
 PYMUT
 run_gate; rc=$?
