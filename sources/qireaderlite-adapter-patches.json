@@ -1,19 +1,6 @@
 {
-  "version": 4,
+  "version": 5,
   "updated": "2026-12-25",
-  "note": "撤销测试补丁：把书旗系列源的分组改回 小说-T3。App 检查更新后会应用一次；应用完我会再推 v5 清空。",
-  "patches": [
-    {
-      "id": "restore-shuqi-group",
-      "url": "",
-      "nameContains": "书旗",
-      "note": "把书旗系列源的分组改回 小说-T3（撤销 test-shuqi-group）",
-      "changes": [
-        {
-          "path": "bookSourceGroup",
-          "value": "小说-T3"
-        }
-      ]
-    }
-  ]
+  "note": "测试/恢复补丁已清空。真修某个源：patches[] 里只写 url（精确等于该源的 bookSourceUrl，别写 nameContains 就不会误伤其它源），changes: [{path:'…', value:'…'}]。",
+  "patches": []
 }
