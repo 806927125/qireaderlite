@@ -42,6 +42,7 @@ const logSheet = read('QiReaderLite/Features/Sources/EngineLogSheet.swift');
 const hostFile = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderHost.swift');
 const testView = read('QiReaderLite/Features/Sources/SourceTestView.swift');
 const fixCore = read('QiReaderLite/Core/AISourceFix.swift');
+const guide = read('QiReaderLite/Core/AISourceGuide.swift');
 
 console.log('\n── ① 默认 DeepSeek + 预设（都 OpenAI 兼容）──');
 {
@@ -222,9 +223,16 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
 {
   // ── 提示词：完整诊断不截断 + 只回一个 JSON（reason + changes[path,value]）──
   ok(/static func fixMessages\(log: String\) -> \[\[String: String\]\]/.test(core), '⑨ ⭐ 修源提示词函数签名');
-  ok(!/maxFixChars/.test(core) && !/String\(t\.suffix\(/.test(core) && /let t = log\.trimmingCharacters\(in: \.whitespacesAndNewlines\)\n        let system/.test(core), '⑨ ⭐⭐⭐ 修源输入不截断（全部诊断原样发给 AI）');
+  const fixBody = core.slice(core.indexOf('static func fixMessages'), core.indexOf('static func fixMessages') + 2500);
+  ok(!/maxFixChars/.test(core) && !/String\(t\.suffix\(/.test(core) && !/prefix\(/.test(fixBody) && /let t = log\.trimmingCharacters\(in: \.whitespacesAndNewlines\)/.test(fixBody), '⑨ ⭐⭐⭐ 修源输入不截断（全部诊断原样发给 AI）');
   ok(/"changes"/.test(core) && /"path"/.test(core) && /"value"/.test(core) && /只输出一个 JSON/.test(core), '⑨ ⭐⭐⭐ 提示词：只回一个 JSON（reason + changes[path,value]）');
-  ok(/任何字段都能改/.test(core) && /ruleSearch\.ruleUrl/.test(core) && /ruleToc\.chapterList/.test(core) && /bookSourceName/.test(core), '⑨ ⭐⭐⭐ 提示词：书源 JSON 里任何字段都能改（含 bookSourceName / bookSourceUrl）');
+  ok(/任何字段都能改/.test(core) && /ruleSearch\.bookList/.test(core) && /ruleToc\.chapterList/.test(core) && /bookSourceName/.test(core), '⑨ ⭐⭐⭐ 提示词：书源 JSON 里任何字段都能改（含 bookSourceName / bookSourceUrl）');
+  ok(/AISourceGuide\.text/.test(core) && /轻阅 Lite 书源适配规则/.test(core), '⑨ ⭐⭐⭐ 修源提示词带上「轻阅 Lite 书源适配规则」（AISourceGuide.text）');
+  ok(/^import Foundation$/m.test(guide) && !/import (SwiftUI|UIKit)/.test(guide), '⑨ ⭐⭐ AISourceGuide 纯 Foundation 常量');
+  ok(/@css:/.test(guide) && /@json:/.test(guide) && /@js:/.test(guide) && /\{\{key\}\}/.test(guide) && /##/.test(guide) && /class@attr/.test(guide), '⑨ ⭐⭐⭐ 规则速查含：前缀（@css/@json/@js）/ {{key}} / ## / class@attr');
+  ok(/变量三槽/.test(guide) && /ruleToc\.chapterUrl/.test(guide) && /nextContentUrl/.test(guide) && /replaceRegex/.test(guide) && /jsLib/.test(guide) && /canReName/.test(guide), '⑨ ⭐⭐⭐ 规则速查含：变量三槽 / 关键字段 / 坑（nextContentUrl、replaceRegex、jsLib、canReName）');
+  const mGuide = core.replace('AISourceGuide.text', '"（没带规则）"');
+  ok(!/AISourceGuide\.text/.test(mGuide), '⑨ 变异：摘掉规则速查 ⇒ 上面那条会红');
   const mNoJson = core.replace('只输出一个 JSON 对象', '随便回答');
   ok(!/只输出一个 JSON/.test(mNoJson), '⑨ 变异：提示词不要求 JSON ⇒ 上面那条会红');
 
