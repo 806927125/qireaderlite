@@ -68,13 +68,11 @@ run_mutation '变异 C' '清空' $TMP/c.py
 cat > $TMP/d.py <<'PY'
 p='QiReaderLite/Core/SourceStateMerge.swift'
 s=open(p,encoding='utf-8').read()
-old='''    static func mergeMapPreservingLocal(local: [String: String],
-                                        incoming: [String: String]) -> [String: String] {
-        incoming
+old='''        // 柴阅语义：站方新值整份赢（与 mergeLoginInfo 一致）⇒ 直接返回 incoming（Any 原样）
+        return incoming
     }'''
 assert old in s, 'anchor d'
-new='''    static func mergeMapPreservingLocal(local: [String: String],
-                                        incoming: [String: String]) -> [String: String] {
+new='''        // 柴阅语义：站方新值整份赢（与 mergeLoginInfo 一致）⇒ 直接返回 incoming（Any 原样）
         var out = local
         for (k, v) in incoming where local[k] == nil { out[k] = v }
         return out

@@ -70,23 +70,35 @@ ok(SourceDictCache.dictSync(for: small)["bookSourceUrl"] as? String == "https://
 
 print("\n=== ⑤ ⭐ 真实量级：100 个 op（旧做法 vs 缓存后）===")
 let real = makeBigSource(url: "https://real.example", size: 32_000)
-// 旧做法：每个 op 编码 + 解析
-var oldCost: Double = 0
-for _ in 0..<20 {
-    let t = Date()
-    let enc = JSONEncoder(); enc.outputFormatting = [.withoutEscapingSlashes]
-    if let data = try? enc.encode(real),
-       let _ = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-        oldCost += Date().timeIntervalSince(t)
+// ⭐ 取 3 轮里各自的最好成绩：这台机器上别的门禁编译会抢 CPU，
+//   单轮计时会被抖动带偏（实测过 1.4× 的假红）⇒ 用「最好的一轮」压掉噪声
+func oldLoopCost() -> Double {
+    var cost: Double = 0
+    for _ in 0..<20 {
+        let t = Date()
+        let enc = JSONEncoder(); enc.outputFormatting = [.withoutEscapingSlashes]
+        if let data = try? enc.encode(real),
+           let _ = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            cost += Date().timeIntervalSince(t)
+        }
     }
+    return cost
 }
-// 新做法：缓存
-SourceDictCache.invalidate()
-var newCost: Double = 0
-for _ in 0..<20 {
-    let t = Date()
-    _ = SourceDictCache.dictSync(for: real)
-    newCost += Date().timeIntervalSince(t)
+func newLoopCost() -> Double {
+    SourceDictCache.invalidate()   // 每轮都从「冷的」开始，两轮同样公平
+    var cost: Double = 0
+    for _ in 0..<20 {
+        let t = Date()
+        _ = SourceDictCache.dictSync(for: real)
+        cost += Date().timeIntervalSince(t)
+    }
+    return cost
+}
+var oldCost = Double.infinity
+var newCost = Double.infinity
+for _ in 0..<3 {
+    oldCost = min(oldCost, oldLoopCost())
+    newCost = min(newCost, newLoopCost())
 }
 print(String(format: "  旧做法（每 op 编码+解析）20 次 = %.0f ms", oldCost * 1000))
 print(String(format: "  新做法（缓存）        20 次 = %.0f ms", newCost * 1000))
