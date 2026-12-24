@@ -42,6 +42,14 @@ struct SettingsView: View {
     @AppStorage(SplashSettings.paletteKey) private var splashPaletteRaw: String = SplashPalette.celadon.rawValue
     /// ⭐⭐⭐ 页面进出的放大转场（2026-12-06 用户：「页面进出动画也要有」· 选了「全部 push 页面」）⭐⭐⭐
     @Namespace private var zoomNS
+    /// ⭐⭐⭐ AI 设置『行尾的小字』（2026-12-24）：@AppStorage 盯两个键 ⇒ 改完返回设置页立即刷新
+    @AppStorage(AIConfig.enabledKey) private var aiEnabled = false
+    @AppStorage(AIConfig.modelKey) private var aiModel = ""
+    private var aiRowValue: String {
+        guard aiEnabled else { return "未开启" }
+        guard AIConfig.hasKey else { return "未填 Key" }
+        return AIConfig.model
+    }
 
     var body: some View {
         ZStack {
@@ -117,6 +125,17 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .pageZoomSource("set-speech", in: zoomNS)
+
+                        // ⭐⭐⭐ **AI（DeepSeek）**（2026-12-24 用户：「那就接入你的 DeepSeek 吧」）⭐⭐⭐
+                        //   值用 @AppStorage 的两个键拼：开了且填了 key 才显示模型名；否则「未配置」
+                        NavigationLink {
+                            AISettingsScreen()
+                                .pageZoomDestination("set-ai", in: zoomNS)
+                        } label: {
+                            rowLabel("sparkles", "AI", aiRowValue, Theme.tagPurple)
+                        }
+                        .buttonStyle(.plain)
+                        .pageZoomSource("set-ai", in: zoomNS)
 
                         NavigationLink {
                             CacheScreen()

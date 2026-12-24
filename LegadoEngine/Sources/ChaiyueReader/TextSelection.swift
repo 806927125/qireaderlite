@@ -4,14 +4,24 @@
 // ⚠️ **为什么需要**：阅读器界面用满 UIKit（`UIScreen` / `UIApplication` / `UIImpactFeedbackGenerator` …）
 //   ⇒ **iOS-only** ⇒ Linux 沙盒编不到 SwiftUI/UIKit ⇒ 若不隔离，**整个包的 Linux 编译门禁全废** ⭐⭐⭐
 //   ⇒ 用 `#if canImport(UIKit)` 包裹：**Apple 平台功能完全不变**，Linux 上跳过这段界面代码 ⭐⭐⭐
-//   ⇒ 与上游的 diff 仅此两行（去掉即可回到柴阅原样）⭐⭐⭐
+//   ⇒ 与上游的 diff（**2026-12-24 更新**：不止那两行 ⇒ 去掉下面这些才能回到柴阅原样）⭐⭐⭐
+//   ① `#if os(iOS)` 条件编译包裹（Linux 编译门禁能过）
+//   ② **划线批注**（2026-12-16 用户拍板）：菜单「划线」+ `TextAction.annotate` + `ReaderAnnotation`
+//   ③ **AI 解释**（2026-12-24 用户：「那就接入你的 DeepSeek 吧」）：菜单「AI 解释」+ `TextAction.aiExplain`
+//      + 公开的 `ReaderAIAction.onExplain` 钩子（宿主注册 ⇒ 弹自家 AI 面板；未注册 ⇒ island 提示）⭐⭐⭐
 import ChaiyueReaderKit
 import ChaiyueModels
 import ChaiyueReaderServices
 import UIKit
 
 enum TextAction {
-    case copy, bookmark, speak, lookUp, share, annotate
+    case copy, bookmark, speak, lookUp, share, annotate, aiExplain
+}
+
+/// 【改造·新增】AI 解释钩子（2026-12-24）：宿主要用就在启动时注册（非主隔离：菜单回调本来就在主线程）
+public enum ReaderAIAction {
+    /// 划词菜单点「AI 解释」时调；参数 = 选中的文字
+    nonisolated(unsafe) public static var onExplain: ((String) -> Void)?
 }
 
 /// 选中的文字及其在章内的位置（稳定偏移，朗读与书签使用）
@@ -143,6 +153,8 @@ final class TextSelection: NSObject, UITextViewDelegate, UIEditMenuInteractionDe
             item("复制", "doc.on.doc", .copy),
             // 【改造·新增】划线批注（2026-12-16 用户拍板）⭐⭐⭐
             item("划线", "highlighter", .annotate),
+            // 【改造·新增】AI 解释（2026-12-24 用户：「那就接入你的 DeepSeek 吧」）⭐⭐⭐
+            item("AI 解释", "sparkles", .aiExplain),
             item("书签", "bookmark", .bookmark),
             item("朗读", "headphones", .speak),
             item("查词", "character.book.closed", .lookUp),
@@ -307,6 +319,13 @@ enum ReaderTextActions {
             model.onSpokenChange?()
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             app.island.show("highlighter", "已划线（菜单 · 批注里查看）")
+        case .aiExplain:
+            // 【改造·新增】AI 解释（2026-12-24）：宿主注册的钩子弹自家 AI 面板（没注册 ⇒ 给引导）⭐⭐⭐
+            if let hook = ReaderAIAction.onExplain {
+                hook(pick.text)
+            } else {
+                app.island.show("sparkles", "AI 还没接：到 设置 → AI 里配置")
+            }
         }
     }
 }

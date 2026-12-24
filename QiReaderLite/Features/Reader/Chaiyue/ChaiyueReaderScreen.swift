@@ -47,6 +47,9 @@ struct ChaiyueReaderScreen: View {
     @State private var launch: ReaderLaunch?
     /// 起不来时的兜底提示（柴阅的阅读器是全屏的 ⇒ 我们自己给一个能退出来的界面）⭐⭐⭐
     @State private var errorText: String?
+    /// ⭐⭐⭐ **划词「AI 解释」面板**（2026-12-24）：vendor 划词菜单的钩子 
+    /// `ReaderAIAction.onExplain` 把选中的字丢给 `AIExplainCenter` ⇒ 这里 .sheet 弹出来
+    @ObservedObject private var aiExplain = AIExplainCenter.shared
     /// ⭐⭐⭐⭐⭐ **退出时问一句「是否加入书架」**（2026-12-10 用户：「退出阅读要弹出是否加入书架」）⭐⭐⭐⭐⭐
     ///   ⇒ 已经在书架上的不打扰；没在架上的才问
     ///   ⇒ 选「加入」后【继续退出】，进度一并写回轻阅的书库 ⭐⭐⭐
@@ -103,7 +106,13 @@ struct ChaiyueReaderScreen: View {
             BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish,
                                       onCookieObserved: item.onCookieObserved, headers: item.headers)
         }
+        // ⭐⭐⭐ **划词「AI 解释」结果面板**（2026-12-24）：浮在阅读器之上（同浏览器那条路）⭐
+        .sheet(item: $aiExplain.ask) { ask in
+            AIExplainSheet(text: ask.text)
+        }
         .onAppear {
+            // ⭐ 把 vendor 划词菜单的「AI 解释」接到宿主（不接 ⇒ 菜单点了只 island 提示）
+            ReaderAIAction.onExplain = { text in AIExplainCenter.shared.request(text) }
             BrowserPresenter.shared.readerPresented = true
             // ⭐ 进场即冻宿主背景（开书转场不被底下光球抢帧）；计数式，离场解除 ⭐
             if !bgGate { bgGate = true; ScrollGate.shared.depth += 1 }

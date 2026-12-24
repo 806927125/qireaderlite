@@ -81,6 +81,7 @@ echo "▶ 类型检查 Foundation 层…"
   QiReaderLite/Core/HostHealth.swift \
   QiReaderLite/Core/ObsEvent.swift \
   QiReaderLite/Core/LoginKeychain.swift \
+  QiReaderLite/Core/AIClient.swift \
   QiReaderLite/Core/SourceService.swift \
   QiReaderLite/Core/SourceFileImport.swift \
   QiReaderLite/Core/SourceRawArchive.swift \

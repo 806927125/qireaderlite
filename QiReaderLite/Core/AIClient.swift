@@ -1,0 +1,234 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+// =============================================================================
+// ⭐⭐⭐⭐⭐ **AI 接入 · DeepSeek**（2026-12-24 用户：「那就接入你的 DeepSeek 吧」）⭐⭐⭐⭐⭐
+//
+//  方案：**BYOK（用户自己填 API Key）+ OpenAI 兼容协议**
+//    · 默认 = DeepSeek：`https://api.deepseek.com/v1` / `deepseek-chat`
+//    · 同一份代码通吃 通义千问 / 智谱 / OpenRouter / 自建网关（都是 `/chat/completions`）
+//    · **Key 存 Keychain**（复用 `LoginKeychain` 的 service，account=`ai.apiKey`）
+//      ⇒ 不进 UserDefaults、不进日志（任何日志只打脱敏后的形态）⭐⭐⭐
+//    · 默认**关**（`ai.enabled`）⇒ 没开 / 没 key ⇒ 入口给引导，**不发任何请求** ⭐⭐⭐
+//    · 纯 Foundation（`URLSession` 在 Linux 走 FoundationNetworking）⇒ 沙盒 swiftc 能真编真跑
+//      （请求体拼装 / URL 拼装 / 响应解析都做成**纯函数** ⇒ 门禁真值表真跑）⭐⭐⭐
+//
+//  红线（门禁钉死）：
+//    ① 不带内置 key、不写死别人的 key；key 只在 Keychain（`LoginKeychain.save/load/delete`）
+//    ② 提示词输入**截断**（划词 ≤1200 字）⇒ 不把整本书发出去、费用可控
+//    ③ 失败一律抛 `AIError`（UI 显示人话），不崩（所有错误都走 AIError 抛）
+// =============================================================================
+
+/// AI 服务配置（DeepSeek 默认；可按预设切别家或自定义）
+enum AIConfig {
+    static let enabledKey = "ai.enabled"
+    static let baseURLKey = "ai.baseURL"
+    static let modelKey = "ai.model"
+    /// Keychain 里的 account（service 沿用 LoginKeychain 那个）
+    static let keychainAccount = "ai.apiKey"
+
+    /// DeepSeek 默认（OpenAI 兼容）
+    static let defaultBaseURL = "https://api.deepseek.com/v1"
+    static let defaultModel = "deepseek-chat"
+
+    /// 服务商预设（下拉选一个 ⇒ 写入 baseURL / model；key 还是要自己填）
+    /// ⚠️ 模型名随服务商更新，填错也不崩 —— 「测试连接」会回人话（404 / model not found）⭐⭐
+    static let presets: [(name: String, base: String, model: String)] = [
+        (name: "DeepSeek（默认）", base: defaultBaseURL, model: defaultModel),
+        (name: "通义千问", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus"),
+        (name: "智谱 GLM", base: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4-flash"),
+        (name: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "deepseek/deepseek-chat"),
+    ]
+
+    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
+
+    static var baseURL: String {
+        nonEmpty(UserDefaults.standard.string(forKey: baseURLKey)) ?? defaultBaseURL
+    }
+
+    static var model: String {
+        nonEmpty(UserDefaults.standard.string(forKey: modelKey)) ?? defaultModel
+    }
+
+    /// API Key：**只从 Keychain 读**（空串 = 没配）
+    static var apiKey: String {
+        LoginKeychain.load(account: keychainAccount) ?? ""
+    }
+
+    static var hasKey: Bool { !apiKey.isEmpty }
+
+    /// 真正可用 = 开关开了 + 有 key
+    static var isReady: Bool { isEnabled && hasKey }
+
+    /// 存 / 清 Key（空串 = 删）
+    static func setKey(_ raw: String) {
+        let k = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if k.isEmpty {
+            _ = LoginKeychain.delete(account: keychainAccount)
+        } else {
+            _ = LoginKeychain.save(k, account: keychainAccount)
+        }
+    }
+
+    /// 脱敏形态（给日志 / 界面显示用：只留头尾几位）
+    static func maskKey(_ raw: String) -> String {
+        let k = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard k.count > 8 else { return k.isEmpty ? "(空)" : "••••" }
+        return String(k.prefix(3)) + "••••" + String(k.suffix(2))
+    }
+
+    private static func nonEmpty(_ s: String?) -> String? {
+        let t = (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+}
+
+/// AI 调用的错误（每种都有中文人话；UI 直接拿 `errorDescription`）
+enum AIError: Error, LocalizedError, Equatable {
+    case disabled          // 没开 AI 开关
+    case noKey             // 没填 API Key
+    case badURL            // baseURL 写法不对
+    case http(Int, String) // 非 2xx（把服务商回的消息带出来）
+    case empty             // 200 但 choices[0].message.content 空
+    case network(String)
+    case decode             // 返回不是 JSON / 没有 choices
+
+    var errorDescription: String? {
+        switch self {
+        case .disabled: return "AI 还没开：去 设置 → AI 里打开开关"
+        case .noKey: return "还没填 API Key：去 设置 → AI 里填（Key 只存 Keychain）"
+        case .badURL: return "AI 地址不对：检查 baseURL（例：https://api.deepseek.com/v1）"
+        case let .http(code, msg):
+            let m = msg.isEmpty ? "" : "：" + msg
+            switch code {
+            case 401, 403: return "Key 不对或没权限（HTTP \(code)）\(m)"
+            case 402: return "余额不足（HTTP 402）\(m)"
+            case 404: return "地址/模型名不对（HTTP 404）\(m)"
+            case 429: return "被限流了（HTTP 429）\(m)"
+            default: return "AI 返回错误（HTTP \(code)）\(m)"
+            }
+        case .empty: return "AI 没返回内容（可能被安全策略拦了）"
+        case let .network(m): return "网络失败：\(m)"
+        case .decode: return "AI 返回的格式看不懂（不是 OpenAI 兼容响应？）"
+        }
+    }
+}
+
+/// OpenAI 兼容的 `/chat/completions` 客户端（DeepSeek 是它的一种）
+@MainActor
+enum AIClient {
+    /// 可注入传输层（门禁 / 探针替换；默认走 `URLSession`）
+    typealias Transport = (URLRequest) async throws -> (Data, URLResponse)
+    static var transport: Transport = { try await URLSession.shared.data(for: $0) }
+
+    /// 拼 `/chat/completions` 的地址：补斜杠 / 已经带全路径就不重复加
+    static func chatURL(for base: String) -> URL? {
+        var s = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        while s.hasSuffix("/") { s.removeLast() }
+        guard !s.isEmpty else { return nil }
+        if s.hasSuffix("/chat/completions") { return URL(string: s) }
+        return URL(string: s + "/chat/completions")
+    }
+
+    /// 纯函数：请求体（`model` + `messages` + 非流式 + 一点温度）
+    static func requestBody(model: String, messages: [[String: String]], temperature: Double = 0.4) -> Data {
+        let obj: [String: Any] = [
+            "model": model,
+            "messages": messages,
+            "stream": false,
+            "temperature": temperature,
+        ]
+        return (try? JSONSerialization.data(withJSONObject: obj)) ?? Data()
+    }
+
+    /// 纯函数：从错误响应里挖 `error.message`（或顶层 `message`）
+    static func errorMessage(in data: Data) -> String? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let e = obj["error"] as? [String: Any], let m = e["message"] as? String, !m.isEmpty { return m }
+        if let m = obj["message"] as? String, !m.isEmpty { return m }
+        return nil
+    }
+
+    /// 纯函数：把 HTTP 状态 + 响应体解成 content（或错误）
+    static func decode(data: Data, status: Int) -> Result<String, AIError> {
+        if status < 200 || status >= 300 {
+            let msg = errorMessage(in: data) ?? String(decoding: data.prefix(200), as: UTF8.self)
+            return .failure(.http(status, msg))
+        }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return .failure(.decode)
+        }
+        guard let choices = obj["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any],
+              let content = message["content"] as? String else {
+            return .failure(.decode)
+        }
+        let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? .failure(.empty) : .success(text)
+    }
+
+    /// 纯函数：拼一个请求（不校验 key 内容；只校验 url 合法）
+    static func makeRequest(base: String, model: String, key: String, messages: [[String: String]],
+                            timeout: TimeInterval = 60) -> URLRequest? {
+        guard let url = chatURL(for: base), url.scheme != nil, url.host != nil else { return nil }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = timeout
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.httpBody = requestBody(model: model, messages: messages)
+        return req
+    }
+
+    /// 问一句（非流式）。没开 / 没 key ⇒ 抛对应错误，**不发请求**
+    static func ask(messages: [[String: String]], timeout: TimeInterval = 60) async throws -> String {
+        guard AIConfig.isEnabled else { throw AIError.disabled }
+        let key = AIConfig.apiKey
+        guard !key.isEmpty else { throw AIError.noKey }
+        guard let req = makeRequest(base: AIConfig.baseURL, model: AIConfig.model, key: key,
+                                    messages: messages, timeout: timeout) else { throw AIError.badURL }
+        do {
+            let (data, resp) = try await transport(req)
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            switch decode(data: data, status: status) {
+            case .success(let s): return s
+            case .failure(let e): throw e
+            }
+        } catch let e as AIError {
+            throw e
+        } catch {
+            throw AIError.network(error.localizedDescription)
+        }
+    }
+
+    /// 设置页「测试连接」：让模型只回 OK（最短请求、最便宜）
+    static func ping() async throws -> String {
+        try await ask(messages: [
+            ["role": "user", "content": "请只回复两个字：OK"],
+        ], timeout: 20)
+    }
+
+    // MARK: - 场景提示词（门禁钉：输入必须截断，费用可控）
+
+    /// 划词最多发多少字（防止把整章/整本书发出去）
+    static let maxExplainChars = 1200
+
+    /// 划词「AI 解释」：解释选中的这段话（意思/典故/人物关系）
+    static func explainMessages(text: String, book: String = "", chapter: String = "") -> [[String: String]] {
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.count > maxExplainChars { t = String(t.prefix(maxExplainChars)) }
+        let system = "你是中文小说阅读助手。用户在读小说时划出了一段话，请用简体中文解释这段话的意思、典故或人物关系；不超过 120 字；不要复述原文，不要加引号，不要编造原文没有的情节。"
+        let head: String
+        if book.isEmpty && chapter.isEmpty {
+            head = ""
+        } else {
+            head = "（书名：\(book)；章节：\(chapter)）\n"
+        }
+        return [
+            ["role": "system", "content": system],
+            ["role": "user", "content": head + t],
+        ]
+    }
+}

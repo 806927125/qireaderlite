@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+/**
+ * ⭐⭐⭐⭐⭐ **门禁：AI 接入 · DeepSeek（OpenAI 兼容）**（2026-12-24 用户：「那就接入你的 DeepSeek 吧」）⭐⭐⭐⭐⭐
+ *
+ * 跑法：node test/ai-deepseek.test.js
+ *
+ * 规则：
+ *   ① 默认 = DeepSeek（api.deepseek.com/v1 · deepseek-chat）；预设可切别家（都 OpenAI 兼容）
+ *   ② Key **只存 Keychain**（LoginKeychain.save/load/delete）—— 不进 UserDefaults、不进日志（脱敏）
+ *   ③ 没开 / 没 key ⇒ 不发请求（isReady 守卫 + ask 里两道 throw）
+ *   ④ 纯函数：chatURL / requestBody / decode（成功 / 401 / 402 / 404 / 429 / 空 / 非 JSON）
+ *   ⑤ 提示词：划词解释输入截断 ≤1200 字（不把整本发出去）+ 中文≤120字要求
+ *   ⑥ 接线：设置页入口 + AI 设置页（开关/预设/Key/测试连接）+ 阅读器划词钩子（AIExplainCenter + sheet）
+ *   ⑦ 红线：禁 try! / fatalError；不内置任何 key
+ *   ⑧ 变异：上面每条改坏 ⇒ 对应断言必须红
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (p) => (fs.existsSync(path.join(ROOT, p)) ? fs.readFileSync(path.join(ROOT, p), 'utf8') : '');
+
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => {
+  if (c) { pass++; console.log('  ✓', m); }
+  else { fail++; console.log('  ✗', m, extra === undefined ? '' : '→ ' + extra); }
+};
+
+const core = read('QiReaderLite/Core/AIClient.swift');
+const screen = read('QiReaderLite/Features/Settings/AISettingsScreen.swift');
+const settings = read('QiReaderLite/Features/Settings/SettingsView.swift');
+const sheet = read('QiReaderLite/Features/Reader/Chaiyue/AIExplainSheet.swift');
+const readerScreen = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderScreen.swift');
+const vendor = read('LegadoEngine/Sources/ChaiyueReader/TextSelection.swift');
+const manifest = read('test/vendor-diff-registration.test.js');
+
+console.log('\n── ① 默认 DeepSeek + 预设（都 OpenAI 兼容）──');
+{
+  ok(/static let defaultBaseURL = "https:\/\/api\.deepseek\.com\/v1"/.test(core), '① ⭐⭐⭐ 默认 baseURL = DeepSeek');
+  ok(/static let defaultModel = "deepseek-chat"/.test(core), '① ⭐⭐⭐ 默认模型 = deepseek-chat');
+  ok(/name: "DeepSeek（默认）", base: defaultBaseURL, model: defaultModel/.test(core), '① ⭐ 预设第一项就是 DeepSeek');
+  ok(/compatible-mode\/v1/.test(core) && /open\.bigmodel\.cn/.test(core), '① ⭐ 还有通义/智谱预设（同一套 /chat/completions）');
+  ok(/static var baseURL: String \{[\s\S]*?nonEmpty\(UserDefaults\.standard\.string\(forKey: baseURLKey\)\) \?\? defaultBaseURL/.test(core),
+     '① ⭐⭐⭐ 没填 baseURL ⇒ 回落 DeepSeek 默认（不会空地址请求）');
+  const mDef = core.replace('nonEmpty(UserDefaults.standard.string(forKey: baseURLKey)) ?? defaultBaseURL', 'nonEmpty(UserDefaults.standard.string(forKey: baseURLKey)) ?? ""');
+  ok(!/\?\? defaultBaseURL/.test(mDef), '① 变异：去掉默认回落 ⇒ 上面那条会红');
+}
+
+console.log('\n── ② Key 只存 Keychain（不进 UserDefaults / 日志脱敏）──');
+{
+  ok(/static var apiKey: String \{\s*LoginKeychain\.load\(account: keychainAccount\) \?\? ""\s*\}/.test(core),
+     '② ⭐⭐⭐ apiKey 只从 LoginKeychain 读');
+  ok(/static func setKey\(_ raw: String\) \{[\s\S]*?LoginKeychain\.delete\(account: keychainAccount\)[\s\S]*?LoginKeychain\.save\(k, account: keychainAccount\)/.test(core),
+     '② ⭐⭐⭐ setKey 走 LoginKeychain.save / delete（空串 = 删）');
+  ok(!/UserDefaults\.standard\.set\([^)]*apiKey/.test(core) && !/forKey: keychainAccount\)/.test(core.replace(/string\(forKey: baseURLKey\)|string\(forKey: modelKey\)|bool\(forKey: enabledKey\)/g, '')),
+     '② ⭐⭐⭐ Key 不写 UserDefaults');
+  ok(/static let keychainAccount = "ai\.apiKey"/.test(core), '② ⭐ account 固定 ai.apiKey');
+  ok(/static func maskKey/.test(core) && /prefix\(3\).*suffix\(2\)/.test(core), '② ⭐ 日志/界面只给脱敏形态（头3尾2）');
+  ok(/static var isReady: Bool \{ isEnabled && hasKey \}/.test(core), '② ⭐⭐⭐ isReady = 开关 && 有 key');
+  const mKey = core.replace('LoginKeychain.load(account: keychainAccount) ?? ""', 'UserDefaults.standard.string(forKey: keychainAccount) ?? ""');
+  ok(!/LoginKeychain\.load\(account: keychainAccount\)/.test(mKey), '② 变异：Key 改回 UserDefaults ⇒ 上面那条会红');
+}
+
+console.log('\n── ③ 没开 / 没 key ⇒ 不发请求 ──');
+{
+  ok(/guard AIConfig\.isEnabled else \{ throw AIError\.disabled \}/.test(core), '③ ⭐⭐⭐ 没开开关 ⇒ 抛 disabled（不联网）');
+  ok(/let key = AIConfig\.apiKey\s*\n\s*guard !key\.isEmpty else \{ throw AIError\.noKey \}/.test(core), '③ ⭐⭐⭐ 没 key ⇒ 抛 noKey（不联网）');
+  ok(/case \.disabled: return "AI 还没开/.test(core) && /case \.noKey: return "还没填 API Key/.test(core), '③ ⭐⭐ 两种错误都有中文人话');
+  ok(/case 401, 403: return "Key 不对/.test(core) && /case 402: return "余额不足/.test(core) && /case 404: return "地址\/模型名不对/.test(core) && /case 429: return "被限流了/.test(core),
+     '③ ⭐⭐ 401/402/404/429 各自有人话（服务商原文也带出来）');
+  const mNoKey = core.replace('guard !key.isEmpty else { throw AIError.noKey }', '');
+  ok(!/guard !key\.isEmpty else \{ throw AIError\.noKey \}/.test(mNoKey), '③ 变异：摘掉没 key 守卫 ⇒ 上面那条会红');
+}
+
+console.log('\n── ④ 纯函数（JS 端口真跑）：chatURL / requestBody / decode ──');
+{
+  // JS 端口（与 Swift 同构）
+  function chatURL(base) {
+    let s = String(base || '').trim();
+    while (s.endsWith('/')) s = s.slice(0, -1);
+    if (!s) return null;
+    if (s.endsWith('/chat/completions')) return s;
+    return s + '/chat/completions';
+  }
+  ok(chatURL('https://api.deepseek.com/v1') === 'https://api.deepseek.com/v1/chat/completions', '④ ⭐⭐⭐ 补 /chat/completions');
+  ok(chatURL('https://api.deepseek.com/v1/') === 'https://api.deepseek.com/v1/chat/completions', '④ ⭐ 去尾斜杠再拼');
+  ok(chatURL('https://x/v1/chat/completions') === 'https://x/v1/chat/completions', '④ ⭐ 已经带全路径不重复加');
+  ok(chatURL('') === null && chatURL('   ') === null, '④ ⭐ 空地址 ⇒ null（不请求）');
+  // decode 端口
+  function decode(dataStr, status) {
+    if (status < 200 || status >= 300) {
+      let msg = null;
+      try {
+        const o = JSON.parse(dataStr);
+        if (o && o.error && typeof o.error.message === 'string' && o.error.message) msg = o.error.message;
+        else if (o && typeof o.message === 'string' && o.message) msg = o.message;
+      } catch (e) {}
+      return { ok: false, err: 'http', code: status, msg: msg || String(dataStr).slice(0, 200) };
+    }
+    let o;
+    try { o = JSON.parse(dataStr); } catch (e) { return { ok: false, err: 'decode' }; }
+    const choices = o && Array.isArray(o.choices) ? o.choices : null;
+    const message = choices && choices[0] && choices[0].message ? choices[0].message : null;
+    const content = message && typeof message.content === 'string' ? message.content : null;
+    if (content == null) return { ok: false, err: 'decode' };
+    const t = content.trim();
+    return t ? { ok: true, text: t } : { ok: false, err: 'empty' };
+  }
+  ok(decode(JSON.stringify({ choices: [{ message: { content: ' 这段话说的是… ' } }] }), 200).text === '这段话说的是…', '④ ⭐⭐⭐ 正常响应 → choices[0].message.content（去首尾空白）');
+  ok(decode(JSON.stringify({ error: { message: 'Authentication Fails' } }), 401).code === 401
+     && decode(JSON.stringify({ error: { message: 'Authentication Fails' } }), 401).msg === 'Authentication Fails',
+     '④ ⭐⭐⭐ 401 ⇒ 带出服务商原文');
+  ok(decode(JSON.stringify({ error: { message: 'Insufficient Balance' } }), 402).code === 402, '④ ⭐ 402 余额不足也带原文');
+  ok(decode('not json', 200).err === 'decode', '④ ⭐ 200 但不是 JSON ⇒ decode 错误');
+  ok(decode(JSON.stringify({ choices: [] }), 200).err === 'decode', '④ ⭐ 没有 choices ⇒ decode 错误');
+  ok(decode(JSON.stringify({ choices: [{ message: { content: '   ' } }] }), 200).err === 'empty', '④ ⭐⭐⭐ 空 content ⇒ empty（不当作成功）');
+  // 静态：Swift 端的判定与端口一致
+  ok(/choices\.first\?\["message"\] as\? \[String: Any\]/.test(core) && /let text = content\.trimmingCharacters\(in: \.whitespacesAndNewlines\)/.test(core), '④ ⭐⭐ Swift 端字段同路径 + 去空白');
+  ok(/return text\.isEmpty \? \.failure\(\.empty\) : \.success\(text\)/.test(core), '④ ⭐⭐⭐ 空 content ⇒ .empty');
+  ok(/static func requestBody\(model: String, messages: \[\[String: String\]\], temperature: Double = 0\.4\) -> Data/.test(core)
+     && /"stream": false/.test(core), '④ ⭐⭐⭐ 非流式请求体（model + messages + temperature）');
+  ok(/forHTTPHeaderField: "Authorization"/.test(core) && /"Bearer /.test(core), '④ ⭐⭐⭐ Authorization: Bearer <key>');
+  const mDec = core.replace('return text.isEmpty ? .failure(.empty) : .success(text)', 'return .success(text)');
+  ok(!/return text\.isEmpty \? \.failure\(\.empty\) : \.success\(text\)/.test(mDec), '④ 变异：空 content 当成功 ⇒ 上面那条会红');
+}
+
+console.log('\n── ⑤ 提示词：截断 ≤1200 字 + 中文 ≤120 字（费用可控）──');
+{
+  ok(/static let maxExplainChars = 1200/.test(core), '⑤ ⭐⭐⭐ 输入上限 1200 字');
+  ok(/if t\.count > maxExplainChars \{ t = String\(t\.prefix\(maxExplainChars\)\) \}/.test(core), '⑤ ⭐⭐⭐ 超长就截断（不把整章/整本发出去）');
+  ok(/不超过 120 字/.test(core) && /不要复述原文/.test(core) && /不要编造/.test(core), '⑤ ⭐ 提示词：≤120字 / 不复述 / 不编造');
+  // JS 端口验证截断
+  const cut = (t) => (t.length > 1200 ? t.slice(0, 1200) : t);
+  ok(cut('字'.repeat(5000)).length === 1200, '⑤ ⭐⭐ 端口：5000 字 ⇒ 1200 字');
+  ok(cut('短短一句').length === 4, '⑤ ⭐ 端口：短文本不动');
+  ok(/static func explainMessages\(text: String, book: String = "", chapter: String = ""\) -> \[\[String: String\]\]/.test(core), '⑤ ⭐ 解释提示词函数签名');
+  ok(/"role": "system", "content": system/.test(core) && /"role": "user", "content": head \+ t/.test(core), '⑤ ⭐ system + user 两条消息');
+  ok(/static func ping\(\) async throws -> String/.test(core) && /请只回复两个字：OK/.test(core), '⑤ ⭐⭐ 「测试连接」= 最短 ping（最便宜）');
+}
+
+console.log('\n── ⑥ 接线：设置入口 / AI 页 / 划词钩子 / 面板 ──');
+{
+  ok(/AISettingsScreen\(\)/.test(settings) && /rowLabel\("sparkles", "AI", aiRowValue/.test(settings), '⑥ ⭐⭐⭐ 设置页有 AI 入口（sparkles 图标 + 行尾小字）');
+  ok(/@AppStorage\(AIConfig\.enabledKey\) private var aiEnabled = false/.test(settings)
+     && /guard aiEnabled else \{ return "未开启" \}/.test(settings) && /guard AIConfig\.hasKey else \{ return "未填 Key" \}/.test(settings),
+     '⑥ ⭐⭐ 行尾小字：未开启 / 未填 Key / 模型名（@AppStorage 即时刷新）');
+  ok(/struct AISettingsScreen: View/.test(screen), '⑥ ⭐ AI 设置页在');
+  ok(/SettingsToggleRow\(icon: "sparkles", title: "启用 AI"/.test(screen), '⑥ ⭐ 开关「启用 AI」');
+  ok(/ForEach\(Array\(AIConfig\.presets\.enumerated\(\)\)/.test(screen), '⑥ ⭐ 服务商预设列表');
+  ok(/SecureField\("粘贴 API Key", text: \$keyDraft\)/.test(screen) && /AIConfig\.setKey\(keyDraft\)/.test(screen), '⑥ ⭐⭐⭐ Key 输入是 SecureField + 走 setKey（Keychain）');
+  ok(/AIClient\.ping\(\)/.test(screen) && /测试连接/.test(screen), '⑥ ⭐⭐ 「测试连接」按钮 → AIClient.ping');
+  ok(/AIConfig\.maskKey\(k\)/.test(screen) && !/keyDraft.*foregroundStyle[^\n]*\n[^\n]*Text\(AIConfig\.apiKey\)/.test(screen), '⑥ ⭐ 界面只显示脱敏 Key');
+  ok(/final class AIExplainCenter: ObservableObject/.test(sheet) && /func request\(_ text: String\)/.test(sheet), '⑥ ⭐⭐⭐ AIExplainCenter（钩子中转）');
+  ok(/struct AIExplainSheet: View/.test(sheet) && /AIClient\.ask\(messages: AIClient\.explainMessages\(text: text\)\)/.test(sheet), '⑥ ⭐⭐⭐ 面板里真调 AIClient.ask(explainMessages)');
+  ok(/ReaderAIAction\.onExplain = \{ text in AIExplainCenter\.shared\.request\(text\) \}/.test(readerScreen), '⑥ ⭐⭐⭐ 阅读器把 vendor 划词钩子接到宿主');
+  ok(/\.sheet\(item: \$aiExplain\.ask\)/.test(readerScreen) && /AIExplainSheet\(text: ask\.text\)/.test(readerScreen), '⑥ ⭐⭐⭐ 阅读器层 .sheet 弹 AI 面板（浮在阅读器之上）');
+  ok(/enum TextAction \{[\s\S]*?annotate, aiExplain/.test(vendor) && /item\("AI 解释", "sparkles", \.aiExplain\)/.test(vendor), '⑥ ⭐⭐⭐ vendor 划词菜单有「AI 解释」');
+  ok(/public enum ReaderAIAction \{[\s\S]*?public static var onExplain: \(\(String\) -> Void\)\?/.test(vendor), '⑥ ⭐⭐⭐ vendor 公开钩子 ReaderAIAction.onExplain');
+  ok(/case \.aiExplain:[\s\S]*?if let hook = ReaderAIAction\.onExplain \{\s*\n\s*hook\(pick\.text\)/.test(vendor), '⑥ ⭐⭐⭐ 点了就调钩子（没接 ⇒ island 提示）');
+  ok(/TextSelection\.swift/.test(manifest) && /'aiExplain'/.test(manifest) && /'ReaderAIAction'/.test(manifest), '⑥ ⭐⭐⭐ vendor 改动已登记（vendor-diff-registration 清单）');
+  const mVendor = vendor.replace('item("AI 解释", "sparkles", .aiExplain),', '');
+  ok(!/item\("AI 解释", "sparkles", \.aiExplain\)/.test(mVendor), '⑥ 变异：摘掉菜单项 ⇒ 上面那条会红');
+  const mHook = readerScreen.replace('ReaderAIAction.onExplain = { text in AIExplainCenter.shared.request(text) }', '');
+  ok(!/ReaderAIAction\.onExplain = /.test(mHook), '⑥ 变异：摘掉钩子注册 ⇒ 上面那条会红');
+}
+
+console.log('\n── ⑦ 红线：不内置 key、不崩（禁 try! / fatalError）──');
+{
+  ok(!/sk-[A-Za-z0-9]{10,}/.test(core), '⑦ ⭐⭐⭐ AIClient 里没有内置任何 API Key');
+  ok(!/try!/.test(core) && !/fatalError/.test(core), '⑦ ⭐⭐ 禁 try! / fatalError（失败抛 AIError）');
+  ok(!/sk-[A-Za-z0-9]{10,}/.test(screen) && !/try!/.test(screen), '⑦ ⭐⭐ 设置页也没有内置 key / try!');
+  ok(/任何日志只打脱敏后的形态/.test(core) || /不进日志/.test(core), '⑦ ⭐ 注释红线在位（Key 不进日志）');
+  const mBuiltIn = core.replace('enum AIConfig {', 'enum AIConfig {\n    static let leaked = "sk-abcdefghijklmnop"');
+  ok(/sk-[A-Za-z0-9]{10,}/.test(mBuiltIn), '⑦ 变异：塞一个内置 key ⇒ 上面那条会红');
+}
+
+console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
+process.exit(fail === 0 ? 0 : 1);

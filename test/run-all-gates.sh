@@ -575,6 +575,11 @@ declare -a GATES=(
   "login-keychain-persistence:test/login-keychain-persistence.test.js"
   # ⭐⭐⭐ **书源视频播放**（2026-12-21）：解析器四形态 + 播放页 + 两个入口分流 + 不引柴阅短剧页
   "source-video-player:test/source-video-player.test.js"
+  # ⭐⭐⭐⭐⭐ **AI 接入 · DeepSeek**（2026-12-24 用户：「那就接入你的 DeepSeek 吧」）⭐⭐⭐⭐⭐
+  #   ⇒ OpenAI 兼容 /chat/completions（默认 api.deepseek.com/v1 · deepseek-chat）
+  #   ⇒ Key 只存 Keychain（不进 UserDefaults/日志）、没开/没 key 不发请求、划词解释输入截断 1200 字
+  #   ⇒ 设置页入口 + AI 设置页（开关/预设/Key/测试连接）+ 阅读器划词钩子（vendor 登记）
+  "ai-deepseek:test/ai-deepseek.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
