@@ -127,7 +127,8 @@ struct AISummarySheet: View {
             return
         }
         do {
-            let r = try await AIClient.ask(messages: AIClient.summaryMessages(text: ask.text, book: ask.book, chapter: ask.chapter))
+            // ⚠️ 一章正文（≤6000 字）非流式要等一会儿 ⇒ 120s
+            let r = try await AIClient.ask(messages: AIClient.summaryMessages(text: ask.text, book: ask.book, chapter: ask.chapter), timeout: 120)
             answer = r
         } catch {
             errorText = error.localizedDescription

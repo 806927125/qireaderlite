@@ -78,9 +78,19 @@ struct AIFixSheet: View {
                             .font(.system(size: 13))
                             .foregroundStyle(.orange)
                             .padding(.top, 4)
-                        Text("没配好的话：去「设置 → AI」里打开开关、填 API Key（只存 Keychain）。")
+                        Text("没配好的话：去「设置 → AI」里打开开关、填 API Key（只存 Keychain）。\n诊断内容较多时 AI 要算一会儿（最多等 180 秒）。")
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.sub)
+                        // ⭐ 「请求超时」时不用关掉重开：原地再试一次（2026-12-25 用户真机：「网络失败：请求超时」）
+                        Button {
+                            Task { await run() }
+                        } label: {
+                            Label("重试", systemImage: "arrow.clockwise")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 2)
                     }
                 }
                 .padding(16)
@@ -236,7 +246,8 @@ struct AIFixSheet: View {
             return
         }
         do {
-            let r = try await AIClient.ask(messages: AIClient.fixMessages(log: input))
+            // ⚠️ 全量诊断 prompt 很大 ⇒ 给 180s（默认 90s 真机会「请求超时」）⭐⭐⭐
+            let r = try await AIClient.ask(messages: AIClient.fixMessages(log: input), timeout: 180)
             answer = r
             plan = AISourceFix.parsePlan(r)
         } catch {

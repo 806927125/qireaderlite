@@ -204,7 +204,7 @@ console.log('\n── ⑧ 场景二：AI 本章小结（更多菜单 → 宿主�
   ok(/ReaderAIAction\.onSummarize = \{ \[weak h\] in h\?\.requestChapterSummary\(\) \}/.test(readerScreen), '⑧ ⭐⭐⭐ 阅读器 prepare 把钩子接到宿主（弱引用）');
   ok(/ReaderAIAction\.onSummarize = nil/.test(readerScreen), '⑧ ⭐ 离场摘钩子');
   ok(/final class AISummaryCenter: ObservableObject/.test(summarySheet) && /func request\(book: String, chapter: String, text: String\)/.test(summarySheet), '⑧ ⭐⭐ AISummaryCenter（宿主 → 面板中转）');
-  ok(/struct AISummarySheet: View/.test(summarySheet) && /AIClient\.ask\(messages: AIClient\.summaryMessages\(text: ask\.text, book: ask\.book, chapter: ask\.chapter\)\)/.test(summarySheet), '⑧ ⭐⭐⭐ 面板里真调 AIClient.ask(summaryMessages)');
+  ok(/struct AISummarySheet: View/.test(summarySheet) && /AIClient\.ask\(messages: AIClient\.summaryMessages\(text: ask\.text, book: ask\.book, chapter: ask\.chapter\), timeout: 120\)/.test(summarySheet), '⑧ ⭐⭐⭐ 面板里真调 AIClient.ask(summaryMessages, timeout: 120)');
   ok(/\.sheet\(item: \$aiSummary\.ask\)/.test(readerScreen) && /AISummarySheet\(ask: ask\)/.test(readerScreen), '⑧ ⭐⭐⭐ 阅读器层 .sheet 弹小结面板');
   ok(/func requestChapterSummary\(\)/.test(hostFile) && /session\.text\(of: index\)/.test(hostFile) && /plainContent/.test(hostFile), '⑧ ⭐⭐⭐ 宿主取当前章正文（session.text(of:) → plainContent）');
   ok(/guard let text = session\.text\(of: index\) else \{[\s\S]{0,120}?AISummaryCenter\.shared\.notice\("本章还在加载/.test(hostFile), '⑧ ⭐⭐ 本章没加载完 ⇒ 面板只提示（不弹空面板）');
@@ -293,7 +293,12 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(!a5.ok && a5.err === 'notAnObject', '⑨ ⭐⭐ 端口：上一层不是对象 ⇒ 报错不硬改');
 
   // ── 面板：解析 → 列出修改 → 点「应用修改」→ 写回 store ──
-  ok(/struct AIFixSheet: View/.test(fixSheet) && /AIClient\.ask\(messages: AIClient\.fixMessages\(log: input\)\)/.test(fixSheet), '⑨ ⭐⭐⭐ 面板里真调 AIClient.ask(fixMessages)');
+  ok(/struct AIFixSheet: View/.test(fixSheet) && /AIClient\.ask\(messages: AIClient\.fixMessages\(log: input\), timeout: 180\)/.test(fixSheet), '⑨ ⭐⭐⭐ 面板里真调 AIClient.ask(fixMessages, timeout: 180)（全量诊断给长超时）');
+  ok(/static func ask\(messages: \[\[String: String\]\], timeout: TimeInterval = 90\) async throws -> String/.test(core), '⑨ ⭐⭐ ask 默认超时 90s（原 60s 真机报「请求超时」）');
+  ok(/timeout: 120/.test(summarySheet), '⑨ ⭐ 本章小结 120s');
+  ok(/Label\("重试", systemImage: "arrow\.clockwise"\)/.test(fixSheet), '⑨ ⭐ 修源失败有「重试」按钮（不用关掉重开）');
+  const mTo = fixSheet.replace('timeout: 180', 'timeout: 60');
+  ok(!/AIClient\.ask\(messages: AIClient\.fixMessages\(log: input\), timeout: 180\)/.test(mTo), '⑨ 变异：修源超时改回 60 ⇒ 上面那条会红');
   ok(/plan = AISourceFix\.parsePlan\(r\)/.test(fixSheet), '⑨ ⭐⭐⭐ 回答用 parsePlan 解析成修改方案');
   ok(/@EnvironmentObject private var store: SourceStore/.test(fixSheet) && /store\.importSources\(parsed\.list, raws: parsed\.raws\)/.test(fixSheet), '⑨ ⭐⭐⭐ 应用修改 = store.importSources 写回书源（与编辑器保存同一条路）');
   ok(/AISourceFix\.applyToRaw\(plan, raw: base\)/.test(fixSheet) && /SourceRawArchive\.raw\(for: source\.bookSourceUrl\)/.test(fixSheet) && /BookSourceParser\.parse\(data, archive: false\)/.test(fixSheet), '⑨ ⭐⭐⭐ 写回基准 = 原始 JSON 存档；改完再解析 → 落盘');

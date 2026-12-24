@@ -202,7 +202,9 @@ enum AIClient {
     }
 
     /// 问一句（非流式）。没开 / 没 key ⇒ 抛对应错误，**不发请求**
-    static func ask(messages: [[String: String]], timeout: TimeInterval = 60) async throws -> String {
+    /// ⚠️ 超时（2026-12-25 真机「网络失败：请求超时」）：默认 60s 对「全量诊断」的修源不够（大 prompt 非流式要等更久）
+    ///   ⇒ 默认提到 90s；修源 180s、本章小结 120s（调用方显式传）⭐⭐⭐
+    static func ask(messages: [[String: String]], timeout: TimeInterval = 90) async throws -> String {
         guard AIConfig.isEnabled else { throw AIError.disabled }
         let key = AIConfig.apiKey
         guard !key.isEmpty else { throw AIError.noKey }
