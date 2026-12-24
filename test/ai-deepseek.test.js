@@ -44,6 +44,7 @@ const testView = read('QiReaderLite/Features/Sources/SourceTestView.swift');
 const runner = read('QiReaderLite/Core/SourceTestRunner.swift');
 const fixCore = read('QiReaderLite/Core/AISourceFix.swift');
 const guide = read('QiReaderLite/Core/AISourceGuide.swift');
+const history = read('QiReaderLite/Core/SourceFixHistory.swift');
 
 console.log('\n── ① 默认 DeepSeek + 预设（都 OpenAI 兼容）──');
 {
@@ -345,6 +346,34 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(/SourceTestRunner\.run\(current\)/.test(testView) && /Self\.ruleJSON\(current, key\)/.test(testView), '⑨ ⭐⭐ 测试与规则展示都用写回后的那份');
   ok(!/AI 修源/.test(logSheet) && !/AIFixSheet/.test(logSheet), '⑨ ⭐⭐⭐ 全局「引擎自检」页不再挂修源（挪回对应书源）');
   ok(!/AIConfig\.apiKey/.test(testView) && !/AIConfig\.apiKey/.test(fixSheet), '⑨ ⭐⭐⭐ 修源输入/面板里绝不带 API Key');
+
+  // ⭐ 2026-12-25 用户：「修源要把修改记录加上，不然修改好几次同样的规则在来回改」
+  ok(/struct AIFixRecord: Codable, Equatable/.test(history) && /enum SourceFixHistory/.test(history), '⑨ ⭐⭐⭐ AIFixRecord + SourceFixHistory 在');
+  ok(/static let maxRecords = 20/.test(history) && /"ai\.fix\.history\."/.test(history) && /static func append\(_ record: AIFixRecord, for sourceURL: String\)/.test(history) && /static func records\(for sourceURL: String\) -> \[AIFixRecord\]/.test(history), '⑨ ⭐⭐ 每源最多 20 条、存 UserDefaults（ai.fix.history.<url>）、append/records');
+  ok(/static func promptText\(for sourceURL: String, limit: Int = 8\) -> String/.test(history) && /别再来回改同一处/.test(history), '⑨ ⭐⭐⭐ 历史文本给 AI（最近 8 条，标注「别再来回改同一处」）');
+  ok(/static func value\(at path: String, in raw: \[String: Any\]\) -> Any\?/.test(fixCore) && /static func displayText\(_ value: Any\?\) -> String/.test(fixCore) && /static func clipRecord\(_ s: String\) -> String/.test(fixCore), '⑨ ⭐⭐ 旧值读取 value(at:) + displayText + clipRecord');
+  ok(/SourceFixHistory\.promptText\(for: source\.bookSourceUrl\)/.test(testView) && /之前的修改记录/.test(testView), '⑨ ⭐⭐⭐ 修源输入带上「之前的修改记录」');
+  ok(/先看上次把哪个字段从什么改成了什么/.test(core) && /不要无理由把同一字段改回去/.test(core), '⑨ ⭐⭐⭐ 提示词：别来回改同一字段；回滚要说明上次改错在哪');
+  ok(/let oldValues: \[String\] = plan\.changes\.map/.test(fixSheet) && /SourceFixHistory\.append\(AIFixRecord\(time: Date\(\)\.timeIntervalSince1970,/.test(fixSheet) && /scope: scope\?\.title \?\? "全部"/.test(fixSheet), '⑨ ⭐⭐⭐ 写回成功 ⇒ 记一条：时间 / 环节 / 原因 / 每条 path 旧值→新值');
+  ok(/@State private var records: \[AIFixRecord\] = \[\]/.test(fixSheet) && /private var historyView: some View/.test(fixSheet) && /修改记录（/.test(fixSheet) && /records = SourceFixHistory\.records\(for: source\.bookSourceUrl\)/.test(fixSheet), '⑨ ⭐⭐ 面板显示修改记录 + 写回后刷新');
+  // JS 端口：value(at:) 路径取值（与 Swift 同构）
+  function getPath(raw, p) {
+    let node = raw;
+    for (const k of String(p).split('.')) {
+      if (node === null || typeof node !== 'object' || Array.isArray(node) || !(k in node)) return undefined;
+      node = node[k];
+    }
+    return node;
+  }
+  const hRaw = { ruleToc: { chapterList: 'old', list: { a: 1 } }, header: '{"UA":"x"}' };
+  ok(getPath(hRaw, 'ruleToc.chapterList') === 'old', '⑨ ⭐⭐ 端口：value(at:) 取到旧值');
+  ok(getPath(hRaw, 'ruleToc.list.a') === 1 && getPath(hRaw, 'header') === '{"UA":"x"}', '⑨ ⭐ 端口：嵌套 / 顶层都能取');
+  ok(getPath(hRaw, 'ruleToc.nope') === undefined && getPath(hRaw, 'a.b.c') === undefined, '⑨ ⭐ 端口：不存在 ⇒ undefined（记录写「（空）」）');
+  // 记录裁剪：只留最近 maxRecords 条
+  const capRec = (arr) => (arr.length > 20 ? arr.slice(-20) : arr);
+  ok(capRec(Array.from({ length: 25 }, (_, i) => i)).length === 20 && capRec(Array.from({ length: 25 }, (_, i) => i))[0] === 5, '⑨ ⭐ 端口：记录最多 20 条（留最近）');
+  const mHist = testView.replace('SourceFixHistory.promptText(for: source.bookSourceUrl)', '');
+  ok(!/SourceFixHistory\.promptText\(for: source\.bookSourceUrl\)/.test(mHist), '⑨ 变异：摘掉历史输入 ⇒ 上面那条会红');
 
   const mApply = fixSheet.replace('store.importSources(parsed.list, raws: parsed.raws)', '');
   ok(!/store\.importSources\(parsed\.list, raws: parsed\.raws\)/.test(mApply), '⑨ 变异：摘掉写回 store ⇒ 上面那条会红');

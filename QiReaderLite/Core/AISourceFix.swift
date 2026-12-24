@@ -143,6 +143,33 @@ enum AISourceFix {
         return .success(copy)
     }
 
+    /// 读一个点路径的当前值（给「修改记录」记旧值用；不存在 ⇒ nil）
+    static func value(at path: String, in raw: [String: Any]) -> Any? {
+        let parts = path.split(separator: ".").map(String.init)
+        guard !parts.isEmpty else { return nil }
+        var node: Any = raw
+        for p in parts {
+            guard let dict = node as? [String: Any], let v = dict[p] else { return nil }
+            node = v
+        }
+        return node
+    }
+
+    /// 把任意 JSON 值转成一行文本（修改记录里存 / 显示用）
+    static func displayText(_ value: Any?) -> String {
+        guard let value, !(value is NSNull) else { return "（空）" }
+        if let s = value as? String { return s }
+        if JSONSerialization.isValidJSONObject(value),
+           let d = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]),
+           let t = String(data: d, encoding: .utf8) { return t }
+        return String(describing: value)
+    }
+
+    /// 修改记录里每条值最多存 800 字（别把大段 JS 塞进 UserDefaults）
+    static func clipRecord(_ s: String) -> String {
+        s.count > 800 ? String(s.prefix(800)) + "…（截断）" : s
+    }
+
     /// 递归写入：最后一段直接 set；中间段不存在就建对象，存在但不是对象 ⇒ 报错
     private static func setValue(_ value: Any, path: [String], into node: inout [String: Any]) -> Result<Void, AIFixError> {
         guard let head = path.first else { return .failure(.emptyPath) }

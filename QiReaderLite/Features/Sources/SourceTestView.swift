@@ -399,6 +399,12 @@ struct SourceTestView: View {
         } else {
             lines.append("（这个源还没跑过测试）")
         }
+        // ⭐ 这个书源之前的修改记录（2026-12-25 用户：「把修改记录加上，不然修改好几次同样的规则在来回改」）
+        let hist = SourceFixHistory.promptText(for: source.bookSourceUrl)
+        if !hist.isEmpty {
+            lines.append("")
+            lines.append(hist)
+        }
         lines.append("")
         lines.append("======== 本源诊断日志（只有这个书源、这一轮测试）========")
         lines.append(logs.isEmpty ? "（还没有本源日志——先在测书源页点「开始测试」）" : logs.joined(separator: "\n"))

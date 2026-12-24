@@ -33,6 +33,8 @@ struct AIFixSheet: View {
     @State private var plan: AIFixPlan?
     @State private var applied = false
     @State private var applyError: String?
+    /// 修改记录（面板上展示 + 写回后刷新）
+    @State private var records: [AIFixRecord] = []
 
     init(source: BookSource, report: SourceTestReport?, logs: [String], onApplied: (() -> Void)? = nil) {
         self.source = source
@@ -86,6 +88,11 @@ struct AIFixSheet: View {
                     Text("《\(source.name)》· 范围：\(scope?.title ?? "全部") · 输入 \(inputText.count) 字（诊断不截断）")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.sub)
+
+                    // ⭐ 修改记录（避免同一规则反复来回改）
+                    if !records.isEmpty {
+                        historyView
+                    }
 
                     if loading {
                         ProgressView()
@@ -158,6 +165,41 @@ struct AIFixSheet: View {
                 .background(on ? Theme.accent : Terminal.glass2, in: Capsule())
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - 修改记录
+
+    private var historyView: some View {
+        let recent = Array(records.suffix(5))
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("修改记录（\(records.count) 条，最近 \(recent.count) 条）")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.sub)
+            ForEach(recent.indices, id: \.self) { i in
+                let r = recent[i]
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(Self.timeText(r.time)) · \(r.scope.isEmpty ? "全部" : r.scope)" + (r.reason.isEmpty ? "" : " · \(r.reason.prefix(60))"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                    ForEach(r.changes.indices, id: \.self) { j in
+                        let c = r.changes[j]
+                        Text("\(c.path)：\(c.old.prefix(60)) ⇒ \(c.new.prefix(60))")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(Theme.sub)
+                            .lineLimit(2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+                .background(Terminal.glass2, in: .rect(cornerRadius: 8))
+            }
+        }
+    }
+
+    private static func timeText(_ t: Double) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm"
+        return f.string(from: Date(timeIntervalSince1970: t))
     }
 
     // MARK: - 方案视图
@@ -266,6 +308,10 @@ struct AIFixSheet: View {
             applyError = "读不到这个源当前的 JSON，没法改"
             return
         }
+        // 修改记录：应用前先取每个 path 的旧值（旧值 → 新值 都要记下来）
+        let oldValues: [String] = plan.changes.map { ch in
+            AISourceFix.displayText(AISourceFix.value(at: ch.path, in: base))
+        }
         switch AISourceFix.applyToRaw(plan, raw: base) {
         case .failure(let e):
             applyError = e.errorDescription ?? "应用失败"
@@ -282,6 +328,18 @@ struct AIFixSheet: View {
                 if updated.bookSourceUrl != source.bookSourceUrl {
                     store.remove(ids: [source.bookSourceUrl])
                 }
+                // ⭐ 记一条修改记录（时间 / 环节 / 原因 / 每条 path 旧值 → 新值）
+                var recs: [AIFixRecord.Change] = []
+                for (i, ch) in plan.changes.enumerated() {
+                    recs.append(AIFixRecord.Change(path: ch.path,
+                                                   old: AISourceFix.clipRecord(oldValues[i]),
+                                                   new: AISourceFix.clipRecord(AISourceFix.displayText(ch.value))))
+                }
+                SourceFixHistory.append(AIFixRecord(time: Date().timeIntervalSince1970,
+                                                    scope: scope?.title ?? "全部",
+                                                    reason: plan.reason,
+                                                    changes: recs), for: source.bookSourceUrl)
+                records = SourceFixHistory.records(for: source.bookSourceUrl)
                 applied = true
                 Toast.show("已写回书源：改了 \(plan.changes.count) 处")
                 engineLog("[AI 修源] 已写回书源《\(updated.name)》· \(plan.changes.count) 处")
@@ -295,6 +353,7 @@ struct AIFixSheet: View {
     // MARK: - 跑
 
     private func run() async {
+        records = SourceFixHistory.records(for: source.bookSourceUrl)
         loading = true
         errorText = nil
         answer = nil
