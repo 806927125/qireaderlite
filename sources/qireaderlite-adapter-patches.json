@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "updated": "2026-12-25",
+  "note": "轻阅 Lite 适配补丁（热更新）：某书源的规则轻阅还没适配 / 站方改版时，在这里加一条 patch 推上来；App 启动（24h 一次）或手动「检查更新」会自动改本机书源的规则。patches[] = { id, url(精确匹配 bookSourceUrl) 或 nameContains(书名包含), note, changes: [{path:'ruleToc.chapterList', value:'…'}] }",
+  "patches": []
+}

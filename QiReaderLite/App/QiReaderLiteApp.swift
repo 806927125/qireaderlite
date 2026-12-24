@@ -121,6 +121,8 @@ struct QiReaderLiteApp: App {
                     appLock.unlock()
                     // 订阅自动刷新：只刷超过 24 小时没刷的（不挡启动）
                     await SourceSubscriptionStore.shared.refreshDue(into: sources)
+                    // ⭐ 适配补丁热更新（2026-12-25）：24h 一次，拉远端补丁改本机书源规则（不用发新包）
+                    await SourcePatchCenter.shared.refreshIfDue(store: sources)
                 }
                 // ⭐⭐⭐ **前后台切换**：退后台上锁（快照拍到的是锁屏）+ 预约追更后台刷新 ⭐⭐⭐
                 .onChange(of: scenePhase) { _, phase in

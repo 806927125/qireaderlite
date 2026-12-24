@@ -79,6 +79,8 @@ FILES=(
   "QiReaderLite/Core/ExploreKindsNormalizer.swift"
   "QiReaderLite/Core/SourceDiag.swift"         # ⭐⭐⭐ 引擎诊断 → 人话（2026-12-25：空结果要说「为啥空」）
   "QiReaderLite/Core/SourceStaticCheck.swift"  # ⭐⭐⭐ 书源静态检测（规则缺失 / jsLib 语法；JavaScriptCore 只在 iOS 用）
+  "QiReaderLite/Core/AISourceFix.swift"       # ⭐⭐⭐ AI 修源 / 适配补丁共用的「点路径写回」（纯 Foundation）
+  "QiReaderLite/Core/SourcePatch.swift"        # ⭐⭐⭐ 适配补丁（热更新）：解析 / 匹配 / 应用（纯 Foundation）
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编

@@ -211,6 +211,54 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     ok(!/SourceFixHint\.suggestion\(for: s\.error\)/.test(mHint), '变异：摘掉「怎么改」⇒ 上面那条会红');
   }
 
+  console.log('\n=== ⑪ 适配补丁热更新：远端补丁 → 匹配本机书源 → 按点路径改规则 ===');
+  {
+    const patch = read('QiReaderLite/Core/SourcePatch.swift');
+    const center = read('QiReaderLite/Features/Sources/SourcePatchCenter.swift');
+    const app = read('QiReaderLite/App/QiReaderLiteApp.swift');
+    const subs = read('QiReaderLite/Features/Sources/SourceSubscriptionsView.swift');
+    ok(/enum SourcePatchCodec/.test(patch) && /static func parse\(_ data: Data\) -> SourcePatchSet\?/.test(patch) && /static func matches\(_ patch: SourcePatch, source: BookSource\) -> Bool/.test(patch) && /static func apply\(_ patch: SourcePatch, to source: BookSource\)/.test(patch), 'SourcePatchCodec：parse / matches / apply');
+    ok(/AISourceFix\.applyToRaw\(plan, raw: raw\)/.test(patch) && /BookSourceParser\.parse\(data, archive: false\)/.test(patch), '补丁写回复用 AISourceFix.applyToRaw（路径守卫 / 全有或全无）+ BookSourceParser');
+    ok(/patch\.url == source\.bookSourceUrl/.test(patch) && /source\.name\.contains\(patch\.nameContains\)/.test(patch), '匹配：url 精确 / nameContains 包含');
+    ok(/static let defaultURL = "https:\/\/raw\.githubusercontent\.com\/806927125\/qireaderlite\/main\/sources\/qireaderlite-adapter-patches\.json"/.test(center), '默认补丁表 = 仓库 sources/qireaderlite-adapter-patches.json');
+    ok(/func refreshIfDue\(store: SourceStore\)/.test(center) && /24 \* 3600/.test(center) && /func refresh\(store: SourceStore\)/.test(center), '启动 24h 一次自动检查 + 手动 refresh');
+    ok(/store\.importSources\(\[r\.source\], raws: r\.raws\)/.test(center) && /store\.remove\(ids: \[src\.bookSourceUrl\]\)/.test(center), '命中后 importSources 落盘；书源地址变了删旧 key');
+    ok(/SourcePatchCenter\.shared\.refreshIfDue\(store: sources\)/.test(app), 'App 启动挂上自动检查');
+    ok(/适配补丁（热更新）/.test(subs) && /检查更新/.test(subs) && /private var patchCard/.test(subs), '书源订阅页有「适配补丁（热更新）」卡片 + 检查更新');
+    const raw = read('sources/qireaderlite-adapter-patches.json');
+    let parsed = null;
+    try { parsed = JSON.parse(raw); } catch (e) {}
+    ok(parsed && typeof parsed.version === 'number' && Array.isArray(parsed.patches), '仓库里有补丁表 sources/qireaderlite-adapter-patches.json（version + patches[]）');
+    function parsePatches(text) {
+      let o; try { o = JSON.parse(text); } catch (e) { return null; }
+      if (!o || typeof o !== 'object') return null;
+      const patches = [];
+      for (const p of (Array.isArray(o.patches) ? o.patches : [])) {
+        const changes = [];
+        for (const c of (Array.isArray(p.changes) ? p.changes : [])) {
+          if (!c || typeof c.path !== 'string' || !c.path.trim() || c.value === undefined || c.value === null) continue;
+          changes.push({ path: c.path.trim(), value: c.value });
+        }
+        if (!changes.length) continue;
+        patches.push({ id: p.id || '', url: (p.url || '').trim(), nameContains: (p.nameContains || '').trim(), changes });
+      }
+      return { version: Number(o.version) || 1, updated: o.updated || '', patches };
+    }
+    const pp = parsePatches(JSON.stringify({ version: 1, patches: [{ id: 'a', url: 'https://www.shuqi.com/', changes: [{ path: 'header', value: '{"Referer":"https://www.shuqi.com/"}' }] }] }));
+    ok(pp && pp.patches.length === 1 && pp.patches[0].changes[0].path === 'header', '端口：补丁表解析（id/url/changes）');
+    ok(parsePatches('{"patches":[{"id":"x","changes":[]}]}').patches.length === 0, '端口：没 changes 的补丁跳过');
+    ok(parsePatches('not json') === null, '端口：不是 JSON ⇒ null');
+    function matchesPatch(p, src) {
+      if (p.url && p.url === src.bookSourceUrl) return true;
+      if (p.nameContains && String(src.name).includes(p.nameContains)) return true;
+      return false;
+    }
+    ok(matchesPatch({ url: 'https://www.shuqi.com/', nameContains: '' }, { bookSourceUrl: 'https://www.shuqi.com/', name: '书旗小说' }) === true, '端口：url 精确匹配');
+    ok(matchesPatch({ url: '', nameContains: '书旗' }, { bookSourceUrl: 'https://x', name: '书旗小说' }) === true, '端口：nameContains 匹配');
+    ok(matchesPatch({ url: '', nameContains: '' }, { bookSourceUrl: 'https://x', name: '任意' }) === false, '端口：url/name 都空 ⇒ 不匹配（不乱改）');
+    ok(matchesPatch({ url: 'https://a', nameContains: '' }, { bookSourceUrl: 'https://b', name: 'A' }) === false, '端口：url 不同 ⇒ 不匹配');
+  }
+
   console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('炸了：', e); process.exit(2); });

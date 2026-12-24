@@ -7,10 +7,13 @@ import SwiftUI
 struct SourceSubscriptionsView: View {
     @EnvironmentObject private var store: SourceStore
     @ObservedObject private var subs = SourceSubscriptionStore.shared
+    @ObservedObject private var patches = SourcePatchCenter.shared
     @Environment(\.dismiss) private var dismiss
     @State private var newURL = ""
     @State private var addError: String?
     @State private var busyID: String?
+    /// 适配补丁（热更新）地址草稿 —— 2026-12-25 用户：「这些没适配的规则，app 热更新一下」
+    @State private var patchURLDraft = ""
 
     var body: some View {
         NavigationStack {
@@ -18,6 +21,7 @@ struct SourceSubscriptionsView: View {
                 PageBackdrop()
                 ScrollView {
                     VStack(spacing: 14) {
+                        patchCard
                         addCard
                         if subs.items.isEmpty {
                             EmptyHint(icon: "antenna.radiowaves.left.and.right",
@@ -35,6 +39,7 @@ struct SourceSubscriptionsView: View {
             }
             .navigationTitle("书源订阅")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear { patchURLDraft = patches.patchURL }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
@@ -51,6 +56,63 @@ struct SourceSubscriptionsView: View {
                 Button("好", role: .cancel) {}
             } message: { Text(addError ?? "") }
         }
+    }
+
+    /// ⭐ 适配补丁（热更新）卡片（2026-12-25）：书源规则 轻阅 还没适配 / 站方改版 ⇒ 推补丁，不用发新包
+    private var patchCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("适配补丁（热更新）", systemImage: "bandage")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                if patches.checking { ProgressView().controlSize(.small) }
+            }
+            Text("某个书源的规则 轻阅 还没适配 / 站方改版时：我们推一条补丁到远端，App 每 24 小时自动检查一次并改本机书源的规则；不用等新包。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.sub)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("补丁 JSON 直链（默认官方）", text: $patchURLDraft)
+                .font(.system(size: 12, design: .monospaced))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .onSubmit {
+                    patches.setURL(patchURLDraft)
+                    Toast.show("补丁地址已保存")
+                }
+            HStack {
+                Toggle("自动检查", isOn: Binding(get: { patches.autoCheck }, set: { patches.autoCheck = $0 }))
+                    .font(.system(size: 13))
+                    .tint(Theme.accent)
+                Spacer()
+                Button {
+                    patches.setURL(patchURLDraft)
+                    Task {
+                        let r = await patches.refresh(store: store)
+                        Toast.show(r)
+                    }
+                } label: {
+                    Label("检查更新", systemImage: "arrow.clockwise")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .disabled(patches.checking)
+            }
+            if patches.lastCheck != nil || !patches.lastResult.isEmpty {
+                Text((patches.lastCheck.map { Self.patchTimeText($0) } ?? "") + (patches.lastResult.isEmpty ? "" : " · " + patches.lastResult))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(Terminal.glass2, in: .rect(cornerRadius: 12))
+    }
+
+    private static func patchTimeText(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm"
+        return f.string(from: d)
     }
 
     private var addCard: some View {
