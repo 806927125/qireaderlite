@@ -1,6 +1,19 @@
 {
-  "version": 3,
+  "version": 4,
   "updated": "2026-12-25",
-  "note": "轻阅 Lite 适配补丁（热更新）：patches[] = { id, url(精确匹配 bookSourceUrl) 或 nameContains(书名包含), note, changes: [{path:'ruleToc.chapterList', value:'…'}] }。测试补丁 test-shuqi-group 已验证链路（已把 5 个书旗源分组改成 小说-T3·补丁测试），现已清空。以后真修源请用 url 精确匹配（别用 nameContains 太宽）。",
-  "patches": []
+  "note": "撤销测试补丁：把书旗系列源的分组改回 小说-T3。App 检查更新后会应用一次；应用完我会再推 v5 清空。",
+  "patches": [
+    {
+      "id": "restore-shuqi-group",
+      "url": "",
+      "nameContains": "书旗",
+      "note": "把书旗系列源的分组改回 小说-T3（撤销 test-shuqi-group）",
+      "changes": [
+        {
+          "path": "bookSourceGroup",
+          "value": "小说-T3"
+        }
+      ]
+    }
+  ]
 }
