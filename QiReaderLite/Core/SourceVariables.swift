@@ -315,7 +315,36 @@ enum SourceVariables {
     static func variable(for sourceUrl: String) -> String {
         guard !sourceUrl.isEmpty else { return "" }
         migrateLegacyVarsIfNeeded(for: sourceUrl)
+        // ⭐⭐⭐ **自愈**（2026-12-24）：旧 bug 压坏的站方变量（数组被压成字符串）★ 就删掉那几个键
+        repairCorruptedStationVariableIfNeeded(sourceUrl)
         return UserDefaults.standard.string(forKey: variablePrefix + sourceUrl) ?? ""
+    }
+
+    /// ⭐⭐⭐⭐⭐ **修掉被旧 bug 压坏的站方变量**（2026-12-24）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ 旧版 `mergeMapPreservingLocal` 走 `decodeStringMap` ⇒ 把**数组/对象**压成 Swift 描述串
+    ///   （`["a","b"]` → `"(\n    \"a\",\n    \"b\"\n)"`）⭐⭐⭐
+    ///   ⇒ 爱丽丝书屋的 `lines` / `urls` 成字符串 ⇒ 重启后 `ASW_ul()` 里 `o.lines[0].u` 是 `undefined`
+    ///     ⇒ `ul = "undefined"` ⇒ `ajax("undefined/api/v1/categories")` ⇒ **分类 / 榜单 / 标签 全没了** ⭐⭐⭐
+    /// ⇒ 这里检测：值是字符串且以 `(` 或 `[` 开头（Swift 数组/字典描述）⇒ **删掉这几个键**
+    ///   ⇒ 站方 JS 的 `ASW_cfg()` / `ASW_ul()` 自己会用 `ASW_DEF` 默认表重建 ⭐⭐⭐
+    private static func repairCorruptedStationVariableIfNeeded(_ sourceUrl: String) {
+        let raw = UserDefaults.standard.string(forKey: variablePrefix + sourceUrl) ?? ""
+        guard !raw.isEmpty else { return }
+        guard raw.contains(":\"(") || raw.contains(":\"[") else { return }
+        let obj = SourceStateMerge.decodeAnyMap(raw)
+        guard !obj.isEmpty else { return }
+        var out = obj
+        var dropped: [String] = []
+        for (k, v) in obj {
+            if let s = v as? String, s.hasPrefix("(") || s.hasPrefix("[") {
+                out.removeValue(forKey: k)
+                dropped.append(k)
+            }
+        }
+        guard !dropped.isEmpty else { return }
+        setVariable(jsonString(out), for: sourceUrl, origin: .app)
+        engineLog("[变量] 修复被压坏的站方变量：删掉 \(dropped.joined(separator: ","))（旧 bug 把数组压成了字符串）· \(sourceUrl)")
     }
 
     /// 写回某个源的站方变量（引擎回传的 `__sourceVariable`）
@@ -814,12 +843,13 @@ enum SourceVariables {
             //     ⇒ 把站方自己写的动态 map（{tok, sourl, lines…} —— 登录 / 选站源都在里面）**整份换掉**
             //     ⇒ 重启后 source.getVariable() 没 tok/sourl ⇒ 分类 / 登录态全没 ⭐⭐⭐
             //   ⇒ 现在：**只动 server**（+ 补缺失的默认键），站方写的键一个不动 ⭐⭐⭐
-            let curMap = SourceStateMerge.decodeStringMap(variable(for: sourceUrl))
-            let incMap = SourceStateMerge.decodeStringMap(merged)
+            // ⚠️ 用 decodeAnyMap（**保留数组/对象**）⇒ decodeStringMap 会把 lines/urls 压成字符串 ⭐⭐⭐
+            let curMap = SourceStateMerge.decodeAnyMap(variable(for: sourceUrl))
+            let incMap = SourceStateMerge.decodeAnyMap(merged)
             var out = curMap
             for (k, v) in incMap where out[k] == nil { out[k] = v }   // 只补缺
-            if let s = incMap["server"], !s.isEmpty { out["server"] = s }  // server 以测速结果为准
-            setVariable(jsonString(out.mapValues { $0 as Any }), for: sourceUrl, origin: .app)
+            if let s = incMap["server"] as? String, !s.isEmpty { out["server"] = s }  // server 以测速结果为准
+            setVariable(jsonString(out), for: sourceUrl, origin: .app)
             return
         }
         // ⭐⭐⭐⭐⭐ **迁移**：旧实现把「线路表」整份灌进了站方变量 ⇒ 对「凭据形态」的源那是**污染** ⭐⭐⭐
@@ -1064,7 +1094,7 @@ enum SourceVariables {
             }
             return
         }
-        setVariable(jsonString(merged.mapValues { $0 as Any }), for: sourceUrl, origin: .station)
+        setVariable(jsonString(merged), for: sourceUrl, origin: .station)
         engineLog("[变量] 站方变量写回：map 整份写穿 键数=\(merged.count) · \(sourceUrl)")
     }
 

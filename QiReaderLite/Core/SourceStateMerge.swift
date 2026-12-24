@@ -36,6 +36,23 @@ enum SourceStateMerge {
         incoming
     }
 
+    /// ⭐⭐⭐⭐⭐ **解成 [String: Any]（保留数组 / 对象原样）**⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️⚠️ **不能用 decodeStringMap 来合并站方变量**（2026-12-24 真机实锤）：
+    ///   · 它把非字符串值 `String(describing:)` 压成描述串 ⇒ 数组 `["a","b"]` 变成 `"(\n    \"a\",\n…)"`
+    ///   · 爱丽丝书屋的站方变量是 `{sourl, lines:[{u,ms}…], urls:[…], tok…}`
+    ///     ⇒ 写回一次 `urls/lines` 就成字符串 ⇒ 重启后 `ASW_ul()` 的 `o.lines[0].u` 是 undefined
+    ///     ⇒ `ul = "undefined"` ⇒ `ajax("undefined/api/v1/categories")` ⇒ **分类/榜单/标签 全没了** ⭐⭐⭐
+    /// ⇒ 合并必须走 `decodeAnyMap`（保留数组/对象原样）⭐⭐⭐
+    static func decodeAnyMap(_ raw: String) -> [String: Any] {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.hasPrefix("{") else { return [:] }
+        guard let data = text.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return [:] }
+        return obj
+    }
+
     /// ⭐⭐⭐⭐⭐ **把一段字符串解析成 map**（不是 JSON 对象 ⇒ 返回空）⭐⭐⭐⭐⭐
     static func decodeStringMap(_ raw: String) -> [String: String] {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -178,11 +195,13 @@ enum SourceStateMerge {
     ///   · **凭据形态**（纯 token 串）⇒ 没法按键合 ⇒ **整份覆盖**（站方独占写这一格）⭐⭐⭐
     /// ⇒ 返回 `nil` = 「照旧整份写」（调用方决定是覆盖还是清空）⭐⭐⭐
     static func mergeStationVariable(localJSON: String,
-                                     incomingJSON: String) -> [String: String]? {
-        let incoming = decodeStringMap(incomingJSON)
-        let local = decodeStringMap(localJSON)
+                                     incomingJSON: String) -> [String: Any]? {
+        // ⚠️ 2026-12-24：**必须用 decodeAnyMap**（decodeStringMap 会把数组/对象压成字符串 ⇒ 写回就坏）⭐⭐⭐
+        let incoming = decodeAnyMap(incomingJSON)
+        let local = decodeAnyMap(localJSON)
         // ⚠️ 有一边不是 map（凭据形态 / 空）⇒ ⇒ 没法按键合 ⇒ 返回 nil（整份处理）⭐⭐⭐
         guard !local.isEmpty, !incoming.isEmpty else { return nil }
-        return mergeMapPreservingLocal(local: local, incoming: incoming)
+        // 柴阅语义：站方新值整份赢（与 mergeLoginInfo 一致）⇒ 直接返回 incoming（Any 原样）
+        return incoming
     }
 }

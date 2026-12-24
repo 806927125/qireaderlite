@@ -282,12 +282,30 @@ function mutatedService(replacement) {
   const lBody = vars.slice(li, lEnd);
   ok(!/setVariable\(merged, for: sourceUrl, origin: \.app\)/.test(lBody),
      'setLineVars 不再整份覆盖站方变量（会把 tok/sourl/lines 换掉）');
-  ok(/decodeStringMap\(variable\(for: sourceUrl\)\)/.test(lBody) && /out\["server"\] = s/.test(lBody),
-     'setLineVars 合并进现有站方变量（只动 server + 补缺失键）');
+  ok(/decodeAnyMap\(variable\(for: sourceUrl\)\)/.test(lBody) && /out\["server"\] = s/.test(lBody),
+     'setLineVars 合并进现有站方变量（只动 server + 补缺失键；用 decodeAnyMap 保留数组）');
 
   // ② 老键迁移：新槽非空就不搬（否则每次启动把好值盖回旧值）
   ok(!/legacyVarKey\), !v\.isEmpty \{\s*\n\s*UserDefaults\.standard\.set\(v, forKey: variablePrefix \+ sourceUrl\)/.test(vars),
      '老键迁移不再无条件覆盖新槽（只在新槽为空时才搬）');
+}
+
+// ⭐⭐⭐⭐⭐ 2026-12-24：「站方变量里的数组被压成字符串 ⇒ 重启后分类没了」的回归 ⭐⭐⭐⭐⭐
+{
+  const mergeSrc = stripComments(read('QiReaderLite/Core/SourceStateMerge.swift'));
+  // ① 合并必须走 decodeAnyMap（保留数组/对象），不许用 decodeStringMap（会把数组压成描述串）
+  const mi = mergeSrc.indexOf('static func mergeStationVariable');
+  const mEnd = mergeSrc.indexOf('\n    }', mi) + 6;
+  const mBody = mergeSrc.slice(mi, mEnd);
+  ok(/decodeAnyMap\(/.test(mBody) && !/decodeStringMap\(/.test(mBody),
+     'mergeStationVariable 用 decodeAnyMap（保留数组/对象）而不是 decodeStringMap');
+  ok(/\) -> \[String: Any\]\?/.test(mBody), 'mergeStationVariable 返回 [String: Any]?');
+  ok(/static func decodeAnyMap\(_ raw: String\) -> \[String: Any\]/.test(mergeSrc), '有 decodeAnyMap');
+
+  // ② 自愈：被旧 bug 压坏的站方变量（值是 Swift 数组描述串）要能删掉那几个键
+  ok(/repairCorruptedStationVariableIfNeeded/.test(vars), '有 repairCorruptedStationVariableIfNeeded 自愈函数');
+  ok(/variable\(for sourceUrl: String\)[\s\S]{0,400}repairCorruptedStationVariableIfNeeded\(sourceUrl\)/.test(vars),
+     'variable(for:) 里会触发自愈');
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} 通过 ${pass} / 失败 ${fail}`);

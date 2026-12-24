@@ -32,7 +32,7 @@ if let m = SourceStateMerge.mergeLoginInfo(local: local, incomingJSON: incoming)
 }
 // ── ② 站方变量同款 ──
 if let m = SourceStateMerge.mergeStationVariable(localJSON: #"{"server":"S1"}"#, incomingJSON: #"{"server":"S2"}"#) {
-    check(m["server"] == "S2", "★ 站方变量：站方新值整份赢")
+    check((m["server"] as? String) == "S2", "★ 站方变量：站方新值整份赢")
 } else {
     check(false, "★ 站方变量：站方新值整份赢（却返回 nil）")
 }
