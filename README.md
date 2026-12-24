@@ -104,14 +104,14 @@
 1. 在 `LegadoEngine` 中运行权威测试 `swift test`，并依次运行 `ChaiyueProbe` 至 `ChaiyueProbe5` 探针（覆盖登录表单、登录面板、书山聚合全链、token 管道、发现页筛选 action 等；部分探针会访问真实站点）。
 2. 解析 Swift Package 依赖后，生成 `QiReaderLite/Core/EngineRevision.generated.swift`，写入当前 `HEAD` 的完整 40 位 SHA。
 3. 通过 `CURRENT_PROJECT_VERSION=${{ github.run_number }}` 覆写 build 号，执行 Release 免签编译。
-4. 打包 `QingYue.ipa`（带通配符占位 `embedded.mobileprovision`）和 `QingYue-noprov.ipa`（不含描述文件，供自签工具使用）。
+4. 打包 `QingYue.ipa`（带通配符占位 `embedded.mobileprovision`）。**不再打 `-noprov` 包**（2026-12-24 用户：「不用打包 noprov 这个了，这个我用不到」）。
 5. 上传 Artifacts：`QingYue-ipa`（`build/ipa/*.ipa`，保留 7 天）和 `build-log`（`b.log`）。
-6. 将两个 IPA 推送到独立分支 `ipa-build` 的 `out/QingYue.ipa` 与 `out/QingYue-noprov.ipa`，不会修改 `main`。
+6. 将 IPA 推送到独立分支 `ipa-build` 的 `out/QingYue.ipa`，不会修改 `main`。
 
 下载地址：
 
 - `https://github.com/806927125/qireaderlite/blob/ipa-build/out/QingYue.ipa`
-- `https://github.com/806927125/qireaderlite/blob/ipa-build/out/QingYue-noprov.ipa`
+- 直链：`https://raw.githubusercontent.com/806927125/qireaderlite/ipa-build/out/QingYue.ipa`
 
 ### Codemagic
 
