@@ -121,6 +121,10 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     ok(/func exploreWithDiag\(source: BookSource, kindUrl: String, page: Int = 1, force: Bool = false\)/.test(svc) && /return \(books, dto\.diag \?\? \[:\]\)/.test(svc), 'SourceService：exploreWithDiag 带回 diag');
     ok(/exploreWithDiag\(source: source, kindUrl: k\.url, page: 1\)/.test(runner) && /SourceDiag\.text\(expDiag, fallback: base\)/.test(runner), '测书源：发现 0 本时也带引擎诊断（用户：「还有发现。。」）');
     ok(/发现页没有可用分类（共/.test(runner) && /kinds\.count/.test(runner) && /kinds\.prefix\(4\)/.test(runner), '测书源：发现页没有可用分类时把分类数/前几个标题摆出来');
+    ok(/public func getBookInfoWithDiagnostics\(_ book: Book, canReName: Bool = true\)/.test(api) && /web\.getBookInfoWithDiagnostics\(book\(from: payload\)\)/.test(host), '详情页也有诊断出口（用户：「还有详情页」）：getBookInfoWithDiagnostics + 宿主走诊断版');
+    ok(/var diag: \[String: String\]\? = nil/.test(svc) && /SourceDiag\.text\(dto\.diag, fallback: "详情页没解析出书名"\)/.test(svc), 'SourceService：详情没解析出书名时带上引擎诊断');
+    ok(/let base = missing\.isEmpty \?/.test(svc) && /return SourceDiag\.text\(dict\["__diag"\] as\? \[String: String\], fallback: base\)/.test(svc), 'SourceService：详情不可信原因拼上 SourceDiag.text');
+    ok(/"__diag": info\.diag\]/.test(host), '宿主：bookInfo 也回传 __diag');
     // JS 端口（与 Swift 同构）真值表
     function diagText(d, fallback) {
       if (!d || Object.keys(d).length === 0) return fallback;

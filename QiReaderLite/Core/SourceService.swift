@@ -828,10 +828,9 @@ final class SourceService {
             // ⭐⭐⭐ **带上引擎实际返回了什么** ⇒ 一次定位，不用猜 ⭐⭐⭐
             let got = "引擎返回：书名=\(name.prefix(20))｜URL=\(url.prefix(60))"
                 + "｜作者=\(author.prefix(12))｜类型=\(kind.prefix(12))｜简介=\(intro.prefix(20))"
-            if missing.isEmpty {
-                return "字段都非空但仍判不可信（\(got)）"
-            }
-            return "\(missing.joined(separator: "、"))是空的（\(got)）"
+            let base = missing.isEmpty ? "字段都非空但仍判不可信（\(got)）" : "\(missing.joined(separator: "、"))是空的（\(got)）"
+            // ⭐ 2026-12-25 用户：「还有详情页」⇒ 把引擎诊断（判定 / HTTP / 字节 / 规则首段）拼上
+            return SourceDiag.text(dict["__diag"] as? [String: String], fallback: base)
         case "toc":
             // ⭐ 2026-12-25 用户：「比如目录，只给个目录为空，这让 ai 猜吗」⇒ 把引擎诊断（判定/状态码/字节/规则）拼出来
             return SourceDiag.text(dict["__diag"] as? [String: String], fallback: "目录 0 章")
@@ -1036,6 +1035,9 @@ final class SourceService {
     struct BookInfoDTO: Codable {
         var book: BookDTO?
         var error: String? = nil
+        /// ⭐ 引擎诊断（2026-12-25）：详情解析失败时为什么（判定 / 状态码 / 响应字节 / 规则首段）
+        var diag: [String: String]? = nil
+        private enum CodingKeys: String, CodingKey { case book, error, diag = "__diag" }
     }
     struct ChapterDTO: Codable {
         var url: String = ""
@@ -1768,7 +1770,7 @@ final class SourceService {
                tocUrl: fallback?.tocUrl ?? "", bookUrlOfBook: fallback?.cleanBookUrl ?? "")
         let dto: BookInfoDTO = try await call("bookInfo", p, as: BookInfoDTO.self, source: source)
         guard var b = dto.book?.toBook(origin: source.bookSourceUrl, sourceName: source.name) else {
-            throw ServiceError.engineFailed("详情页没解析出书名")
+            throw ServiceError.engineFailed(SourceDiag.text(dto.diag, fallback: "详情页没解析出书名"))
         }
         b.origin = source.bookSourceUrl
         b.sourceName = source.name

@@ -259,6 +259,40 @@ extension WebBook {
             return (content, chapterRef.chapter, diag)
         }
     }
+
+    /// ⭐⭐⭐ **详情 + 诊断**（一次请求；书名等为空时 diag["判定"] 说清为啥）
+    public func getBookInfoWithDiagnostics(_ book: Book, canReName: Bool = true) async throws -> (book: Book, diag: [String: String]) {
+        try await run { session in
+            let ref = BookRef(book)
+            ref.book.type = session.source.bookSource?.bookSourceType ?? book.type
+            let rule = session.source.bookSource?.bookInfoRule
+            var diag: [String: String] = [:]
+            diag["请求URL"] = book.bookUrl
+            let ruleName = rule?.name ?? ""
+            diag["规则长度"] = String(ruleName.count)
+            diag["规则是不是JS"] = (ruleName.hasPrefix("@js:") || ruleName.hasPrefix("<js>")) ? "是" : "否"
+            diag["规则首段"] = String(ruleName.prefix(48)).replacingOccurrences(of: "\n", with: " ")
+            var body = ""
+            if let html = book.infoHtml, !html.isEmpty {
+                body = html
+                diag["状态码"] = "0（用缓存 infoHtml，没再请求）"
+                try BookInfoParser.analyze(session: session, ref: ref, body: html, baseUrl: book.bookUrl,
+                                           redirectUrl: book.bookUrl, canReName: canReName)
+            } else {
+                let analyzeUrl = try AnalyzeUrl(book.bookUrl, baseUrl: session.source.key, session: session, ruleData: ref)
+                let res = try Self.loginCheck(session, analyzeUrl, try analyzeUrl.getStrResponse())
+                body = res.body()
+                diag["最终URL"] = res.url()
+                diag["状态码"] = String(res.statusCode())
+                try BookInfoParser.analyze(session: session, ref: ref, body: body, baseUrl: book.bookUrl,
+                                           redirectUrl: res.url(), canReName: canReName)
+            }
+            diag["响应字节"] = String(body.utf8.count)
+            diag["解析出"] = "书名=\(ref.book.name.prefix(20)) 作者=\(ref.book.author.prefix(12)) tocUrl=\(ref.book.tocUrl.isEmpty ? "（空）" : String(ref.book.tocUrl.prefix(60)))"
+            WebBook.fillVerdict(&diag, body: body, empty: ref.book.name.isEmpty, what: "详情")
+            return (ref.book, diag)
+        }
+    }
 }
 
 

@@ -305,8 +305,13 @@ final class LegadoEngineBackend {
             return out
 
         case "bookInfo":
-            let info = try await web.getBookInfo(book(from: payload))
-            return ["book": bookPayload(info)]
+            // ⭐ 诊断版（2026-12-25 用户：「还有详情页」）：解析不出东西时把状态码/字节/规则首段/判定一起带回去
+            let info = try await web.getBookInfoWithDiagnostics(book(from: payload))
+            if info.book.name.isEmpty {
+                let summary = info.diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
+                engineLog("[bookInfo] 书名空 ⇒ \(summary)")
+            }
+            return ["book": bookPayload(info.book), "__diag": info.diag]
 
         case "toc":
             let b = book(from: payload)

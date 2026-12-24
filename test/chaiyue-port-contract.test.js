@@ -60,7 +60,7 @@ ok(/web\.exploreKinds\(refresh:\s*true\)/.test(host), '★ exploreKinds → web.
 ok(!/web\.exploreKinds\(\)/.test(host), '★ 没有「不 refresh」的调用（★ 默认 false ⇒ 命中旧缓存 ⇒ 筛选无效）');
 ok(/web\.exploreBookWithDiagnostics\(/.test(host),
    'explore → web.exploreBookWithDiagnostics（柴阅的解析链 + 诊断 ⇒ 能定责）');
-ok(/web\.getBookInfo\(/.test(host), 'bookInfo → web.getBookInfo');
+ok(/web\.getBookInfoWithDiagnostics\(/.test(host), 'bookInfo → web.getBookInfoWithDiagnostics（带诊断）');
 ok(/web\.getChapterListWithDiagnostics\(/.test(host), 'toc → web.getChapterListWithDiagnostics（带诊断）');
 ok(/web\.getContentWithDiagnostics\(/.test(host), 'content → web.getContentWithDiagnostics（带诊断）');
 ok(/web\.runExploreAction\(/.test(host), 'filterAction → web.runExploreAction');
