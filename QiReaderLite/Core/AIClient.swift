@@ -272,14 +272,14 @@ enum AIClient {
     }
 
     /// ⭐⭐⭐⭐⭐ **AI 修源**（2026-12-24 用户：「等的时间把后续的功能也做了」）⭐⭐⭐⭐⭐
-    ///   输入 = 引擎自检日志（**留尾巴**截断 ≤8000 字 ⇒ 最新的报错一定在内）
-    ///   输出 = 出错环节 + 原因 + 可直接动手的规则改法
+    ///   输入 = **某一个书源**的名称/地址 + 测试结果 + 五段规则 + 诊断日志（**留尾巴**截断 ≤8000 字 ⇒ 最新报错一定在内）
+    ///   输出 = 出错环节 + 原因 + 可直接动手的规则改法（点名这个源要改的字段）
     static let maxFixChars = 8000
 
     static func fixMessages(log: String) -> [[String: String]] {
         var t = log.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.count > maxFixChars { t = "…（前文已截断）\n" + String(t.suffix(maxFixChars)) }
-        let system = "你是轻阅书源的排障助手。用户给了你引擎自检日志（可能含搜索、发现、详情、目录、正文的报错），请用简体中文回答三件事：① 出错环节（搜索/发现/详情/目录/正文）；② 最可能的原因；③ 具体的修法（要指明改哪条规则字段，例如 ruleSearch.ruleUrl、ruleToc.chapterList、ruleContent.content，或请求头 / cookie / 登录态问题）。总长不超过 300 字；只给日志里能看出来的判断，不要编造日志里没有的内容。"
+        let system = "你是轻阅书源的排障助手。用户给了你【某一个书源】的名称/地址、书源规则（ruleSearch / ruleExplore / ruleBookInfo / ruleToc / ruleContent）、测书源结果和诊断日志，请只针对这个书源用简体中文回答三件事：① 出错环节（搜索/发现/详情/目录/正文）；② 最可能的原因（对照上面的规则原文说）；③ 具体怎么改（指明要改的规则字段与改成什么，例如 ruleSearch.ruleUrl、ruleToc.chapterList、ruleContent.content 这些字段该写什么选择器，或请求头 / cookie / 登录态问题）。总长不超过 300 字；只给材料里能看出来的判断，不要编造材料里没有的内容。"
         return [
             ["role": "system", "content": system],
             ["role": "user", "content": t],

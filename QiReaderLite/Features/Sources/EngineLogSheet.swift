@@ -13,10 +13,6 @@ struct EngineLogSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
     @State private var resetNote = ""
-    /// ⭐⭐⭐ **AI 修源面板**（2026-12-24 用户：「等的时间把后续的功能也做了」）
-    @State private var aiFix = false
-    /// 点按钮那一刻把自检日志拍下来（sheet 里只摆 View，不再调 @MainActor 方法）
-    @State private var aiFixText = ""
     /// 同步通道（window.prompt）—— **默认关**：它有把 JS 线程卡死的风险
 
     // MARK: - ⭐⭐ 当前引擎
@@ -228,15 +224,6 @@ struct EngineLogSheet: View {
                         Label("观测", systemImage: "waveform.path.ecg")
                     }
                 }
-                // ⭐⭐⭐ **AI 修源**（2026-12-24）：把自检摘要 + 引擎日志交给 AI 分析（只给建议）⭐⭐⭐
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        aiFixText = Self.aiFixLog()
-                        aiFix = true
-                    } label: {
-                        Label("AI 修源", systemImage: "wand.and.stars")
-                    }
-                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         UIPasteboard.general.string = EngineLogPanel.shared.fullLogText()
@@ -280,10 +267,6 @@ struct EngineLogSheet: View {
                     Button("好") { dismiss() }
                 }
             }
-            // ⭐⭐⭐ **AI 修源面板**（2026-12-24）：输入 = 自检摘要 + 引擎日志（留尾巴截断）
-            .sheet(isPresented: $aiFix) {
-                AIFixSheet(log: aiFixText)
-            }
         }
     }
 
@@ -308,24 +291,6 @@ struct EngineLogSheet: View {
         lines.append("")
         lines.append("======== 当前内存日志 ========")
         lines.append(EngineLogPanel.shared.fullLogText())
-        return lines.joined(separator: "\n")
-    }
-
-    /// ⭐⭐⭐ **AI 修源的输入**（2026-12-24）：自检摘要 + 全量引擎日志
-    ///   ⚠️ 只给引擎日志，**不带 API Key**（Key 只在 Keychain，从来不进日志）⭐⭐⭐
-    @MainActor
-    static func aiFixLog() -> String {
-        var lines: [String] = []
-        lines.append("======== 轻阅 引擎自检 ========")
-        lines.append("App：\(AppPaths.appVersionLine)")
-        lines.append("引擎：\(EngineBackend.current.rawValue)")
-        lines.append("")
-        lines.append("======== 自检摘要 ========")
-        lines.append(EngineLogPanel.shared.diagnose())
-        lines.append("")
-        lines.append("======== 引擎日志（最新在最后）========")
-        let text = EngineLogPanel.shared.fullLogText()
-        lines.append(text.isEmpty ? "（日志是空的）" : text)
         return lines.joined(separator: "\n")
     }
 

@@ -2,14 +2,14 @@ import SwiftUI
 
 // ⭐⭐⭐⭐⭐ **「AI 修源」**（2026-12-24 用户：「等的时间把后续的功能也做了」）⭐⭐⭐⭐⭐
 //
-//  链路：书源页「引擎自检」（EngineLogSheet）工具栏「AI 修源」按钮 → 弹本面板
-//        → `AIClient.ask(messages: AIClient.fixMessages(log: log))`（DeepSeek，OpenAI 兼容）
-//        → 输入 = 自检摘要 + 引擎日志（**留尾巴截断 ≤8000 字**：最新报错一定在内）
+//  链路：**对应书源的「测书源」页**（SourceTestView）工具栏「AI 修源」按钮 → 弹本面板
+//        → `AIClient.ask(messages: AIClient.fixMessages(log: input))`（DeepSeek，OpenAI 兼容）
+//        → 输入 = **本源**名称/地址 + 测试结果 + 五段规则 + 诊断日志（**留尾巴截断 ≤8000 字**：最新报错一定在内）
 //  ⚠️ 关着 AI / 没 key 时也会弹本面板，只给引导和去设置页的话（不发明请求）⭐⭐⭐
 //  ⚠️ 只给建议：改书源规则仍由用户在书源编辑页里动手 ⭐⭐⭐
 
 struct AIFixSheet: View {
-    let log: String
+    let input: String
     @Environment(\.dismiss) private var dismiss
     @State private var loading = true
     @State private var answer: String?
@@ -30,7 +30,7 @@ struct AIFixSheet: View {
                             .foregroundStyle(Theme.accent)
                     }
 
-                    Text("自检日志 \(log.count) 字（只把最新 ≤\(AIClient.maxFixChars) 字发给 AI）· 只给建议，改规则仍由你动手")
+                    Text("本源规则 + 测试结果 + 日志共 \(input.count) 字（只把最新 ≤\(AIClient.maxFixChars) 字发给 AI）· 只给建议，改规则仍由你动手")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.sub)
 
@@ -80,7 +80,7 @@ struct AIFixSheet: View {
         errorText = nil
         answer = nil
         do {
-            let r = try await AIClient.ask(messages: AIClient.fixMessages(log: log))
+            let r = try await AIClient.ask(messages: AIClient.fixMessages(log: input))
             answer = r
         } catch {
             errorText = error.localizedDescription

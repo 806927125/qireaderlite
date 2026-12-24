@@ -13,7 +13,7 @@
  *   ⑥ 接线：设置页入口 + AI 设置页（开关/预设/Key/测试连接）+ 阅读器划词钩子（AIExplainCenter + sheet）
  *   ⑦ 红线：禁 try! / fatalError；不内置任何 key
  *   ⑧ 场景二：本章小结（更多菜单钩子 → 宿主取当前章 → AISummaryCenter/AISummarySheet）
- *   ⑨ 场景三：AI 修源（引擎自检 → AIFixSheet）
+ *   ⑨ 场景三：AI 修源（**对应书源**的测书源页 → aiFixInput(source:report:) → AIFixSheet）
  *   ⑩ 变异：上面每条改坏 ⇒ 对应断言必须红
  */
 const fs = require('fs');
@@ -40,6 +40,7 @@ const summarySheet = read('QiReaderLite/Features/Reader/Chaiyue/AISummarySheet.s
 const fixSheet = read('QiReaderLite/Features/Sources/AIFixSheet.swift');
 const logSheet = read('QiReaderLite/Features/Sources/EngineLogSheet.swift');
 const hostFile = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderHost.swift');
+const testView = read('QiReaderLite/Features/Sources/SourceTestView.swift');
 
 console.log('\n── ① 默认 DeepSeek + 预设（都 OpenAI 兼容）──');
 {
@@ -216,22 +217,30 @@ console.log('\n── ⑧ 场景二：AI 本章小结（更多菜单 → 宿主�
   ok(cutS('字'.repeat(9000)).length === 6000, '⑧ ⭐⭐ 端口：9000 字 ⇒ 6000 字');
 }
 
-console.log('\n── ⑨ 场景三：AI 修源（引擎自检 → AI 诊断）──');
+console.log('\n── ⑨ 场景三：AI 修源（**对应书源**的「测书源」页 → AIFixSheet）──');
 {
   ok(/static let maxFixChars = 8000/.test(core), '⑨ ⭐⭐⭐ 修源输入上限 8000 字');
   ok(/static func fixMessages\(log: String\) -> \[\[String: String\]\]/.test(core), '⑨ ⭐ 修源提示词函数签名');
   ok(/if t\.count > maxFixChars \{ t = "…（前文已截断）\\n" \+ String\(t\.suffix\(maxFixChars\)\) \}/.test(core), '⑨ ⭐⭐⭐ 超长留尾巴截断（最新报错一定在内）');
   ok(/ruleSearch/.test(core) && /ruleToc\.chapterList/.test(core) && /ruleContent\.content/.test(core), '⑨ ⭐⭐ 提示词点名规则字段（ruleSearch / ruleToc / ruleContent）');
-  ok(/不超过 300 字/.test(core), '⑨ ⭐ 提示词：≤300 字');
+  ok(/不超过 300 字/.test(core) && /只针对这个书源/.test(core) && /测试结果/.test(core), '⑨ ⭐⭐⭐ 提示词：只针对这个书源 / 对照测试结果 / ≤300 字');
   const mFixCut = core.replace('if t.count > maxFixChars { t = "…（前文已截断）\\n" + String(t.suffix(maxFixChars)) }', '');
   ok(!/String\(t\.suffix\(maxFixChars\)\)/.test(mFixCut), '⑨ 变异：去掉留尾截断 ⇒ 上面那条会红');
-  ok(/struct AIFixSheet: View/.test(fixSheet) && /AIClient\.ask\(messages: AIClient\.fixMessages\(log: log\)\)/.test(fixSheet), '⑨ ⭐⭐⭐ 面板里真调 AIClient.ask(fixMessages)');
-  ok(/@State private var aiFix = false/.test(logSheet) && /aiFixText = Self\.aiFixLog\(\)/.test(logSheet) && /Label\("AI 修源", systemImage: "wand\.and\.stars"\)/.test(logSheet), '⑨ ⭐⭐⭐ 引擎自检工具栏有「AI 修源」按钮（点击时拍日志）');
-  ok(/\.sheet\(isPresented: \$aiFix\)/.test(logSheet) && /AIFixSheet\(log: aiFixText\)/.test(logSheet), '⑨ ⭐⭐⭐ 点了弹 AIFixSheet（输入 = 拍下来的 aiFixLog）');
-  ok(/static func aiFixLog\(\) -> String/.test(logSheet) && /EngineLogPanel\.shared\.diagnose\(\)/.test(logSheet) && /EngineLogPanel\.shared\.fullLogText\(\)/.test(logSheet), '⑨ ⭐⭐ 输入 = 自检摘要 + 引擎日志');
-  ok(!/AIConfig\.apiKey/.test(logSheet) && !/AIConfig\.apiKey/.test(fixSheet), '⑨ ⭐⭐⭐ 修源输入/面板里绝不带 API Key');
-  const mFix = logSheet.replace('AIFixSheet(log: aiFixText)', 'EmptyView()');
-  ok(!/AIFixSheet\(log: aiFixText\)/.test(mFix), '⑨ 变异：摘掉面板 ⇒ 上面那条会红');
+  ok(/struct AIFixSheet: View/.test(fixSheet) && /AIClient\.ask\(messages: AIClient\.fixMessages\(log: input\)\)/.test(fixSheet), '⑨ ⭐⭐⭐ 面板里真调 AIClient.ask(fixMessages)');
+  // ⭐⭐⭐ 2026-12-24 用户：「修源应该在这个书源里」⇒ 入口在【对应书源】的测书源页（不再是全局引擎自检）
+  ok(/static func aiFixInput\(source: BookSource, report: SourceTestReport\?\) -> String/.test(testView), '⑨ ⭐⭐⭐ 修源输入按【这个书源】生成（aiFixInput(source:report:)）');
+  ok(/lines\.append\("名称：\\\(source\.name\)"\)/.test(testView) && /lines\.append\("地址：\\\(source\.bookSourceUrl\)"\)/.test(testView), '⑨ ⭐⭐⭐ 输入开头写着源名 + 地址（AI 知道在修哪个源）');
+  ok(/report\.reportText\(\)/.test(testView) && /这个源还没跑过测试/.test(testView), '⑨ ⭐⭐ 输入带本源测试结果（没测过也说明）');
+  ok(/for item in codeKeys/.test(testView) && /ruleJSON\(source, item\.key\)/.test(testView) && /clip\(text, 900\)/.test(testView), '⑨ ⭐⭐⭐ 输入带本源五段规则（每段截断 900 字）');
+  ok(/String\(log\.suffix\(2500\)\)/.test(testView), '⑨ ⭐⭐ 日志只留最后 2500 字（总量压 ≤8000）');
+  ok(/@State private var aiFix = false/.test(testView) && /aiFixText = Self\.aiFixInput\(source: source, report: report\)/.test(testView) && /Label\("AI 修源", systemImage: "wand\.and\.stars"\)/.test(testView), '⑨ ⭐⭐⭐ 测书源工具栏有「AI 修源」按钮（点击时拍本源信息）');
+  ok(/\.sheet\(isPresented: \$aiFix\)/.test(testView) && /AIFixSheet\(input: aiFixText\)/.test(testView), '⑨ ⭐⭐⭐ 点了弹 AIFixSheet（输入 = 拍下来的 aiFixInput）');
+  ok(!/AI 修源/.test(logSheet) && !/AIFixSheet/.test(logSheet), '⑨ ⭐⭐⭐ 全局「引擎自检」页不再挂修源（挪回对应书源）');
+  ok(!/AIConfig\.apiKey/.test(testView) && !/AIConfig\.apiKey/.test(fixSheet), '⑨ ⭐⭐⭐ 修源输入/面板里绝不带 API Key');
+  const mFix = testView.replace('AIFixSheet(input: aiFixText)', 'EmptyView()');
+  ok(!/AIFixSheet\(input: aiFixText\)/.test(mFix), '⑨ 变异：摘掉面板 ⇒ 上面那条会红');
+  const mSrc = testView.replace('lines.append("名称：\\(source.name)")', '');
+  ok(!/lines\.append\("名称：\\\(source\.name\)"\)/.test(mSrc), '⑨ 变异：输入不写源名 ⇒ 上面那条会红');
   const cutF = (t) => (t.length > 8000 ? t.slice(-8000) : t);
   ok(cutF('a'.repeat(5000) + 'ERROR_TAIL').slice(-10) === 'ERROR_TAIL' && cutF('x'.repeat(9000)).length === 8000, '⑨ ⭐⭐ 端口：留尾截断 9000 ⇒ 8000 且保住最新报错');
 }
