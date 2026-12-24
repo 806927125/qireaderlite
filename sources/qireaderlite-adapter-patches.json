@@ -1,6 +1,18 @@
 {
-  "version": 5,
+  "version": 6,
   "updated": "2026-12-25",
-  "note": "测试/恢复补丁已清空。真修某个源：patches[] 里只写 url（精确等于该源的 bookSourceUrl，别写 nameContains 就不会误伤其它源），changes: [{path:'…', value:'…'}]。",
-  "patches": []
+  "note": "单源补丁：只匹配 url 精确等于 https://t.shuqi.com 的书源，把 bookSourceGroup 改成「聚合」。",
+  "patches": [
+    {
+      "id": "shuqi-t-group-aggregate",
+      "url": "https://t.shuqi.com",
+      "note": "把 https://t.shuqi.com 的分组改成 聚合（只这一个源）",
+      "changes": [
+        {
+          "path": "bookSourceGroup",
+          "value": "聚合"
+        }
+      ]
+    }
+  ]
 }
