@@ -78,35 +78,17 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
   ok(view.includes('复制报告'), '有「复制测试报告」');
   ok(/typeTitle/.test(view) && /类型：/.test(view), '测书源页显示书源类型 / 分组');
 
-  console.log('\n=== ⑦ 失败原因准确：归类标签 + 中文人话 + 不再瞎说「聚合源」===');
+  console.log('\n=== ⑦ 失败原因：引擎给啥就显示啥（不自己归类 / 不脑补提示）===');
   {
-    ok(/enum SourceFailureKind: String, CaseIterable/.test(runner), '有 SourceFailureKind（失败归类）');
-    for (const k of ['auth', 'blocked', 'network', 'station', 'rule', 'empty', 'unknown']) {
-      ok(runner.includes('case .' + k + ':'), '归类有 ' + k);
-    }
-    ok(/var failureKind: SourceFailureKind\?/.test(runner) && /SourceFailureKind\.classify\(error\)/.test(runner), 'Stage.failureKind = classify(error)');
-    function classify(error) {
-      const e = String(error || '').toLowerCase();
-      if (e.includes('401') || e.includes('403') || e.includes('token') || e.includes('鉴权') || e.includes('登录') || e.includes('unauthorized') || e.includes('forbidden') || e.includes('cookie')) return 'auth';
-      if (e.includes('门禁') || e.includes('验证码') || e.includes('人机') || e.includes('解锁')) return 'blocked';
-      if (e.includes('超时') || e.includes('网络') || e.includes('timed out') || e.includes('timeout') || e.includes('无法连接') || e.includes('连接失败') || e.includes('offline') || e.includes('nsurlerror')) return 'network';
-      if (e.includes('站方') || e.includes('http 4') || e.includes('http 5') || e.includes('接口')) return 'station';
-      if (e.includes('规则') || e.includes('选择器') || e.includes('解析') || e.includes('没解析出') || e.includes('未匹配')) return 'rule';
-      if (e.includes('0 本') || e.includes('0 章') || e.includes('空的') || e.includes('没找到书') || e.includes('没有章节') || e.includes('空结果')) return 'empty';
-      return 'unknown';
-    }
-    ok(classify('书单 0 本（站方返回 HTTP 401 ⇒ 该源接口要鉴权）') === 'auth', '端口：401/鉴权 ⇒ auth');
-    ok(classify('站方返回 HTTP 403 ⇒ 该源接口要鉴权') === 'auth', '端口：403 ⇒ auth');
-    ok(classify('站方接口报错（code=500）') === 'station', '端口：站方接口报错 ⇒ station');
-    ok(classify('bookList 选择器不匹配') === 'rule', '端口：选择器不匹配 ⇒ rule');
-    ok(classify('搜索 0 本（关键词「都市」）') === 'empty', '端口：搜索 0 本 ⇒ empty');
-    ok(classify('请求超时') === 'network' && classify('timed out') === 'network', '端口：超时 ⇒ network');
-    ok(classify('该源有整源门禁，未解锁') === 'blocked', '端口：门禁 ⇒ blocked');
-    ok(classify('莫名其妙') === 'unknown', '端口：兜底 ⇒ unknown');
-    ok(/fk\.title/.test(view) && /fk\.tip/.test(view), '测书源页失败阶段显示归类标签 + 提示');
-    ok(/\(e as\? LocalizedError\)\?\.errorDescription/.test(runner), 'short() 用 LocalizedError.errorDescription（不再吐 engineFailed("…") 枚举形状）');
-    const mShort = runner.replace('(e as? LocalizedError)?.errorDescription ?? String(describing: e)', 'String(describing: e)');
-    ok(!/\(e as\? LocalizedError\)\?\.errorDescription/.test(mShort), '变异：错误改回 String(describing:) ⇒ 上面那条会红');
+    ok(!/SourceFailureKind/.test(runner) && !/failureKind/.test(runner), '不再自己编 SourceFailureKind 归类（用户：「别牛头不对马嘴」）');
+    ok(!/fk\.title/.test(view) && !/fk\.tip/.test(view) && /Text\(s\.ok \? s\.summary : s\.error\)/.test(view), '测书源页直接显示 s.error（引擎原话），不加归类标签/提示');
+    const shortBody = runner.slice(runner.indexOf('private static func short'), runner.indexOf('private static func shorten'));
+    ok(/\(e as\? LocalizedError\)\?\.errorDescription/.test(shortBody), 'short() 用 LocalizedError.errorDescription（引擎/宿主的中文原话）');
+    ok(!/shorten\(/.test(shortBody) && !/\.prefix\(/.test(shortBody), '错误不截断（引擎给啥就显示啥）');
+    const mRaw = runner.replace('let s = (e as? LocalizedError)?.errorDescription ?? String(describing: e)', 'let s = String(describing: e)');
+    ok(!/\(e as\? LocalizedError\)\?\.errorDescription/.test(mRaw), '变异：错误改回 String(describing:) ⇒ 上面那条会红');
+    ok(!/常见：ruleToc\.chapterUrl 为空/.test(runner) && !/先把「搜索」或「发现」修好/.test(runner), '不再自己脑补「常见原因 / 怎么修」提示（没证据）');
+    // ⭐ 用户：「有些单源返回原因是什么聚合源什么鬼」⇒ 失败/提示文案里不能把普通单源说成聚合源
     const codeOnly = (t) => t.replace(/\/\/[^\n]*/g, '');   // 注释不算（只查用户看得见的字符串）
     const diag = read('QiReaderLite/Core/ExploreDiagnostics.swift');
     ok(!/聚合源/.test(codeOnly(diag)), 'ExploreDiagnostics 的失败提示不再出现「聚合源」');

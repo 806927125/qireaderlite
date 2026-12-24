@@ -4,6 +4,7 @@ import SwiftUI
 //
 //  链路：**对应书源的「测书源」页**（SourceTestView）工具栏「AI 修源」按钮 → 弹本面板
 //        → 顶部 chips 选**环节**：全部 / 搜索 / 发现 / 详情 / 目录 / 正文（默认选中本次测试失败的那一环）
+//        → ⚠️ 进来**不自动跑**：点「开始分析」才发请求（2026-12-25 用户：「修源应该加个开始按钮，别一进去就开始」）
 //        → 输入由 `SourceTestView.aiFixInput(source:report:scope:)` 生成（**不截断**）：
 //            · 分环节：该环节的规则原文 + header（搜索再带 searchUrl、发现带 exploreUrl）+ 完整测试报告 + 全部日志
 //            · 全部：完整书源 JSON + 完整测试报告 + 全部日志
@@ -27,7 +28,9 @@ struct AIFixSheet: View {
     @State private var scope: AIFixScope?
     /// 本次发给 AI 的输入（跑的时候现拍）
     @State private var inputText = ""
-    @State private var loading = true
+    /// 是否已经点过「开始分析」（2026-12-25 用户：「修源应该加个开始按钮，别一进去就开始」）
+    @State private var started = false
+    @State private var loading = false
     @State private var answer: String?
     @State private var errorText: String?
     @State private var plan: AIFixPlan?
@@ -85,7 +88,7 @@ struct AIFixSheet: View {
                         }
                     }
 
-                    Text("《\(source.name)》· 范围：\(scope?.title ?? "全部") · 输入 \(inputText.count) 字（诊断不截断）")
+                    Text("《\(source.name)》· 范围：\(scope?.title ?? "全部")" + (started ? " · 输入 \(inputText.count) 字（诊断不截断）" : ""))
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.sub)
 
@@ -94,7 +97,24 @@ struct AIFixSheet: View {
                         historyView
                     }
 
-                    if loading {
+                    if !started {
+                        // ⭐ 2026-12-25 用户：「修源应该加个开始按钮，别一进去就开始」
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("点「开始分析」后会把本源的规则 + 测试结果 + 源日志（+ 修改记录）发给 AI，最多等 180 秒。")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.sub)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button {
+                                Task { await run() }
+                            } label: {
+                                Label("开始分析", systemImage: "play.circle")
+                                    .font(.system(size: 15, weight: .semibold))
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(Theme.accent)
+                        }
+                        .padding(.top, 4)
+                    } else if loading {
                         ProgressView()
                             .tint(Theme.accent)
                             .frame(maxWidth: .infinity)
@@ -145,7 +165,7 @@ struct AIFixSheet: View {
                 .padding(16)
             }
         }
-        .task { await run() }
+        .task { records = SourceFixHistory.records(for: source.bookSourceUrl) }
     }
 
     // MARK: - 环节 chip
@@ -153,9 +173,16 @@ struct AIFixSheet: View {
     private func scopeChip(_ s: AIFixScope?, _ title: String) -> some View {
         let on = scope == s
         return Button {
-            guard !loading, scope != s else { return }
+            guard scope != s else { return }
             scope = s
-            Task { await run() }
+            // 换范围 ⇒ 回到「待开始」：不自动开跑，等用户点「开始分析」（2026-12-25 用户：「别一进去就开始」）
+            started = false
+            loading = false
+            answer = nil
+            plan = nil
+            errorText = nil
+            applied = false
+            applyError = nil
         } label: {
             Text(title)
                 .font(.system(size: 13, weight: on ? .semibold : .regular))
@@ -354,6 +381,7 @@ struct AIFixSheet: View {
 
     private func run() async {
         records = SourceFixHistory.records(for: source.bookSourceUrl)
+        started = true
         loading = true
         errorText = nil
         answer = nil

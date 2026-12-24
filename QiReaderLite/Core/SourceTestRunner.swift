@@ -52,10 +52,6 @@ struct SourceTestReport {
         var book: Book?
         /// 这一阶段用到的章节
         var chapter: Chapter?
-        /// 失败归类（ok 时 nil）—— 2026-12-25 用户：「引擎返回的失败原因准确点」
-        var failureKind: SourceFailureKind? {
-            ok ? nil : SourceFailureKind.classify(error)
-        }
     }
 
     var stages: [Stage] = []
@@ -114,69 +110,6 @@ struct SourceTestReport {
         lines.append("—— 引擎日志 ——")
         lines.append(EngineLogPanel.shared.fullLogText())
         return lines.joined(separator: "\n")
-    }
-}
-
-/// ⭐⭐⭐ **失败原因归类**（测书源页给失败的阶段挂个「这是什么问题」的标签 + 一句能动手的提示）
-///   2026-12-25 用户：「引擎返回的失败原因准确点，有些单源返回原因是什么聚合源什么鬼」
-///   ⇒ 归类只看**错误文本**（纯逻辑 ⇒ 门禁能真跑真值表）；措辞里不再假设「聚合源」
-enum SourceFailureKind: String, CaseIterable {
-    case auth       // 要鉴权 / token 过期 / 登录态
-    case blocked    // 门禁 / 验证码 / 人机
-    case network    // 网络 / 超时 / 连不上
-    case station    // 站方接口 / 站方返回 4xx/5xx / 站方报错
-    case rule       // 规则不匹配 / 解析不到字段
-    case empty      // 空结果（0 本 / 0 章 / 空正文）
-    case unknown
-
-    var title: String {
-        switch self {
-        case .auth: return "要鉴权（token）"
-        case .blocked: return "门禁 / 验证"
-        case .network: return "网络"
-        case .station: return "站方接口"
-        case .rule: return "规则不匹配"
-        case .empty: return "空结果"
-        case .unknown: return "未归类"
-        }
-    }
-
-    var tip: String {
-        switch self {
-        case .auth: return "去该源的登录面板拿 / 刷新 token 后再试"
-        case .blocked: return "站方要解锁 / 验证码 ⇒ 先去该源的登录面板解锁"
-        case .network: return "检查网络或换线路再试"
-        case .station: return "站方接口报错 / 返回异常 ⇒ 多为站方问题，过会儿再试"
-        case .rule: return "站方页面结构变了 ⇒ 改这个环节的规则（可用「AI 修源」）"
-        case .empty: return "站方给的数据是空的 ⇒ 换关键词 / 换分类，或规则没匹配上"
-        case .unknown: return "看上面的原因原文 / 诊断日志"
-        }
-    }
-
-    /// 按错误文本归类（顺序：鉴权 → 门禁 → 网络 → 站方 → 规则 → 空结果）
-    static func classify(_ error: String) -> SourceFailureKind {
-        let e = error.lowercased()
-        if e.contains("401") || e.contains("403") || e.contains("token") || e.contains("鉴权")
-            || e.contains("登录") || e.contains("unauthorized") || e.contains("forbidden") || e.contains("cookie") {
-            return .auth
-        }
-        if e.contains("门禁") || e.contains("验证码") || e.contains("人机") || e.contains("解锁") {
-            return .blocked
-        }
-        if e.contains("超时") || e.contains("网络") || e.contains("timed out") || e.contains("timeout")
-            || e.contains("无法连接") || e.contains("连接失败") || e.contains("offline") || e.contains("nsurlerror") {
-            return .network
-        }
-        if e.contains("站方") || e.contains("http 4") || e.contains("http 5") || e.contains("接口") {
-            return .station
-        }
-        if e.contains("规则") || e.contains("选择器") || e.contains("解析") || e.contains("没解析出") || e.contains("未匹配") {
-            return .rule
-        }
-        if e.contains("0 本") || e.contains("0 章") || e.contains("空的") || e.contains("没找到书") || e.contains("没有章节") || e.contains("空结果") {
-            return .empty
-        }
-        return .unknown
     }
 }
 
@@ -268,7 +201,7 @@ enum SourceTestRunner {
             // 没书可测：后面三步也照常列出来（明确写「跳过」），不是悄悄少三段
             for k in [SourceTestReport.Stage.Kind.detail, .toc, .content] {
                 var st = SourceTestReport.Stage(kind: k)
-                st.error = "跳过：搜索和发现都没拿到书（先把「搜索」或「发现」修好）"
+                st.error = "跳过：搜索和发现都没拿到书"
                 report.stages.append(st)
             }
             return report
@@ -304,7 +237,7 @@ enum SourceTestRunner {
                                               bookUrl: b.bookUrl, book: b)
             st3.ms = Int(Date().timeIntervalSince(t2) * 1000)
             if chapters.isEmpty {
-                st3.error = "目录 0 章（URL：\(Self.shorten(tocURL, 80))）｜常见：ruleToc.chapterUrl 为空 / 列表规则不匹配"
+                st3.error = "目录 0 章（URL：\(Self.shorten(tocURL, 80))）"
             } else {
                 st3.ok = true
                 st3.summary = "共 \(chapters.count) 章"
@@ -322,7 +255,7 @@ enum SourceTestRunner {
         do {
             guard let ch = chapters.first(where: { !$0.isVolume }) ?? chapters.first else {
                 st4.ms = Int(Date().timeIntervalSince(t3) * 1000)
-                st4.error = "没有章节可取正文（上一步目录 0 章）"
+                st4.error = "没有章节可取正文"
                 report.stages.append(st4)
                 return report
             }
@@ -346,13 +279,12 @@ enum SourceTestRunner {
         return report
     }
 
-    /// 错误压成一行（栖阅的诊断也这样，否则面板全是长堆栈）
-    /// ⚠️ 用 `LocalizedError.errorDescription`（中文人话）—— 以前用 `String(describing:)` 会把
-    ///    `engineFailed("…")` 整个枚举形状吐给用户看（2026-12-25 用户：「失败原因准确点」）
+    /// 错误**原样**给：引擎 / 宿主的中文原话（LocalizedError.errorDescription）；没有就用 String(describing:)
+    /// ⚠️ 2026-12-25 用户：「失败原因引擎给啥就显示啥别牛头不对马嘴」
+    ///    ⇒ **不再截断、不截首行、不自己归类别**（以前把 401 说成「聚合源」、乱贴标签都是牛头不对马嘴）
     private static func short(_ e: Error) -> String {
-        var s = (e as? LocalizedError)?.errorDescription ?? String(describing: e)
-        if let t = s.range(of: "\n") { s = String(s[s.startIndex..<t.lowerBound]) }
-        return shorten(s, 160)
+        let s = (e as? LocalizedError)?.errorDescription ?? String(describing: e)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func shorten(_ s: String, _ n: Int) -> String {

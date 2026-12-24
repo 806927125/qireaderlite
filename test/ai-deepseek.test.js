@@ -325,7 +325,12 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(/只修这一环/.test(testView) && /全部（整个书源都能修）/.test(testView), '⑨ ⭐⭐ 输入里写明「只修这一环」/「全部」');
   ok(/@State private var scope: AIFixScope\?/.test(fixSheet) && /ForEach\(AIFixScope\.allCases\)/.test(fixSheet) && /scopeChip\(nil, "全部"\)/.test(fixSheet), '⑨ ⭐⭐⭐ 面板顶部 chips：全部 + 搜索/发现/详情/目录/正文');
   ok(/static func failedScope\(_ report: SourceTestReport\?\) -> AIFixScope\?/.test(fixSheet) && /case \.discover: return \.explore/.test(fixSheet) && /_scope = State\(initialValue: AIFixSheet\.failedScope\(report\)\)/.test(fixSheet), '⑨ ⭐⭐⭐ 默认选中本次测试失败的那一环（没有 ⇒ 全部）');
-  ok(/inputText = SourceTestView\.aiFixInput\(source: source, report: report, scope: scope, logs: logs\)/.test(fixSheet) && /scope = s\s+Task \{ await run\(\) \}/.test(fixSheet), '⑨ ⭐⭐⭐ 切换环节就按新范围重新分析');
+  ok(/inputText = SourceTestView\.aiFixInput\(source: source, report: report, scope: scope, logs: logs\)/.test(fixSheet) && /scope = s[\s\S]{0,160}?started = false/.test(fixSheet), '⑨ ⭐⭐⭐ 切换环节 ⇒ 回到待开始（需再点「开始分析」）');
+  ok(/@State private var started = false/.test(fixSheet) && /@State private var loading = false/.test(fixSheet) && /Label\("开始分析", systemImage: "play\.circle"\)/.test(fixSheet), '⑨ ⭐⭐⭐ 修源面板有「开始分析」按钮，loading 初值 false（不自动开跑）');
+  ok(!/\.task \{ await run\(\) \}/.test(fixSheet) && /\.task \{ records = SourceFixHistory\.records\(for: source\.bookSourceUrl\) \}/.test(fixSheet), '⑨ ⭐⭐⭐ 进来不自动请求（.task 只读修改记录）');
+  ok(/if !started \{/.test(fixSheet) && /started = true/.test(fixSheet), '⑨ ⭐⭐ 点开始才 started = true');
+  const mStart = fixSheet.replace('Label("开始分析", systemImage: "play.circle")', 'Label("x", systemImage: "x")');
+  ok(!/Label\("开始分析", systemImage: "play\.circle"\)/.test(mStart), '⑨ 变异：摘掉开始按钮 ⇒ 上面那条会红');
   ok(/本次要修的环节/.test(core) && /只修那一环/.test(core), '⑨ ⭐⭐ 提示词：材料写了环节就只修那一环');
   const mScope = fixSheet.replace('ForEach(AIFixScope.allCases)', '');
   ok(!/ForEach\(AIFixScope\.allCases\)/.test(mScope), '⑨ 变异：摘掉环节 chips ⇒ 上面那条会红');

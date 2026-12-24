@@ -7,7 +7,7 @@ import UIKit
 ///   · 顶部「开始测试」+ 源名 + 地址
 ///   · 「测试结果：通过 4 · 失败 0 · 耗时…」
 ///   · **五个阶段**（搜索 / 发现 / 详情 / 目录 / 正文）各带 ✅/❌ + 摘要 + **分步计时**
-///     + 失败归类标签（要鉴权 / 站方接口 / 规则不匹配 / 空结果 / 网络 / 门禁）
+///   · 失败原因 = **引擎原话**（不截断、不自己归类 / 不脑补提示 —— 用户：「引擎给啥就显示啥」）
 ///   · 五份源码（搜索/发现/详情/目录/正文）—— 这里是**书源的规则原文**
 ///   · 诊断时间线（引擎日志按步骤分组）
 ///   · 「复制测试报告」
@@ -202,21 +202,6 @@ struct SourceTestView: View {
                             .foregroundStyle(s.ok ? Theme.sub : .red)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
-                        // ⭐ 失败归类标签 + 一句能动手的提示（2026-12-25 用户：「失败原因准确点」）
-                        if !s.ok, let fk = s.failureKind {
-                            HStack(alignment: .top, spacing: 5) {
-                                Text(fk.title)
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Color.orange, in: Capsule())
-                                Text(fk.tip)
-                                    .font(.caption2)
-                                    .foregroundStyle(Theme.sub)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
                     }
                     Spacer(minLength: 0)
                 }
