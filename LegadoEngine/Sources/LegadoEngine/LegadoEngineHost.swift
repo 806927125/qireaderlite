@@ -47,6 +47,8 @@ public enum LegadoEngineHost {
     public typealias RuleDebugResult = ChaiyueEngine.ChaiyueRuleDebugResult
     /// ⭐⭐⭐⭐⭐ 抓页面（AI 书源生成器喂 HTML 给 AI）⭐⭐⭐⭐⭐
     public typealias FetchResult = ChaiyueEngine.ChaiyueFetchResult
+    /// ⭐⭐⭐⭐⭐ 内置 JS Console 结果 ⭐⭐⭐⭐⭐
+    public typealias JSConsoleResult = ChaiyueEngine.ChaiyueJSConsoleResult
     /// ⭐⭐⭐⭐⭐ 兼容规则条目（带灰度/开关）⭐⭐⭐⭐⭐
     public typealias CompatRule = ChaiyueEngine.SourceCompatRule
     /// ⭐⭐⭐⭐⭐ 灰度分桶（宿主 UI 显示「灰度未命中」用 ⇒ 与引擎同一套算法）⭐⭐⭐⭐⭐

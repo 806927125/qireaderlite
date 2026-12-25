@@ -102,3 +102,44 @@ public enum ChaiyueRuleDebug {
         }
     }
 }
+
+/// 一次 JS Console 的结果（内置 JS 控制台用）
+public struct ChaiyueJSConsoleResult: Sendable {
+    public let ok: Bool
+    public let output: String
+    public let error: String
+    public let ms: Int
+}
+
+public extension ChaiyueRuleDebug {
+    /// ⭐⭐⭐⭐⭐ **内置 JS Console**（2026-12-25 用户：「内置 jsconsole」）⭐⭐⭐⭐⭐
+    ///   · 用这个书源的上下文（java / source / cookie / cache / jsLib）直接跑一段 JS
+    ///   · 返回：结果字符串（对象/数组转 JSON 文本、字符串原样）+ 报错 + 耗时
+    static func evalJS(script: String,
+                       source: BookSource,
+                       environment: SourceEnvironment) async throws -> ChaiyueJSConsoleResult {
+        let descriptor = SourceDescriptor(source)
+        return try await RuleSession.run(descriptor, env: environment) { session in
+            let t0 = Date()
+            do {
+                let value = try session.evalJS(script, bindings: JSBindings(host: nil))
+                let out = ChaiyueRuleDebug.stringify(value)
+                let ms = Int(Date().timeIntervalSince(t0) * 1000)
+                return ChaiyueJSConsoleResult(ok: true, output: out, error: "", ms: ms)
+            } catch {
+                let ms = Int(Date().timeIntervalSince(t0) * 1000)
+                return ChaiyueJSConsoleResult(ok: false, output: "", error: String(describing: error), ms: ms)
+            }
+        }
+    }
+
+    /// 把 JS 返回值转成可读文本（字符串原样；数字/布尔 toString；对象/数组尽量 JSON；nil ⇒ "nil"）
+    static func stringify(_ value: Any?) -> String {
+        guard let value else { return "nil" }
+        if let s = value as? String { return s }
+        if let n = value as? NSNumber { return n.stringValue }
+        if let d = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]),
+           let s = String(data: d, encoding: .utf8) { return s }
+        return String(describing: value)
+    }
+}

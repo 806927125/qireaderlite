@@ -517,6 +517,20 @@ final class LegadoEngineBackend {
                 return ["ok": false, "error": String(describing: error), "msgs": msgs]
             }
 
+        case "jsEval":
+            // ⭐⭐⭐⭐⭐ **内置 JS Console**（2026-12-25 用户：「内置 jsconsole」）⭐⭐⭐⭐⭐
+            //   ⇒ 用这个书源的上下文真跑 JS（java / source / cookie / cache / jsLib 都能用）
+            let jsCode = (payload["script"] as? String) ?? ""
+            guard !jsCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return ["ok": false, "error": "脚本是空的"]
+            }
+            do {
+                let r = try await LegadoEngineHost.RuleDebug.evalJS(script: jsCode, source: parsed, environment: env)
+                return ["ok": r.ok, "output": r.output, "error": r.error, "ms": String(r.ms)]
+            } catch {
+                return ["ok": false, "error": String(describing: error)]
+            }
+
         case "ruleFetch":
             // ⭐⭐⭐⭐⭐ **只抓页面**（AI 书源生成器：把页面 HTML 喂给 AI 让它写规则）⭐⭐⭐⭐⭐
             let fetchURL = (payload["url"] as? String) ?? ""

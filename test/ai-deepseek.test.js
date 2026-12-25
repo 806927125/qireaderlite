@@ -224,7 +224,7 @@ console.log('\n── ⑧ 场景二：AI 本章小结（更多菜单 → 宿主�
 console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 → AI 回 JSON → 自动写回规则）──');
 {
   // ── 提示词：完整诊断不截断 + 只回一个 JSON（reason + changes[path,value]）──
-  ok(/static func fixMessages\(log: String\) -> \[\[String: String\]\]/.test(core), '⑨ ⭐ 修源提示词函数签名');
+  ok(/static func fixMessages\(log: String, history: \[\[String: String\]\] = \[\]\) -> \[\[String: String\]\]/.test(core), '⑨ ⭐ 修源提示词函数签名（支持多轮 history）');
   const fixBody = core.slice(core.indexOf('static func fixMessages'), core.indexOf('static func fixMessages') + 2500);
   ok(!/maxFixChars/.test(core) && !/String\(t\.suffix\(/.test(core) && !/prefix\(/.test(fixBody) && /let t = log\.trimmingCharacters\(in: \.whitespacesAndNewlines\)/.test(fixBody), '⑨ ⭐⭐⭐ 修源输入不截断（全部诊断原样发给 AI）');
   ok(/"changes"/.test(core) && /"path"/.test(core) && /"value"/.test(core) && /只输出一个 JSON/.test(core), '⑨ ⭐⭐⭐ 提示词：只回一个 JSON（reason + changes[path,value]）');
@@ -388,7 +388,7 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(/static func failedScope\(_ report: SourceTestReport\?\) -> AIFixScope\?/.test(fixSheet) && /case \.discover: return \.explore/.test(fixSheet) && /_scope = State\(initialValue: AIFixSheet\.failedScope\(report\)\)/.test(fixSheet), '⑨ ⭐⭐⭐ 默认选中本次测试失败的那一环（没有 ⇒ 全部）');
   ok(/inputText = SourceTestView\.aiFixInput\(source: source, report: report, scope: scope, logs: logs\)/.test(fixSheet) && /scope = s[\s\S]{0,160}?started = false/.test(fixSheet), '⑨ ⭐⭐⭐ 切换环节 ⇒ 回到待开始（需再点「开始分析」）');
   ok(/@State private var started = false/.test(fixSheet) && /@State private var loading = false/.test(fixSheet) && /Label\("开始分析", systemImage: "play\.circle"\)/.test(fixSheet), '⑨ ⭐⭐⭐ 修源面板有「开始分析」按钮，loading 初值 false（不自动开跑）');
-  ok(!/\.task \{ await run\(\) \}/.test(fixSheet) && /\.task \{ records = SourceFixHistory\.records\(for: source\.bookSourceUrl\) \}/.test(fixSheet), '⑨ ⭐⭐⭐ 进来不自动请求（.task 只读修改记录）');
+  ok(!/\.task \{ await run\(\) \}/.test(fixSheet) && /\.task \{[\s\S]{0,240}?SourceFixHistory\.records\(for: source\.bookSourceUrl\)/.test(fixSheet) && !/\.task \{[^}]*await run/.test(fixSheet), '⑨ ⭐⭐⭐ 进来不自动请求（.task 只读修改记录/历史轮数）');
   ok(/if !started \{/.test(fixSheet) && /started = true/.test(fixSheet), '⑨ ⭐⭐ 点开始才 started = true');
   const mStart = fixSheet.replace('Label("开始分析", systemImage: "play.circle")', 'Label("x", systemImage: "x")');
   ok(!/Label\("开始分析", systemImage: "play\.circle"\)/.test(mStart), '⑨ 变异：摘掉开始按钮 ⇒ 上面那条会红');

@@ -296,6 +296,23 @@ echo
 # ⇒ 纯 Foundation（哈希 + UserDefaults）⇒ 沙盒 swiftc 真编真跑 ⭐⭐⭐
 # ⇒ HMAC-SHA256 用标准向量钉死（改坏实现 ⇒ 门禁红）⭐⭐⭐
 echo
+# ── 正则生成器 + 多轮对话存储（2026-12-25）────
+echo
+echo "=== 编译 Core/RegexTool.swift + Core/AIFixConversation.swift（swiftc 真编）==="
+mkdir -p "$TMP/tbcore"
+cp test/toolbox-core-test.swift "$TMP/tbcore/main.swift"
+if ! "$SWIFTC" -O "$TMP/tbcore/main.swift" QiReaderLite/Core/RegexTool.swift QiReaderLite/Core/AIFixConversation.swift QiReaderLite/Core/CompatSignature.swift -o "$TMP/tbcore-test" 2>"$TMP/errtbcore.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errtbcore.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/tbcore-test" | tee "$TMP/outtbcore.txt"
+rctbcore=${PIPESTATUS[0]}
+[ $rctbcore -ne 0 ] && rc=$rctbcore
+_sum "$TMP/outtbcore.txt"
+
 echo "=== 编译 Core/SourceCompat.swift + Core/CompatSignature.swift（swiftc 真编）==="
 mkdir -p "$TMP/compat"
 cp test/compat-safety-test.swift "$TMP/compat/main.swift"

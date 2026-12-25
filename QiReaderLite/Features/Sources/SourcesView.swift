@@ -16,6 +16,10 @@ struct SourcesView: View {
     @State private var showRuleDebug = false
     /// ⭐⭐⭐⭐⭐ AI 书源生成器（2026-12-25 用户：「ai 书源生成器也做」）⭐⭐⭐⭐⭐
     @State private var showAIGen = false
+    /// ⭐⭐⭐⭐⭐ 内置 JS Console / 正则生成器 / 浏览器录制（2026-12-25）⭐⭐⭐⭐⭐
+    @State private var showJSConsole = false
+    @State private var showRegexTool = false
+    @State private var showWebRecorder = false
     /// ⭐⭐⭐ 扫码导入（2026-12-16 用户拍板 · 批4）：扫另一台手机展示的书源二维码 ⭐⭐⭐
     @State private var showScan = false
     @State private var importError: String?
@@ -125,6 +129,15 @@ struct SourcesView: View {
                     Button { showAIGen = true } label: {
                         Label("AI 书源生成器", systemImage: "wand.and.stars")
                     }
+                    Button { showJSConsole = true } label: {
+                        Label("JS Console", systemImage: "terminal")
+                    }
+                    Button { showRegexTool = true } label: {
+                        Label("正则生成器", systemImage: "text.magnifyingglass")
+                    }
+                    Button { showWebRecorder = true } label: {
+                        Label("浏览器录制", systemImage: "record.circle")
+                    }
                     Button { showDiag = true } label: {
                         Label("引擎自检", systemImage: "stethoscope")
                     }
@@ -190,6 +203,18 @@ struct SourcesView: View {
         // ⭐⭐⭐⭐⭐ AI 书源生成器（2026-12-25）
         .sheet(isPresented: $showAIGen) {
             AIGenerateSourceView().environmentObject(store)
+        }
+        // ⭐⭐⭐⭐⭐ 内置 JS Console（2026-12-25）
+        .sheet(isPresented: $showJSConsole) {
+            JSConsoleView().environmentObject(store)
+        }
+        // ⭐⭐⭐⭐⭐ 正则生成器（2026-12-25）
+        .sheet(isPresented: $showRegexTool) {
+            RegexToolView()
+        }
+        // ⭐⭐⭐⭐⭐ 浏览器录制（2026-12-25）
+        .sheet(isPresented: $showWebRecorder) {
+            WebRecorderView()
         }
         // ⭐⭐⭐ 书源健康看板（2026-12-17 · 批6）
         .sheet(isPresented: $showHealth) {

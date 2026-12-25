@@ -38,6 +38,8 @@ struct AIFixSheet: View {
     @State private var applyError: String?
     /// 修改记录（面板上展示 + 写回后刷新）
     @State private var records: [AIFixRecord] = []
+    /// ⭐⭐⭐⭐⭐ 多轮对话：本源之前聊了几轮（2026-12-25 用户：「多轮对话式 ai 修源」）
+    @State private var convTurns = 0
 
     init(source: BookSource, report: SourceTestReport?, logs: [String], onApplied: (() -> Void)? = nil) {
         self.source = source
@@ -91,6 +93,21 @@ struct AIFixSheet: View {
                     Text("《\(source.name)》· 范围：\(scope?.title ?? "全部")" + (started ? " · 输入 \(inputText.count) 字（诊断不截断）" : ""))
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.sub)
+                    // ⭐⭐⭐⭐⭐ 多轮对话：带上之前几轮的修改结果一起给 AI（2026-12-25）
+                    if convTurns > 0 {
+                        HStack(spacing: 8) {
+                            Label("已带入 \(convTurns) 轮历史对话", systemImage: "bubble.left.and.bubble.right")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.sub)
+                            Spacer()
+                            Button("清空对话") {
+                                AIFixConversationStore.clear(for: source.bookSourceUrl)
+                                convTurns = 0
+                            }
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                        }
+                    }
 
                     // ⭐ 修改记录（避免同一规则反复来回改）
                     if !records.isEmpty {
@@ -165,7 +182,11 @@ struct AIFixSheet: View {
                 .padding(16)
             }
         }
-        .task { records = SourceFixHistory.records(for: source.bookSourceUrl) }
+        .task {
+            records = SourceFixHistory.records(for: source.bookSourceUrl)
+            // 进来就载入本源历史对话轮数（多轮对话式 AI 修源）
+            convTurns = AIFixConversationStore.turnCount(for: source.bookSourceUrl)
+        }
     }
 
     // MARK: - 环节 chip
@@ -471,9 +492,15 @@ struct AIFixSheet: View {
         }
         do {
             // ⚠️ 全量诊断 prompt 很大 ⇒ 给 180s（默认 90s 真机会「请求超时」）⭐⭐⭐
-            let r = try await AIClient.ask(messages: AIClient.fixMessages(log: inputText), timeout: 180)
+            // ⭐⭐⭐⭐⭐ 多轮对话：带上本源之前几轮（user 诊断 + assistant 原文）
+            let hist = AIFixConversationStore.load(for: source.bookSourceUrl)
+            let r = try await AIClient.ask(messages: AIClient.fixMessages(log: inputText, history: hist), timeout: 180)
             answer = r
             plan = AISourceFix.parsePlan(r)
+            // 解析成功才记入对话（模型胡言乱语不污染历史）
+            if plan != nil {
+                convTurns = AIFixConversationStore.append(for: source.bookSourceUrl, user: inputText, assistant: r)
+            }
         } catch {
             errorText = error.localizedDescription
         }

@@ -84,6 +84,8 @@ FILES=(
   "QiReaderLite/Core/SourceCompat.swift"       # ⭐⭐⭐ 适配规则库（热更新）：远端 compat JSON 解析（纯 Foundation）
   "QiReaderLite/Core/CompatSignature.swift"      # ⭐⭐⭐⭐ 规则库签名（HMAC-SHA256，纯 Foundation）
   "QiReaderLite/Core/AISourceGen.swift"         # ⭐⭐⭐⭐ AI 书源生成器：解析 + 校验（纯 Foundation）
+  "QiReaderLite/Core/RegexTool.swift"           # ⭐⭐⭐⭐ 正则生成器（纯 Foundation）
+  "QiReaderLite/Core/AIFixConversation.swift"   # ⭐⭐⭐⭐ 多轮对话式 AI 修源存储（纯 Foundation）
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编

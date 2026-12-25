@@ -154,5 +154,34 @@ console.log('\n=== ⑤ 灰度分桶：宿主与引擎必须同一套算法 ===')
   ok(Number.isInteger(bucket) && bucket >= 0 && bucket < 100, '端口：灰度桶可复现（示例桶 ' + bucket + '）');
 }
 
+console.log('\n=== ⑥ 内置 JS Console / 正则生成器 / 浏览器录制 / 多轮对话式 AI 修源 ===');
+{
+  const dbg = read('LegadoEngine/Sources/ChaiyueEngine/Compat/LegadoRuleDebug.swift');
+  ok(/ChaiyueJSConsoleResult/.test(dbg) && /static func evalJS\(script: String/.test(dbg), '引擎侧 JS Console 出口（evalJS 真跑）');
+  ok(/session\.evalJS\(script, bindings:/.test(dbg) && /static func stringify/.test(dbg), 'evalJS 用书源上下文 + 返回值转文本');
+  const host = read('LegadoEngine/Sources/LegadoEngine/LegadoEngineHost.swift');
+  ok(/typealias JSConsoleResult = ChaiyueEngine\.ChaiyueJSConsoleResult/.test(host), '宿主暴露 JSConsoleResult');
+  const backend = read('QiReaderLite/Core/LegadoEngineBackend.swift');
+  ok(/case "jsEval"/.test(backend) && /RuleDebug\.evalJS/.test(backend), '后端 jsEval op');
+  const jsUI = read('QiReaderLite/Features/Sources/JSConsoleView.swift');
+  ok(/struct JSConsoleView/.test(jsUI) && /invokeAsync\("jsEval"/.test(jsUI), 'JS Console 界面存在并调 jsEval');
+  const regexCore = read('QiReaderLite/Core/RegexTool.swift');
+  ok(/enum RegexTool/.test(regexCore) && /static func suggestPattern/.test(regexCore) && /static func buildReplaceRule/.test(regexCore) && /static func preview/.test(regexCore), '正则生成器核心：suggestPattern / buildReplaceRule / preview');
+  const regexUI = read('QiReaderLite/Features/Sources/RegexToolView.swift');
+  ok(/struct RegexToolView/.test(regexUI) && /RegexTool\.suggestPattern/.test(regexUI), '正则生成器界面存在');
+  const recUI = read('QiReaderLite/Features/Sources/WebRecorderView.swift');
+  ok(/struct WebRecorderView/.test(recUI) && /WKWebView/.test(recUI) && /window\.fetch/.test(recUI) && /XMLHttpRequest\.prototype\.open/.test(recUI), '浏览器录制：WKWebView + fetch/XHR hook');
+  ok(/WKScriptMessageHandler/.test(recUI) && /UIPasteboard/.test(recUI), '录制：messageHandler 回传 + 点击复制 URL');
+  const conv = read('QiReaderLite/Core/AIFixConversation.swift');
+  ok(/enum AIFixConversationStore/.test(conv) && /static func append\(for/.test(conv) && /static func load\(for/.test(conv) && /messageLimit/.test(conv), '多轮对话存储：load/append/limit');
+  const client = read('QiReaderLite/Core/AIClient.swift');
+  ok(/static func fixMessages\(log: String, history: \[\[String: String\]\] = \[\]\)/.test(client), 'fixMessages 支持 history（system + 历史 + user）');
+  const fix = read('QiReaderLite/Features/Sources/AIFixSheet.swift');
+  ok(/AIFixConversationStore\.load\(for: source\.bookSourceUrl\)/.test(fix) && /AIFixConversationStore\.append\(for: source\.bookSourceUrl/, 'AIFixSheet：分析带历史 + 成功后记入历史');
+  ok(/已带入/.test(fix) && /清空对话/.test(fix), 'AIFixSheet：显示历史轮数 + 清空对话');
+  const list = read('QiReaderLite/Features/Sources/SourcesView.swift');
+  ok(/JSConsoleView\(\)/.test(list) && /RegexToolView\(\)/.test(list) && /WebRecorderView\(\)/.test(list), '书源页挂上 JS Console / 正则生成器 / 浏览器录制入口');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);
