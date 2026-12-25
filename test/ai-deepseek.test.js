@@ -247,12 +247,43 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(/^import Foundation$/m.test(fixCore) && !/import (SwiftUI|UIKit)/.test(fixCore), '⑨ ⭐⭐ AISourceFix 纯 Foundation（沙盒 swiftc 能真编真跑）');
 
   // JS 端口（与 Swift 同构）——parsePlan / applyToRaw 真值表
+  const BS = String.fromCharCode(92);
+  function repairJSON(text) {
+    let out = ''; let inString = false;
+    const a = Array.from(String(text));
+    for (let i = 0; i < a.length; i++) {
+      const c = a[i];
+      if (!inString) { out += c; if (c === '"') inString = true; continue; }
+      if (c === '"') { out += '"'; inString = false; continue; }
+      if (c === BS) {
+        const n = a[i + 1];
+        if (n === undefined) { out += BS + BS; continue; }
+        if (n === 'u') {
+          const h = a.slice(i + 2, i + 6);
+          if (h.length === 4 && h.every((x) => /[0-9a-fA-F]/.test(x))) { out += BS + 'u' + h.join(''); i += 5; continue; }
+          out += BS + BS; continue;
+        }
+        if (('"' + BS + '/bfnrt').includes(n)) { out += BS + n; i++; continue; }
+        out += BS + BS; continue;
+      }
+      if (c === String.fromCharCode(10)) { out += BS + 'n'; continue; }
+      if (c === String.fromCharCode(13)) { out += BS + 'r'; continue; }
+      if (c === String.fromCharCode(9)) { out += BS + 't'; continue; }
+      const code = c.codePointAt(0);
+      if (code < 0x20) { out += BS + 'u' + code.toString(16).padStart(4, '0'); continue; }
+      out += c;
+    }
+    return out;
+  }
   function parsePlan(answer) {
     const t = String(answer || '').trim();
     const a = t.indexOf('{'), b = t.lastIndexOf('}');
     if (a < 0 || b < a) return null;
     let obj;
-    try { obj = JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
+    const rawJson = t.slice(a, b + 1);
+    try { obj = JSON.parse(rawJson); } catch (e) {
+      try { obj = JSON.parse(repairJSON(rawJson)); } catch (e2) { return null; }
+    }
     const compat = (obj && obj.compat && typeof obj.compat === 'object') ? obj.compat : {};
     const compatPre = String((compat.pre !== undefined ? compat.pre : obj.compatPre) || '');
     const compatPost = String((compat.post !== undefined ? compat.post : obj.compatPost) || '');
@@ -311,6 +342,14 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   const c2 = parsePlan('{"reason":"缺 java.getThemeMode","compat":{"post":"java.getThemeMode=function(){return 0}"}}');
   ok(c2 && c2.hasCompat && c2.changes.length === 0 && c2.compatPost.includes('java.getThemeMode'), '⑨ ⭐⭐⭐ 端口：只给 compat（甚至连 changes 键都可省）⇒ 合法 plan');
   ok(parsePlan('{"reason":"x","changes":[],"compat":{"pre":" ","post":""}}').hasCompat === false, '⑨ ⭐ 端口：compat 空脚本 ⇒ hasCompat=false');
+  // ⭐ 2026-12-25 真机：AI 回的 JSON 串里有 JS 正则反斜杠 d + 裸换行 ⇒ 严格解析失败
+  const rawNL = String.fromCharCode(10);
+  const nasty = '{"reason":"目录 0 章","changes":[{"path":"ruleToc.chapterList","value":"@js:var html=String(result);' + rawNL + 'var re=/' + BS + 'd+/;"}]}';
+  let strictOk = true; try { JSON.parse(nasty); } catch (e) { strictOk = false; }
+  ok(strictOk === false, '⑨ ⭐ 端口：带裸换行 + 反斜杠 d 的 AI JSON 严格解析确实失败（复现真机）');
+  const fixed = parsePlan(nasty);
+  ok(fixed && fixed.changes.length === 1 && fixed.changes[0].value.includes(BS + 'd') && fixed.changes[0].value.includes(rawNL), '⑨ ⭐⭐⭐ 端口：repairJSON 修裸换行 / 非法转义后 parsePlan 成功（保留反斜杠 d 与换行）');
+  ok(/static func repairJSON\(_ text: String\) -> String/.test(fixCore) && /let fixed = repairJSON\(json\)/.test(fixCore), '⑨ ⭐⭐⭐ AISourceFix.parsePlan：严格解析失败 ⇒ repairJSON 兜底');
   ok(/let compatPre: String/.test(fixCore) && /let compatPost: String/.test(fixCore) && /var hasCompat: Bool/.test(fixCore) && /compatPre: String = "", compatPost: String = ""/.test(fixCore), '⑨ ⭐⭐⭐ AIFixPlan 带 compatPre / compatPost / hasCompat（SourcePatch 旧调用兼容默认值）');
   ok(/obj\["compat"\] as\? \[String: Any\]/.test(fixCore) && /compatPre = \(c\["pre"\] as\? String\)/.test(fixCore) && /compatPost = \(c\["post"\] as\? String\)/.test(fixCore), '⑨ ⭐⭐⭐ parsePlan 解析 compat { pre, post }');
   ok(/引擎规则库（compat，可选）/.test(core) && /\\"compat\\"/.test(core) && /compat\.pre/.test(core) && /compat\.post/.test(core) && /不要.*改书源 jsLib/.test(core), '⑨ ⭐⭐⭐ 提示词：引擎缺 API 优先写 compat.pre/post，不改书源 jsLib');

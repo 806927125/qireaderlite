@@ -130,8 +130,22 @@ enum AISourceFix {
         let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let first = trimmed.firstIndex(of: "{"), let last = trimmed.lastIndex(of: "}"), first <= last else { return nil }
         let json = String(trimmed[first...last])
-        guard let data = json.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        // 先严格解析；失败再用 repairJSON 修「AI 常犯的近似 JSON」：
+        //   · JS 正则原样塞进字符串 ⇒ \d / \s / \. 不是合法 JSON 转义
+        //   · 多行 JS 字符串带裸换行 / 制表符
+        //   · 乱写的 \uXXXX
+        var obj: [String: Any]?
+        if let data = json.data(using: .utf8),
+           let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            obj = o
+        } else {
+            let fixed = repairJSON(json)
+            if let data = fixed.data(using: .utf8),
+               let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                obj = o
+            }
+        }
+        guard let obj else { return nil }
         let reason = (obj["reason"] as? String) ?? (obj["diagnosis"] as? String) ?? ""
         let note = (obj["note"] as? String) ?? ""
         // ⭐ 引擎规则库（compat）：AI 判定引擎缺 JS/API 时给的 pre/post 脚本
@@ -156,6 +170,72 @@ enum AISourceFix {
             changes.append(AIFixChange(path: path, value: value))
         }
         return AIFixPlan(reason: reason, changes: changes, note: note, compatPre: compatPre, compatPost: compatPost)
+    }
+
+    /// 修复 AI 回的「近似 JSON」：字符串里的裸换行 / 非法反斜杠转义（如 \d、\s、\.）
+    ///   AI 常把 JS 正则原样写进 JSON 字符串 ⇒ JSONSerialization 严格解析直接失败
+    ///   （2026-12-25 真机：AI 修源回了一段正确修改，但 \d / 裸换行导致「解析不出可自动应用的修改」）
+    static func repairJSON(_ text: String) -> String {
+        var out = ""
+        var inString = false
+        let scalars = Array(text.unicodeScalars)
+        var i = 0
+        func isHex(_ s: UnicodeScalar) -> Bool {
+            (s.value >= 48 && s.value <= 57) || (s.value >= 65 && s.value <= 70) || (s.value >= 97 && s.value <= 102)
+        }
+        while i < scalars.count {
+            let c = scalars[i]
+            if !inString {
+                out.unicodeScalars.append(c)
+                if c == "\"" { inString = true }
+                i += 1
+                continue
+            }
+            if c == "\"" {
+                out.append("\"")
+                inString = false
+                i += 1
+                continue
+            }
+            if c == "\\" {
+                guard i + 1 < scalars.count else { out += "\\\\"; i += 1; continue }
+                let n = scalars[i + 1]
+                if n == "u" {
+                    if i + 5 < scalars.count, isHex(scalars[i + 2]), isHex(scalars[i + 3]),
+                       isHex(scalars[i + 4]), isHex(scalars[i + 5]) {
+                        out += "\\u"
+                        for k in 2...5 { out.unicodeScalars.append(scalars[i + k]) }
+                        i += 6
+                        continue
+                    }
+                    out += "\\\\"
+                    i += 1
+                    continue
+                }
+                switch n {
+                case "\"", "\\", "/", "b", "f", "n", "r", "t":
+                    out.append("\\")
+                    out.unicodeScalars.append(n)
+                    i += 2
+                    continue
+                default:
+                    out += "\\\\"
+                    i += 1
+                    continue
+                }
+            }
+            if c == "\n" { out += "\\n"; i += 1; continue }
+            if c == "\r" { out += "\\r"; i += 1; continue }
+            if c == "\t" { out += "\\t"; i += 1; continue }
+            if c.value < 0x20 {
+                out += String(format: "\\u%04x", c.value)
+                i += 1
+                continue
+            }
+            out.unicodeScalars.append(c)
+            i += 1
+        }
+        return out
     }
 
     /// 把 plan 的 changes 全部写进 raw；**全有或全无**（任何一条不合法 ⇒ 整批不生效）
