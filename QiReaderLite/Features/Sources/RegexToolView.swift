@@ -20,7 +20,7 @@ struct RegexToolView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("贴一段正文样本，再填要删掉/要匹配的片段，自动生成 Legado 净化规则（##正则##替换##）。")
+                    Text("贴一段正文样本，再填要删掉/要匹配的片段，自动生成 书源净化规则（##正则##替换##）。")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.sub)
                         .fixedSize(horizontal: false, vertical: true)
@@ -59,7 +59,7 @@ struct RegexToolView: View {
                                 .font(.system(size: 12, design: .monospaced))
                                 .foregroundStyle(Theme.ink)
                                 .textSelection(.enabled)
-                            label("Legado 净化规则（可复制到书源 replaceRegex / 净化规则）")
+                            label("净化规则（可复制到书源 replaceRegex / 净化规则）")
                             Text(RegexTool.buildReplaceRule(pattern: pattern, replacement: replacement))
                                 .font(.system(size: 12, design: .monospaced))
                                 .foregroundStyle(Theme.accent)
