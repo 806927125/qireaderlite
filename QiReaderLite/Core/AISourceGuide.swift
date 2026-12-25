@@ -59,5 +59,11 @@ cookie.getCookie(url) / setCookie(url,str) / removeCookie(url)
 cache.get / put / delete(key, value, saveTime)
 book.*（name author bookUrl …）、chapter.*（title url index …）
 规则求值上下文：result、baseUrl、page、key；发现页筛选 action 里还有 infoMap
+
+六、引擎规则库（compat）—— 修「引擎没模拟的 API」时用，不改书源
+· 轻阅在引擎 JSPrelude 之后、书源 jsLib 之前执行本源 pre；书源 jsLib 之后执行本源 post（按 bookSourceUrl 匹配）
+· 能补：Packages.*（如 Packages.android.os.Build）、全局裸类名（BigInteger / Cipher / MediaType 等）、java.* 缺失函数（getThemeMode 等）、okhttpPost/okhttpGet（可转 java.ajax）
+· 优先用 compat 补，不要把这些垫片塞进书源 jsLib（逐源 hack）；只有本源的规则问题才改书源字段
+· 不能补：Swift 引擎行为（解析 / 网络 / UI）——那些只能发版
 """
 }

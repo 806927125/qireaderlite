@@ -79,6 +79,24 @@ struct AIFixPlan {
     let reason: String
     let changes: [AIFixChange]
     let note: String
+    /// ⭐ 引擎规则库（compat）脚本：AI 判定「引擎没模拟某个 JS/API」时给的 pre/post
+    ///   · pre 在引擎 JSPrelude 之后、书源 jsLib 之前执行；post 在 jsLib 之后执行
+    ///   · 只作用于本源（按 bookSourceUrl 匹配）；写进本机规则库，不改书源 jsLib
+    let compatPre: String
+    let compatPost: String
+
+    var hasCompat: Bool {
+        !compatPre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !compatPost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    init(reason: String, changes: [AIFixChange], note: String, compatPre: String = "", compatPost: String = "") {
+        self.reason = reason
+        self.changes = changes
+        self.note = note
+        self.compatPre = compatPre
+        self.compatPost = compatPost
+    }
 }
 
 /// 应用修改时的错误（都是中文人话）
@@ -114,17 +132,30 @@ enum AISourceFix {
         let json = String(trimmed[first...last])
         guard let data = json.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        guard let arr = obj["changes"] as? [[String: Any]] else { return nil }
         let reason = (obj["reason"] as? String) ?? (obj["diagnosis"] as? String) ?? ""
         let note = (obj["note"] as? String) ?? ""
+        // ⭐ 引擎规则库（compat）：AI 判定引擎缺 JS/API 时给的 pre/post 脚本
+        var compatPre = ""
+        var compatPost = ""
+        if let c = obj["compat"] as? [String: Any] {
+            compatPre = (c["pre"] as? String) ?? ""
+            compatPost = (c["post"] as? String) ?? ""
+        }
+        if compatPre.isEmpty { compatPre = (obj["compatPre"] as? String) ?? "" }
+        if compatPost.isEmpty { compatPost = (obj["compatPost"] as? String) ?? "" }
+        let arrOpt = obj["changes"] as? [[String: Any]]
+        let hasCompat = !compatPre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !compatPost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // 既没有 changes 字段也没有 compat ⇒ 不是约定格式
+        if arrOpt == nil && !hasCompat { return nil }
         var changes: [AIFixChange] = []
-        for item in arr {
+        for item in arrOpt ?? [] {
             guard let path = (item["path"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !path.isEmpty else { return nil }
             guard let value = item["value"], !(value is NSNull) else { return nil }
             changes.append(AIFixChange(path: path, value: value))
         }
-        return AIFixPlan(reason: reason, changes: changes, note: note)
+        return AIFixPlan(reason: reason, changes: changes, note: note, compatPre: compatPre, compatPost: compatPost)
     }
 
     /// 把 plan 的 changes 全部写进 raw；**全有或全无**（任何一条不合法 ⇒ 整批不生效）

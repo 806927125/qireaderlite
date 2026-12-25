@@ -29,19 +29,52 @@ final class SourceCompatCenter: ObservableObject {
         applyToEngine()
     }
 
-    /// 把本机缓存的规则库塞进引擎（离线也生效；App 启动时调一次）
+    /// 把本机缓存的规则库（远端 + AI 修源本地条目）塞进引擎（离线也生效；App 启动时调一次）
     func applyToEngine() {
-        guard let raw = UserDefaults.standard.string(forKey: rawKey),
-              let data = raw.data(using: .utf8),
-              let set = SourceCompatCodec.parse(data) else {
+        var version = 0
+        var globalPre = ""
+        var globalPost = ""
+        var entries: [SourceCompatEntry] = []
+        if let raw = UserDefaults.standard.string(forKey: rawKey),
+           let data = raw.data(using: .utf8),
+           let set = SourceCompatCodec.parse(data) {
+            version = set.version
+            globalPre = set.globalPre
+            globalPost = set.globalPost
+            entries = set.entries
+        }
+        // 本地条目（AI 修源写入）覆盖同名 url 的远端条目
+        let local = SourceCompatLocalStore.load()
+        for l in local {
+            entries.removeAll { $0.url == l.url && $0.nameContains == l.nameContains }
+            entries.append(l)
+        }
+        let hasAny = !entries.isEmpty
+            || !globalPre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !globalPost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard hasAny else {
             hasLibrary = false
             loadedSummary = ""
             return
         }
-        ChaiyueRuntime.environment.setCompatLibrary(globalPre: set.globalPre, globalPost: set.globalPost,
-                                                    rules: set.engineRules)
+        ChaiyueRuntime.environment.setCompatLibrary(globalPre: globalPre, globalPost: globalPost,
+                                                    rules: entries.map { (url: $0.url, nameContains: $0.nameContains, pre: $0.pre, post: $0.post) })
         hasLibrary = true
-        loadedSummary = set.summary
+        let base = version > 0 ? "v\(version) · \(entries.count) 条规则" : "\(entries.count) 条规则"
+        loadedSummary = base + (local.isEmpty ? "" : "（含本地 AI \(local.count) 条）")
+    }
+
+    /// AI 修源写的兼容脚本（本源 pre/post）：存本机 + 立即注入引擎 + 丢旧会话
+    @discardableResult
+    func applyLocalCompat(url: String, pre: String, post: String, note: String = "") -> String {
+        guard SourceCompatLocalStore.upsert(url: url, pre: pre, post: post) else {
+            return "没有可写入的引擎规则库脚本"
+        }
+        applyToEngine()
+        LegadoEngineBackend.shared.dropAllSessions()
+        let entry = SourceCompatLocalStore.localEntry(forURL: url)
+        engineLog("[AI 修源] 写入本机引擎规则库：\(url) · pre \(entry?.pre.count ?? 0) 字 / post \(entry?.post.count ?? 0) 字")
+        return "已写入引擎规则库（本机）"
     }
 
     func setAutoCheck(_ on: Bool) {

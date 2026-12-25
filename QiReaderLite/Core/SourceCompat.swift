@@ -71,3 +71,73 @@ enum SourceCompatCodec {
                                globalPre: globalPre, globalPost: globalPost, entries: entries)
     }
 }
+
+/// ⭐ AI 修源写入的「本地引擎规则库条目」：叠加在远端兼容规则库上，远端刷新不会冲掉
+enum SourceCompatLocalStore {
+    static let key = "compat.library.local"
+
+    static func load() -> [SourceCompatEntry] {
+        guard let data = UserDefaults.standard.string(forKey: key)?.data(using: .utf8),
+              let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        var out: [SourceCompatEntry] = []
+        for item in arr {
+            let url = ((item["url"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = ((item["nameContains"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let pre = (item["pre"] as? String) ?? ""
+            let post = (item["post"] as? String) ?? ""
+            if url.isEmpty && name.isEmpty { continue }
+            let preBlank = pre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let postBlank = post.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if preBlank && postBlank { continue }
+            out.append(SourceCompatEntry(url: url, nameContains: name, pre: pre, post: post))
+        }
+        return out
+    }
+
+    static func save(_ entries: [SourceCompatEntry]) {
+        let arr: [[String: Any]] = entries.map {
+            ["url": $0.url, "nameContains": $0.nameContains, "pre": $0.pre, "post": $0.post]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: arr),
+              let text = String(data: data, encoding: .utf8) else { return }
+        UserDefaults.standard.set(text, forKey: key)
+    }
+
+    /// 写入/覆盖某个源的本地条目（AI 修源用）
+    @discardableResult
+    static func upsert(url: String, nameContains: String = "", pre: String, post: String) -> Bool {
+        let u = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let n = nameContains.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !u.isEmpty || !n.isEmpty else { return false }
+        let preBlank = pre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let postBlank = post.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !(preBlank && postBlank) else { return false }
+        var entries = load().filter { !($0.url == u && $0.nameContains == n) }
+        entries.append(SourceCompatEntry(url: u, nameContains: n, pre: pre, post: post))
+        save(entries)
+        return true
+    }
+
+    static func localEntry(forURL url: String) -> SourceCompatEntry? {
+        load().last { !$0.url.isEmpty && $0.url == url }
+    }
+
+    /// 给 AI 修源 prompt 用：当前这个源在兼容规则库里的条目（远端 + 本地）；无 ⇒ 空串
+    static func promptText(forURL url: String) -> String {
+        var out: [String] = []
+        if let raw = UserDefaults.standard.string(forKey: "compat.library.raw"),
+           let data = raw.data(using: .utf8),
+           let set = SourceCompatCodec.parse(data),
+           let e = set.entries.last(where: { !$0.url.isEmpty && $0.url == url }) {
+            out.append("远端规则库条目：")
+            if !e.pre.isEmpty { out.append("pre:\n" + e.pre) }
+            if !e.post.isEmpty { out.append("post:\n" + e.post) }
+        }
+        if let l = localEntry(forURL: url) {
+            out.append("本机 AI 修源条目：")
+            if !l.pre.isEmpty { out.append("pre:\n" + l.pre) }
+            if !l.post.isEmpty { out.append("post:\n" + l.post) }
+        }
+        return out.joined(separator: "\n")
+    }
+}

@@ -446,6 +446,13 @@ struct SourceTestView: View {
             lines.append("")
             lines.append(hist)
         }
+        // ⭐ 本源当前的引擎规则库条目（远端 + 本机 AI 写的）：AI 修源判断引擎缺 API 时在这里补 pre/post
+        let compatInfo = SourceCompatLocalStore.promptText(forURL: source.bookSourceUrl)
+        if !compatInfo.isEmpty {
+            lines.append("")
+            lines.append("======== 本源当前的引擎规则库条目（远端 + 本机 AI）========")
+            lines.append(compatInfo)
+        }
         lines.append("")
         lines.append("======== 本源诊断日志（只有这个书源、这一轮测试）========")
         lines.append(logs.isEmpty ? "（还没有本源日志——先在测书源页点「开始测试」）" : logs.joined(separator: "\n"))

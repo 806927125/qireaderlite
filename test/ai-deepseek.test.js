@@ -253,13 +253,17 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
     if (a < 0 || b < a) return null;
     let obj;
     try { obj = JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
-    if (!obj || !Array.isArray(obj.changes)) return null;
+    const compat = (obj && obj.compat && typeof obj.compat === 'object') ? obj.compat : {};
+    const compatPre = String((compat.pre !== undefined ? compat.pre : obj.compatPre) || '');
+    const compatPost = String((compat.post !== undefined ? compat.post : obj.compatPost) || '');
+    const hasCompat = compatPre.trim() !== '' || compatPost.trim() !== '';
+    if (!obj || (!Array.isArray(obj.changes) && !hasCompat)) return null;
     const changes = [];
-    for (const it of obj.changes) {
+    for (const it of (obj.changes || [])) {
       if (!it || typeof it.path !== 'string' || !it.path.trim() || it.value === undefined || it.value === null) return null;
       changes.push({ path: it.path.trim(), value: it.value });
     }
-    return { reason: obj.reason || obj.diagnosis || '', note: obj.note || '', changes };
+    return { reason: obj.reason || obj.diagnosis || '', note: obj.note || '', changes, compatPre, compatPost, hasCompat };
   }
   function allowedPath(p) {
     const parts = p.split('.');
@@ -301,6 +305,22 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(a6.ok && a6.raw.bookSourceUrl === 'https://new.example', '⑨ ⭐⭐ 端口：bookSourceUrl 也能改（宿主负责删旧 key）');
   const a5 = applyToRaw({ changes: [{ path: 'ruleToc.chapterList', value: 'x' }] }, { ruleToc: 'not-an-object' });
   ok(!a5.ok && a5.err === 'notAnObject', '⑨ ⭐⭐ 端口：上一层不是对象 ⇒ 报错不硬改');
+  // ⭐ 引擎规则库（compat）：AI 修源判定引擎缺 API 时输出 pre/post
+  const c1 = parsePlan('{"reason":"引擎缺 Packages.android.os.Build","changes":[],"compat":{"pre":"G.Packages=G.Packages||{};G.Packages.android.os.Build={BRAND:1}","post":""}}');
+  ok(c1 && c1.hasCompat && c1.changes.length === 0 && c1.compatPre.includes('Packages.android.os.Build') && c1.compatPost === '', '⑨ ⭐⭐⭐ 端口：AI 返回 compat.pre ⇒ 解析出 compatPre（changes 可空）');
+  const c2 = parsePlan('{"reason":"缺 java.getThemeMode","compat":{"post":"java.getThemeMode=function(){return 0}"}}');
+  ok(c2 && c2.hasCompat && c2.changes.length === 0 && c2.compatPost.includes('java.getThemeMode'), '⑨ ⭐⭐⭐ 端口：只给 compat（甚至连 changes 键都可省）⇒ 合法 plan');
+  ok(parsePlan('{"reason":"x","changes":[],"compat":{"pre":" ","post":""}}').hasCompat === false, '⑨ ⭐ 端口：compat 空脚本 ⇒ hasCompat=false');
+  ok(/let compatPre: String/.test(fixCore) && /let compatPost: String/.test(fixCore) && /var hasCompat: Bool/.test(fixCore) && /compatPre: String = "", compatPost: String = ""/.test(fixCore), '⑨ ⭐⭐⭐ AIFixPlan 带 compatPre / compatPost / hasCompat（SourcePatch 旧调用兼容默认值）');
+  ok(/obj\["compat"\] as\? \[String: Any\]/.test(fixCore) && /compatPre = \(c\["pre"\] as\? String\)/.test(fixCore) && /compatPost = \(c\["post"\] as\? String\)/.test(fixCore), '⑨ ⭐⭐⭐ parsePlan 解析 compat { pre, post }');
+  ok(/引擎规则库（compat，可选）/.test(core) && /\\"compat\\"/.test(core) && /compat\.pre/.test(core) && /compat\.post/.test(core) && /不要.*改书源 jsLib/.test(core), '⑨ ⭐⭐⭐ 提示词：引擎缺 API 优先写 compat.pre/post，不改书源 jsLib');
+  ok(/六、引擎规则库（compat）/.test(guide) && /Packages\.android\.os\.Build/.test(guide) && /okhttpPost/.test(guide), '⑨ ⭐⭐ AISourceGuide 含「引擎规则库（compat）」速查');
+  ok(/plan\.hasCompat/.test(fixSheet) && /compatPreview\("pre", plan\.compatPre\)/.test(fixSheet) && /compatPreview\("post", plan\.compatPost\)/.test(fixSheet), '⑨ ⭐⭐⭐ AIFixSheet 展示 compat.pre / compat.post 预览');
+  ok(/SourceCompatCenter\.shared\.applyLocalCompat\(url: source\.bookSourceUrl/.test(fixSheet) && /SourceCompatLocalStore\.localEntry\(forURL: source\.bookSourceUrl\)/.test(fixSheet), '⑨ ⭐⭐⭐ 应用修改：compat ⇒ 写入本机引擎规则库（SourceCompatCenter.applyLocalCompat）');
+  ok(/wroteCompat/.test(fixSheet) && /已应用：/.test(fixSheet) && /compat\.pre/.test(fixSheet) && /compat\.post/.test(fixSheet), '⑨ ⭐⭐ 应用反馈/修改记录：compat.pre / compat.post 也进 SourceFixHistory');
+  ok(/SourceCompatLocalStore\.promptText\(forURL: source\.bookSourceUrl\)/.test(testView) && /本源当前的引擎规则库条目/.test(testView), '⑨ ⭐⭐⭐ AI 修源输入带「本源当前的引擎规则库条目」（远端 + 本机）');
+  ok(/func applyLocalCompat\(url: String, pre: String, post: String/.test(read('QiReaderLite/Features/Sources/SourceCompatCenter.swift')), '⑨ ⭐⭐ SourceCompatCenter.applyLocalCompat 存在');
+
 
   // ── 面板：解析 → 列出修改 → 点「应用修改」→ 写回 store ──
   ok(/struct AIFixSheet: View/.test(fixSheet) && /AIClient\.ask\(messages: AIClient\.fixMessages\(log: input\), timeout: 180\)/.test(fixSheet), '⑨ ⭐⭐⭐ 面板里真调 AIClient.ask(fixMessages, timeout: 180)（全量诊断给长超时）');

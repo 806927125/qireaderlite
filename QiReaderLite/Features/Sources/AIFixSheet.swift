@@ -245,7 +245,7 @@ struct AIFixSheet: View {
             }
         }
 
-        if plan.changes.isEmpty {
+        if plan.changes.isEmpty && !plan.hasCompat {
             Text("AI 没给出可自动应用的修改。")
                 .font(.system(size: 13))
                 .foregroundStyle(.orange)
@@ -261,34 +261,47 @@ struct AIFixSheet: View {
                     .textSelection(.enabled)
             }
         } else {
-            Text("将修改 \(plan.changes.count) 处规则")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.sub)
-            ForEach(plan.changes.indices, id: \.self) { i in
-                let ch = plan.changes[i]
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(ch.path)
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Theme.accent)
-                    Text(preview(ch.value))
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(Theme.ink)
-                        .textSelection(.enabled)
+            if !plan.changes.isEmpty {
+                Text("将修改 \(plan.changes.count) 处规则")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.sub)
+                ForEach(plan.changes.indices, id: \.self) { i in
+                    let ch = plan.changes[i]
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ch.path)
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Theme.accent)
+                        Text(preview(ch.value))
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(Theme.ink)
+                            .textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Terminal.glass2, in: .rect(cornerRadius: 10))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(Terminal.glass2, in: .rect(cornerRadius: 10))
+            }
+            if plan.hasCompat {
+                Text("将写入引擎规则库（本源兼容脚本：pre 在书源 jsLib 之前 / post 在 jsLib 之后执行）")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.sub)
+                if !plan.compatPre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    compatPreview("pre", plan.compatPre)
+                }
+                if !plan.compatPost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    compatPreview("post", plan.compatPost)
+                }
             }
 
             if applied {
-                Label("已写回书源，关掉本页后点「重新测试」验证", systemImage: "checkmark.circle.fill")
+                Label("已应用修改，关掉本页后点「重新测试」验证", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.green)
             } else {
                 Button {
                     applyPlan(plan)
                 } label: {
-                    Label("应用修改（写入书源）", systemImage: "square.and.arrow.down")
+                    Label(plan.hasCompat ? (plan.changes.isEmpty ? "应用修改（写入引擎规则库）" : "应用修改（写入书源 + 引擎规则库）") : "应用修改（写入书源）", systemImage: "square.and.arrow.down")
                         .font(.system(size: 14, weight: .semibold))
                 }
                 .buttonStyle(.borderedProminent)
@@ -305,6 +318,22 @@ struct AIFixSheet: View {
                     .foregroundStyle(Theme.sub)
             }
         }
+    }
+
+    /// 引擎规则库脚本预览（pre / post）
+    private func compatPreview(_ tag: String, _ script: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("compat.\(tag)")
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Theme.accent)
+            Text(script.count > 600 ? String(script.prefix(600)) + "…（\(script.count) 字）" : script)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(Theme.ink)
+                .textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Terminal.glass2, in: .rect(cornerRadius: 10))
     }
 
     /// 新值预览（字符串直接看；数组/对象转成 JSON 文本；太长只显示前 300 字）
@@ -324,57 +353,102 @@ struct AIFixSheet: View {
 
     private func applyPlan(_ plan: AIFixPlan) {
         applyError = nil
-        // 基准 = 这个源的**原始 JSON 存档**（保留模型不认识的字段）；没有存档就用模型编码
-        var base: [String: Any]
-        if let raw = SourceRawArchive.raw(for: source.bookSourceUrl) {
-            base = raw
-        } else if let d = try? AppEncoder.encode(source),
-                  let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
-            base = obj
-        } else {
-            applyError = "读不到这个源当前的 JSON，没法改"
-            return
-        }
-        // 修改记录：应用前先取每个 path 的旧值（旧值 → 新值 都要记下来）
-        let oldValues: [String] = plan.changes.map { ch in
-            AISourceFix.displayText(AISourceFix.value(at: ch.path, in: base))
-        }
-        switch AISourceFix.applyToRaw(plan, raw: base) {
-        case .failure(let e):
-            applyError = e.errorDescription ?? "应用失败"
-        case .success(let patched):
-            do {
-                let data = try JSONSerialization.data(withJSONObject: patched)
-                let parsed = try BookSourceParser.parse(data, archive: false)
-                guard parsed.list.count == 1, let updated = parsed.list.first else {
-                    applyError = "改完解析出来的书源不是 1 个（\(parsed.list.count)）"
+        var wroteSource = false
+        var wroteCompat = false
+
+        // ── ① 书源字段修改（changes）──
+        if !plan.changes.isEmpty {
+            // 基准 = 这个源的**原始 JSON 存档**（保留模型不认识的字段）；没有存档就用模型编码
+            var base: [String: Any]
+            if let raw = SourceRawArchive.raw(for: source.bookSourceUrl) {
+                base = raw
+            } else if let d = try? AppEncoder.encode(source),
+                      let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                base = obj
+            } else {
+                applyError = "读不到这个源当前的 JSON，没法改"
+                return
+            }
+            // 修改记录：应用前先取每个 path 的旧值（旧值 → 新值 都要记下来）
+            let oldValues: [String] = plan.changes.map { ch in
+                AISourceFix.displayText(AISourceFix.value(at: ch.path, in: base))
+            }
+            switch AISourceFix.applyToRaw(plan, raw: base) {
+            case .failure(let e):
+                applyError = e.errorDescription ?? "应用失败"
+                return
+            case .success(let patched):
+                do {
+                    let data = try JSONSerialization.data(withJSONObject: patched)
+                    let parsed = try BookSourceParser.parse(data, archive: false)
+                    guard parsed.list.count == 1, let updated = parsed.list.first else {
+                        applyError = "改完解析出来的书源不是 1 个（\(parsed.list.count)）"
+                        return
+                    }
+                    store.importSources(parsed.list, raws: parsed.raws)
+                    // ⭐ 如果连 bookSourceUrl 都改了（现在全部字段都能改）⇒ 旧 key 那条要删，不然一个源变两条
+                    if updated.bookSourceUrl != source.bookSourceUrl {
+                        store.remove(ids: [source.bookSourceUrl])
+                    }
+                    var recs: [AIFixRecord.Change] = []
+                    for (i, ch) in plan.changes.enumerated() {
+                        recs.append(AIFixRecord.Change(path: ch.path,
+                                                       old: AISourceFix.clipRecord(oldValues[i]),
+                                                       new: AISourceFix.clipRecord(AISourceFix.displayText(ch.value))))
+                    }
+                    SourceFixHistory.append(AIFixRecord(time: Date().timeIntervalSince1970,
+                                                        scope: scope?.title ?? "全部",
+                                                        reason: plan.reason,
+                                                        changes: recs), for: source.bookSourceUrl)
+                    records = SourceFixHistory.records(for: source.bookSourceUrl)
+                    wroteSource = true
+                    engineLog("[AI 修源] 已写回书源《\(updated.name)》· \(plan.changes.count) 处")
+                } catch {
+                    applyError = error.localizedDescription
                     return
                 }
-                store.importSources(parsed.list, raws: parsed.raws)
-                // ⭐ 如果连 bookSourceUrl 都改了（现在全部字段都能改）⇒ 旧 key 那条要删，不然一个源变两条
-                if updated.bookSourceUrl != source.bookSourceUrl {
-                    store.remove(ids: [source.bookSourceUrl])
-                }
-                // ⭐ 记一条修改记录（时间 / 环节 / 原因 / 每条 path 旧值 → 新值）
-                var recs: [AIFixRecord.Change] = []
-                for (i, ch) in plan.changes.enumerated() {
-                    recs.append(AIFixRecord.Change(path: ch.path,
-                                                   old: AISourceFix.clipRecord(oldValues[i]),
-                                                   new: AISourceFix.clipRecord(AISourceFix.displayText(ch.value))))
-                }
+            }
+        }
+
+        // ── ② 引擎规则库（compat pre/post）：AI 判定引擎缺 JS/API 时写这里，不改书源 jsLib ──
+        if plan.hasCompat {
+            let oldEntry = SourceCompatLocalStore.localEntry(forURL: source.bookSourceUrl)
+            _ = SourceCompatCenter.shared.applyLocalCompat(url: source.bookSourceUrl,
+                                                           pre: plan.compatPre,
+                                                           post: plan.compatPost,
+                                                           note: plan.reason)
+            var recs: [AIFixRecord.Change] = []
+            if !plan.compatPre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                recs.append(AIFixRecord.Change(path: "compat.pre",
+                                               old: AISourceFix.clipRecord(oldEntry?.pre ?? ""),
+                                               new: AISourceFix.clipRecord(plan.compatPre)))
+            }
+            if !plan.compatPost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                recs.append(AIFixRecord.Change(path: "compat.post",
+                                               old: AISourceFix.clipRecord(oldEntry?.post ?? ""),
+                                               new: AISourceFix.clipRecord(plan.compatPost)))
+            }
+            if !recs.isEmpty {
                 SourceFixHistory.append(AIFixRecord(time: Date().timeIntervalSince1970,
                                                     scope: scope?.title ?? "全部",
                                                     reason: plan.reason,
                                                     changes: recs), for: source.bookSourceUrl)
                 records = SourceFixHistory.records(for: source.bookSourceUrl)
-                applied = true
-                Toast.show("已写回书源：改了 \(plan.changes.count) 处")
-                engineLog("[AI 修源] 已写回书源《\(updated.name)》· \(plan.changes.count) 处")
-                onApplied?()
-            } catch {
-                applyError = error.localizedDescription
             }
+            wroteCompat = true
+            engineLog("[AI 修源] 已写入本机引擎规则库《\(source.name)》· pre \(plan.compatPre.count) 字 / post \(plan.compatPost.count) 字")
         }
+
+        guard wroteSource || wroteCompat else {
+            applyError = "没有可应用的修改"
+            return
+        }
+        applied = true
+        var parts: [String] = []
+        if wroteSource { parts.append("书源 \(plan.changes.count) 处") }
+        if wroteCompat { parts.append("引擎规则库") }
+        Toast.show("已应用：" + parts.joined(separator: " + "))
+        onApplied?()
     }
 
     // MARK: - 跑

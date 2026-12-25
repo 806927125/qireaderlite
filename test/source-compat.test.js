@@ -54,6 +54,10 @@ ok(center.includes('raw.githubusercontent.com/806927125/qireaderlite/main/source
 ok(/setCompatLibrary/.test(center) && /dropAllSessions/.test(center), '拉到后注入引擎并丢弃旧温会话');
 ok(/SourceCompatCenter\.shared/.test(read('QiReaderLite/Features/Sources/SourceSubscriptionsView.swift')), '书源订阅页有入口');
 ok(/enum SourceCompatCodec/.test(read('QiReaderLite/Core/SourceCompat.swift')), 'SourceCompatCodec 在 Core（纯 Foundation，沙盒可编）');
+  const center2 = read('QiReaderLite/Features/Sources/SourceCompatCenter.swift');
+  const compatCore = read('QiReaderLite/Core/SourceCompat.swift');
+  ok(/enum SourceCompatLocalStore/.test(compatCore) && /static func upsert\(url: String/.test(compatCore) && /static func promptText\(forURL url: String\)/.test(compatCore), '本地 AI 规则库条目：SourceCompatLocalStore（upsert / promptText）');
+  ok(/SourceCompatLocalStore\.load\(\)/.test(center2) && /func applyLocalCompat\(url: String, pre: String, post: String/.test(center2) && /含本地 AI/.test(center2), '兼容规则库中心：合并本地条目 + applyLocalCompat（AI 修源写入）');
 
 console.log('\n=== ③ 真跑：JSPrelude + pre + 假 jsLib + post ===');
 const preludePath = path.join(root, 'LegadoEngine/Sources/ChaiyueEngine/JS/JSPrelude.swift');
