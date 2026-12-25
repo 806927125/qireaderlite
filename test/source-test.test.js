@@ -222,6 +222,7 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     ok(/patch\.url == source\.bookSourceUrl/.test(patch) && /source\.name\.contains\(patch\.nameContains\)/.test(patch), '匹配：url 精确 / nameContains 包含');
     ok(/let expect: \[String: String\]/.test(patch) && /static func fingerprintMatches\(_ patch: SourcePatch, raw:/.test(patch) && /patch\.expect/.test(patch), '原规则指纹：expect 点路径→期望值，全部相等才应用（防同名源误伤）');
     ok(/fingerprintMatches\(patch, source: src\)/.test(center) && /原规则指纹不匹配/.test(center), '命中 url 后先判指纹；不匹配 ⇒ 跳过并报「原规则指纹不匹配」');
+    ok(/static func isApplied\(_ patch: SourcePatch, source: BookSource\)/.test(patch) && /isApplied\(patch, source: src\)/.test(center) && /已是最新/.test(center), '已打过补丁（值 == 补丁后）⇒ 显示「已是最新」，不报「原规则指纹不匹配」');
     ok(/static let defaultURL = "https:\/\/raw\.githubusercontent\.com\/806927125\/qireaderlite\/main\/sources\/qireaderlite-adapter-patches\.json"/.test(center), '默认补丁表 = 仓库 sources/qireaderlite-adapter-patches.json');
     ok(/func refreshIfDue\(store: SourceStore\)/.test(center) && /24 \* 3600/.test(center) && /func refresh\(store: SourceStore\)/.test(center), '启动 24h 一次自动检查 + 手动 refresh');
     ok(/store\.importSources\(\[r\.source\], raws: r\.raws\)/.test(center) && /store\.remove\(ids: \[src\.bookSourceUrl\]\)/.test(center), '命中后 importSources 落盘；书源地址变了删旧 key');

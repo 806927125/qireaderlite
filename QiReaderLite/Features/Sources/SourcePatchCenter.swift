@@ -76,13 +76,18 @@ final class SourcePatchCenter: ObservableObject {
             if set.patches.isEmpty { return "补丁表是空的（v\(set.version)）" }
             var applied = 0
             var report: [String] = []
+            var already: [String] = []
             var skipped: [String] = []
             let sources = store.sources
             for patch in set.patches {
                 for src in sources where SourcePatchCodec.matches(patch, source: src) {
-                    // 原规则指纹不匹配 ⇒ 跳过（同名/同 URL 但不是这份源 / 已经打过补丁）
+                    // 原规则指纹不匹配：可能「已经打过补丁（值 == 补丁后）」，也可能「不是这份源」
                     guard SourcePatchCodec.fingerprintMatches(patch, source: src) else {
-                        skipped.append("\(patch.id) → \(src.name)（原规则指纹不匹配）")
+                        if SourcePatchCodec.isApplied(patch, source: src) {
+                            already.append("\(patch.id) → \(src.name)")
+                        } else {
+                            skipped.append("\(patch.id) → \(src.name)（原规则指纹不匹配）")
+                        }
                         continue
                     }
                     guard let r = SourcePatchCodec.apply(patch, to: src) else {
@@ -98,12 +103,14 @@ final class SourcePatchCenter: ObservableObject {
                     report.append("\(patch.id) → \(r.source.name)")
                 }
             }
+            let alreadyText = already.isEmpty ? "" : "；已是最新：\(already.joined(separator: "、"))"
             let skipText = skipped.isEmpty ? "" : "；跳过：\(skipped.joined(separator: "、"))"
             if applied == 0 {
+                if !already.isEmpty { return "补丁已是最新（已生效）\(alreadyText)\(skipText)" }
                 if !skipped.isEmpty { return "没有打补丁\(skipText)" }
                 return "没匹配到需要打补丁的源（共 \(set.patches.count) 条）"
             }
-            return "已打 \(applied) 条：\(report.joined(separator: "、"))\(skipText)"
+            return "已打 \(applied) 条：\(report.joined(separator: "、"))\(alreadyText)\(skipText)"
         } catch {
             return "拉补丁失败：\(error.localizedDescription)"
         }

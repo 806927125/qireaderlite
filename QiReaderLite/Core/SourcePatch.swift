@@ -105,6 +105,16 @@ enum SourcePatchCodec {
         return fingerprintMatches(patch, raw: raw)
     }
 
+    /// 当前书源是不是已经处于「补丁后的值」（已打过该补丁）⇒ 宿主显示「已是最新」而不是「跳过」
+    static func isApplied(_ patch: SourcePatch, source: BookSource) -> Bool {
+        guard let raw = rawSource(source) else { return false }
+        for change in patch.changes {
+            guard let actual = AISourceFix.value(at: change.path, in: raw) else { return false }
+            if AISourceFix.displayText(actual) != AISourceFix.displayText(change.value) { return false }
+        }
+        return true
+    }
+
     /// 把补丁的 changes 应用到书源（复用 AISourceFix.applyToRaw：路径守卫 + 全有或全无）
     /// - Returns: (改后的源, 解析出的 raw 存档)；失败（含指纹不符）⇒ nil
     static func apply(_ patch: SourcePatch, to source: BookSource) -> (source: BookSource, raws: [String: [String: Any]])? {
