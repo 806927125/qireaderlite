@@ -220,6 +220,8 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     ok(/enum SourcePatchCodec/.test(patch) && /static func parse\(_ data: Data\) -> SourcePatchSet\?/.test(patch) && /static func matches\(_ patch: SourcePatch, source: BookSource\) -> Bool/.test(patch) && /static func apply\(_ patch: SourcePatch, to source: BookSource\)/.test(patch), 'SourcePatchCodec：parse / matches / apply');
     ok(/AISourceFix\.applyToRaw\(plan, raw: raw\)/.test(patch) && /BookSourceParser\.parse\(data, archive: false\)/.test(patch), '补丁写回复用 AISourceFix.applyToRaw（路径守卫 / 全有或全无）+ BookSourceParser');
     ok(/patch\.url == source\.bookSourceUrl/.test(patch) && /source\.name\.contains\(patch\.nameContains\)/.test(patch), '匹配：url 精确 / nameContains 包含');
+    ok(/let expect: \[String: String\]/.test(patch) && /static func fingerprintMatches\(_ patch: SourcePatch, raw:/.test(patch) && /patch\.expect/.test(patch), '原规则指纹：expect 点路径→期望值，全部相等才应用（防同名源误伤）');
+    ok(/fingerprintMatches\(patch, source: src\)/.test(center) && /原规则指纹不匹配/.test(center), '命中 url 后先判指纹；不匹配 ⇒ 跳过并报「原规则指纹不匹配」');
     ok(/static let defaultURL = "https:\/\/raw\.githubusercontent\.com\/806927125\/qireaderlite\/main\/sources\/qireaderlite-adapter-patches\.json"/.test(center), '默认补丁表 = 仓库 sources/qireaderlite-adapter-patches.json');
     ok(/func refreshIfDue\(store: SourceStore\)/.test(center) && /24 \* 3600/.test(center) && /func refresh\(store: SourceStore\)/.test(center), '启动 24h 一次自动检查 + 手动 refresh');
     ok(/store\.importSources\(\[r\.source\], raws: r\.raws\)/.test(center) && /store\.remove\(ids: \[src\.bookSourceUrl\]\)/.test(center), '命中后 importSources 落盘；书源地址变了删旧 key');
@@ -240,7 +242,9 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
           changes.push({ path: c.path.trim(), value: c.value });
         }
         if (!changes.length) continue;
-        patches.push({ id: p.id || '', url: (p.url || '').trim(), nameContains: (p.nameContains || '').trim(), changes });
+        const expect = {};
+        for (const k of Object.keys(p.expect || {})) expect[k] = String(p.expect[k]);
+        patches.push({ id: p.id || '', url: (p.url || '').trim(), nameContains: (p.nameContains || '').trim(), expect, changes });
       }
       return { version: Number(o.version) || 1, updated: o.updated || '', patches };
     }
@@ -257,6 +261,18 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     ok(matchesPatch({ url: '', nameContains: '书旗' }, { bookSourceUrl: 'https://x', name: '书旗小说' }) === true, '端口：nameContains 匹配');
     ok(matchesPatch({ url: '', nameContains: '' }, { bookSourceUrl: 'https://x', name: '任意' }) === false, '端口：url/name 都空 ⇒ 不匹配（不乱改）');
     ok(matchesPatch({ url: 'https://a', nameContains: '' }, { bookSourceUrl: 'https://b', name: 'A' }) === false, '端口：url 不同 ⇒ 不匹配');
+    function fingerprintMatchesPatch(p, raw) {
+      for (const k of Object.keys(p.expect || {})) {
+        if (raw[k] !== p.expect[k]) return false;
+      }
+      return true;
+    }
+    const fp = { expect: { 'ruleBookInfo.tocUrl': 'text.目录@href' } };
+    ok(fingerprintMatchesPatch(fp, { 'ruleBookInfo.tocUrl': 'text.目录@href' }) === true, '端口：指纹相等 ⇒ 应用');
+    ok(fingerprintMatchesPatch(fp, { 'ruleBookInfo.tocUrl': '@CSS:a@href' }) === false, '端口：指纹不等 ⇒ 跳过（同名源不被误伤）');
+    ok(fingerprintMatchesPatch({ expect: {} }, {}) === true, '端口：没写 expect ⇒ 不限（老补丁兼容）');
+    const repoPatch = JSON.parse(raw).patches.find((x) => x.id === 'qq-read-toc-fix');
+    ok(!!repoPatch && repoPatch.expect && String(repoPatch.expect['ruleToc.chapterList'] || '').startsWith('@js:') && repoPatch.expect['ruleBookInfo.tocUrl'] === 'text.目录@href', '仓库 QQ阅读 补丁带原规则指纹（chapterList 原始 @js + tocUrl=text.目录@href）');
   }
 
   console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail);

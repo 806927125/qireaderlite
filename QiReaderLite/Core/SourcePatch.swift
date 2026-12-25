@@ -27,6 +27,9 @@ struct SourcePatch {
     /// bookSourceName 包含（空 = 不按名字匹配）
     let nameContains: String
     let note: String
+    /// 原规则指纹（点路径 → 期望值；空 = 不限）：全部相等才应用补丁，
+    /// 避免同名/同 URL 的另一个书源被误伤（2026-12-25 用户：「更新完所有同名书源都变了」）
+    let expect: [String: String]
     let changes: [SourcePatchChange]
 }
 
@@ -49,6 +52,14 @@ enum SourcePatchCodec {
             let url = ((p["url"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let nameContains = ((p["nameContains"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let note = (p["note"] as? String) ?? ""
+            var expect: [String: String] = [:]
+            if let ex = p["expect"] as? [String: Any] {
+                for (k, v) in ex {
+                    let path = k.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !path.isEmpty, !(v is NSNull) else { continue }
+                    expect[path] = (v as? String) ?? AISourceFix.displayText(v)
+                }
+            }
             guard let chArr = p["changes"] as? [[String: Any]] else { continue }
             var chs: [SourcePatchChange] = []
             for c in chArr {
@@ -57,7 +68,7 @@ enum SourcePatchCodec {
                 chs.append(SourcePatchChange(path: path, value: value))
             }
             if chs.isEmpty { continue }
-            patches.append(SourcePatch(id: id, url: url, nameContains: nameContains, note: note, changes: chs))
+            patches.append(SourcePatch(id: id, url: url, nameContains: nameContains, note: note, expect: expect, changes: chs))
         }
         return SourcePatchSet(version: version, updated: updated, patches: patches)
     }
@@ -69,16 +80,35 @@ enum SourcePatchCodec {
         return false
     }
 
+    /// 取书源当前原始 JSON（优先导入存档 ⇒ 与引擎看到的一致；没有存档再从模型转）
+    private static func rawSource(_ source: BookSource) -> [String: Any]? {
+        if let archived = SourceRawArchive.raw(for: source.bookSourceUrl) { return archived }
+        if let d = try? JSONEncoder().encode(source),
+           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { return o }
+        return nil
+    }
+
+    /// 原规则指纹：patch.expect 里每个路径当前值都要完全等于期望值；expect 为空 ⇒ 不限
+    static func fingerprintMatches(_ patch: SourcePatch, raw: [String: Any]) -> Bool {
+        guard !patch.expect.isEmpty else { return true }
+        for (path, expected) in patch.expect {
+            guard let actual = AISourceFix.value(at: path, in: raw) else { return false }
+            if AISourceFix.displayText(actual) != expected { return false }
+        }
+        return true
+    }
+
+    /// 给宿主先判指纹（不匹配就跳过，不算「应用失败」）
+    static func fingerprintMatches(_ patch: SourcePatch, source: BookSource) -> Bool {
+        guard !patch.expect.isEmpty else { return true }
+        guard let raw = rawSource(source) else { return false }
+        return fingerprintMatches(patch, raw: raw)
+    }
+
     /// 把补丁的 changes 应用到书源（复用 AISourceFix.applyToRaw：路径守卫 + 全有或全无）
-    /// - Returns: (改后的源, 解析出的 raw 存档)；失败 ⇒ nil
+    /// - Returns: (改后的源, 解析出的 raw 存档)；失败（含指纹不符）⇒ nil
     static func apply(_ patch: SourcePatch, to source: BookSource) -> (source: BookSource, raws: [String: [String: Any]])? {
-        let raw: [String: Any]
-        if let archived = SourceRawArchive.raw(for: source.bookSourceUrl) {
-            raw = archived
-        } else if let d = try? JSONEncoder().encode(source),
-                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
-            raw = o
-        } else { return nil }
+        guard let raw = rawSource(source), fingerprintMatches(patch, raw: raw) else { return nil }
         let changes = patch.changes.map { AIFixChange(path: $0.path, value: $0.value) }
         let plan = AIFixPlan(reason: patch.note, changes: changes, note: patch.note)
         guard case .success(let patched) = AISourceFix.applyToRaw(plan, raw: raw),
