@@ -517,6 +517,45 @@ final class LegadoEngineBackend {
                 return ["ok": false, "error": String(describing: error), "msgs": msgs]
             }
 
+        case "ruleFetch":
+            // ⭐⭐⭐⭐⭐ **只抓页面**（AI 书源生成器：把页面 HTML 喂给 AI 让它写规则）⭐⭐⭐⭐⭐
+            let fetchURL = (payload["url"] as? String) ?? ""
+            guard !fetchURL.isEmpty else { return ["ok": false, "error": "没填 URL"] }
+            do {
+                let r = try await LegadoEngineHost.RuleDebug.fetch(url: fetchURL, source: parsed, environment: env)
+                return ["ok": true,
+                        "请求URL": r.requestedURL,
+                        "最终URL": r.finalURL,
+                        "状态码": String(r.statusCode),
+                        "响应字节": String(r.bytes),
+                        "body": r.body]
+            } catch {
+                return ["ok": false, "error": String(describing: error)]
+            }
+
+        case "ruleDebug":
+            // ⭐⭐⭐⭐⭐ **规则调试器**（2026-12-25 用户：「手机端规则调试器也做」）⭐⭐⭐⭐⭐
+            //   ⇒ 用这个源的 header/cookie/jsLib 真发一次请求，再把规则跑在响应上
+            //   ⇒ 返回：命中条数 / 命中样本 / 状态码 / 字节 / 报错（给用户看懂「规则为什么没命中」）
+            let dbgURL = (payload["url"] as? String) ?? ""
+            let dbgRule = (payload["rule"] as? String) ?? ""
+            guard !dbgURL.isEmpty else { return ["ok": false, "error": "没填 URL"] }
+            guard !dbgRule.isEmpty else { return ["ok": false, "error": "没填规则"] }
+            do {
+                let r = try await LegadoEngineHost.RuleDebug.debug(url: dbgURL, rule: dbgRule,
+                                                                 source: parsed, environment: env)
+                return ["ok": true,
+                        "请求URL": r.requestedURL,
+                        "最终URL": r.finalURL,
+                        "状态码": String(r.statusCode),
+                        "响应字节": String(r.bytes),
+                        "命中条数": String(r.count),
+                        "命中样本": r.samples,
+                        "错误": r.error ?? ""]
+            } catch {
+                return ["ok": false, "error": String(describing: error)]
+            }
+
         case "explain", "explainToc":
             // ⭐⭐⭐ **诊断 op**：发一次请求，把 URL/状态/字节报出来 ⭐⭐⭐
             let ruleUrl = (payload["tocUrl"] as? String) ?? (payload["kindUrl"] as? String)

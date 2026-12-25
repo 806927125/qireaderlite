@@ -277,6 +277,44 @@ enum AIClient {
     ///   输入 = **某一个书源**的名称/地址 + 完整书源 JSON + 完整测试报告 + 全部诊断日志（**不截断**，原样全发）
     ///   输出 = **只回一个 JSON**：`{"reason":"…","changes":[{"path":"ruleToc.chapterList","value":"…"}],"note":"…"}`
     ///          ⇒ `AISourceFix.parsePlan` 解析 → `AIFixSheet` 点「应用修改」→ `applyToRaw` 写回书源
+    /// ⭐⭐⭐⭐⭐ **AI 书源生成器**（2026-12-25 用户：「ai 书源生成器也做」）⭐⭐⭐⭐⭐
+    ///   输入 = 站点网址 + 抓到的页面 HTML（截断）⇒ 输出 = **一份完整书源 JSON**
+    ///   ⇒ 宿主 `AISourceGen.parse` 解 + 校验 ⇒ 用户确认后导入
+    ///   ⚠️ 生成的规则**必须能被测书源验证** ⇒ 提示词里写清「规则要用真实存在的类名/属性」
+    static func genSourceMessages(siteURL: String, html: String) -> [[String: String]] {
+        let head = """
+        你是轻阅（Legado 系阅读器）的书源工程师。用户给了一个站点，请为它写一份**完整的书源 JSON**，让轻阅能搜索、拿详情、拿目录、读正文。
+        规则必须基于你看到的**真实 HTML 结构**（类名/属性照抄页面里出现的），不要编造。
+        """
+        let rules = "\n\n===== 轻阅 Lite 书源适配规则（必须遵守）=====\n" + AISourceGuide.text
+        let out = """
+
+        ===== 输出要求 =====
+        只输出一个 JSON 对象，不要解释、不要 Markdown 代码块，格式：
+        {"bookSourceUrl":"站点根地址","bookSourceName":"站点名","bookSourceGroup":"AI生成",
+         "searchUrl":"搜索URL（可用 {{key}} {{page}}）","exploreUrl":"发现页URL（没有就空串）",
+         "header":"请求头 JSON 文本（必须有 UA）",
+         "ruleSearch":{"bookList":"列表选择器","name":"书名选择器","author":"作者选择器","bookUrl":"书籍详情URL选择器"},
+         "ruleBookInfo":{"name":"详情书名选择器","author":"详情作者选择器","intro":"简介选择器","tocUrl":"目录页URL选择器"},
+         "ruleToc":{"chapterList":"章节列表选择器","chapterName":"章节名选择器","chapterUrl":"章节URL选择器"},
+         "ruleContent":{"content":"正文选择器","nextContentUrl":"下一页选择器（没有就空串）"}}
+        ① 选择器默认是 **JSoup/CSS 语法**（如 class.book@tag.a@href），取属性就写 @href / @text；
+        ② 列表选择器（bookList / chapterList）取**容器**，name/author 写在容器之后用 @tag.x 或 class.x 取；
+        ③ JSON 内容用 JSONPath（$.data.list）；
+        ④ 拿不准就把该字段写空串，不要瞎猜；
+        ⑤ JSON 字符串里换行写成 \\n，反斜杠写成 \\\\。
+        """
+        let user = """
+        站点网址：\(siteURL)
+        抓到的页面 HTML（可能截断）：
+        \(html)
+        """
+        return [
+            ["role": "system", "content": head + rules + out],
+            ["role": "user", "content": user],
+        ]
+    }
+
     static func fixMessages(log: String) -> [[String: String]] {
         let t = log.trimmingCharacters(in: .whitespacesAndNewlines)
         let head = "你是轻阅书源的排障助手。用户给了你【某一个书源】的完整诊断材料：名称/地址、书源规则（或完整 JSON）、测书源结果、全部引擎诊断日志。请只针对这个书源找出问题，并给出**可以直接写回书源的修改**。"

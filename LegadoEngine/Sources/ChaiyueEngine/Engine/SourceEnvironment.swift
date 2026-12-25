@@ -9,6 +9,35 @@ import FoundationNetworking
 import CryptoKit
 #endif
 
+/// ⭐⭐⭐⭐⭐ 一条带安全网信息的兼容规则（宿主 → 引擎）
+public struct SourceCompatRule: Sendable {
+    /// 条目 id（单条禁用 / 灰度都靠它）
+    public var id: String
+    /// 精确匹配的书源地址（空 = 不按 url 匹配）
+    public var url: String
+    /// 书源名包含（空 = 不按名字匹配）
+    public var nameContains: String
+    /// 在书源 jsLib 之前执行的脚本
+    public var pre: String
+    /// 在书源 jsLib 之后执行的脚本
+    public var post: String
+    /// 远端总开关
+    public var enabled: Bool
+    /// 灰度比例（0-100）
+    public var percent: Int
+
+    public init(id: String = "", url: String, nameContains: String = "", pre: String, post: String,
+                enabled: Bool = true, percent: Int = 100) {
+        self.id = id
+        self.url = url
+        self.nameContains = nameContains
+        self.pre = pre
+        self.post = post
+        self.enabled = enabled
+        self.percent = percent
+    }
+}
+
 /// 规则引擎运行所需的全局依赖，App 内共享一个实例
 public final class SourceEnvironment: @unchecked Sendable {
     public let http: HTTPTransport
@@ -85,25 +114,41 @@ public final class SourceEnvironment: @unchecked Sendable {
     }
 
     struct SourceCompatEntry: Sendable {
+        var id: String
         var url: String
         var nameContains: String
         var pre: String
         var post: String
+        /// 远端总开关（false ⇒ 这条一律不生效）
+        var enabled: Bool
+        /// 灰度比例（0-100）：命中分桶的源才生效
+        var percent: Int
     }
 
     struct SourceCompatLibrary: Sendable {
         var globalPre: String = ""
         var globalPost: String = ""
         var entries: [SourceCompatEntry] = []
+        /// 用户单条禁用的条目 id
+        var disabledEntryIDs: Set<String> = []
+        /// 用户整体关掉规则库的书源地址
+        var disabledSourceURLs: Set<String> = []
 
         func scripts(forURL url: String, name: String) -> SourceCompatScripts {
             var preParts: [String] = []
             var postParts: [String] = []
+            // ⭐⭐⭐⭐⭐ **按源开关**：用户把这个源的规则库整个关了 ⇒ 连通用脚本也不给
+            if disabledSourceURLs.contains(url) {
+                return SourceCompatScripts(pre: nil, post: nil)
+            }
             if !globalPre.trimmedWhitespace.isEmpty { preParts.append(globalPre) }
             if !globalPost.trimmedWhitespace.isEmpty { postParts.append(globalPost) }
             for e in entries {
                 let hit = (!e.url.isEmpty && e.url == url) || (!e.nameContains.isEmpty && name.contains(e.nameContains))
                 guard hit else { continue }
+                if !e.enabled { continue }                                            // 远端总开关
+                if disabledEntryIDs.contains(e.id) { continue }                     // 单条禁用
+                if !ChaiyueCompatGray.hit(id: e.id, url: url, percent: e.percent) { continue }  // 灰度
                 if !e.pre.trimmedWhitespace.isEmpty { preParts.append(e.pre) }
                 if !e.post.trimmedWhitespace.isEmpty { postParts.append(e.post) }
             }
@@ -123,11 +168,29 @@ public final class SourceEnvironment: @unchecked Sendable {
     public func setCompatLibrary(globalPre: String = "", globalPost: String = "",
                                  rules: [(url: String, nameContains: String, pre: String, post: String)] = []) {
         let entries = rules.map {
-            SourceCompatEntry(url: $0.url.trimmingCharacters(in: .whitespacesAndNewlines),
+            SourceCompatEntry(id: "", url: $0.url.trimmingCharacters(in: .whitespacesAndNewlines),
                               nameContains: $0.nameContains.trimmingCharacters(in: .whitespacesAndNewlines),
-                              pre: $0.pre, post: $0.post)
+                              pre: $0.pre, post: $0.post, enabled: true, percent: 100)
         }
         compatLibrary = SourceCompatLibrary(globalPre: globalPre, globalPost: globalPost, entries: entries)
+    }
+
+    /// ⭐⭐⭐⭐⭐ **带安全网信息的规则库**（2026-12-25 用户：「热更新与规则的安全网 1-4」）
+    ///   · `disabledEntryIDs` = 用户单条禁用；`disabledSourceURLs` = 用户按源整体关闭
+    ///   · `percent` = 灰度比例（引擎侧按 (id+源地址) 分桶 ⇒ 同一源永远同一桶）
+    public func setCompatLibrary(globalPre: String = "", globalPost: String = "",
+                                 rules: [SourceCompatRule],
+                                 disabledEntryIDs: Set<String> = [],
+                                 disabledSourceURLs: Set<String> = []) {
+        let entries = rules.map {
+            SourceCompatEntry(id: $0.id, url: $0.url.trimmingCharacters(in: .whitespacesAndNewlines),
+                              nameContains: $0.nameContains.trimmingCharacters(in: .whitespacesAndNewlines),
+                              pre: $0.pre, post: $0.post,
+                              enabled: $0.enabled, percent: $0.percent)
+        }
+        compatLibrary = SourceCompatLibrary(globalPre: globalPre, globalPost: globalPost, entries: entries,
+                                           disabledEntryIDs: disabledEntryIDs,
+                                           disabledSourceURLs: disabledSourceURLs)
     }
 
     func compatScripts(forURL url: String, name: String) -> SourceCompatScripts {

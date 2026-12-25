@@ -150,9 +150,86 @@ struct SourceSubscriptionsView: View {
                     .foregroundStyle(Theme.sub)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // ⭐⭐⭐⭐⭐ **变更公告**（这次规则库改了什么）
+            if compat.remoteVersion > 0 {
+                Text("本次规则库：v\(compat.remoteVersion)" + (compat.remoteUpdated.isEmpty ? "" : "（\(compat.remoteUpdated)）")
+                     + (compat.remoteNote.isEmpty ? "" : "\n" + compat.remoteNote))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // ⭐⭐⭐⭐⭐ **安全网：逐条开关 + 灰度/签名状态 + 按源开关**
+            if !compat.entries.isEmpty {
+                Divider().opacity(0.3)
+                Text("安全网：条目开关 / 灰度 / 签名")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.sub)
+                ForEach(compat.entries, id: \.id) { e in
+                    compatEntryRow(e)
+                }
+            }
+            // ⭐⭐⭐⭐⭐ **回滚**：本机保留的历史版本
+            if !compat.history.isEmpty {
+                Divider().opacity(0.3)
+                Text("历史版本（可一键回滚）")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.sub)
+                ForEach(Array(compat.history.enumerated()), id: \.offset) { idx, h in
+                    HStack {
+                        Text("v\(h.version)" + (h.updated.isEmpty ? "" : " · " + h.updated) + " · " + Self.patchTimeText(Date(timeIntervalSince1970: h.time)))
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.sub)
+                        Spacer()
+                        Button("回滚") {
+                            Toast.show(compat.rollback(to: h))
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                    }
+                }
+            }
         }
         .padding(12)
         .background(Terminal.glass2, in: .rect(cornerRadius: 12))
+    }
+
+    /// ⭐ 单条 compat 条目：开关 + 灰度 + 签名 + 按源总开关
+    private func compatEntryRow(_ e: SourceCompatEntry) -> some View {
+        let decision = compat.decision(for: e)
+        let reason: String
+        switch decision {
+        case .apply: reason = "生效中"
+        case .disabledByUser: reason = "已被你禁用"
+        case .sourceOff: reason = "该源已关闭规则库"
+        case .grayMiss: reason = "灰度未命中（\(e.percent)%）"
+        case .remoteDisabled: reason = "远端已停用"
+        case .badSignature: reason = "签名校验不通过（不执行）"
+        }
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Toggle(isOn: Binding(get: { compat.isEntryEnabled(e.id) },
+                                     set: { compat.setEntryEnabled($0, id: e.id) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(e.url.isEmpty ? (e.nameContains.isEmpty ? e.id : e.nameContains) : e.url)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                        Text(reason + " · 灰度 " + String(e.percent) + "%" + (e.isSigned ? " · 已签名" : " · 未签名"))
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.sub)
+                    }
+                }
+                .toggleStyle(.switch)
+                .tint(Theme.accent)
+            }
+            if !e.url.isEmpty {
+                Toggle("这个源整体关闭规则库", isOn: Binding(get: { compat.isSourceEnabled(e.url) },
+                                                       set: { compat.setSourceEnabled($0, url: e.url) }))
+                    .font(.system(size: 10))
+                    .tint(Theme.accent)
+            }
+        }
+        .padding(8)
+        .background(Terminal.glass2, in: .rect(cornerRadius: 8))
     }
 
     private static func patchTimeText(_ d: Date) -> String {

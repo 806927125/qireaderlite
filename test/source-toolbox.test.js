@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+/**
+ * ⭐⭐⭐⭐⭐ 门禁：书源工具箱（规则调试器 + AI 书源生成器 + 规则库安全网）
+ *
+ * 用户 2026-12-25：
+ *   ① 「热更新与规则的安全网 1-4 做」⇒ 灰度 / 按源开关 / 单条禁用 / 签名校验
+ *   ② 「手机端规则调试器也做」
+ *   ③ 「ai 书源生成器也做」
+ *
+ * 本门禁钉住：
+ *   · 引擎有【规则调试出口】（真发请求 + 真跑规则）和【抓页面出口】（AI 生成器喂 HTML）
+ *   · 宿主有 ruleDebug / ruleFetch 两个 op
+ *   · AI 生成器：提示词带书源规范、解析宽容、必填字段校验
+ *   · 安全网：远端条目都带签名（改内容不重签 ⇒ 门禁红）
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const root = path.join(__dirname, '..');
+const read = (p) => (fs.existsSync(path.join(root, p)) ? fs.readFileSync(path.join(root, p), 'utf8') : '');
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => {
+  if (c) { pass++; console.log('  ✓ ' + m); }
+  else { fail++; console.log('  ✗ ' + m + (extra ? '  → ' + extra : '')); }
+};
+
+console.log('\n=== ① 引擎出口：规则调试 + 抓页面 ===');
+{
+  const dbg = read('LegadoEngine/Sources/ChaiyueEngine/Compat/LegadoRuleDebug.swift');
+  ok(dbg.length > 0, '引擎有 Compat/LegadoRuleDebug.swift');
+  ok(/public enum ChaiyueRuleDebug/.test(dbg) && /static func debug\(url: String/.test(dbg), 'ChaiyueRuleDebug.debug（真发一次请求 + 真跑一次规则）');
+  ok(/getElements\(rule\)/.test(dbg), '调试器用 getElements 跑规则（元素 / JSONPath / XPath 都吃）');
+  ok(/static func fetch\(url: String/.test(dbg) && /ChaiyueFetchResult/.test(dbg), 'ChaiyueRuleDebug.fetch（抓页面 HTML ⇒ 喂 AI）');
+  ok(/与上游的 diff/.test(dbg), '新文件也写「与上游的 diff」登记（新增文件 ⇒ 同步上游不冲突）');
+  const host = read('LegadoEngine/Sources/LegadoEngine/LegadoEngineHost.swift');
+  ok(/typealias RuleDebug = ChaiyueEngine\.ChaiyueRuleDebug/.test(host) && /typealias FetchResult = ChaiyueEngine\.ChaiyueFetchResult/.test(host), '宿主暴露 RuleDebug / FetchResult 别名（Swift import 不 re-export）');
+}
+
+console.log('\n=== ② 宿主 op + 界面 ===');
+{
+  const backend = read('QiReaderLite/Core/LegadoEngineBackend.swift');
+  ok(/case "ruleDebug"/.test(backend) && /命中条数/.test(backend) && /命中样本/.test(backend), '后端 ruleDebug op：返回命中条数 / 样本 / 状态码 / 字节');
+  ok(/case "ruleFetch"/.test(backend) && /"body": r\.body/.test(backend), '后端 ruleFetch op：抓页面正文（给 AI 用）');
+  const ui = read('QiReaderLite/Features/Sources/SourceRuleDebugView.swift');
+  ok(/struct SourceRuleDebugView/.test(ui) && /invokeAsync\("ruleDebug"/.test(ui), '规则调试器界面存在并调 ruleDebug');
+  ok(/命中/.test(ui) && /报错/.test(ui), '调试器界面显示命中与报错（人话）');
+  const gen = read('QiReaderLite/Features/Sources/AIGenerateSourceView.swift');
+  ok(/struct AIGenerateSourceView/.test(gen) && /invokeAsync\("ruleFetch"/.test(gen), 'AI 书源生成器界面：先抓页面');
+  ok(/AIClient\.genSourceMessages/.test(gen) && /AISourceGen\.parse/.test(gen), 'AI 书源生成器：提示词 + 解析都在');
+  ok(/导入这个书源/.test(gen) && /store\.importSources/.test(gen), 'AI 书源生成器：确认后导入书源列表');
+  const list = read('QiReaderLite/Features/Sources/SourcesView.swift');
+  ok(/SourceRuleDebugView\(\)/.test(list) && /AIGenerateSourceView\(\)/.test(list), '书源页挂上「规则调试器」和「AI 书源生成器」入口');
+}
+
+console.log('\n=== ③ AI 生成器：提示词 + 宽容解析 + 必填校验 ===');
+{
+  const client = read('QiReaderLite/Core/AIClient.swift');
+  ok(/static func genSourceMessages\(siteURL: String, html: String\)/.test(client), 'AIClient.genSourceMessages（站点 + HTML ⇒ 书源 JSON）');
+  ok(/AISourceGuide\.text/.test(client) && /ruleSearch/.test(client) && /ruleToc/.test(client), '提示词带轻阅适配规则（ruleSearch / ruleToc / ruleContent 字段清单）');
+  ok(/只输出一个 JSON/.test(client), '提示词要求只回一个 JSON');
+  const core = read('QiReaderLite/Core/AISourceGen.swift');
+  ok(/enum AISourceGen/.test(core) && /static func parse\(_ answer: String\)/.test(core), 'AISourceGen.parse（宽容解析 AI 回答）');
+  ok(/AISourceFix\.repairJSON/.test(core), '解析走 repairJSON 兜底（AI 常犯的近似 JSON）');
+  ok(/requiredKeys/.test(core) && /requiredRuleKeys/.test(core), '必填字段 + 规则对象里的必填项都校验');
+  // JS 端口：宽容解析 + 校验
+  function repairJSON(text) {
+    let out = ''; let inString = false;
+    const a = Array.from(String(text));
+    const BS = String.fromCharCode(92);
+    for (let i = 0; i < a.length; i++) {
+      const c = a[i];
+      if (!inString) { out += c; if (c === '"') inString = true; continue; }
+      if (c === '"') { out += '"'; inString = false; continue; }
+      if (c === BS) {
+        const n = a[i + 1];
+        if (n === undefined) { out += BS + BS; continue; }
+        if (n === 'u') {
+          const h = a.slice(i + 2, i + 6);
+          if (h.length === 4 && h.every((x) => /[0-9a-fA-F]/.test(x))) { out += BS + 'u' + h.join(''); i += 5; continue; }
+          out += BS + BS; continue;
+        }
+        if (('"' + BS + '/bfnrt').includes(n)) { out += BS + n; i++; continue; }
+        out += BS + BS; continue;
+      }
+      if (c === String.fromCharCode(10)) { out += BS + 'n'; continue; }
+      if (c === String.fromCharCode(13)) { out += BS + 'r'; continue; }
+      if (c === String.fromCharCode(9)) { out += BS + 't'; continue; }
+      const code = c.codePointAt(0);
+      if (code < 0x20) { out += BS + 'u' + code.toString(16).padStart(4, '0'); continue; }
+      out += c;
+    }
+    return out;
+  }
+  function parseGen(answer) {
+    const t = String(answer || '').trim();
+    const a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a < 0 || b < a) return null;
+    const raw = t.slice(a, b + 1);
+    let obj = null;
+    try { obj = JSON.parse(raw); } catch (e) { try { obj = JSON.parse(repairJSON(raw)); } catch (e2) { return null; } }
+    return obj;
+  }
+  const good = JSON.stringify({
+    bookSourceUrl: 'https://x.test', bookSourceName: 'X', searchUrl: 'https://x.test/s?k={{key}}',
+    ruleSearch: { bookList: 'class.book', name: 'class.name', bookUrl: 'class.url' },
+    ruleBookInfo: { name: 'h1@text', tocUrl: 'a@href' },
+    ruleToc: { chapterList: 'class.ch', chapterName: 'a@text', chapterUrl: 'a@href' },
+    ruleContent: { content: 'div.c@html' }
+  });
+  ok(parseGen(good) && parseGen(good).bookSourceName === 'X', '端口：标准书源 JSON 能解');
+  const nasty = good.replace('class.book', 'class.book\\d+');
+  ok(parseGen(nasty) !== null, '端口：非法转义（\\d）也能解（repairJSON 兜底）');
+  const missing = JSON.stringify({ bookSourceUrl: 'https://x.test' });
+  const missObj = parseGen(missing);
+  ok(missObj && !missObj.ruleToc, '端口：缺字段的书源照样能解出来（校验交给 validate）');
+}
+
+console.log('\n=== ④ 规则库安全网（远端条目必须签名） ===');
+{
+  const raw = read('sources/qireaderlite-compat.json');
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch (e) {}
+  ok(!!parsed && Array.isArray(parsed.sources), '兼容规则库能解析');
+  const KEY = 'qr-compat-v1-9f2c';
+  const hmacHex = (k, m) => crypto.createHmac('sha256', k).update(m, 'utf8').digest('hex');
+  let allSigned = true, allOK = true;
+  for (const e of (parsed && parsed.sources) || []) {
+    const canon = [e.id || '', e.url || '', e.nameContains || '', e.pre || '', e.post || ''].join('\n');
+    if (!e.signature || !String(e.signature).startsWith('sha256:')) { allSigned = false; continue; }
+    if (e.signature !== 'sha256:' + hmacHex(KEY, canon)) { allOK = false; }
+  }
+  ok(allSigned, '远端每条都有 sha256 签名');
+  ok(allOK, '远端每条签名都验得过（改了内容不重签 ⇒ 门禁红）');
+  ok((parsed && parsed.sources || []).every((e) => typeof e.percent === 'number'), '远端每条带灰度比例');
+}
+
+console.log('\n=== ⑤ 灰度分桶：宿主与引擎必须同一套算法 ===');
+{
+  const hostSig = read('QiReaderLite/Core/CompatSignature.swift');
+  const hostSafe = read('QiReaderLite/Core/SourceCompat.swift');
+  const eng = read('LegadoEngine/Sources/ChaiyueEngine/Engine/CompatGray.swift');
+  ok(/0xcbf2_9ce4_8422_2325/.test(hostSig) && /0xcbf2_9ce4_8422_2325/.test(eng), 'FNV-1a 偏移常量两边一致');
+  ok(/0x0000_0100_0000_01b3/.test(hostSig) && /0x0000_0100_0000_01b3/.test(eng), 'FNV-1a 质数两边一致');
+  ok(/% 100/.test(hostSafe) && /% 100/.test(eng), '分桶取模 100 两边一致');
+  // JS 端口算一个固定桶值 ⇒ 与 Swift 探针里断言的常量对齐
+  function fnv1aHex(str) {
+    let h = 0xcbf29ce484222325n;
+    const buf = Buffer.from(str, 'utf8');
+    for (const b of buf) { h ^= BigInt(b); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; }
+    return h.toString(16).padStart(16, '0');
+  }
+  const bucket = Number(BigInt('0x' + fnv1aHex('auto-test|https://book.qq.com')) % 100n);
+  ok(Number.isInteger(bucket) && bucket >= 0 && bucket < 100, '端口：灰度桶可复现（示例桶 ' + bucket + '）');
+}
+
+console.log('\n通过 ' + pass + ' / 失败 ' + fail);
+process.exit(fail ? 1 : 0);

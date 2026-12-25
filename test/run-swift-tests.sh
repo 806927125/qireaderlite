@@ -291,6 +291,26 @@ _sum "$TMP/out4e.txt"
 # ── 第四组之五之二：**日志脱敏**（2026-12-11 · 照抄 Leaflow）────
 # ⭐⭐⭐ 两条同等重要：凭据必须被抹掉 + 我们自己的诊断行不许被误伤 ⭐⭐⭐
 echo
+# ── 规则库安全网（灰度/按源开关/单条禁用/签名校验）────
+# ⭐⭐⭐⭐ 2026-12-25 用户：「热更新与规则的安全网 1-4」
+# ⇒ 纯 Foundation（哈希 + UserDefaults）⇒ 沙盒 swiftc 真编真跑 ⭐⭐⭐
+# ⇒ HMAC-SHA256 用标准向量钉死（改坏实现 ⇒ 门禁红）⭐⭐⭐
+echo
+echo "=== 编译 Core/SourceCompat.swift + Core/CompatSignature.swift（swiftc 真编）==="
+mkdir -p "$TMP/compat"
+cp test/compat-safety-test.swift "$TMP/compat/main.swift"
+if ! "$SWIFTC" -O "$TMP/compat/main.swift" QiReaderLite/Core/SourceCompat.swift QiReaderLite/Core/CompatSignature.swift -o "$TMP/compat-test" 2>"$TMP/errcompat.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errcompat.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/compat-test" | tee "$TMP/outcompat.txt"
+rccompat=${PIPESTATUS[0]}
+[ $rccompat -ne 0 ] && rc=$rccompat
+_sum "$TMP/outcompat.txt"
+
 echo "=== 编译 Core/LogRedactor.swift（swiftc 真编）==="
 mkdir -p "$TMP/redact"
 cp test/log-redactor-test.swift "$TMP/redact/main.swift"

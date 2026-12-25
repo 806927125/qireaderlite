@@ -12,6 +12,10 @@ struct SourcesView: View {
     @State private var showSpeedTest = false
     /// ⭐⭐⭐ 书源健康看板（2026-12-17 用户拍板 · 批6）：持续健康档案，失效源标红/可跳过 ⭐⭐⭐
     @State private var showHealth = false
+    /// ⭐⭐⭐⭐⭐ 规则调试器（2026-12-25 用户：「手机端规则调试器也做」）⭐⭐⭐⭐⭐
+    @State private var showRuleDebug = false
+    /// ⭐⭐⭐⭐⭐ AI 书源生成器（2026-12-25 用户：「ai 书源生成器也做」）⭐⭐⭐⭐⭐
+    @State private var showAIGen = false
     /// ⭐⭐⭐ 扫码导入（2026-12-16 用户拍板 · 批4）：扫另一台手机展示的书源二维码 ⭐⭐⭐
     @State private var showScan = false
     @State private var importError: String?
@@ -113,6 +117,14 @@ struct SourcesView: View {
                     Button { showHealth = true } label: {
                         Label("健康看板", systemImage: "heart.text.square")
                     }
+                    // ⭐⭐⭐⭐⭐ 规则调试器：改规则时现场跑一条（2026-12-25）⭐⭐⭐⭐⭐
+                    Button { showRuleDebug = true } label: {
+                        Label("规则调试器", systemImage: "ladybug")
+                    }
+                    // ⭐⭐⭐⭐⭐ AI 书源生成器：给个网址生成一份书源（2026-12-25）⭐⭐⭐⭐⭐
+                    Button { showAIGen = true } label: {
+                        Label("AI 书源生成器", systemImage: "wand.and.stars")
+                    }
                     Button { showDiag = true } label: {
                         Label("引擎自检", systemImage: "stethoscope")
                     }
@@ -170,6 +182,14 @@ struct SourcesView: View {
         // ⭐⭐⭐ 书源测速面板（2026-12-16）
         .sheet(isPresented: $showSpeedTest) {
             SourceSpeedTestView().environmentObject(store)
+        }
+        // ⭐⭐⭐⭐⭐ 规则调试器（2026-12-25）
+        .sheet(isPresented: $showRuleDebug) {
+            SourceRuleDebugView().environmentObject(store)
+        }
+        // ⭐⭐⭐⭐⭐ AI 书源生成器（2026-12-25）
+        .sheet(isPresented: $showAIGen) {
+            AIGenerateSourceView().environmentObject(store)
         }
         // ⭐⭐⭐ 书源健康看板（2026-12-17 · 批6）
         .sheet(isPresented: $showHealth) {

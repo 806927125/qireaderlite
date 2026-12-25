@@ -41,6 +41,16 @@ public enum LegadoEngineHost {
     public typealias Diagnostics = ChaiyueEngine.ChaiyueDiagnostics
     /// ⭐⭐⭐ **登录信息加解密**（柴阅存密文、UI 要明文 ⇒ 必须能互转）⭐⭐⭐
     public typealias LoginCrypto = ChaiyueEngine.ChaiyueLoginCrypto
+    /// ⭐⭐⭐⭐⭐ **规则调试器出口**（2026-12-25 用户：「手机端规则调试器也做」）⭐⭐⭐⭐⭐
+    ///   ⇒ 真发一次请求 + 真跑一次规则，返回命中条数与样本 ⭐⭐⭐
+    public typealias RuleDebug = ChaiyueEngine.ChaiyueRuleDebug
+    public typealias RuleDebugResult = ChaiyueEngine.ChaiyueRuleDebugResult
+    /// ⭐⭐⭐⭐⭐ 抓页面（AI 书源生成器喂 HTML 给 AI）⭐⭐⭐⭐⭐
+    public typealias FetchResult = ChaiyueEngine.ChaiyueFetchResult
+    /// ⭐⭐⭐⭐⭐ 兼容规则条目（带灰度/开关）⭐⭐⭐⭐⭐
+    public typealias CompatRule = ChaiyueEngine.SourceCompatRule
+    /// ⭐⭐⭐⭐⭐ 灰度分桶（宿主 UI 显示「灰度未命中」用 ⇒ 与引擎同一套算法）⭐⭐⭐⭐⭐
+    public typealias CompatGray = ChaiyueEngine.ChaiyueCompatGray
 
     #if canImport(WebKit) && !os(Linux)
     // ⭐⭐⭐⭐⭐ **柴阅的【登录配套设施】（ReaderPlatform）的类型**（2026-11-21 移植）⭐⭐⭐
