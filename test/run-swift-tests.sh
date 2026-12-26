@@ -439,6 +439,27 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── 汉字注音（build 1033）────
+# ⭐⭐⭐ 读音表解析 / 原生区间（UTF-16）/ 网页 span（不进文字内容）（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/PinyinTable.swift + Core/PinyinRuby.swift（swiftc 真编）==="
+mkdir -p "$TMP/pinyin"
+cp test/pinyin-ruby-test.swift "$TMP/pinyin/main.swift"
+if ! "$SWIFTC" -O "$TMP/pinyin/main.swift" \
+      QiReaderLite/Core/PinyinTable.swift \
+      QiReaderLite/Core/PinyinRuby.swift \
+      -o "$TMP/pinyin-test" 2>"$TMP/errpinyin.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errpinyin.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/pinyin-test" | tee "$TMP/outpinyin.txt"
+rcpy=${PIPESTATUS[0]}
+[ $rcpy -ne 0 ] && rc=$rcpy
+_sum "$TMP/outpinyin.txt"
+
 # ── 影视来源（build 1027 · 合入 hongguo-android-cast）────
 # ⭐⭐⭐ 模块包 25 个 / 模型宽松解析 / preserveIntegers / URL / 媒体载荷 / HTML 树（纯 Foundation）⭐⭐⭐
 echo

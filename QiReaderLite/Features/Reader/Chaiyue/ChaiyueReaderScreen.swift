@@ -199,6 +199,9 @@ struct ChaiyueReaderScreen: View {
         }
         host = h
         launch = h.launch
+        // ⭐⭐⭐ 汉字注音（build 1033）：把宿主的读音表注进排图层（原生分页 + 网页主题两条路共用）⭐⭐⭐
+        //   ⚠️ 开关是 UserDefaults 的 reader.pinyin（宿主设置页写），这里只给「文本 → 读音区间」的函数
+        ReaderPinyin.install { PinyinRuby.ranges($0) }
         // ⭐ 把 vendor「更多 → AI 本章小结」接到宿主（弱引用 host：阅读器关了自动失效）
         ReaderAIAction.onSummarize = { [weak h] in h?.requestChapterSummary() }
         engineLog("[流光阅读器] prepare 完成 · launch=\(h.launch == nil ? "nil(漫画)" : "有")")

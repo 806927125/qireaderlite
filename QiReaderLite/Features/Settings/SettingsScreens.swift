@@ -208,6 +208,8 @@ struct ReadingSettingsScreen: View {
     /// ⭐⭐⭐ 横屏双页（2026-12-16 用户拍板）：与柴阅 ReaderSettings.dualPage 同键同步 ⭐⭐⭐
     @AppStorage("reader.dualPage") private var dualPage: Bool = false
     @AppStorage("reader.paragraphComments") private var paragraphComments: Bool = true
+    /// ⭐⭐⭐ 汉字注音（build 1033）：键跟 vendor 排图层读的是同一个（reader.pinyin）⭐⭐⭐
+    @AppStorage("reader.pinyin") private var pinyinRuby: Bool = false
     @AppStorage("reader.autoAddToShelf") private var autoAddToShelf: Bool = true
     @AppStorage("reader.conversion") private var conversion: Int = 0
     @AppStorage("reader.preload") private var preload: Int = 3
@@ -273,6 +275,10 @@ struct ReadingSettingsScreen: View {
                 SettingsToggleRow(icon: "text.bubble", title: "显示段评",
                                   subtitle: "总开关：段末气泡与神评/本章说等段评卡片一起显示或关闭",
                                   isOn: $paragraphComments, tint: Theme.tagGreen)
+                divider
+                SettingsToggleRow(icon: "textformat.abc", title: "汉字注音",
+                                  subtitle: "每个汉字上方标小字拼音（多音字取最常用读音）；原生主题与网页主题都生效",
+                                  isOn: $pinyinRuby, tint: Theme.tagGreen)
                 divider
                 conversionRow
                 divider

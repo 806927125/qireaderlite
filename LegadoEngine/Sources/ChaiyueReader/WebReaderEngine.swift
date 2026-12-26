@@ -9,6 +9,11 @@
 //      ⇒ 垂死的网页重排时会报「章首 0」⇒ 把刚存好的进度打回开头 ⭐⭐⭐
 //   ② **网页主题划词动作回传**（2026-12-24 用户：「正文长按文字弹出的是系统的窗口」= 网页主题不适配）⭐⭐⭐
 //      ⇒ JS 自己的划词菜单（AI 解释 / 复制 / 划线）发 `textAction` ⇒ 复用原生 TextAction（与原生模式一套）⭐⭐⭐
+//   ③ **汉字注音**（2026-12-27 · build 1033）：`WebReaderDocument.chapter` 里的文字改走 `rubyHTML`
+//      ⇒ 每个汉字包 `<span class="qr-py" data-py="hàn">汉</span>`（拼音是 CSS `::before` 画的**生成内容**
+//      ⇒ **不进 textContent** ⇒ 稳定偏移 / 划词 / 复制一个字都不变）⭐
+//      ⚠️ 特意**不用** `<ruby><rt>`：`<rt>` 的字会进文字内容 ⇒ 要改一整套偏移换算（算错就串行）⭐
+//      · 读音与开关都来自 `ReaderRuby`（ChaiyueReaderKit；宿主注读音表，开关读 UserDefaults 的 reader.pinyin）⭐
 import CoreImage
 import CoreText
 import ChaiyueReaderKit
@@ -326,6 +331,34 @@ enum WebReaderDocument {
     }
 
     /// 一章的 HTML：章头 + 段落。段落文字与稳定文本逐字对应（行内小图各占一个字），偏移才能互换
+    /// ⭐ 轻阅加的（build 1033）：汉字注音 —— 段落文字 ⇒ 带 `data-py` 的 HTML
+    ///
+    /// ⚠️ 用 span（不是 `<ruby>`）：拼音走 CSS `::before { content: attr(data-py) }` ⇒ **生成内容不进 textContent**
+    ///   ⇒ 稳定偏移 / 划词 / 复制 / 朗读高亮一个字都不变 ⭐
+    /// ⚠️ 没接读音表 / 开关是关 ⇒ 退化成原来的 `escape`（跟上游一模一样）
+    static func rubyHTML(_ text: String) -> String {
+        guard ReaderRuby.isEnabled, let marks = ReaderRuby.readings?(text), !marks.isEmpty else {
+            return escape(text)
+        }
+        let source = text as NSString
+        var out = ""
+        var cursor = 0
+        for mark in marks {
+            let start = mark.0.location
+            let end = NSMaxRange(mark.0)
+            guard start >= cursor, end <= source.length, !mark.1.isEmpty else { continue }
+            if start > cursor {
+                out += escape(source.substring(with: NSRange(location: cursor, length: start - cursor)))
+            }
+            out += "<span class=\"qr-py\" data-py=\"" + escape(mark.1) + "\">"
+            out += escape(source.substring(with: mark.0))
+            out += "</span>"
+            cursor = end
+        }
+        if cursor < source.length { out += escape(source.substring(from: cursor)) }
+        return out
+    }
+
     static func chapter(title: String, paragraphs: [String], extras: [Int: ParagraphExtras], comments: Bool) -> String {
         let name = ChapterTitle.display(title) ?? title
         let number = name == title ? nil : ChapterTitle.number(title)
@@ -359,7 +392,8 @@ enum WebReaderDocument {
                 var position = 0
                 let parts = paragraph.components(separatedBy: InlineImage.inlineMark)
                 for (i, part) in parts.enumerated() {
-                    body += escape(part)
+                    // ⭐ 轻阅加的（build 1033 · 汉字注音）：原来这里是 escape(part) ⇒ 注音开着时给汉字包 span
+                    body += rubyHTML(part)
                     position += (part as NSString).length
                     if i < parts.count - 1 {
                         let raw = inline[position]

@@ -16,6 +16,9 @@
 //        （build975 用 ::highlight 真机 WKWebView 上不显影 ⇒ build977 改自绘 overlay，不依赖 CSS Highlight API）
 //        页内 `#pickmenu`（AI 解释 / 复制 / 划线 / ✕）⇒ `post('textAction', …)` 回原生复用 TextAction
 //      · 长按检测也在 JS（`lpTimer` 420ms）⇒ 不依赖原生卷页手势，**所有翻页模式**都能划词 ⭐⭐⭐
+//   ③ **汉字注音**（2026-12-27 · build 1033）：基础样式里加 `.qr-py` 两条 ——
+//      span 相对定位 + `::before { content: attr(data-py) }` 把拼音画在字上方
+//      ⚠️ 拼音是**CSS 生成内容** ⇒ 不进 textContent ⇒ 偏移/划词/复制不受影响 ⭐（这里**不要**改成 <ruby>）
 import Foundation
 
 /// 网页模式的页面骨架与分页运行时。
@@ -142,6 +145,13 @@ enum WebReaderRuntime {
       display: inline-block; min-width: 1.2em; padding: 0 .4em; margin-left: .3em; border-radius: .8em;
       font-size: .62em; line-height: 1.6; text-indent: 0; vertical-align: .2em; text-align: center;
       color: var(--reader-secondary); border: 1px solid currentColor;
+    }
+    /* ⭐ 轻阅加的（build 1033 · 汉字注音）：span 相对定位 + ::before 把拼音画在字上方 —— 生成内容，不进文字 */
+    .qr-py { position: relative; }
+    .qr-py::before {
+      content: attr(data-py); position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%);
+      font-size: .46em; line-height: 1; letter-spacing: 0; white-space: nowrap;
+      pointer-events: none; -webkit-user-select: none; user-select: none; opacity: .62;
     }
     :where(.header, .footer) {
       position: absolute; display: flex; justify-content: space-between; align-items: center;

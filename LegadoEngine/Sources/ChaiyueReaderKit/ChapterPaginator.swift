@@ -2,6 +2,9 @@
 //   · 本文件依赖 **TextKit / AppKit**（`NSTextContainer` / `NSLayoutManager` / `NSBezierPath` …）
 //   ⇒ **只有 iOS/macOS 能编** ⇒ Linux 沙盒编不到 ⇒ 用条件编译隔离 ⭐⭐⭐
 //   ⇒ Apple 平台功能**完全不变**；Linux 上这些类型不存在（只有 `ChaiyueReader` 用到它们，而它本身也是 iOS-only）⭐⭐⭐
+//   ⇒ **与上游的 diff（2026-12-27 新增 · 汉字注音 build 1033）**：去掉下面这些才能回到柴阅原样
+//     · `ChapterLayout.draw` 末尾调 `drawRuby(page:origin:)`（拼音小字画在字的上方）
+//     · `drawRuby` 读 `ReaderRuby`（宿主注的读音表 + UserDefaults 键 reader.pinyin）⇒ 没注 / 关着 ⇒ 什么都不画 ⭐
 #if canImport(UIKit) || canImport(AppKit)
 import Foundation
 import ChaiyueModels
@@ -107,7 +110,44 @@ public final class ChapterLayout: @unchecked Sendable {
         let glyphRange = layoutManager.glyphRange(for: containers[page])
         layoutManager.drawBackground(forGlyphRange: glyphRange, at: origin)
         layoutManager.drawGlyphs(forGlyphRange: glyphRange, at: origin)
+        // ⭐ 轻阅加的（与上游的 diff）：汉字注音 —— 拼音小字画在字的上方（开关/读音表都没接 ⇒ 立即返回）
+        // ⚠️ 调用也要包条件编译：drawRuby 只在 UIKit 下编（macOS 的 swift test 会编这个文件 ⇒ 不包就报找不到）
+        #if canImport(UIKit)
+        drawRuby(page: page, origin: origin)
+        #endif
     }
+
+    /// ⭐ 轻阅加的（与上游的 diff）：汉字注音（拼音）
+    ///
+    /// ⚠️ 为什么自己画（不用 CoreText 的 `kCTRubyAnnotationAttributeName`）：
+    ///   排版走 NSLayoutManager（TextKit 1）⇒ ruby 属性**只认 CoreText 自己的排版器**，不保证会画/会占行高
+    ///   ⇒ 干脆自己按「每个字的矩形」算位置画：`boundingRect(forGlyphRange:in:)` + 字形上方小字
+    ///   ⚠️ 开书时已经排好版（注音不影响行高，只在字上方叠一层小字）⇒ 不会改动分页
+    #if canImport(UIKit)
+    func drawRuby(page: Int, origin: CGPoint) {
+        guard ReaderRuby.isEnabled, let readings = ReaderRuby.readings,
+              containers.indices.contains(page), pageRanges.indices.contains(page) else { return }
+        let pageRange = pageRanges[page]
+        let container = containers[page]
+        for (range, reading) in readings(storage.string) {
+            guard NSIntersectionRange(range, pageRange).length > 0,
+                  range.location >= 0, NSMaxRange(range) <= storage.length, !reading.isEmpty else { continue }
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+            guard rect.width > 0, rect.height > 0 else { continue }
+            let size = max(6, rect.height * 0.36)
+            let base = (storage.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? UIColor) ?? .label
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: size, weight: .regular),
+                .foregroundColor: base.withAlphaComponent(0.55),
+            ]
+            let text = reading as NSString
+            let width = text.size(withAttributes: attrs).width
+            text.draw(at: CGPoint(x: origin.x + rect.midX - width / 2,
+                                  y: origin.y + rect.minY - size * 1.02), withAttributes: attrs)
+        }
+    }
+    #endif
 
     /// 页内点按位置（文字区域坐标）上的段评气泡或带点按脚本的图片；小目标四周放宽 `slop`
     public func tapTarget(at point: CGPoint, page: Int, slop: CGFloat = 10) -> ReaderTapTarget? {
