@@ -19,6 +19,11 @@ struct VideoDetailView: View {
     @State private var playError = ""
     @State private var playing: PlayItem?
     @State private var choices: VariantChoice?
+    /// ⭐⭐⭐ **选完线路要等 sheet 关掉再弹播放器**（build 1031）⭐⭐⭐
+    ///   ⚠️ 在 sheet 里的按钮那一下里同时 `choices = nil` + `playing = item`
+    ///     ⇒ sheet 还在收起来 + fullScreenCover 要弹 ⇒ SwiftUI 只办一件事 ⇒ **播放器弹不出来** ⭐
+    ///   ⇒ 先存 `pendingStart`，在 `.sheet(item:onDismiss:)` 的 onDismiss 里再弹
+    @State private var pendingStart: PlayItem?
 
     private let episodeColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 6)
 
@@ -100,7 +105,11 @@ struct VideoDetailView: View {
                 playing = nil
             }
         }
-        .sheet(item: $choices) { choice in
+        .sheet(item: $choices, onDismiss: {
+            guard let pending = pendingStart else { return }
+            pendingStart = nil
+            playing = pending
+        }) { choice in
             variantSheet(choice)
         }
         .task {
@@ -195,18 +204,19 @@ struct VideoDetailView: View {
     }
 
     private func start(_ urlString: String, referer: String, userAgent: String, title: String) {
-        guard let url = URL(string: urlString) else {
+        guard let item = makePlayItem(urlString, referer: referer, userAgent: userAgent, title: title) else {
             playError = "播放地址无效"
             return
         }
-        start(url: url, referer: referer, userAgent: userAgent, title: title)
+        playing = item
     }
 
-    private func start(url: URL, referer: String, userAgent: String, title: String) {
+    private func makePlayItem(_ urlString: String, referer: String, userAgent: String, title: String) -> PlayItem? {
+        guard let url = URL(string: urlString) else { return nil }
         var headers: [String: String] = [:]
         if !referer.isEmpty { headers["Referer"] = referer }
         if !userAgent.isEmpty { headers["User-Agent"] = userAgent }
-        playing = PlayItem(url: url, headers: headers, title: title)
+        return PlayItem(url: url, headers: headers, title: title)
     }
 
     private func variantSheet(_ choice: VariantChoice) -> some View {
@@ -217,8 +227,9 @@ struct VideoDetailView: View {
                         Button {
                             let referer = variant.referer.isEmpty ? choice.fallback.referer : variant.referer
                             let ua = variant.userAgent.isEmpty ? choice.fallback.userAgent : variant.userAgent
+                            pendingStart = makePlayItem(variant.url, referer: referer, userAgent: ua,
+                                                        title: choice.chapterTitle)
                             choices = nil
-                            start(variant.url, referer: referer, userAgent: ua, title: choice.chapterTitle)
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: "rectangle.3.group")

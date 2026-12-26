@@ -94,6 +94,7 @@ const detail = read('QiReaderLite/Features/Video/VideoDetailView.swift');
 ok(/DirectVideoPlayerView\(url: item\.url, headers: item\.headers/.test(detail), '播放走 App 内 DirectVideoPlayerView（带 Referer）');
 ok(/media\.variants\.count > 1/.test(detail) && /variantSheet/.test(detail), '多线路 ⇒ 让用户选线路');
 ok(/fullScreenCover\(item: \$playing\)/.test(detail), '播放页全屏弹出');
+ok(/\.sheet\(item: \$choices, onDismiss:/.test(detail) && /pendingStart = makePlayItem\(/.test(detail), '选线路：等 sheet 关掉（onDismiss）再弹播放器（同一帧弹会被吞）');
 ok(/headers\["Referer"\]/.test(detail), '播放请求头带 Referer');
 const root = read('QiReaderLite/App/RootView.swift');
 ok((root.match(/\.tabItem/g) || []).length === 5, 'RootView 还是 5 个 tab（没新开 tab）');
