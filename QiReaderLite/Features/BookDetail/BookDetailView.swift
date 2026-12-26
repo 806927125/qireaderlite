@@ -38,6 +38,14 @@ struct BookDetailView: View {
     @State private var autoPickSwitch = false
     /// 元数据补全（2026-12-26「全做」P1）
     @State private var showMetadata = false
+    /// 章节整理（2026-12-26「全做」P1）：排序 / 合并 / 拆分
+    @State private var showChapterTools = false
+    /// ⭐⭐⭐ 书源给的**原始目录**（未整理）；chapters = 原始目录 + 整理结果（ChapterLayoutStore）
+    @State private var rawChapters: [Chapter] = []
+    /// 是否处于「反转顺序」的整理状态（刷新目录时新章插到最前）
+    @State private var layoutReversed = false
+    /// 打开阅读器前正在补合并章正文
+    @State private var preparingRead = false
 
     init(book: Book) {
         _book = State(initialValue: book)
@@ -148,6 +156,22 @@ struct BookDetailView: View {
                         }
                     }
                 }
+                // ⭐⭐⭐ **源失效 ⇒ 自动换源**（2026-12-26「全做」P1）：
+                //    目录 0 章 / 详情或目录解析失败 ⇒ 这个源多半挂了 ⇒ 直接给一键（搜完自动挑第一候选换）
+                if shouldSuggestSwitch {
+                    Button {
+                        autoPickSwitch = true
+                        showSourceSwitch = true
+                    } label: {
+                        Label("这个源可能失效了 · 自动换源（推荐）", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .foregroundStyle(.white)
+                            .background(RoundedRectangle(cornerRadius: 999, style: .continuous).fill(Theme.accent))
+                    }
+                    .buttonStyle(.plain)
+                }
                 Spacer(minLength: 30)
             }
             .padding(16)
@@ -166,16 +190,26 @@ struct BookDetailView: View {
         .overlay {
             if loading { ProgressView().controlSize(.large) }
         }
+        .overlay {
+            if preparingRead {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("正在准备合并章节正文…")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.sub)
+                }
+                .padding(20)
+                .glassCard(cornerRadius: 16, strong: true)
+            }
+        }
         .task { await loadDetail() }
         .sheet(isPresented: $showCatalog) {
             CatalogSheet(chapters: chapters, start: readerChapter,
                          bookTitle: book.name.isEmpty ? nil : book.name,
                          sourceLabel: source?.name) { ch in
                 showCatalog = false
-                // ⭐⭐⭐ 同「立即阅读」：关掉模态自己的上滑，让开书动画从封面原位开始 ⭐⭐⭐
-                var tx = Transaction()
-                tx.disablesAnimations = true
-                withTransaction(tx) { readerChapter = ch }
+                // ⭐⭐⭐ 同「立即阅读」：开书前把合并章正文补齐（没有合并章 ⇒ 立刻开）⭐⭐⭐
+                startReading(ch)
             }
         }
         // ⭐⭐⭐ **一键换源面板**（2026-12-16）：换完原地落库 + 刷新本页状态 ⭐⭐⭐
@@ -188,6 +222,14 @@ struct BookDetailView: View {
         // ⭐⭐⭐ **元数据补全**（2026-12-26「全做」P1）
         .sheet(isPresented: $showMetadata) {
             MetadataSheet(book: book).environmentObject(library)
+        }
+        // ⭐⭐⭐ **章节整理**（2026-12-26「全做」P1）：排序 / 合并 / 拆分
+        .sheet(isPresented: $showChapterTools) {
+            ChapterToolsSheet(book: book,
+                              original: rawChapters.isEmpty ? chapters : rawChapters,
+                              current: chapters, reversed: layoutReversed) { newChapters, newRev in
+                applyChapterLayout(newChapters, reversed: newRev)
+            }
         }
         .fullScreenCover(item: $readerChapter) { ch in
             // ⭐⭐⭐⭐⭐ **柴阅的阅读界面**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
@@ -281,9 +323,7 @@ struct BookDetailView: View {
                 // ⭐⭐⭐ **不要模态自己那个「从下往上滑」**（2026-12-06 用户：「进入效果应该是打开书本的动效」）：
                 //   滑动的模态会把封面动画的起点**带着走** ⇒ 封面对不上详情页的封面
                 //   ⇒ 关掉这次呈现的动画 ⇒ 阅读器**瞬间就位**，然后柴阅的开书动画从原位开始 ⭐⭐⭐
-                var tx = Transaction()
-                tx.disablesAnimations = true
-                withTransaction(tx) { readerChapter = resumeChapter }
+                startReading(resumeChapter)
             } label: {
                 // ⭐⭐⭐ 漫画书的按钮写「开始看漫画」（文案取柴阅的 `actionTitle(for:)`）⭐⭐⭐
                 Label(comicActionTitle, systemImage: isComicBook ? "photo" : "book")
@@ -354,18 +394,28 @@ struct BookDetailView: View {
             .liquidGlass(cornerRadius: 999)
             .accessibilityLabel("一键换源")
 
-            // ⭐⭐⭐ **元数据补全**（2026-12-26「全做」P1）⭐⭐⭐
-            Button {
-                showMetadata = true
+            // ⭐⭐⭐ **更多工具**（2026-12-26「全做」P1）：元数据补全 + 章节整理
+            //   ⚠️ 合成一个菜单：操作栏已经 5 个按钮 ⇒ 再挤一个 50pt 小屏会放不下 ⭐⭐⭐
+            Menu {
+                Button {
+                    showMetadata = true
+                } label: {
+                    Label("元数据补全", systemImage: "sparkles")
+                }
+                Button {
+                    showChapterTools = true
+                } label: {
+                    Label("章节整理（排序 / 合并 / 拆分）", systemImage: "text.badge.checkmark")
+                }
+                .disabled(chapters.isEmpty)
             } label: {
-                Image(systemName: "sparkles")
+                Image(systemName: "ellipsis.circle")
                     .font(.system(size: 16, weight: .medium))
                     .frame(width: 50, height: 50)
                     .foregroundStyle(Theme.ink)
             }
-            .buttonStyle(.plain)
             .liquidGlass(cornerRadius: 999)
-            .accessibilityLabel("元数据补全")
+            .accessibilityLabel("元数据补全 / 章节整理")
         }
     }
 
@@ -593,7 +643,21 @@ struct BookDetailView: View {
             let res = try await SourceService.shared.tocDetailed(
                 source: s, tocUrl: tocURL, bookUrl: book.cleanBookUrl, book: book)
             let list = res.chapters
-            chapters = list
+            rawChapters = list
+            // ⭐⭐⭐ **章节整理**（2026-12-26「全做」P1）：有整理记录 ⇒ 对齐最新原始目录
+            //   （站方加更 ⇒ 新章补进来；失效章剔掉；合并组按还在的成员重算）⭐⭐⭐
+            let savedLayout = ChapterLayoutStore.load(bookId: book.id)
+            let applied = ChapterLayoutStore.apply(saved: savedLayout, to: list)
+            chapters = applied
+            layoutReversed = savedLayout?.reversed ?? false
+            if let savedLayout, savedLayout.chapters != applied {
+                // 原始目录变了 ⇒ 把对齐后的结果写回去（下次直接命中）
+                ChapterLayoutStore.save(ChapterLayout(chapters: applied, reversed: savedLayout.reversed), bookId: book.id)
+            }
+            if ChapterMergeBuilder.hasMerged(applied) {
+                // 合并章正文：缺的补上（后台跑，不挡目录显示）
+                Task { await ChapterMergeBuilder.materialize(chapters: applied, book: book, source: s) }
+            }
             // ⭐⭐⭐⭐⭐ **接住站方目录脚本写的形态**（漫画 B 路）⭐⭐⭐⭐⭐
             //   ⇒ 目录脚本可能把这本书标成图片（漫画）⇒ 这一刻按钮就该变成「开始看漫画」⭐⭐⭐
             //   ⚠️ 柴阅自己会把目录解析出的 type 写进章节缓存（`ChapterStore.saveBookType`）
@@ -643,10 +707,82 @@ struct BookDetailView: View {
         }
         book = newBook
         chapters = newChapters
+        // 换源 ⇒ 目录是新的（旧源的整理记录按旧 book.id 存着，不跟过来）
+        rawChapters = newChapters
+        layoutReversed = false
         contentType = bookType ?? 0
         readerChapter = nil
         statusText = ""
         Toast.show("已换到「\(newBook.sourceName)」· 续读第 \(plainIndex + 1) 章")
+    }
+
+    // MARK: - 章节整理（2026-12-26「全做」P1）
+
+    /// 要不要提示「源失效 ⇒ 自动换源」：目录 0 章（且不在加载）/ 详情或目录解析失败
+    private var shouldSuggestSwitch: Bool {
+        if loading || tocLoading { return false }
+        if chapters.isEmpty { return true }
+        if statusText.contains("目录加载失败") || statusText.contains("详情解析失败") { return true }
+        return false
+    }
+
+    /// 打开阅读器：没有合并章 ⇒ 直接开；有合并章 ⇒ 先把合并正文补齐（缺的才抓）
+    private func startReading(_ ch: Chapter?) {
+        guard let ch else { return }
+        if !ChapterMergeBuilder.hasMerged(chapters) {
+            openReader(ch)
+            return
+        }
+        preparingRead = true
+        Task {
+            await ChapterMergeBuilder.materialize(chapters: chapters, book: book, source: source)
+            preparingRead = false
+            openReader(ch)
+        }
+    }
+
+    /// 开阅读器（关掉模态自己的上滑，让柴阅的开书动画从封面原位开始）
+    private func openReader(_ ch: Chapter) {
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) { readerChapter = ch }
+    }
+
+    /// 应用章节整理结果：更新本页目录 + 落盘 + 进度迁移 + 后台补合并章正文
+    private func applyChapterLayout(_ newChapters: [Chapter], reversed: Bool) {
+        let old = chapters
+        let oldPlainIndex = library.item(for: book.id)?.lastChapterIndex ?? 0
+        let mapped = ChapterLayoutOps.remapPlainIndex(from: old, to: newChapters, oldPlainIndex: oldPlainIndex)
+        let original = rawChapters
+        // 和原始目录一模一样（且没反转）⇒ 就是「恢复原始目录」⇒ 清掉整理记录
+        if newChapters.map({ $0.url }) == original.map({ $0.url }), !reversed {
+            ChapterLayoutStore.clear(bookId: book.id)
+        } else {
+            ChapterLayoutStore.save(ChapterLayout(chapters: newChapters, reversed: reversed), bookId: book.id)
+        }
+        chapters = newChapters
+        layoutReversed = reversed
+        // 进度跟到原来读的那一章（被并进合并章 ⇒ 跟到合并章）
+        // ⚠️ 追更徽章的基准是**原始目录章数**（ShelfUpdateCenter 拿原始目录比）⇒ 不能写成整理后的章数
+        //    （否则合并 3 章就减出「更新 2 章」假徽章）⭐⭐⭐
+        if library.contains(book) {
+            let seenCount = rawChapters.filter { !$0.isVolume }.count
+            library.update(book.id) { item in
+                item.lastChapterIndex = mapped
+                if seenCount > 0 {
+                    item.knownChapterCount = seenCount
+                    item.seenChapterCount = seenCount
+                }
+            }
+        }
+        // 合并章正文：缺的补上（后台跑；失败会提示，点开始阅读时还会再试一次）
+        guard ChapterMergeBuilder.hasMerged(newChapters) else { return }
+        Task {
+            let res = await ChapterMergeBuilder.materialize(chapters: newChapters, book: book, source: source)
+            if !res.failed.isEmpty {
+                Toast.show("合并章正文没抓全：\(res.failed.prefix(2).joined(separator: "、"))（点开始阅读时会再试）")
+            }
+        }
     }
 }
 

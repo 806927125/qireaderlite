@@ -203,7 +203,8 @@ console.log('\n── ③b 进度：两套下标口径必须换算（否则书�
 
   // 「开始阅读」要接着上次读的位置（否则读到第 50 章再点还是从第一章开始）
   ok(/resumeChapter/.test(detail), '③b 详情页有「接着上次读的位置」');
-  ok(/readerChapter = resumeChapter/.test(detail), '③b 「开始阅读」用 resumeChapter');
+  // ⚠️ 2026-12-26 章节整理：开书走 startReading（有合并章先补正文；没有 ⇒ 直接 openReader）
+  ok(/startReading\(resumeChapter\)/.test(detail), '③b 「开始阅读」用 resumeChapter');
   ok(/lastChapterIndex/.test(detail) && /plain\[last\]/.test(detail),
      '③b resumeChapter 按**正章节下标**取章（与轻阅存的进度同口径）');
 }

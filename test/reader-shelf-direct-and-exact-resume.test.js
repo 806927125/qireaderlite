@@ -106,8 +106,9 @@ console.log('\n── ④ 启动器的关键接线 ──');
      '④ ⭐⭐⭐ 取目录带 60 秒 UI 级超时（HUD 不许一直转）');
   ok(/let last = library\.item\(for: book\.id\)\?\.lastChapterIndex \?\? 0\s*let start = \(last > 0 && last < plain\.count\) \? plain\[last\] : first/.test(launcher),
      '④ ⭐⭐⭐⭐⭐ 接着上次读的章（正章下标口径；没有记录从第一章开始）');
-  ok(/ShelfUpdateCenter\.shared\.markSeen\(bookId: book\.id, plainCount: plain\.count\)/.test(launcher),
-     '④ 目录到手 ⇒ 追更徽章清零（与详情页同一套）');
+  // ⚠️ 2026-12-26 章节整理：plain 现在是**整理后的目录**（合并后章数更少）⇒ 追更徽章仍按原始目录章数清零
+  ok(/ShelfUpdateCenter\.shared\.markSeen\(bookId: book\.id,\s*plainCount: res\.chapters\.filter \{ !\$0\.isVolume \}\.count\)/.test(launcher),
+     '④ 目录到手 ⇒ 追更徽章清零（与详情页同一套；用原始目录章数，整理过的目录不会减出假新章）');
   ok(/model\.mediaKind\(sourceType: source\.bookSourceType\) == \.comic/.test(launcher),
      '④ ⭐⭐⭐ 漫画分流只用柴阅那一份真相（mediaKind）');
   ok(/ChaiyueComicScreen\(book: r\.book, chapters: r\.chapters,\s*start: r\.start, origin: r\.origin\)/.test(launcher)

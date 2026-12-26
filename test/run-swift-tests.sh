@@ -313,6 +313,24 @@ rctbcore=${PIPESTATUS[0]}
 [ $rctbcore -ne 0 ] && rc=$rctbcore
 _sum "$TMP/outtbcore.txt"
 
+# ── 章节整理（排序 / 合并 / 拆分 / 刷新对齐 / 进度迁移）（2026-12-26「全做」P1）────
+# ⭐⭐⭐⭐ 合并章的 url 自描述成员（base64url JSON）⇒ 纯 Foundation ⇒ 沙盒 swiftc 真编真跑 ⭐⭐⭐
+echo
+echo "=== 编译 Core/ChapterLayout.swift（swiftc 真编）==="
+mkdir -p "$TMP/chlayout"
+cp test/chapter-layout-test.swift "$TMP/chlayout/main.swift"
+if ! "$SWIFTC" -O "$TMP/chlayout/main.swift" QiReaderLite/Core/ChapterLayout.swift QiReaderLite/Core/Book.swift QiReaderLite/Core/AnalyzeUrl.swift -o "$TMP/chlayout-test" 2>"$TMP/errchlayout.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errchlayout.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/chlayout-test" | tee "$TMP/outchlayout.txt"
+rcchlayout=${PIPESTATUS[0]}
+[ $rcchlayout -ne 0 ] && rc=$rcchlayout
+_sum "$TMP/outchlayout.txt"
+
 echo "=== 编译 Core/SourceCompat.swift + Core/CompatSignature.swift（swiftc 真编）==="
 mkdir -p "$TMP/compat"
 cp test/compat-safety-test.swift "$TMP/compat/main.swift"

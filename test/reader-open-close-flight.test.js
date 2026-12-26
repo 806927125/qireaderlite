@@ -132,7 +132,9 @@ console.log('\n── ④ 阅读器必须【浮在详情页之上】：透明模
   //   ⇒ 正解：presentationBackground(.clear) + 关掉模态自己的呈现动画
   ok(/\.presentationBackground\(\.clear\)/.test(detail),
      '④ ⭐⭐⭐ 阅读器模态背景透明 ⇒ 详情页留在下面（柴阅原版：上一屏压暗 + 封面翻开）');
-  ok(/tx\.disablesAnimations = true[\s\S]{0,140}?withTransaction\(tx\) \{ readerChapter = resumeChapter \}/.test(detail),
+  // ⚠️ 2026-12-26 章节整理：开书收敛到 startReading ⇒ openReader（有合并章先补正文再开）
+  ok(/private func openReader\(_ ch: Chapter\) \{\s*var tx = Transaction\(\)\s*tx\.disablesAnimations = true\s*withTransaction\(tx\) \{ readerChapter = ch \}/.test(detail)
+     && /startReading\(resumeChapter\)/.test(detail),
      '④ ⭐⭐⭐ 「立即阅读」关掉模态自己的上滑（否则封面动画的起点被带着走，对不上详情页的封面）');
   ok(/withTransaction\(tx\) \{ readerChapter = ch \}/.test(detail),
      '④ ⭐⭐ 目录里选章也关掉');

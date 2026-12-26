@@ -93,13 +93,23 @@ final class ShelfReaderLauncher: ObservableObject {
                         bookUrl: book.cleanBookUrl, book: book)
                 }
                 if Task.isCancelled { return }
-                let plain = res.chapters.filter { !$0.isVolume }
+                // ⭐⭐⭐ **章节整理**（2026-12-26「全做」P1）：有整理记录 ⇒ 用整理后的目录
+                //   ⚠️ 必须在这里也套一次：柴阅章节缓存是按传入的章表重写的 ⇒ 传原始目录会把整理覆盖掉 ⭐⭐⭐
+                let savedLayout = ChapterLayoutStore.load(bookId: book.id)
+                let layoutChapters = ChapterLayoutStore.apply(saved: savedLayout, to: res.chapters)
+                if ChapterMergeBuilder.hasMerged(layoutChapters) {
+                    // 合并章正文：缺的补上（不挡太久；失败也不拦开书，阅读时会报）
+                    _ = await ChapterMergeBuilder.materialize(chapters: layoutChapters, book: book, source: source)
+                }
+                let plain = layoutChapters.filter { !$0.isVolume }
                 guard let first = plain.first else {
                     self.fail(book, "目录是空的（站方可能没收录这本书）")
                     return
                 }
-                // ⭐⭐⭐ 追更徽章清零（与详情页同一套口径：目录到手 = 看到了最新总数）⭐⭐⭐
-                ShelfUpdateCenter.shared.markSeen(bookId: book.id, plainCount: plain.count)
+                // ⭐⭐⭐ 追更徽章清零（与详情页同一套口径：目录到手 = 看到了最新总数）
+                //   ⚠️ 用**原始目录**的章数（追更检查拿的是原始目录 ⇒ 两边口径要对上，否则减出假的新章）⭐⭐⭐
+                ShelfUpdateCenter.shared.markSeen(bookId: book.id,
+                                                  plainCount: res.chapters.filter { !$0.isVolume }.count)
                 // ⭐⭐⭐ 接着上次读的章（正章下标；没有记录就从第一章开始）⭐⭐⭐
                 let last = library.item(for: book.id)?.lastChapterIndex ?? 0
                 let start = (last > 0 && last < plain.count) ? plain[last] : first
@@ -112,7 +122,7 @@ final class ShelfReaderLauncher: ObservableObject {
                 //   ⇒ 黄果这类 `bookSourceType = 4` 的源不再落文字阅读器（英文网页）⇒ 走宿主播放页 ⭐⭐⭐
                 let isVideo = ChaiyueReaderAdapter.isVideo(book, sourceType: source.bookSourceType,
                                                             contentType: res.bookType ?? 0)
-                self.ready = Ready(id: book.id, book: book, chapters: res.chapters,
+                self.ready = Ready(id: book.id, book: book, chapters: layoutChapters,
                                    start: start, isComic: isComic, isVideo: isVideo, origin: origin)
             } catch {
                 if Task.isCancelled { return }

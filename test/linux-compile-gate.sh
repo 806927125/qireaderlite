@@ -93,6 +93,7 @@ FILES=(
   "QiReaderLite/Core/DiagBundle.swift"           # ⭐⭐⭐⭐ 诊断包（2026-12-26「全做」P0）
   "QiReaderLite/Core/SourceQuality.swift"        # ⭐⭐⭐⭐ P1：目录体检/正文完整性/搜索容错（纯 Foundation）
   "QiReaderLite/Core/MetadataEnrich.swift"       # ⭐⭐⭐⭐ P1：元数据补全（Google Books/Open Library）
+  "QiReaderLite/Core/ChapterLayout.swift"        # ⭐⭐⭐⭐ P1：章节整理（排序/合并/拆分/刷新对齐，纯 Foundation）
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编

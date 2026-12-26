@@ -264,5 +264,32 @@ console.log('\n=== ⑩ P1 第二批：自动换源 + 元数据补全（2026-12-2
   ok(/coverUrl = c\.coverURL|item\.book\.coverUrl/.test(read('QiReaderLite/Features/BookDetail/MetadataSheet.swift')), '元数据补全：可写回作者/简介/封面');
 }
 
+console.log('\n=== ⑪ P1 第三批：章节整理（排序 / 合并 / 拆分）+ 源失效自动换源（2026-12-26）===');
+{
+  const cl = read('QiReaderLite/Core/ChapterLayout.swift');
+  ok(/enum ChapterLayoutOps/.test(cl) && /static func merge\(/.test(cl) && /static func split\(/.test(cl) && /static func reversed\(/.test(cl) && /static func sortedByTitleNumber\(/.test(cl) && /static func reconcile\(/.test(cl), '章节整理核心：合并 / 拆分 / 反转 / 按数字排序 / 刷新对齐');
+  ok(/mergePrefix = "qireaderlite-merge:\/\/"/.test(cl) && /\.sortedKeys/.test(cl), '合并章 url 自描述成员 + 编码键序固定（sortedKeys，url 稳定）');
+  ok(/static let mergePrefix/.test(cl) && /static func decodeMembers\(/.test(cl) && /static func remapPlainIndex\(from old:/.test(cl), '合并章解成员 + 进度迁移 remapPlainIndex');
+  ok(/enum ChapterLayoutStore/.test(cl) && /static func load\(bookId:/.test(cl) && /static func apply\(saved layout:/.test(cl) && /layoutHash/.test(cl), '整理结果按书落盘 + 打开目录统一入口 apply(saved:to:)');
+  const sheet = read('QiReaderLite/Features/BookDetail/ChapterToolsSheet.swift');
+  ok(/struct ChapterToolsSheet/.test(sheet) && /ChapterLayoutOps\.merge\(work, indices: selIndices\)/.test(sheet) && /ChapterLayoutOps\.split\(work, at: index\)/.test(sheet), '章节整理面板：合并所选 + 拆开');
+  ok(/恢复原始目录/.test(sheet) && /按标题数字排序/.test(sheet) && /反转顺序/.test(sheet) && /onApply\(list, newRev\)/.test(sheet), '章节整理面板：恢复原始 / 排序入口 / 每次操作立刻回调');
+  const mb = read('QiReaderLite/Features/BookDetail/ChapterMergeBuilder.swift');
+  ok(/enum ChapterMergeBuilder/.test(mb) && /BookContentService\(/.test(mb) && /store\.saveContent\(/.test(mb) && /900_000/.test(mb), '合并章正文：走引擎 BookContentService 逐章抓 → 拼 → 写章节缓存（合成 index 防撞名）');
+  const bd = read('QiReaderLite/Features/BookDetail/BookDetailView.swift');
+  ok(/ChapterToolsSheet\(book: book/.test(bd) && /ChapterLayoutStore\.apply\(saved: savedLayout, to: list\)/.test(bd) && /applyChapterLayout/.test(bd), '详情页：目录套整理结果 + 章节整理面板入口');
+  ok(/ChapterLayoutOps\.remapPlainIndex\(from: old, to: newChapters/.test(bd) && /rawChapters = list/.test(bd), '详情页：整理后进度跟着原章走（remapPlainIndex）');
+  ok(/这个源可能失效了 · 自动换源（推荐）/.test(bd) && /shouldSuggestSwitch/.test(bd) && /autoPickSwitch = true/.test(bd), '源失效自动换源提示：目录空 / 解析失败 ⇒ 一键自动换源');
+  ok(/startReading\(resumeChapter\)/.test(bd) && /preparingRead/.test(bd) && /正在准备合并章节正文/.test(bd), '开阅读器前补合并章正文（startReading + 进度提示）');
+  const sl = read('QiReaderLite/Features/Bookshelf/ShelfReaderLauncher.swift');
+  ok(/let layoutChapters = ChapterLayoutStore\.apply\(saved: savedLayout, to: res\.chapters\)/.test(sl) && /chapters: layoutChapters/.test(sl), '书架直开：同样套整理后的目录（不覆盖整理）');
+  const lcg = read('test/linux-compile-gate.sh');
+  ok(/QiReaderLite\/Core\/ChapterLayout\.swift/.test(lcg), 'Linux 编译门禁清单包含 ChapterLayout.swift');
+  const rst = read('test/run-swift-tests.sh');
+  ok(/test\/chapter-layout-test\.swift/.test(rst), 'swift 原生层门禁注册 chapter-layout-test');
+  const rag = read('test/run-all-gates.sh');
+  ok(/mutation-chapter-layout\.sh/.test(rag), '全量门禁变异循环登记 mutation-chapter-layout.sh');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);
