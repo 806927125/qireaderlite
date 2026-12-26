@@ -78,11 +78,18 @@ ok(/NavigationLink\s*\{\s*\n\s*VideoHomeView\(\)/.test(hongguo), '短剧页有 N
 ok(/Text\("影视"\)/.test(hongguo) && /\.toolbar\s*\{/.test(hongguo), '入口叫「影视」且挂在 toolbar 上');
 const home = read('QiReaderLite/Features/Video/VideoHomeView.swift');
 ok(/VideoSourceService\.shared\.modules/.test(home), '首页读来源清单');
+ok(/NavigationLink\s*\{\s*\n\s*VideoHomeView\(\)/.test(hongguo), '入口仍是短剧页的 NavigationLink（栈根，可用 value/closure 式）');
 ok(/\.searchable\(/.test(home) && /query = q/.test(home), '搜索：提交才换结果');
 ok(/generation \+= 1/.test(home) && /guard gen == generation/.test(home), '代数守卫：旧响应不落进新列表');
 ok(/seen\.insert\(\$0\.id\)\.inserted/.test(home), '跨页 id 去重（防 ForEach 撞 id 闪退）');
 ok(/hasMore = result\.hasMore && !result\.items\.isEmpty/.test(home), '空页当到底（防无限翻页）');
-ok(/navigationDestination\(for: VideoDrama\.self\)/.test(home), '点卡片走 navigationDestination(VideoDrama)');
+// ⭐⭐⭐ build 1031 真机「点封面没反应」：本页是 push 进来的二级页 ⇒ 不能用 NavigationLink(value:)
+//   ⇒ 跟发现页/搜索页同一套：Button { picked = drama } + navigationDestination(item:)
+ok(/@State private var picked: VideoDrama\?/.test(home), '点卡片的状态：@State picked: VideoDrama?');
+ok(/Button \{ picked = drama \} label: \{ card\(drama\) \}/.test(home), '点卡片 = Button 写 picked（不是 NavigationLink）');
+ok(/\.navigationDestination\(item: \$picked\)/.test(home), '详情用 navigationDestination(item:) 推');
+ok(!/NavigationLink\(value: drama\)/.test(home) && !/navigationDestination\(for: VideoDrama\.self\)/.test(home),
+   '⭐ 二级页里不许再出现 NavigationLink(value:) + navigationDestination(for:)（真机静默不动）');
 const detail = read('QiReaderLite/Features/Video/VideoDetailView.swift');
 ok(/DirectVideoPlayerView\(url: item\.url, headers: item\.headers/.test(detail), '播放走 App 内 DirectVideoPlayerView（带 Referer）');
 ok(/media\.variants\.count > 1/.test(detail) && /variantSheet/.test(detail), '多线路 ⇒ 让用户选线路');

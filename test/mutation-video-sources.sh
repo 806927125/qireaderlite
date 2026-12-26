@@ -107,6 +107,12 @@ mpatch QiReaderLite/Features/Explore/ExploreView.swift 'ToolbarItem(placement: .
 if node_gate; then ok 1 "变异 H 后 node 门禁仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 H 后 node 门禁红了"; grep -E '✗' "$TMP/gate.txt" | head -2 | sed 's/^/     /'; fi
 restore
 
+echo "▶ [⑨b] 变异 I：影视首页改回 NavigationLink(value:)（二级页静默不动）"
+cp QiReaderLite/Features/Video/VideoHomeView.swift "$TMP/home.bak"
+mpatch QiReaderLite/Features/Video/VideoHomeView.swift 'Button { picked = drama } label: { card(drama) }' 'NavigationLink(value: drama) { card(drama) }' || { ok 1 "变异 I 找不到目标"; }
+if node_gate; then ok 1 "变异 I 后 node 门禁仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 I 后 node 门禁红了"; grep -E '✗' "$TMP/gate.txt" | head -2 | sed 's/^/     /'; fi
+cp "$TMP/home.bak" QiReaderLite/Features/Video/VideoHomeView.swift
+
 echo "▶ [⑩] 复原后必须恢复绿"
 if build_and_run && node_gate; then ok 0 "复原后探针 + 门禁恢复绿"; else ok 1 "复原后仍红"; fi
 

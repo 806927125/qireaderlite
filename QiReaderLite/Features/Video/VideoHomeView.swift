@@ -25,6 +25,14 @@ struct VideoHomeView: View {
     @State private var query = ""
     @State private var generation = 0
     @State private var loaded = false
+    /// ⭐⭐⭐ **点封面进的详情（build 1031 修「点封面没反应」）** ⭐⭐⭐
+    ///   ⚠️ 这里**不用** `NavigationLink(value:) + navigationDestination(for:)`：
+    ///     本页是从「短剧」页里 **push 进来的二级页**（短剧页自己是栈根）
+    ///     栈根那套 `NavigationLink(value:)` 好好的；但二级页里再声明 `navigationDestination(for:)`
+    ///     真机上点了**静默不动**（SwiftUI 找不到 destination 就打这条日志，不报错）
+    ///   ⇒ 跟发现页 / 搜索页同一个写法（它们也是 push 进来的二级页，都好好的）：
+    ///     `Button { picked = drama }` + `.navigationDestination(item:)` ⭐
+    @State private var picked: VideoDrama?
 
     private let columns = [GridItem(.flexible(), spacing: 12),
                            GridItem(.flexible(), spacing: 12),
@@ -64,7 +72,7 @@ struct VideoHomeView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { sourceMenu }
         }
-        .navigationDestination(for: VideoDrama.self) { drama in
+        .navigationDestination(item: $picked) { drama in
             VideoDetailView(sourceId: drama.source, rawId: drama.sourceId,
                             title: drama.title, cover: drama.cover)
         }
@@ -161,7 +169,7 @@ struct VideoHomeView: View {
         } else {
             LazyVGrid(columns: columns, spacing: 14) {
                 ForEach(items, id: \.id) { drama in
-                    NavigationLink(value: drama) { card(drama) }
+                    Button { picked = drama } label: { card(drama) }
                         .buttonStyle(Pressable())
                         .onAppear {
                             if drama.id == items.last?.id {
