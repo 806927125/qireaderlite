@@ -93,6 +93,21 @@ final class ReaderAudioPauser: ReaderAudioPausing {
 ///   ⇒ **不用把整套 shim 都 public 化**（那会牵连 AppearanceStore / IslandCenter / LocalVoice
 ///     一大串类型 ⇒ 每一个的公开成员的类型又得再 public ⇒ 雪崩）⭐⭐⭐
 ///   ⇒ 只开三个面：`init(library:)` / `reader` / `openReader(_:)` ⭐⭐⭐
+/// ⭐⭐⭐ 【轻阅加的 · 手写批注（build 1034）】当前页信息：章 / 页 / 本页稳定起点
+///   ⇒ 宿主 App 拿它当手写批注的键（书|章|本页起点）
+public struct ReaderPageInfo: Equatable {
+    public var chapter: Int
+    public var page: Int
+    /// 本页正文的章内稳定起点偏移（跟进度/书签同一套偏移）
+    public var startOffset: Int
+
+    public init(chapter: Int = 0, page: Int = 0, startOffset: Int = 0) {
+        self.chapter = chapter
+        self.page = page
+        self.startOffset = startOffset
+    }
+}
+
 @Observable
 public final class AppModel {
     // MARK: - 依赖
@@ -158,6 +173,11 @@ public final class AppModel {
     ///   ⇒ 跟朗读条同一条规矩：控制条在场 ⇒ 上滑返回热区不挂 ⇒ 调速/停止按钮才点得动 ⭐⭐⭐
     /// ⚠️ **必须 public**：宿主侧的 readerSwipeUpBack 要读（跨模块）⭐⭐⭐
     public var readerAutoTurnVisible = false
+    /// ⭐⭐⭐⭐⭐ 【轻阅加的 · 手写批注（2026-12-27 build 1034）】当前页（章 / 页 / 本页稳定起点）
+    ///   ⇒ `ReaderContainer` 里 `model.pointer` / `model.version` 一变就同步过来
+    ///   ⇒ 宿主 App 的手写批注按它当键（书|章|本页起点）
+    ///   ⚠️ **必须 public**：宿主在另一个模块读它 ⭐⭐⭐
+    public var readerPage = ReaderPageInfo()
     /// ⭐⭐⭐⭐⭐ **宿主请求「合书」**（2026-12-06 用户：「阅读页上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
     ///   ⇒ 宿主把它 +1 ⇒ ReaderContainer 走**自己的** close()：页面缩回封面 + 封面翻回去
     ///   ⚠️ 以前宿主是直接把 app.reader 置 nil ⇒ 阅读器被硬撤掉 ⇒ **没有任何合书动画** ⭐⭐⭐

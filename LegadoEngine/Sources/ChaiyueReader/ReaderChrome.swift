@@ -11,6 +11,7 @@
 //   ④ 朗读条 / 自动翻页条把「在场」透给宿主（readerSpeechVisible / readerAutoTurnVisible）
 //   ⑤ **AI 本章小结**（2026-12-24）：更多菜单 `ReaderAIAction.onSummarize` 钩子（宿主弹 AISummarySheet）
 //      没注册 ⇒ island 给引导；宿主侧在 ChaiyueReaderScreen.prepare 里接
+//   ⑥ **手写批注**（2026-12-27 · build 1034）：更多菜单「手写批注」⇒ `ReaderAIAction.onInk` 钩子（宿主开画板）⭐
 import ChaiyueReaderKit
 import ChaiyueModels
 import ChaiyueReaderServices
@@ -226,6 +227,17 @@ struct ReaderChrome: View {
         }
         // ⭐⭐⭐ 【改造·新增】批注列表（2026-12-16 用户拍板：「段落划线批注」）⭐⭐⭐
         Button { model.panel = .notes } label: { Label("批注", icon: "highlighter") }
+        // ⭐⭐⭐ 【轻阅加的 · 手写批注（build 1034）】点它 ⇒ 宿主开画板（ReaderAIAction.onInk）
+        //   ⚠️ 没接钩子（宿主没注册）⇒ island 给引导，不静默 ⭐
+        Button {
+            if let hook = ReaderAIAction.onInk {
+                hook()
+            } else {
+                app.island.show("pencil.tip", "手写批注还没接：宿主没注册钩子")
+            }
+        } label: {
+            Label("手写批注", icon: "pencil.tip")
+        }
         // ⭐⭐⭐ 【改造·新增】正文净化（2026-12-16 用户拍板）：规则面板，改动即时重处理 ⭐⭐⭐
         Button { model.panel = .purify } label: { Label("正文净化", icon: "sparkles") }
         // ⭐⭐⭐ 【改造·新增】音量键翻页（2026-12-16 用户拍板）：开关键，朗读时不抢音量 ⭐⭐⭐

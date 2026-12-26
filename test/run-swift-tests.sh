@@ -439,6 +439,24 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── 手写批注（build 1034）────
+# ⭐⭐⭐ 笔迹的纯逻辑：键 / 落盘 / 去抖 / 增删 / 上限（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/ReaderInk.swift（swiftc 真编）==="
+mkdir -p "$TMP/ink"
+cp test/reader-ink-test.swift "$TMP/ink/main.swift"
+if ! "$SWIFTC" -O "$TMP/ink/main.swift" QiReaderLite/Core/ReaderInk.swift -o "$TMP/ink-test" 2>"$TMP/errink.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errink.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/ink-test" | tee "$TMP/outink.txt"
+rcink=${PIPESTATUS[0]}
+[ $rcink -ne 0 ] && rc=$rcink
+_sum "$TMP/outink.txt"
+
 # ── 汉字注音（build 1033）────
 # ⭐⭐⭐ 读音表解析 / 原生区间（UTF-16）/ 网页 span（不进文字内容）（纯 Foundation）⭐⭐⭐
 echo

@@ -8,6 +8,8 @@
 //   ① **`model.sealPosition()`**（合书封口）⭐⭐⭐
 //      ⇒ 合书动画期间，网页/翻页视图的**重排回报一律作废**
 //      ⇒ 否则「章首 0」会把刚存好的进度打回开头 ⭐⭐⭐
+//   ② **手写批注（2026-12-27 · build 1034）**：`publishReaderPage()` 把「当前页」写进 `app.readerPage`
+//      （pointer / version 变了就同步；宿主 App 的手写批注按「书|章|本页起点」当键）⭐⭐⭐
 import ChaiyueReaderKit
 import ChaiyueModels
 import ChaiyueReaderServices
@@ -66,6 +68,10 @@ public struct ReaderContainer: View {
         //   ⇒ 宿主侧的 `readerSwipeUpBack` 读 `app.readerMenuVisible` ⇒ 窗口显示时不挂热区，
         //     免得把菜单底栏那排按钮的点按吃掉 ⭐⭐⭐
         .onChange(of: model?.menuVisible) { _, on in app.readerMenuVisible = on ?? false }
+        // ⭐⭐⭐⭐⭐ 【轻阅加的 · 手写批注（build 1034）】把「当前在第几章第几页 + 本页稳定起点」透给宿主 ⭐⭐⭐⭐⭐
+        //   ⇒ 宿主的手写批注按「书|章|本页起点」当键（字号变了起点变了 ⇒ 笔迹按页对不上就不显示，不丢数据）
+        .onChange(of: model?.pointer) { _, _ in publishReaderPage() }
+        .onChange(of: model?.version) { _, _ in publishReaderPage() }
         // ⭐⭐⭐⭐⭐ **【改造点】宿主请求合书**（2026-12-06 用户：「上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
         //   ⇒ 走自己的 close()：页面缩回封面位置 + 封面翻回去 + 播完才 app.closeReader()
         //   ⚠️ 以前宿主直接把 app.reader 置 nil ⇒ 硬撤 ⇒ 没有合书动画 ⭐⭐⭐
@@ -99,6 +105,17 @@ public struct ReaderContainer: View {
         guard let rect, rect.width > 20, rect.height > 20 else { return nil }
         let screen = UIScreen.main.bounds
         return screen.intersects(rect) ? rect : nil
+    }
+
+    /// ⭐ 轻阅加的（build 1034 · 手写批注）：把当前页透给宿主（章 / 页 / 本页稳定起点）
+    ///   ⚠️ 只在真有排版结果时才算起点（没排版 ⇒ 用上一份，别把键刷成 0）
+    private func publishReaderPage() {
+        guard let model else { return }
+        let chapter = model.pointer.chapter
+        let page = max(0, model.pointer.page)
+        let info = ReaderPageInfo(chapter: chapter, page: page,
+                                  startOffset: model.pageStableStart(chapter: chapter, page: page))
+        if app.readerPage != info { app.readerPage = info }
     }
 
     private func start() {

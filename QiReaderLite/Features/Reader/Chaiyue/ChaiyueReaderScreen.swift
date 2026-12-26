@@ -64,6 +64,8 @@ struct ChaiyueReaderScreen: View {
     ///   ⇒ 在场期间把 ScrollGate 计数 +1 冻住宿主背景、离场 -1 无缝续播 ⇒ 帧预算全留给转场 ⭐⭐⭐
     ///   ⚠️ 只冻【宿主背景】，阅读器自己的开书/合书/翻页动画一字未动 ⭐⭐⭐
     @State private var bgGate = false
+    /// ⭐⭐⭐ 手写批注（build 1034）：vendor 钩子 ReaderAIAction.onInk 把 editing 置真 ⇒ 这层盖画板 ⭐⭐⭐
+    @ObservedObject private var inkEdit = InkEditCenter.shared
 
     var body: some View {
         ZStack {
@@ -72,16 +74,20 @@ struct ChaiyueReaderScreen: View {
                 //   · `ReaderContainer` = 柴阅 `App/Sources/Reader/ReaderContainer.swift` 原版 ⭐⭐⭐
                 //   · `.environment(host.app)` = 柴阅的 `@Environment(AppModel.self)` ⭐⭐⭐
                 //     （AppModel 是**我们 App 侧**造的 ⇒ shim 在宿主，不在包里）⭐⭐⭐
-                ReaderContainer(launch: launch)
-                    .environment(host.app)
-                    // ⭐⭐⭐⭐⭐ **上滑返回**（2026-12-05 用户：「我说的是上滑返回」）⭐⭐⭐⭐⭐
-                    //   ⇒ 从屏幕底部往上滑 ⇒ 退出阅读器（走柴阅自己的关闭路径 ⇒ 进度照常回写）⭐⭐⭐
-                    // ⭐⭐⭐⭐⭐ **上滑返回走柴阅自己的合书路径**（2026-12-06 用户：「上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
-                    //   ⚠️ 以前是直接把 app.reader 置 nil ⇒ 阅读器被硬撤掉 ⇒ 没有任何退出动画
-                    //   ⇒ 现在 readerCloseRequest += 1 ⇒ 柴阅的 close() 播「页面缩回封面 + 封面翻回去」⭐⭐⭐
-                    // ⭐⭐⭐ 2026-12-16 用户：「自动翻页生效但是按钮点不了」⇒ 自动翻页条在场也不挂热区
-                    //   （跟朗读条同一条规矩：控制条在场 ⇒ 手势让位，按钮才点得动）⭐⭐⭐
-                    .readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible && !host.app.readerAutoTurnVisible) { host.app.readerCloseRequest += 1 }
+                ZStack {
+                    ReaderContainer(launch: launch)
+                        .environment(host.app)
+                        // ⭐⭐⭐⭐⭐ **上滑返回**（2026-12-05 用户：「我说的是上滑返回」）⭐⭐⭐⭐⭐
+                        //   ⇒ 从屏幕底部往上滑 ⇒ 退出阅读器（走柴阅自己的关闭路径 ⇒ 进度照常回写）⭐⭐⭐
+                        // ⭐⭐⭐⭐⭐ **上滑返回走柴阅自己的合书路径**（2026-12-06 用户：「上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
+                        //   ⚠️ 以前是直接把 app.reader 置 nil ⇒ 阅读器被硬撤掉 ⇒ 没有任何退出动画
+                        //   ⇒ 现在 readerCloseRequest += 1 ⇒ 柴阅的 close() 播「页面缩回封面 + 封面翻回去」⭐⭐⭐
+                        // ⭐⭐⭐ 2026-12-16 用户：「自动翻页生效但是按钮点不了」⇒ 自动翻页条在场也不挂热区
+                        //   （跟朗读条同一条规矩：控制条在场 ⇒ 手势让位，按钮才点得动）⭐⭐⭐
+                        .readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible && !host.app.readerAutoTurnVisible && !inkEdit.editing) { host.app.readerCloseRequest += 1 }
+                    // ⭐⭐⭐ 手写批注层（build 1034）：只读显示本页笔迹；编辑时盖整页画板 + 工具条 ⭐⭐⭐
+                    InkLayer(key: inkKeyNow)
+                }
             } else if let errorText {
                 failure(errorText)
             } else {
@@ -134,6 +140,8 @@ struct ChaiyueReaderScreen: View {
                 let ok = VocabStore.add(word: text, book: book, chapter: chapter)
                 Toast.show(ok ? "已加入生词本（设置 → 生词本）" : "没存进生词本：词条是空的")
             }
+            // ⭐⭐⭐ 手写批注（build 1034）：阅读器「更多 → 手写批注」⇒ 开画板 ⭐⭐⭐
+            ReaderAIAction.onInk = { InkEditCenter.shared.editing = true }
             BrowserPresenter.shared.readerPresented = true
             // ⭐ 进场即冻宿主背景（开书转场不被底下光球抢帧）；计数式，离场解除 ⭐
             if !bgGate { bgGate = true; ScrollGate.shared.depth += 1 }
@@ -149,6 +157,9 @@ struct ChaiyueReaderScreen: View {
             ReaderAIAction.onShareCard = nil
             // ⭐ 离场摘掉「加入生词本」钩子
             ReaderAIAction.onAddVocab = nil
+            // ⭐ 离场摘掉「手写批注」钩子 + 关画板
+            ReaderAIAction.onInk = nil
+            InkEditCenter.shared.editing = false
             // ⭐ 离场解除冻结 ⇒ 宿主背景无缝续播（合书转场期间仍冻着，转场完才恢复）⭐
             if bgGate { bgGate = false; ScrollGate.shared.depth -= 1 }
         }
@@ -171,6 +182,12 @@ struct ChaiyueReaderScreen: View {
         } message: {
             Text("《\(book.name)》还不在书架里，要加进去吗？（会一并记住你读到哪一页）")
         }
+    }
+
+    /// ⭐⭐⭐ 手写批注的键（build 1034）：书 | 章 | 本页稳定起点 —— 跟 vendor 透出来的 app.readerPage 一致 ⭐⭐⭐
+    private var inkKeyNow: String {
+        let page = host?.app.readerPage ?? ReaderPageInfo()
+        return InkNoteCore.key(book: book.id, chapter: page.chapter, startOffset: page.startOffset)
     }
 
     // MARK: - 准备

@@ -8,6 +8,8 @@
 //   ① **`restoredPointer` 闩锁**（用户「重进书本回到退出时的页」）⭐⭐⭐
 //      ⇒ `pendingOffset` 被消费掉之后就没有保护了 ⇒ 同章**迟到的第 0 页回报**会把刚恢复的页码打回 0
 //      ⇒ 现在：恢复过的那一章，迟到的第 0 页回报一律忽略 ⭐⭐⭐
+//   ② **手写批注（2026-12-27 · build 1034）**：`pageStableStart(chapter:page:)` —— 这一页的章内稳定起点偏移
+//      （宿主的手写批注按「书|章|本页起点」当键）⭐
 import Observation
 import ChaiyueReaderKit
 import ChaiyueModels
@@ -261,6 +263,12 @@ final class ReaderModel {
         }
         resolvePending()
         version += 1
+    }
+
+    /// ⭐ 轻阅加的（build 1034 · 手写批注）：这一页的章内稳定起点偏移（没排版 ⇒ 0）
+    func pageStableStart(chapter: Int, page: Int) -> Int {
+        guard let layout = layouts[chapter], layout.pageCount > 0 else { return 0 }
+        return layout.stableRange(ofPage: min(max(0, page), layout.pageCount - 1)).lowerBound
     }
 
     func layout(_ chapter: Int) -> ChapterLayout? {

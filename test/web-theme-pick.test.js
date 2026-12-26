@@ -103,8 +103,10 @@ console.log('\n── ⑤ Swift：textAction ⇒ 复用原生 TextAction ──'
 
 console.log('\n── ⑥ vendor 登记（manifest must）──');
 {
-  ok(/WebReaderRuntime\.swift',\s*\n\s*must: \['pinSpot', 'pickmenu', 'textAction'\]/.test(manifest), '⑥ ⭐⭐ WebReaderRuntime 的 must 提到 pickmenu / textAction');
-  ok(/WebReaderEngine\.swift',\s*\n\s*must: \['onMessage = nil', 'textAction'\]/.test(manifest), '⑥ ⭐⭐ WebReaderEngine 的 must 提到 textAction');
+  // ⚠️ 2026-12-27（build 1033 汉字注音）：must 数组**后面又加了关键词**（qr-py / rubyHTML）
+  //   ⇒ 这里不再钉死「整个数组逐字相等」，改成「数组里必须有这几个词」（顺序不变、允许多词）
+  ok(/WebReaderRuntime\.swift',\s*\n\s*must: \[[^\]]*'pinSpot'[^\]]*'pickmenu'[^\]]*'textAction'[^\]]*\]/.test(manifest), '⑥ ⭐⭐ WebReaderRuntime 的 must 提到 pickmenu / textAction');
+  ok(/WebReaderEngine\.swift',\s*\n\s*must: \[[^\]]*'onMessage = nil'[^\]]*'textAction'[^\]]*\]/.test(manifest), '⑥ ⭐⭐ WebReaderEngine 的 must 提到 textAction');
   ok(/与上游的 diff/.test(runtime.split('\n').slice(0, 40).join('\n')) && /pickmenu/.test(runtime.split('\n').slice(0, 40).join('\n')),
      '⑥ ⭐⭐⭐ 头注释登记段（前 40 行）提到 pickmenu');
   ok(/textAction/.test(engine.split('\n').slice(0, 40).join('\n')), '⑥ ⭐⭐ WebReaderEngine 头注释提到 textAction');

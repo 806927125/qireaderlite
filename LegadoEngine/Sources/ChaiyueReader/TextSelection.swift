@@ -15,6 +15,7 @@
 //      + 公开的 `ReaderAIAction.onShareCard` 钩子（参数：摘录 / 书名 / 章节名 ⇒ 宿主弹 QuoteCardSheet）⭐⭐⭐
 //   ⑥ **加入生词本**（2026-12-26「全做」P2）：菜单「加入生词本」+ `TextAction.addVocab`
 //      + 公开的 `ReaderAIAction.onAddVocab` 钩子（参数：词条 / 书名 / 章节名 ⇒ 宿主存 VocabStore）⭐⭐⭐
+//   ⑦ **手写批注**（2026-12-27 · build 1034）：公开的 `ReaderAIAction.onInk` 钩子（更多菜单点 ⇒ 宿主开画板）⭐⭐⭐
 import ChaiyueReaderKit
 import ChaiyueModels
 import ChaiyueReaderServices
@@ -34,6 +35,8 @@ public enum ReaderAIAction {
     nonisolated(unsafe) public static var onShareCard: ((String, String, String) -> Void)?
     /// 划词菜单点「加入生词本」时调；参数 =（词条, 书名, 章节名）⭐⭐⭐
     nonisolated(unsafe) public static var onAddVocab: ((String, String, String) -> Void)?
+    /// ⭐⭐⭐ 【轻阅加的 · 手写批注（build 1034）】阅读器「更多 → 手写批注」时调（无参数：宿主自己去开画板）⭐⭐⭐
+    nonisolated(unsafe) public static var onInk: (() -> Void)?
 }
 
 /// 选中的文字及其在章内的位置（稳定偏移，朗读与书签使用）

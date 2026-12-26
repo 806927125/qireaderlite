@@ -108,6 +108,8 @@ FILES=(
   #   ⇒ 模块包 + 模型 / 宿主工具（preserveIntegers、URL、媒体载荷）/ HTML 树
   #   ⇒ JS 宿主（VideoJSRuntime.swift）只在 Apple 上编 ⇒ **不在清单里**
   # ⭐⭐⭐ 汉字注音（build 1033）：读音表 + 注音区间/网页 span（纯 Foundation）
+  # ⭐⭐⭐ 手写批注（build 1034）：笔迹的纯逻辑（键/落盘/去抖/增删，纯 Foundation）
+  "QiReaderLite/Core/ReaderInk.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   "QiReaderLite/Core/VideoModules.swift"
