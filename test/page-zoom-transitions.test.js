@@ -88,12 +88,14 @@ console.log('\n── ③ 每个 push 点：来源 + 目的地必须成对 ─�
     const dup = srcs.filter((s, i) => srcs.indexOf(s) !== i);
     ok(dup.length === 0, '③ ⭐⭐ ' + name + '：来源 id 不重复（撞了会串台）', dup.join(','));
   }
-  // ⭐ 2026-12-24：新增「AI」子页（set-ai）⇒ 变成 11 个
+  // ⭐ 2026-12-24：新增「AI」子页（set-ai）⇒ 11 个
+  // ⭐ 2026-12-26：新增「青少年模式」（set-teen）「生词本」（set-vocab）⇒ 13 个
   const wantSettings = ['set-sources', 'set-bookshelf', 'set-reading', 'set-themes', 'set-fonts',
-                        'set-speech', 'set-ai', 'set-cache', 'set-backup', 'set-about', 'set-apptheme'];
+                        'set-speech', 'set-ai', 'set-cache', 'set-backup', 'set-about', 'set-apptheme',
+                        'set-teen', 'set-vocab'];
   const got = [...settings.matchAll(/\.pageZoomDestination\(\"(set-[a-z]+)\", in: zoomNS\)/g)].map(m => m[1]);
   ok(wantSettings.every(w => got.includes(w)) && got.length === wantSettings.length,
-     '③ ⭐⭐⭐ 设置页 11 个子页全挂上了', '实际 ' + got.join(','));
+     '③ ⭐⭐⭐ 设置页 13 个子页全挂上了', '实际 ' + got.join(','));
   const wantShelf = ['top-sources', 'quick-sources', 'quick-search', 'quick-settings'];
   const gotShelf = [...shelf.matchAll(/\.pageZoomDestination\(\"([a-z-]+)\", in: zoomNS\)/g)].map(m => m[1]);
   ok(wantShelf.every(w => gotShelf.includes(w)),
