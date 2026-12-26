@@ -49,6 +49,9 @@ struct BookDetailView: View {
     /// 书内搜索 / 离线下载（2026-12-26「全做」P2）
     @State private var showBookSearch = false
     @State private var showOffline = false
+    /// AI 整本问答 / 章节摘要时间线（2026-12-26「全做」P2）
+    @State private var showAIAsk = false
+    @State private var showSummaries = false
 
     init(book: Book) {
         _book = State(initialValue: book)
@@ -244,6 +247,16 @@ struct BookDetailView: View {
         .sheet(isPresented: $showOffline) {
             OfflineSheet(book: book, chapters: chapters, source: source)
         }
+        // ⭐⭐⭐ **AI 整本问答 + 章节摘要时间线**（2026-12-26「全做」P2）
+        .sheet(isPresented: $showAIAsk) {
+            AIAskSheet(book: book, chapters: chapters, source: source)
+        }
+        .sheet(isPresented: $showSummaries) {
+            ChapterSummarySheet(book: book, chapters: chapters) { ch in
+                showSummaries = false
+                startReading(ch)
+            }
+        }
         .fullScreenCover(item: $readerChapter) { ch in
             // ⭐⭐⭐⭐⭐ **柴阅的阅读界面**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
             //   以前这里开的是**我们自己手写**的那套阅读界面（WebView + 自研原生分页/滚动）⭐⭐⭐
@@ -431,6 +444,18 @@ struct BookDetailView: View {
                     showOffline = true
                 } label: {
                     Label("离线下载 / 缓存管理", systemImage: "arrow.down.circle")
+                }
+                .disabled(chapters.isEmpty)
+                Button {
+                    showAIAsk = true
+                } label: {
+                    Label("AI 整本问答", systemImage: "bubble.left.and.text.bubble.right")
+                }
+                .disabled(chapters.isEmpty)
+                Button {
+                    showSummaries = true
+                } label: {
+                    Label("章节摘要时间线", systemImage: "text.bubble")
                 }
                 .disabled(chapters.isEmpty)
             } label: {

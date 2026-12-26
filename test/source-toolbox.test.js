@@ -320,5 +320,36 @@ console.log('\n=== ⑫ P2 第一批：整本离线下载 / 缓存管理 + 书内
   ok(/mutation-book-offline\.sh/.test(rag), '全量门禁变异循环登记 mutation-book-offline.sh');
 }
 
+console.log('\n=== ⑬ P2 第二批：AI 整本问答 + 章节摘要时间线（2026-12-26）===');
+{
+  const qa = read('QiReaderLite/Core/BookQA.swift');
+  ok(/enum BookQA/.test(qa) && /static let contextBudget = 8000/.test(qa) && /static func keywords\(/.test(qa) && /static func pickContext\(chapters:/.test(qa), '问答核心：关键词抽取 + 相关片段挑选（预算 8000 字）');
+  ok(/static func firstMessages\(book: String, author: String, context: String, question: String\)/.test(qa) && /static func nextMessages\(history:/.test(qa) && /不要编造/.test(qa), '问答提示词：只按片段答 / 不编造 / 多轮历史');
+  ok(/没有找到与问题相关的正文片段/.test(qa) && /fallback\(chapters, budget: budget\)/.test(qa), '问答：没命中/没关键词都有兜底（不硬塞）');
+  const css = read('QiReaderLite/Core/ChapterSummaryStore.swift');
+  ok(/struct ChapterSummary: Codable, Equatable/.test(css) && /enum ChapterSummaryStore/.test(css) && /static func save\(bookUrl:/.test(css) && /static func aligned\(summaries:/.test(css), '摘要存档：ChapterSummary + save/aligned(目录顺序对齐)');
+  ok(/static let limit = 200/.test(css) && /list.removeAll \{ \$0\.chapterTitle == t \}/.test(css), '摘要存档：每本上限 200 + 同章覆盖');
+  const ask = read('QiReaderLite/Features/BookDetail/AIAskSheet.swift');
+  ok(/struct AIAskSheet/.test(ask) && /BookQA\.pickContext\(chapters: rows, question: q\)/.test(ask) && /BookQA\.firstMessages\(book: bookName, author: author, context: pick\.context, question: q\)/.test(ask), 'AI 问答面板：pickContext + firstMessages');
+  ok(/BookQA\.nextMessages\(history: prior, question: q\)/.test(ask) && /AIClient\.ask\(messages: messages, timeout: 120\)/.test(ask), 'AI 问答面板：多轮（nextMessages）+ AIClient.ask');
+  ok(/center\.chapterStore/.test(ask) && /store\.content\(bookUrl: bookUrl, chapter: converted\[whole\]\)/.test(ask) && /AIConfig\.isEnabled/.test(ask) && /AIConfig\.hasKey/.test(ask), 'AI 问答面板：只读已缓存章节；没开/没 key 不发请求');
+  const sum = read('QiReaderLite/Features/BookDetail/ChapterSummarySheet.swift');
+  ok(/struct ChapterSummarySheet/.test(sum) && /ChapterSummaryStore\.aligned\(summaries: summaries, chapterTitles: plain\.map \{ \$0\.title \}\)/.test(sum), '摘要时间线面板：按当前目录顺序排（aligned）');
+  ok(/ChapterSummaryStore\.clear\(bookUrl: bookUrl\)/.test(sum) && /onOpen\(ch\)/.test(sum), '摘要时间线面板：清空 + 点一条跳那一章');
+  const sh = read('QiReaderLite/Features/Reader/Chaiyue/AISummarySheet.swift');
+  ok(/var bookUrl: String = ""/.test(sh) && /ChapterSummaryStore\.save\(bookUrl: ask\.bookUrl, chapterTitle: ask\.chapter, text: r\)/.test(sh), 'AI 本章小结：生成成功自动存进摘要时间线');
+  const host = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderHost.swift');
+  ok(/AISummaryCenter\.shared\.bookUrl = session\.book\.bookUrl/.test(host), '宿主：request 前把 bookUrl 告诉 AI 小结面板');
+  const bd = read('QiReaderLite/Features/BookDetail/BookDetailView.swift');
+  ok(/AIAskSheet\(book: book, chapters: chapters, source: source\)/.test(bd) && /ChapterSummarySheet\(book: book, chapters: chapters\)/.test(bd), '详情页：挂 AI 整本问答 + 章节摘要时间线');
+  ok(/AI 整本问答/.test(bd) && /章节摘要时间线/.test(bd) && /showAIAsk = true/.test(bd) && /showSummaries = true/.test(bd), '详情页「⋯」菜单：AI 整本问答 / 章节摘要时间线入口');
+  const lcg = read('test/linux-compile-gate.sh');
+  ok(/QiReaderLite\/Core\/BookQA\.swift/.test(lcg) && /QiReaderLite\/Core\/ChapterSummaryStore\.swift/.test(lcg), 'Linux 编译门禁清单包含 BookQA / ChapterSummaryStore');
+  const rst = read('test/run-swift-tests.sh');
+  ok(/test\/book-qa-test\.swift/.test(rst), 'swift 原生层门禁注册 book-qa-test');
+  const rag = read('test/run-all-gates.sh');
+  ok(/mutation-book-qa\.sh/.test(rag), '全量门禁变异循环登记 mutation-book-qa.sh');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);

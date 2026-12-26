@@ -18,16 +18,20 @@ final class AISummaryCenter: ObservableObject {
         let text: String
         /// text 为空时显示这句提示（**不到 AI**）：例如「本章还在加载，稍后再试」
         let notice: String?
+        /// ⭐ 章节摘要时间线（2026-12-26「全做」P2）：摘要在哪本书名下存档（空串 = 不存）
+        var bookUrl: String = ""
     }
 
     static let shared = AISummaryCenter()
     @Published var ask: Ask?
+    /// ⭐ 宿主在 request 前告诉面板：这本书的 bookUrl（摘要按它落盘；空串 = 不存）
+    var bookUrl: String = ""
 
     /// 宿主调它（当前章取到正文后；空白正文不弹）
     func request(book: String, chapter: String, text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        ask = Ask(book: book, chapter: chapter, text: t, notice: nil)
+        ask = Ask(book: book, chapter: chapter, text: t, notice: nil, bookUrl: bookUrl)
     }
 
     /// 取不到正文（漫画 / 目录没就绪 / 本章还在加载）⇒ 弹面板只给一句提示，**不发请求** ⭐⭐⭐
@@ -130,6 +134,10 @@ struct AISummarySheet: View {
             // ⚠️ 一章正文（≤6000 字）非流式要等一会儿 ⇒ 120s
             let r = try await AIClient.ask(messages: AIClient.summaryMessages(text: ask.text, book: ask.book, chapter: ask.chapter), timeout: 120)
             answer = r
+            // ⭐⭐⭐ **章节摘要时间线**（2026-12-26「全做」P2）：生成成功 ⇒ 存档（同章覆盖）
+            if !ask.bookUrl.isEmpty {
+                ChapterSummaryStore.save(bookUrl: ask.bookUrl, chapterTitle: ask.chapter, text: r)
+            }
         } catch {
             errorText = error.localizedDescription
         }

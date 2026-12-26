@@ -95,6 +95,8 @@ FILES=(
   "QiReaderLite/Core/MetadataEnrich.swift"       # ⭐⭐⭐⭐ P1：元数据补全（Google Books/Open Library）
   "QiReaderLite/Core/ChapterLayout.swift"        # ⭐⭐⭐⭐ P1：章节整理（排序/合并/拆分/刷新对齐，纯 Foundation）
   "QiReaderLite/Core/BookTextSearch.swift"       # ⭐⭐⭐⭐ P2：书内搜索（正文/标题命中 + 片段 + 大小格式化，纯 Foundation）
+  "QiReaderLite/Core/BookQA.swift"               # ⭐⭐⭐⭐ P2：AI 整本问答（关键词检索 + 片段挑选 + 提示词，纯 Foundation）
+  "QiReaderLite/Core/ChapterSummaryStore.swift"  # ⭐⭐⭐⭐ P2：章节摘要存档（时间线对齐，纯 Foundation）
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编

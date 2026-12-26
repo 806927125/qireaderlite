@@ -349,6 +349,24 @@ rcbts=${PIPESTATUS[0]}
 [ $rcbts -ne 0 ] && rc=$rcbts
 _sum "$TMP/outbts.txt"
 
+# ── AI 整本问答 + 章节摘要存档（2026-12-26「全做」P2）────
+# ⭐⭐⭐ 关键词抽取 / 片段挑选（命中排序、预算、兜底）/ 多轮裁剪 / 摘要落盘与目录对齐（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/BookQA.swift + Core/ChapterSummaryStore.swift（swiftc 真编）==="
+mkdir -p "$TMP/bqa"
+cp test/book-qa-test.swift "$TMP/bqa/main.swift"
+if ! "$SWIFTC" -O "$TMP/bqa/main.swift" QiReaderLite/Core/BookQA.swift QiReaderLite/Core/ChapterSummaryStore.swift -o "$TMP/bqa-test" 2>"$TMP/errbqa.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errbqa.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/bqa-test" | tee "$TMP/outbqa.txt"
+rcbqa=${PIPESTATUS[0]}
+[ $rcbqa -ne 0 ] && rc=$rcbqa
+_sum "$TMP/outbqa.txt"
+
 echo "=== 编译 Core/SourceCompat.swift + Core/CompatSignature.swift（swiftc 真编）==="
 mkdir -p "$TMP/compat"
 cp test/compat-safety-test.swift "$TMP/compat/main.swift"

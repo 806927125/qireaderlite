@@ -433,6 +433,8 @@ final class ChaiyueReaderHost {
         }
         let chapterTitle = session.chapters[index].title
         engineLog("[AI 小结] 请求 · 《\(session.book.name)》· \(chapterTitle) · \(plain.count) 字")
+        // ⭐ 章节摘要时间线（2026-12-26「全做」P2）：告诉面板这本书的 bookUrl ⇒ 生成成功会存进时间线
+        AISummaryCenter.shared.bookUrl = session.book.bookUrl
         AISummaryCenter.shared.request(book: session.book.name, chapter: chapterTitle, text: plain)
     }
 
