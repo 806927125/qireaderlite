@@ -158,7 +158,9 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
   // ⚠️ `if let host` 里 host 已经是非可选 ⇒ 写 `host?.` 会编译错（build397 CI 实锤）
   ok(/func readerSwipeUpBack\(isEnabled: Bool,/.test(reader),
      '③ ⭐⭐ 扩展方法收总开关 isEnabled（不许靠环境）');
-  const callRe = /\.readerSwipeUpBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible && !host\.app\.readerAutoTurnVisible\)/;
+  // ⚠️ 2026-12-27（build 1034 手写批注）：条件尾巴上又加了一项 `&& !inkEdit.editing`（手写时不挂热区）
+  //   ⇒ 这里改成「允许尾巴多一项」，前三项（菜单/朗读条/自动翻页条）仍然必须在
+  const callRe = /\.readerSwipeUpBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible && !host\.app\.readerAutoTurnVisible(?: && !inkEdit\.editing)?\)/;
   ok(callRe.test(reader),
      '③ ⭐⭐⭐ 文字阅读器：菜单显示 **或** 朗读条在场 **或** 自动翻页条在场 ⇒ 都不挂热区（2026-12-16 用户：自动翻页按钮点不了）');
   // ⭐⭐⭐ 2026-12-15：漫画**不挂文字那套上滑**（用户确认文字要上滑、漫画要左缘右滑）
@@ -206,7 +208,7 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
      '③ 变异：给漫画挂回文字上滑（手势方向错）⇒ 会被上面「漫画不挂上滑」那条抓住');
   ok(!/readerSwipeUpBack[\s\S]{0,60}?host\?\./.test(reader),
      '③ ⭐⭐⭐ 不许写 host?.（if let 之后 host 非可选 ⇒ 编译错）');
-  const m3 = reader.replace('.readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible && !host.app.readerAutoTurnVisible)', '');
+  const m3 = reader.replace('.readerSwipeUpBack(isEnabled: !host.app.readerMenuVisible && !host.app.readerSpeechVisible && !host.app.readerAutoTurnVisible && !inkEdit.editing)', '');
   ok(!callRe.test(m3), '③ 变异：摘掉接线 ⇒ 会被上面那条抓住');
   const m4 = reader.replace(' && !host.app.readerSpeechVisible', '');
   ok(!callRe.test(m4),

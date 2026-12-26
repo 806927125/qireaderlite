@@ -69,7 +69,8 @@ console.log('\n── ② 自动翻页条在场 ⇒ 不挂热区（仿朗读条�
                         .split('.onDisappear { app.readerAutoTurnVisible = false }').join('');
   ok(!/\.onAppear \{ app\.readerAutoTurnVisible = true \}/.test(mNoSync),
      '② 变异：摘掉透出 ⇒ 会被上面那条抓住（标志恒 false ⇒ 热区一直挂着）');
-  const callRe = /\.readerSwipeUpBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible && !host\.app\.readerAutoTurnVisible\)/;
+  // ⚠️ 2026-12-27（build 1034 手写批注）：尾巴上多了 `&& !inkEdit.editing` ⇒ 允许尾巴多一项，前三项仍必须在
+  const callRe = /\.readerSwipeUpBack\(isEnabled: !host\.app\.readerMenuVisible && !host\.app\.readerSpeechVisible && !host\.app\.readerAutoTurnVisible(?: && !inkEdit\.editing)?\)/;
   ok(callRe.test(reader),
      '② ⭐⭐⭐ 宿主总开关纳入自动翻页条（菜单 / 朗读条 / 自动翻页条 任一在场 ⇒ 不挂热区）');
   const mNoFlag = reader.split(' && !host.app.readerAutoTurnVisible').join('');
