@@ -29,6 +29,8 @@ public struct ChaiyueRuleDebugResult: Sendable {
     public let samples: [String]
     /// 规则求值报错（nil = 没报错）
     public let error: String?
+    /// 响应正文（截断到 20 万字符；给「抓包快照／离线回放」用）
+    public let body: String
 }
 
 /// 一次「抓页面」的结果（AI 书源生成器用：把页面 HTML 喂给 AI）
@@ -89,7 +91,8 @@ public enum ChaiyueRuleDebug {
                                              bytes: body.utf8.count,
                                              count: elements.count,
                                              samples: samples,
-                                             error: nil)
+                                             error: nil,
+                                             body: body.count > 200_000 ? String(body.prefix(200_000)) : body)
             } catch {
                 return ChaiyueRuleDebugResult(requestedURL: url,
                                              finalURL: res.url(),
@@ -97,7 +100,8 @@ public enum ChaiyueRuleDebug {
                                              bytes: body.utf8.count,
                                              count: 0,
                                              samples: [],
-                                             error: String(describing: error))
+                                             error: String(describing: error),
+                                             body: body.count > 200_000 ? String(body.prefix(200_000)) : body)
             }
         }
     }
@@ -141,5 +145,63 @@ public extension ChaiyueRuleDebug {
         if let d = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]),
            let s = String(data: d, encoding: .utf8) { return s }
         return String(describing: value)
+    }
+}
+
+/// 新旧规则对拍结果（同一份响应上跑两条规则）
+public struct ChaiyueRuleCompareResult: Sendable {
+    public let countA: Int
+    public let countB: Int
+    public let samplesA: [String]
+    public let samplesB: [String]
+    public let same: Bool
+    public let errorA: String?
+    public let errorB: String?
+}
+
+public extension ChaiyueRuleDebug {
+    /// ⭐⭐⭐⭐⭐ **新旧规则对拍**（2026-12-26 用户：「全做」P0）：同一份响应上跑两条规则，看差异
+    static func compare(url: String, ruleA: String, ruleB: String,
+                        source: BookSource, environment: SourceEnvironment) async throws -> ChaiyueRuleCompareResult {
+        let descriptor = SourceDescriptor(source)
+        return try await RuleSession.run(descriptor, env: environment) { session in
+            let au = try AnalyzeUrl(url, session: session)
+            let res = try au.getStrResponse()
+            let body = res.body()
+            func run(_ rule: String) -> (count: Int, samples: [String], err: String?) {
+                let analyzer = AnalyzeRule(session: session, ruleData: RuleData())
+                _ = try? analyzer.setContent(body).setBaseUrl(res.url())
+                do {
+                    let els = try analyzer.getElements(rule)
+                    let samples = els.prefix(8).map { String(RuleValue.text(of: $0).trimmedControl.prefix(160)) }
+                    return (els.count, samples, nil)
+                } catch {
+                    return (0, [], String(describing: error))
+                }
+            }
+            let a = run(ruleA)
+            let b = run(ruleB)
+            return ChaiyueRuleCompareResult(countA: a.count, countB: b.count,
+                                            samplesA: a.samples, samplesB: b.samples,
+                                            same: a.count == b.count && a.samples == b.samples && a.err == b.err,
+                                            errorA: a.err, errorB: b.err)
+        }
+    }
+
+    /// ⭐⭐⭐⭐⭐ **离线回放**：拿已存下来的响应正文直接跑规则（不联网）
+    static func evalRule(body: String, baseUrl: String, rule: String,
+                         source: BookSource, environment: SourceEnvironment) async throws -> (count: Int, samples: [String], error: String?) {
+        let descriptor = SourceDescriptor(source)
+        return try await RuleSession.run(descriptor, env: environment) { session in
+            let analyzer = AnalyzeRule(session: session, ruleData: RuleData())
+            _ = try? analyzer.setContent(body).setBaseUrl(baseUrl)
+            do {
+                let els = try analyzer.getElements(rule)
+                let samples = els.prefix(8).map { String(RuleValue.text(of: $0).trimmedControl.prefix(160)) }
+                return (els.count, samples, nil)
+            } catch {
+                return (0, [], String(describing: error))
+            }
+        }
     }
 }

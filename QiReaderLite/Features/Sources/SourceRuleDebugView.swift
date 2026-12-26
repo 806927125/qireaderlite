@@ -26,6 +26,8 @@ struct SourceRuleDebugView: View {
         var count: String = ""
         var samples: [String] = []
         var error: String = ""
+        /// 响应正文（存抓包快照用）
+        var body: String = ""
     }
 
     private var sources: [BookSource] { store.enabled }
@@ -63,6 +65,17 @@ struct SourceRuleDebugView: View {
                             Text("命中：\(result.count) 条")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(result.count == "0" ? .orange : .green)
+                            if !result.body.isEmpty {
+                                Button {
+                                    let saved = CaptureStore.add(sourceURL: picked?.bookSourceUrl ?? sourceURL,
+                                                                 url: urlText, finalURL: result.finalURL,
+                                                                 status: result.status, body: result.body)
+                                    Toast.show(saved ? "已存为抓包快照" : "这份响应已存过（或正文为空）")
+                                } label: {
+                                    Label("存为抓包快照", systemImage: "square.and.arrow.down")
+                                        .font(.system(size: 12, weight: .semibold))
+                                }
+                            }
                             if !result.error.isEmpty {
                                 Text("报错：\(result.error)")
                                     .font(.system(size: 12))
@@ -139,6 +152,7 @@ struct SourceRuleDebugView: View {
             r.count = (dict["命中条数"] as? String) ?? "0"
             r.samples = (dict["命中样本"] as? [String]) ?? []
             r.error = (dict["错误"] as? String) ?? ""
+            r.body = (dict["body"] as? String) ?? ""
             result = r
         } catch {
             errorText = error.localizedDescription

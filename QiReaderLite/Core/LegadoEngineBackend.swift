@@ -517,6 +517,38 @@ final class LegadoEngineBackend {
                 return ["ok": false, "error": String(describing: error), "msgs": msgs]
             }
 
+        case "ruleCompare":
+            // ⭐⭐⭐⭐⭐ **新旧规则对拍**（2026-12-26「全做」P0）⭐⭐⭐⭐⭐
+            let cmpURL = (payload["url"] as? String) ?? ""
+            let ruleA = (payload["ruleA"] as? String) ?? ""
+            let ruleB = (payload["ruleB"] as? String) ?? ""
+            guard !cmpURL.isEmpty, !ruleA.isEmpty, !ruleB.isEmpty else { return ["ok": false, "error": "URL / 旧规则 / 新规则 都要填"] }
+            do {
+                let r = try await LegadoEngineHost.RuleDebug.compare(url: cmpURL, ruleA: ruleA, ruleB: ruleB,
+                                                                   source: parsed, environment: env)
+                return ["ok": true,
+                        "countA": String(r.countA), "countB": String(r.countB),
+                        "samplesA": r.samplesA, "samplesB": r.samplesB,
+                        "same": r.same,
+                        "errorA": r.errorA ?? "", "errorB": r.errorB ?? ""]
+            } catch {
+                return ["ok": false, "error": String(describing: error)]
+            }
+
+        case "ruleEvalBody":
+            // ⭐⭐⭐⭐⭐ **离线回放**（拿抓包快照的 body 跑规则，不联网）⭐⭐⭐⭐⭐
+            let ebody = (payload["body"] as? String) ?? ""
+            let ebase = (payload["baseUrl"] as? String) ?? ""
+            let erule = (payload["rule"] as? String) ?? ""
+            guard !erule.isEmpty else { return ["ok": false, "error": "规则是空的"] }
+            do {
+                let r = try await LegadoEngineHost.RuleDebug.evalRule(body: ebody, baseUrl: ebase, rule: erule,
+                                                                     source: parsed, environment: env)
+                return ["ok": true, "count": String(r.count), "samples": r.samples, "error": r.error ?? ""]
+            } catch {
+                return ["ok": false, "error": String(describing: error)]
+            }
+
         case "jsEval":
             // ⭐⭐⭐⭐⭐ **内置 JS Console**（2026-12-25 用户：「内置 jsconsole」）⭐⭐⭐⭐⭐
             //   ⇒ 用这个书源的上下文真跑 JS（java / source / cookie / cache / jsLib 都能用）
@@ -565,7 +597,8 @@ final class LegadoEngineBackend {
                         "响应字节": String(r.bytes),
                         "命中条数": String(r.count),
                         "命中样本": r.samples,
-                        "错误": r.error ?? ""]
+                        "错误": r.error ?? "",
+                        "body": r.body]
             } catch {
                 return ["ok": false, "error": String(describing: error)]
             }

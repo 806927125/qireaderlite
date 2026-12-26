@@ -205,5 +205,37 @@ console.log('\n=== ⑦ P0 三件套：固定用例回归 / 自动快照 / Lint 2
   ok(/static func replaceRegex\(in rule: String\)/.test(sc) && /lintFields/.test(sc), 'Lint 2.0：replaceRegex 解析 + 规则字段清单');
 }
 
+console.log('\n=== ⑧ P0 第二批：对拍 / 影响面 / 抓包回放 / 响应缓存 / 诊断包（2026-12-26）===');
+{
+  const dbg = read('LegadoEngine/Sources/ChaiyueEngine/Compat/LegadoRuleDebug.swift');
+  ok(/ChaiyueRuleCompareResult/.test(dbg) && /static func compare\(url: String, ruleA: String, ruleB: String/.test(dbg), '引擎：新旧规则对拍 compare');
+  ok(/static func evalRule\(body: String, baseUrl: String, rule: String/.test(dbg), '引擎：离线回放 evalRule(body)');
+  ok(/public let body: String/.test(dbg), '规则调试结果带回响应正文（存快照用）');
+  const backend = read('QiReaderLite/Core/LegadoEngineBackend.swift');
+  ok(/case "ruleCompare"/.test(backend) && /case "ruleEvalBody"/.test(backend), '后端 ruleCompare / ruleEvalBody op');
+  const cmpUI = read('QiReaderLite/Features/Sources/RuleCompareView.swift');
+  ok(/struct RuleCompareView/.test(cmpUI) && /invokeAsync\("ruleCompare"/.test(cmpUI), '规则对拍界面存在并调 ruleCompare');
+  const impact = read('QiReaderLite/Features/Sources/ImpactPreviewView.swift');
+  ok(/struct ImpactPreviewView/.test(impact) && /SourcePatchCodec\.fingerprintMatches/.test(impact) && /SourceCompatSafety\.decision/.test(impact), '影响面预览：补丁指纹 + 规则库决策都列出来');
+  const cap = read('QiReaderLite/Core/CaptureStore.swift');
+  ok(/enum CaptureStore/.test(cap) && /static func add\(sourceURL: String/.test(cap) && /static let limit = 20/.test(cap), '抓包快照存储（每源 20 条）');
+  const capUI = read('QiReaderLite/Features/Sources/CaptureSheet.swift');
+  ok(/struct CaptureSheet/.test(capUI) && /invokeAsync\("ruleEvalBody"/.test(capUI), '抓包界面：选快照 + 离线回放');
+  const dbgUI = read('QiReaderLite/Features/Sources/SourceRuleDebugView.swift');
+  ok(/CaptureStore\.add\(sourceURL:/.test(dbgUI) && /存为抓包快照/.test(dbgUI), '规则调试器：可把响应存为抓包快照');
+  const cache = read('QiReaderLite/Core/ResponseCache.swift');
+  ok(/enum ResponseCache/.test(cache) && /static let ttl: TimeInterval = 24 \* 3600/.test(cache) && /static func contentKey/.test(cache) && /static func clear\(\) -> Int/.test(cache), '响应缓存：TTL/键/清空');
+  const svc = read('QiReaderLite/Core/SourceService.swift');
+  ok(/ResponseCache\.contentKey\(source: source, chapterURL: chapter\.url\)/.test(svc) && /ResponseCache\.putContent/.test(svc), '正文抓取接缓存（先查缓存，成功写入）');
+  const diag = read('QiReaderLite/Core/DiagBundle.swift');
+  ok(/enum DiagBundle/.test(diag) && /static func build\(source: BookSource/.test(diag) && /static func writeFile/.test(diag), '诊断包：build + 写文件');
+  const diagUI = read('QiReaderLite/Features/Sources/DiagBundleView.swift');
+  ok(/struct DiagBundleView/.test(diagUI) && /ShareLink/.test(diagUI) && /UIPasteboard/.test(diagUI), '诊断包界面：复制 + 分享');
+  const list = read('QiReaderLite/Features/Sources/SourcesView.swift');
+  ok(/RuleCompareView\(\)/.test(list) && /ImpactPreviewView\(\)/.test(list) && /CaptureSheet\(\)/.test(list) && /ResponseCache\.clear\(\)/.test(list), '书源页挂：对拍/影响面/抓包/清缓存');
+  const tv = read('QiReaderLite/Features/Sources/SourceTestView.swift');
+  ok(/DiagBundleView\(source: current/.test(tv) && /导出诊断包/.test(tv), '测书源页挂导出诊断包');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);

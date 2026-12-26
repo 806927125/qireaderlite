@@ -88,6 +88,9 @@ FILES=(
   "QiReaderLite/Core/AIFixConversation.swift"   # ⭐⭐⭐⭐ 多轮对话式 AI 修源存储（纯 Foundation）
   "QiReaderLite/Core/SourceTestCase.swift"      # ⭐⭐⭐⭐ 书源固定用例回归（2026-12-26「全做」P0）
   "QiReaderLite/Core/SourceSnapshotStore.swift" # ⭐⭐⭐⭐ 书源自动快照（2026-12-26「全做」P0）
+  "QiReaderLite/Core/ResponseCache.swift"        # ⭐⭐⭐⭐ 响应缓存层（2026-12-26「全做」P0）
+  "QiReaderLite/Core/CaptureStore.swift"         # ⭐⭐⭐⭐ 抓包快照/离线回放（2026-12-26「全做」P0）
+  "QiReaderLite/Core/DiagBundle.swift"           # ⭐⭐⭐⭐ 诊断包（2026-12-26「全做」P0）
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编

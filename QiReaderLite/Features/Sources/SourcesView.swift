@@ -20,6 +20,10 @@ struct SourcesView: View {
     @State private var showJSConsole = false
     @State private var showRegexTool = false
     @State private var showWebRecorder = false
+    /// ⭐⭐⭐⭐⭐ 对拍 / 影响面 / 抓包 / 清缓存（2026-12-26「全做」P0）⭐⭐⭐⭐⭐
+    @State private var showCompare = false
+    @State private var showImpact = false
+    @State private var showCaptures = false
     /// ⭐⭐⭐ 扫码导入（2026-12-16 用户拍板 · 批4）：扫另一台手机展示的书源二维码 ⭐⭐⭐
     @State private var showScan = false
     @State private var importError: String?
@@ -138,6 +142,21 @@ struct SourcesView: View {
                     Button { showWebRecorder = true } label: {
                         Label("浏览器录制", systemImage: "record.circle")
                     }
+                    Button { showCompare = true } label: {
+                        Label("规则对拍", systemImage: "arrow.left.arrow.right")
+                    }
+                    Button { showImpact = true } label: {
+                        Label("影响面预览", systemImage: "scope")
+                    }
+                    Button { showCaptures = true } label: {
+                        Label("抓包快照", systemImage: "camera.viewfinder")
+                    }
+                    Button {
+                        let n = ResponseCache.clear()
+                        Toast.show("已清空响应缓存（" + String(n) + " 条）")
+                    } label: {
+                        Label("清空响应缓存", systemImage: "trash.slash")
+                    }
                     Button { showDiag = true } label: {
                         Label("引擎自检", systemImage: "stethoscope")
                     }
@@ -215,6 +234,16 @@ struct SourcesView: View {
         // ⭐⭐⭐⭐⭐ 浏览器录制（2026-12-25）
         .sheet(isPresented: $showWebRecorder) {
             WebRecorderView()
+        }
+        // ⭐⭐⭐⭐⭐ 规则对拍 / 影响面 / 抓包快照（2026-12-26）
+        .sheet(isPresented: $showCompare) {
+            RuleCompareView().environmentObject(store)
+        }
+        .sheet(isPresented: $showImpact) {
+            ImpactPreviewView().environmentObject(store)
+        }
+        .sheet(isPresented: $showCaptures) {
+            CaptureSheet().environmentObject(store)
         }
         // ⭐⭐⭐ 书源健康看板（2026-12-17 · 批6）
         .sheet(isPresented: $showHealth) {

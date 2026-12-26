@@ -1848,8 +1848,13 @@ final class SourceService {
         //    「Cannot read properties of undefined (reading 'getVariable')」
         //    → 整条正文规则静默失效 → **正文是空的**（标题倒是对的，那条规则不用 book）
         if let b = book { p["book"] = b.rawJSON }
+        // ⭐⭐⭐⭐⭐ **响应缓存层**（2026-12-26「全做」P0）：先查缓存（同源+同章+同规则指纹，24h）
+        //   ⇒ 重复打开/翻回上一章秒开；规则改了 ⇒ 指纹变 ⇒ 自然失效
+        let cacheKey = ResponseCache.contentKey(source: source, chapterURL: chapter.url)
+        if let cached = ResponseCache.getContent(key: cacheKey) { return cached }
         let dto = try await call("content", p, as: ContentDTO.self, source: source)
         if let e = dto.error, !e.isEmpty { throw ServiceError.engineFailed(e) }
+        ResponseCache.putContent(key: cacheKey, dto: dto)
         return dto
     }
 }

@@ -32,6 +32,8 @@ struct SourceTestView: View {
     /// ⭐⭐⭐⭐⭐ 固定用例回归 / 历史快照（2026-12-26「全做」P0）⭐⭐⭐⭐⭐
     @State private var showCases = false
     @State private var showSnapshots = false
+    /// ⭐ 一键导出诊断包（2026-12-26「全做」P0）
+    @State private var showDiagBundle = false
     /// ⭐ **本源本轮测试的日志快照**（2026-12-25 用户：「给 ai 的信息只给当前书源的诊断记录，不要给其他的」）
     ///   测书源前 `clearLogs()` ⇒ 跑完后的 recentLogs 全是本源这一轮的 ⇒ 拍下来给 AI（不带磁盘日志 / 别的源）
     @State private var testLogs: [String] = []
@@ -93,6 +95,9 @@ struct SourceTestView: View {
                         Button { showSnapshots = true } label: {
                             Label("历史快照", systemImage: "clock.arrow.circlepath")
                         }
+                        Button { showDiagBundle = true } label: {
+                            Label("导出诊断包", systemImage: "square.and.arrow.up.on.square")
+                        }
                     } label: {
                         Label("更多", systemImage: "ellipsis.circle")
                     }
@@ -115,6 +120,9 @@ struct SourceTestView: View {
             }
             .sheet(isPresented: $showSnapshots) {
                 SourceSnapshotSheet(source: current).environmentObject(store)
+            }
+            .sheet(isPresented: $showDiagBundle) {
+                DiagBundleView(source: current, report: report, logs: testLogs, issues: staticIssues)
             }
             .task { staticIssues = SourceStaticCheck.check(current) }
         }
