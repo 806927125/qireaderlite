@@ -434,6 +434,27 @@ console.log('\n── ⑥ App 播放通道（HongguoPlayback）──');
   ok(c.ids().join() === 'e2,e4,e5,e6', '⑥ 模拟：重播 e2 刷新时序 ⇒ 挤掉的是 e3 不是 e2');
 }
 
+console.log('\n── ⑥b 单集版 video_tab 修复（2026-12-26：多集版 3 条线路全空）──');
+{
+  ok(/static let singleTabAPI = "https:\/\/api5-normal-sinfonlinea\.fqnovel\.com\/reading\/bookapi\/video_tab\/video_model\/v1\/"/.test(playRaw),
+     '⑥b ⭐⭐⭐ 单集版取址端点（红果新版；多集版 3 条线路已全空）');
+  ok(/private func tryHosts[\s\S]{0,400}?if let stream = try await trySingle\(episodeId, device: device\) \{ return stream \}[\s\S]{0,160}?for \(idx, api\) in Self\.tabAPIs\.enumerated\(\)/.test(play),
+     '⑥b ⭐⭐⭐ 单集版先打（空才退回多集版 3 条线路）');
+  ok(/private func trySingle[\s\S]{0,1600}?"need_all_video_definition", "true"[\s\S]{0,200}?"need_mp4_align", "false"[\s\S]{0,200}?"use_os_player", "false"[\s\S]{0,2500}?hgSignPlayer\(query: query, ts: UInt64\(ts\)/.test(play),
+     '⑥b ⭐⭐ 单集版参数：player 签名 + need_all_video_definition=true / need_mp4_align=false / use_os_player=false');
+  ok(/private func parseSingle[\s\S]{0,1000}?payload\["video_model"\] as\? String[\s\S]{0,600}?return try buildStream\(info\)/.test(play)
+     && /private func buildStream\(_ info: \[String: Any\]\) throws -> HGPlaybackStream\?/.test(play),
+     '⑥b ⭐⭐⭐ 单集版解析：data.video_model（JSON 字符串/对象/base64）→ buildStream 与多集版共用选流/解密');
+  ok(/return try buildStream\(info\)[\s\S]{0,120}?guard let info = model else \{ return nil \}\s*return try buildStream\(info\)/.test(play) === false
+     && /guard let info = model else \{ return nil \}\s*return try buildStream\(info\)/.test(play),
+     '⑥b ⭐⭐ 多集版 parseStream 也走 buildStream（选流逻辑只留一份）');
+  ok(/trace\.append\("单:空"\)/.test(play) && /trace\.append\("单:无模型"\)/.test(play) && (play.match(/trace\.append\("单:/g) || []).length >= 4,
+     '⑥b ⭐⭐ 单集版也记逐段诊断（单:空 / 单:状态码 / 单:无模型）');
+  const mSingle = play.replace('if let stream = try await trySingle(episodeId, device: device) { return stream }', '');
+  ok(!/try await trySingle\(episodeId, device: device\) \{ return stream \}/.test(mSingle),
+     '⑥b 变异：摘掉单集版调用 ⇒ 会被「先打单集版」抓住');
+}
+
 console.log('\n── ⑦ 密码学件 + MP4（常量/结构钉死 + swiftc 向量对拍）──');
 {
   // 协议常量（zfdang 参考实现钉死的公开算法参数，改一个字节签名就废）

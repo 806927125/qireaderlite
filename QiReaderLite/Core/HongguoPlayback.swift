@@ -15,6 +15,14 @@ import FoundationNetworking
 ///   ⑤ cenc-aes-ctr 整集下载后本地解密（HongguoMP4）⇒ AVPlayer 播文件
 ///
 /// ⚠️ 一集只有几 MB（80 秒短剧），整集下载 + 解密 < 1s（沙盒实测 0.6s）⇒ 不做流式代理。
+///
+/// ⭐⭐⭐ **2026-12-26 修复「播放通道暂时受限」**（真机 + 沙盒实测）：
+///   多集版 3 条 video_tab 线路（tabAPIs）全返回 200 空响应（换新设备 / 保底设备也一样）
+///   ⇒ 红果已把匿名取址切到**单集版** `video_tab/video_model/v1/`（GET、player 签名、74332 参数，
+///     need_all_video_definition=true / need_mp4_align=false / use_os_player=false）
+///   ⇒ 响应 data.video_model（JSON 字符串）里 video_list 有 bytevc2 360p~720p + **bytevc1 1080p**
+///     （HEVC 可播），encrypt_info.spade_a 走原 CENC 解密链路
+///   ⇒ 现在**先打单集版**，空才退回多集版 3 条线路（原重试阶梯 / 换设备 / 保底全保留）
 
 struct HGPlaybackStream {
     let url: String
@@ -60,6 +68,8 @@ actor HongguoAppSource {
         "https://api5-normal-hl.fqnovel.com/reading/bookapi/video_tab/multi_video_model/v1/",
         "https://api5-normal-lf.fqnovel.com/reading/bookapi/video_tab/multi_video_model/v1/",
     ]
+    /// ⭐⭐⭐ 2026-12-26：单集版 video_tab（红果新版端点；多集版 3 条线路已全空 ⇒ 先打这里）
+    static let singleTabAPI = "https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/video_tab/video_model/v1/"
     static let videoUA = "com.phoenix.read/71332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)"
     static let playbackUA = "com.phoenix.read/74332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)"
     /// 片源 CDN 白名单（参考 checkedUrl：只认 https + 这几个域）
@@ -217,6 +227,8 @@ actor HongguoAppSource {
     }
 
     private func tryHosts(_ episodeId: String, device: HGDevice) async throws -> HGPlaybackStream? {
+        // ⭐⭐⭐ 2026-12-26：先打**单集版** video_tab（红果新版端点，多集版已全空）
+        if let stream = try await trySingle(episodeId, device: device) { return stream }
         for (idx, api) in Self.tabAPIs.enumerated() {
             let tag = ["b", "h", "l"][idx]
             let ticket = Int(Date().timeIntervalSince1970 * 1000)
@@ -261,6 +273,66 @@ actor HongguoAppSource {
         return nil
     }
 
+    /// 单集版 video_tab：GET + player 签名（74332 参数 + need_all_video_definition=true）→ 解析
+    private func trySingle(_ episodeId: String, device: HGDevice) async throws -> HGPlaybackStream? {
+        let ticket = Int(Date().timeIntervalSince1970 * 1000)
+        let ts = ticket / 1000
+        let query = hgPythonURLEncode([
+            ("aid", "8662"), ("app_name", "novelread"), ("version_code", "74332"), ("version_name", "7.4.3.32"),
+            ("channel", "vivo_8662_64"), ("device_platform", "android"), ("device_type", "PGT-AN10"),
+            ("os_version", "12"), ("update_version_code", "74332"),
+            ("iid", device.installId), ("cdid", device.cdid), ("device_id", device.deviceId),
+            ("video_id", episodeId), ("video_id_type", "0"), ("device_level", "1"),
+            ("need_all_video_definition", "true"), ("need_mp4_align", "false"), ("use_os_player", "false"),
+            ("video_platform", "1024"), ("source", "0"), ("from_video_id", ""),
+            ("ts", String(ts)), ("_rticket", String(ticket)),
+        ])
+        var headers = [
+            "User-Agent": Self.videoUA,
+            "Accept": "application/json; charset=utf-8,application/x-protobuf",
+            "Content-Type": "application/json; charset=UTF-8",
+            "sdk-version": "2", "x-xs-from-web": "0",
+            "passport-sdk-version": "5051452", "x-ss-dp": "8662",
+            "Cookie": device.cookie,
+        ]
+        let signed = hgSignPlayer(query: query, ts: UInt64(ts),
+                                  randField: UInt32.random(in: 0...UInt32.max),
+                                  ladonRandom: (0..<4).map { _ in UInt8.random(in: 0...255) })
+        for (k, v) in signed { headers[k] = v }
+        guard let (data, response) = try? await http(Self.singleTabAPI + "?" + query, method: "GET", headers: headers) else {
+            trace.append("单:网错")
+            return nil
+        }
+        guard response.statusCode == 200 else {
+            trace.append("单:\(response.statusCode)")
+            return nil
+        }
+        guard !data.isEmpty else {
+            trace.append("单:空")
+            return nil
+        }
+        if let stream = try parseSingle(data, episodeId: episodeId) { return stream }
+        trace.append("单:无模型")
+        return nil
+    }
+
+    /// 单集版响应：data.video_model（JSON 字符串 / 对象 / base64 JSON）→ 选兼容流
+    private func parseSingle(_ data: Data, episodeId: String) throws -> HGPlaybackStream? {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let payload = root["data"] as? [String: Any] ?? root
+        var model = payload["video_model"] as? [String: Any]
+        if let text = payload["video_model"] as? String {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix("{") {
+                model = (try? JSONSerialization.jsonObject(with: Data(trimmed.utf8))) as? [String: Any]
+            } else if let raw = Data(base64Encoded: trimmed) {
+                model = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any]
+            }
+        }
+        guard let info = model else { return nil }
+        return try buildStream(info)
+    }
+
     /// video_model_data[vid].video_model（字符串内嵌 JSON）→ 选兼容流
     private func parseStream(_ data: Data, episodeId: String) throws -> HGPlaybackStream? {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
@@ -272,6 +344,11 @@ actor HongguoAppSource {
             model = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
         }
         guard let info = model else { return nil }
+        return try buildStream(info)
+    }
+
+    /// video_list → 选兼容流（多集版 / 单集版共用）
+    private func buildStream(_ info: [String: Any]) throws -> HGPlaybackStream? {
         var items = [[String: Any]]()
         if let list = info["video_list"] as? [[String: Any]] { items = list }
         else if let dict = info["video_list"] as? [String: Any] {
