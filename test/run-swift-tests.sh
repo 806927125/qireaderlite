@@ -439,6 +439,28 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── 影视来源（build 1027 · 合入 hongguo-android-cast）────
+# ⭐⭐⭐ 模块包 25 个 / 模型宽松解析 / preserveIntegers / URL / 媒体载荷 / HTML 树（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/VideoModules.swift + VideoHostTools.swift + VideoHTMLTree.swift（swiftc 真编）==="
+mkdir -p "$TMP/video"
+cp test/video-modules-test.swift "$TMP/video/main.swift"
+if ! "$SWIFTC" -O "$TMP/video/main.swift" \
+      QiReaderLite/Core/VideoModules.swift \
+      QiReaderLite/Core/VideoHostTools.swift \
+      QiReaderLite/Core/VideoHTMLTree.swift \
+      -o "$TMP/video-test" 2>"$TMP/errvideo.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errvideo.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/video-test" | tee "$TMP/outvideo.txt"
+rcvd=${PIPESTATUS[0]}
+[ $rcvd -ne 0 ] && rc=$rcvd
+_sum "$TMP/outvideo.txt"
+
 echo "=== 编译 Core/SourceCompat.swift + Core/CompatSignature.swift（swiftc 真编）==="
 mkdir -p "$TMP/compat"
 cp test/compat-safety-test.swift "$TMP/compat/main.swift"

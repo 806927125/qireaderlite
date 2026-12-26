@@ -156,6 +156,14 @@ struct ExploreView: View {
         .navigationTitle(current?.bookSourceName ?? "发现")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // ⭐⭐⭐ 左上角「平台」按钮（2026-12-26 用户：「平台切换的在左上角加个按钮吧」）⭐⭐⭐
+            //   ⇒ 筛选栏那行胶囊**一个字不动**（用户 2026-12-04 明确要求「筛选我要原来的那样」）
+            //   ⇒ 左上角另开一个按钮 = 把「平台」这一项直接做成菜单（点开就是全部平台）
+            ToolbarItem(placement: .topBarLeading) {
+                if let f = platformFilter {
+                    platformButton(f)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 navCapsule
             }
@@ -233,6 +241,49 @@ struct ExploreView: View {
             restoreCachedExplore()
             kickoffLastKindBooks()
             Task { await loadKinds(force: true) }
+        }
+    }
+
+    /// ⭐⭐⭐ 站方筛选项里的「平台」（没有就 nil ⇒ 左上角不出按钮）⭐⭐⭐
+    ///
+    /// ⚠️ 用 contains 而不是 ==：不同源的标题有「平台」「平台：」这类写法
+    private var platformFilter: SourceService.FilterDTO? {
+        filters.first { $0.title.contains("平台") }
+    }
+
+    /// ⭐⭐⭐ 左上角的平台切换按钮（点开 = 站点给的平台清单）⭐⭐⭐
+    ///
+    /// ⚠️ 选中后走的是**同一套** applyFilter（站方 action 优先，兜底写源级变量）
+    ///   ⇒ 跟筛选栏里的「平台」胶囊行为完全一致，只是位置挪到了左上角 ⭐
+    private func platformButton(_ f: SourceService.FilterDTO) -> some View {
+        let cur = SourceService.FilterDTO.currentValue(f, sourceUrl: currentSourceUrl)
+        return Menu {
+            if f.chars.isEmpty {
+                Text("（这个筛选项没有可选项）")
+            } else {
+                ForEach(f.chars, id: \.self) { c in
+                    Button {
+                        applyFilter(f, c)
+                    } label: {
+                        Text(c)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "rectangle.3.group")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Terminal.cyan)
+                Text(cur.isEmpty ? "平台" : cur)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .frame(maxWidth: 96, alignment: .leading)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Theme.sub)
+            }
+            .contentShape(Rectangle())
         }
     }
 

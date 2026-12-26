@@ -104,6 +104,12 @@ FILES=(
   "QiReaderLite/Core/OfflineMirror.swift"        # ⭐⭐⭐⭐ P2：离线镜像快照（编解码 / 格式校验 / 目录对齐，纯 Foundation）
   "QiReaderLite/Core/CoverTone.swift"            # ⭐⭐⭐⭐ P2：封面取色（主色加权 / 规整成按钮色 / hex 往返，纯 Foundation）
   "QiReaderLite/Core/ReaderNotes.swift"          # ⭐⭐⭐⭐ P2：批注本（同 key 读批注 / 删 / 改想法 / 导出 Markdown，纯 Foundation）
+  # ⭐⭐⭐⭐ 影视来源（build 1027 · 合入 hongguo-android-cast）：纯 Foundation 的那一半
+  #   ⇒ 模块包 + 模型 / 宿主工具（preserveIntegers、URL、媒体载荷）/ HTML 树
+  #   ⇒ JS 宿主（VideoJSRuntime.swift）只在 Apple 上编 ⇒ **不在清单里**
+  "QiReaderLite/Core/VideoModules.swift"
+  "QiReaderLite/Core/VideoHostTools.swift"
+  "QiReaderLite/Core/VideoHTMLTree.swift"
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编

@@ -235,6 +235,7 @@ declare -a GATES=(
   #   ⇒ 引擎有 ruleDebug/ruleFetch 出口、宿主有 op、UI 有入口、AI 生成器能解能校验
   #   ⇒ 远端规则库每条都必须带签名（改了不重签 ⇒ 门禁红）
   "source-toolbox:test/source-toolbox.test.js"
+  "video-sources:test/video-sources.test.js"
   # ⭐⭐⭐⭐⭐ **站方能力面体检 + 柴阅 store 映射层的【行为级】验证**（2026-11-30 重建）⭐⭐⭐⭐⭐
   #   用户要求（2026-10-27）：「以后这种源能直接用，别只有这几个源能用」⇒ **不能逐源适配**
   #   ⇒ 拿真实语料（125 源 + 聚合源）扫出「站方用到的 API 面」⇒ 跟实现对账 ⇒ 缺口必须登记 ⭐⭐⭐
@@ -830,7 +831,7 @@ printf "%s\n" "─────────────────────�
 #   ⇒ 但门禁若没牙齿，改回去就等于没修 ⇒ 必须证明它能红 ⭐⭐⭐
 #   ⚠️ 变异脚本会**真的改源码** ⇒ 跑之前必须 commit（否则改坏的东西会留在工作区）⭐⭐⭐
 if git diff --quiet -- LegadoEngine/Sources/ 2>/dev/null; then
-  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "取图诊断:mutation-comic-image-diagnostics.sh" "漫客图Cookie:mutation-novelhub-mkz-image-cookie.sh" "引擎改名与日夜动画:mutation-reader-exit-shelf-theme.sh" "搜索页玻璃UI:mutation-search-page-glass-ui.sh" "发现页图标:mutation-explore-login-badge.sh" "存储统一:mutation-source-storage-unify.sh" "Cookie写回:mutation-cookie-jar-writeback.sh" "站方静默:mutation-station-silence-visibility.sh" "网页登录:mutation-web-login-without-ui.sh" "java.util容器:mutation-java-util-collections.sh" "站方标量:mutation-station-variable-scalar.sh" "单层玻璃:mutation-glass-single-layer.sh" "适配规则库:mutation-source-compat.sh" "安全网:mutation-compat-safety.sh" "章节整理:mutation-chapter-layout.sh" "书内搜索:mutation-book-offline.sh" "AI问答与摘要:mutation-book-qa.sh" "书摘与年度报告:mutation-quote-report.sh" "青少年模式与生词本:mutation-teen-vocab.sh" "离线镜像与取色:mutation-mirror-tone.sh" "批注本:mutation-reader-notes.sh"; do
+  for mv in "启动加固:mutation-reader-launch-hardening.sh" "隔离类型:mutation-isolation-type-gate.sh" "启动隔离:mutation-reader-startup-isolation.sh" "站方能力:mutation-station-capability-audit.sh" "线路与鉴权:mutation-source-host-token.sh" "登录界面:mutation-reader-login-ui.sh" "登录事件:mutation-login-event-bus.sh" "登录态:mutation-login-state-persistence.sh" "Hutool垫层:mutation-packages-hutool.sh" "漫画分流:mutation-reader-chaiyue-comic.sh" "取图诊断:mutation-comic-image-diagnostics.sh" "漫客图Cookie:mutation-novelhub-mkz-image-cookie.sh" "引擎改名与日夜动画:mutation-reader-exit-shelf-theme.sh" "搜索页玻璃UI:mutation-search-page-glass-ui.sh" "发现页图标:mutation-explore-login-badge.sh" "存储统一:mutation-source-storage-unify.sh" "Cookie写回:mutation-cookie-jar-writeback.sh" "站方静默:mutation-station-silence-visibility.sh" "网页登录:mutation-web-login-without-ui.sh" "java.util容器:mutation-java-util-collections.sh" "站方标量:mutation-station-variable-scalar.sh" "单层玻璃:mutation-glass-single-layer.sh" "适配规则库:mutation-source-compat.sh" "安全网:mutation-compat-safety.sh" "章节整理:mutation-chapter-layout.sh" "书内搜索:mutation-book-offline.sh" "AI问答与摘要:mutation-book-qa.sh" "书摘与年度报告:mutation-quote-report.sh" "青少年模式与生词本:mutation-teen-vocab.sh" "离线镜像与取色:mutation-mirror-tone.sh" "批注本:mutation-reader-notes.sh" "影视来源:mutation-video-sources.sh"; do
     mname="${mv%%:*}"; mfile="${mv#*:}"
     if bash "test/$mfile" > "/tmp/mutation-$mname.out" 2>&1; then
       printf "%-24s %-22s %s\n" "变异($mname)" "✅" "$(grep -oE '通过 [0-9]+ / 失败 [0-9]+' "/tmp/mutation-$mname.out" | tail -1)"

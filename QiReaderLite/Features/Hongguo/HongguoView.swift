@@ -114,6 +114,22 @@ struct HongguoView: View {
         }
         .navigationTitle(query.isEmpty ? "短剧" : "搜索：\(query)")
         .navigationBarTitleDisplayMode(.inline)
+        // ⭐⭐⭐ 影视入口（build 1027 · 合入 hongguo-android-cast 的影视来源）⭐⭐⭐
+        //   ⚠️ 不新开 tab：RootView 那 5 个 tab 不动 ⇒ 从短剧页右上角进
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    VideoHomeView()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "film")
+                            .font(.system(size: 12))
+                        Text("影视")
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                }
+            }
+        }
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "搜索红果短剧")
         .onSubmit(of: .search) {
