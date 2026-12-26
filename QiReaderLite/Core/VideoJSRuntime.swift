@@ -258,8 +258,8 @@ final class VideoJSRuntime {
             if let exception { thrown = exception.toString() ?? "error" }
         }
         _ = context.evaluateScript(VideoJSBridge.prelude, withSourceURL: URL(string: "https://qireaderlite.local/video/prelude.js"))
-        let session = session(for: sourceId)
-        installHost(context, sourceId: sourceId, entry: entry, session: session)
+        let hostSession = self.session(for: sourceId)
+        installHost(context, sourceId: sourceId, entry: entry, session: hostSession)
 
         let moduleObject = JSValue(newObjectIn: context)!
         moduleObject.setObject(JSValue(newObjectIn: context)!, forKeyedSubscript: "exports")
