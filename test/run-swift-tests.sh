@@ -331,6 +331,24 @@ rcchlayout=${PIPESTATUS[0]}
 [ $rcchlayout -ne 0 ] && rc=$rcchlayout
 _sum "$TMP/outchlayout.txt"
 
+# ── 书内搜索（BookTextSearch）（2026-12-26「全做」P2）────
+# ⭐⭐⭐ 命中计数 / 片段省略号 / 换行压缩 / 不区分大小写 / 标题命中 / 大小格式化（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/BookTextSearch.swift（swiftc 真编）==="
+mkdir -p "$TMP/bts"
+cp test/book-text-search-test.swift "$TMP/bts/main.swift"
+if ! "$SWIFTC" -O "$TMP/bts/main.swift" QiReaderLite/Core/BookTextSearch.swift -o "$TMP/bts-test" 2>"$TMP/errbts.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errbts.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/bts-test" | tee "$TMP/outbts.txt"
+rcbts=${PIPESTATUS[0]}
+[ $rcbts -ne 0 ] && rc=$rcbts
+_sum "$TMP/outbts.txt"
+
 echo "=== 编译 Core/SourceCompat.swift + Core/CompatSignature.swift（swiftc 真编）==="
 mkdir -p "$TMP/compat"
 cp test/compat-safety-test.swift "$TMP/compat/main.swift"

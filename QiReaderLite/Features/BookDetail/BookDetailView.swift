@@ -46,6 +46,9 @@ struct BookDetailView: View {
     @State private var layoutReversed = false
     /// 打开阅读器前正在补合并章正文
     @State private var preparingRead = false
+    /// 书内搜索 / 离线下载（2026-12-26「全做」P2）
+    @State private var showBookSearch = false
+    @State private var showOffline = false
 
     init(book: Book) {
         _book = State(initialValue: book)
@@ -231,6 +234,16 @@ struct BookDetailView: View {
                 applyChapterLayout(newChapters, reversed: newRev)
             }
         }
+        // ⭐⭐⭐ **书内搜索 + 离线下载 / 缓存管理**（2026-12-26「全做」P2）
+        .sheet(isPresented: $showBookSearch) {
+            BookSearchSheet(book: book, chapters: chapters, source: source) { ch in
+                showBookSearch = false
+                startReading(ch)
+            }
+        }
+        .sheet(isPresented: $showOffline) {
+            OfflineSheet(book: book, chapters: chapters, source: source)
+        }
         .fullScreenCover(item: $readerChapter) { ch in
             // ⭐⭐⭐⭐⭐ **柴阅的阅读界面**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
             //   以前这里开的是**我们自己手写**的那套阅读界面（WebView + 自研原生分页/滚动）⭐⭐⭐
@@ -406,6 +419,18 @@ struct BookDetailView: View {
                     showChapterTools = true
                 } label: {
                     Label("章节整理（排序 / 合并 / 拆分）", systemImage: "text.badge.checkmark")
+                }
+                .disabled(chapters.isEmpty)
+                Button {
+                    showBookSearch = true
+                } label: {
+                    Label("书内搜索（正文 / 标题）", systemImage: "magnifyingglass")
+                }
+                .disabled(chapters.isEmpty)
+                Button {
+                    showOffline = true
+                } label: {
+                    Label("离线下载 / 缓存管理", systemImage: "arrow.down.circle")
                 }
                 .disabled(chapters.isEmpty)
             } label: {

@@ -291,5 +291,34 @@ console.log('\n=== ⑪ P1 第三批：章节整理（排序 / 合并 / 拆分）
   ok(/mutation-chapter-layout\.sh/.test(rag), '全量门禁变异循环登记 mutation-chapter-layout.sh');
 }
 
+console.log('\n=== ⑫ P2 第一批：整本离线下载 / 缓存管理 + 书内搜索（2026-12-26）===');
+{
+  const oc = read('QiReaderLite/Features/BookDetail/OfflineCenter.swift');
+  ok(/final class OfflineCenter/.test(oc) && /CacheDownloadManager\(store: store\)/.test(oc) && /BookContentService\(source: box\.converted/.test(oc), '离线中心：用引擎 CacheDownloadManager + BookContentService（同一条正文链路）');
+  ok(/func enqueue\(book: QiBook, chapters: \[QiChapter\], source: QiBookSource\?\)/.test(oc) && /chapterStore\.saveChapters\(convertedChapters\.all/.test(oc), '离线入队：先把整理后的目录写进章节缓存（章号/标题口径对齐）');
+  ok(/func cachedStats\(chapters:/.test(oc) && /chapterStore\.content\(bookUrl: bookUrl, chapter: converted\.all\[i\]\)/.test(oc), '已缓存统计：按格式版本有效的缓存算');
+  ok(/func clearBookCache\(bookUrl:/.test(oc) && /func clearAllCache\(\)/.test(oc) && /chapterStore\.totalSize\(\)/.test(oc), '缓存管理：清理本书 / 清空全部 / 总占用');
+  const os = read('QiReaderLite/Features/BookDetail/OfflineSheet.swift');
+  ok(/struct OfflineSheet/.test(os) && /离线下载整本/.test(os) && /center\.manager\.enqueue|\.enqueue\(book: book, chapters: chapters, source: source\)/.test(os), '离线面板：离线下载整本入队');
+  ok(/center\.manager\.pause\(bookUrl\)/.test(os) && /center\.manager\.resume\(bookUrl\)/.test(os) && /center\.manager\.retryFailed\(bookUrl\)/.test(os), '离线面板：暂停 / 继续 / 重试失败章');
+  ok(/清理本书缓存/.test(os) && /清空全部缓存/.test(os) && /ChapterMergeBuilder\.hasMerged\(chapters\)/.test(os), '离线面板：缓存管理 + 合并章先补正文再下载');
+  const bs = read('QiReaderLite/Features/BookDetail/BookSearchSheet.swift');
+  ok(/struct BookSearchSheet/.test(bs) && /BookTextSearch\.search\(chapters: rows, keyword: kw\)/.test(bs), '书内搜索：已缓存章节走 BookTextSearch.search');
+  ok(/service\.content\(for: engineBook, chapter: converted\[t\.whole\], nextChapter: next\)/.test(bs) && /Task\.isCancelled/.test(bs), '书内搜索：联网逐章抓（可取消）');
+  ok(/store\.content\(bookUrl: bookUrl, chapter: converted\[item\.offset\]\)/.test(bs), '书内搜索：只读章节缓存（不联网）');
+  const bd = read('QiReaderLite/Features/BookDetail/BookDetailView.swift');
+  ok(/BookSearchSheet\(book: book, chapters: chapters, source: source\)/.test(bd) && /OfflineSheet\(book: book, chapters: chapters, source: source\)/.test(bd), '详情页：挂书内搜索 + 离线下载面板');
+  ok(/书内搜索（正文 \/ 标题）/.test(bd) && /离线下载 \/ 缓存管理/.test(bd) && /showBookSearch = true/.test(bd) && /showOffline = true/.test(bd), '详情页「⋯」菜单：书内搜索 / 离线下载入口');
+  const core = read('QiReaderLite/Core/BookTextSearch.swift');
+  ok(/enum BookTextSearch/.test(core) && /static func find\(in text: String, keyword: String/.test(core) && /static func search\(chapters:/.test(core) && /static func humanSize\(/.test(core), '书内搜索核心：find / search / humanSize（纯 Foundation）');
+  ok(/\.caseInsensitive/.test(core) && /if start > 0 \{ s = "…" \+ s \}/.test(core) && /if end < ns\.length \{ s = s \+ "…" \}/.test(core), '书内搜索核心：不区分大小写 + 片段两端省略号');
+  const lcg = read('test/linux-compile-gate.sh');
+  ok(/QiReaderLite\/Core\/BookTextSearch\.swift/.test(lcg), 'Linux 编译门禁清单包含 BookTextSearch.swift');
+  const rst = read('test/run-swift-tests.sh');
+  ok(/test\/book-text-search-test\.swift/.test(rst), 'swift 原生层门禁注册 book-text-search-test');
+  const rag = read('test/run-all-gates.sh');
+  ok(/mutation-book-offline\.sh/.test(rag), '全量门禁变异循环登记 mutation-book-offline.sh');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);
