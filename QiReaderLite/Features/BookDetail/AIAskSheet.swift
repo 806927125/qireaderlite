@@ -174,8 +174,8 @@ struct AIAskSheet: View {
         let converted = ChaiyueReaderAdapter.chapters(chapters, bookUrl: bookUrl).all
         var rows: [(index: Int, title: String, text: String)] = []
         for (plainIdx, item) in chapters.enumerated().filter({ !$0.element.isVolume }).enumerated() {
-            let whole = item.element.offset
-            let title = item.element.element.title
+            let whole = item.offset
+            let title = item.element.title
             if whole < converted.count, let cached = store.content(bookUrl: bookUrl, chapter: converted[whole]) {
                 rows.append((plainIdx, title, cached))
             } else {
