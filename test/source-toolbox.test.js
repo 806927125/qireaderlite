@@ -421,5 +421,34 @@ console.log('\n=== ⑮ P2 第四批：青少年模式 + 生词本（2026-12-26�
   ok(/mutation-teen-vocab\.sh/.test(rag), '全量门禁变异循环登记 mutation-teen-vocab.sh');
 }
 
+console.log('\n=== ⑯ P2 第五批：离线镜像快照 + 封面取色主题（2026-12-26）===');
+{
+  const om = read('QiReaderLite/Core/OfflineMirror.swift');
+  ok(/struct OfflineMirrorChapter: Codable, Equatable/.test(om) && /struct OfflineMirror: Codable, Equatable/.test(om) && /enum OfflineMirrorCodec/.test(om), '离线镜像：章节/镜像模型 + Codec');
+  ok(/static let formatName = "qireaderlite-offline-mirror"/.test(om) && /static let currentVersion = 1/.test(om) && /guard m\.format == formatName, m\.version == currentVersion/.test(om), '离线镜像：格式头 + 版本校验（不对 ⇒ nil）');
+  ok(/static func make\(bookUrl: String, bookName: String/.test(om) && /static func encode\(_ mirror: OfflineMirror\)/.test(om) && /static func decode\(_ data: Data\)/.test(om) && /static func match\(mirror:/.test(om), '离线镜像：make / encode(sortedKeys) / decode / match(目录对齐)');
+  ok(/\.sortedKeys/.test(om) && /idxByTitle\[m\.title\]/.test(om) && /titleByIdx\[m\.index\]/.test(om), '离线镜像：键序稳定 + 先 index+title 对、再按标题找');
+  const oc = read('QiReaderLite/Features/BookDetail/OfflineCenter.swift');
+  ok(/func exportMirror\(book: QiBook, chapters: \[QiChapter\]\) -> URL\?/.test(oc) && /OfflineMirrorCodec\.make\(bookUrl: bookUrl, bookName: book\.name, chapters: rows\)/.test(oc), '离线中心：exportMirror（缓存章 → 镜像 JSON 文件）');
+  ok(/func importMirror\(data: Data, book: QiBook, chapters: \[QiChapter\]\) -> \(imported: Int, skipped: Int\)\?/.test(oc) && /OfflineMirrorCodec\.match\(mirror: mirror\.chapters, current: current\)/.test(oc) && /chapterStore\.saveContent\(m\.text/.test(oc), '离线中心：importMirror（解码 → 对齐 → 写回章节缓存）');
+  const os = read('QiReaderLite/Features/BookDetail/OfflineSheet.swift');
+  ok(/离线镜像快照/.test(os) && /导出离线镜像/.test(os) && /导入离线镜像/.test(os) && /UniformTypeIdentifiers/.test(os), '离线面板：离线镜像卡片（导出/导入）');
+  ok(/FilePicker\.present\(types: \[\.json\]/.test(os) && /ShareSheet\(items: \[u\]\)/.test(os) && /center\.exportMirror\(book: book, chapters: chapters\)/.test(os), '离线面板：文件选择器导入 + 系统分享导出');
+  const ct = read('QiReaderLite/Core/CoverTone.swift');
+  ok(/struct CoverTone: Equatable/.test(ct) && /enum CoverToneMath/.test(ct) && /static func dominant\(rgba:/.test(ct) && /static func fitForButton\(/.test(ct) && /static func parse\(hex:/.test(ct), '封面取色核心：dominant / fitForButton / parse(hex)');
+  ok(/mx < 0\.12 \|\| mn > 0\.92/.test(ct) && /let ns = max\(0\.35, min\(1\.0, s\)\)/.test(ct) && /let k = 0\.5 \/ lum/.test(ct), '封面取色：黑白过滤用通道极值 + 饱和度≥0.35 + 亮度压到≤0.5');
+  const cs = read('QiReaderLite/Features/BookDetail/CoverToneStore.swift');
+  ok(/final class CoverToneStore/.test(cs) && /CoverToneMath\.fitForButton\(tone\)/.test(cs) && /CoverToneMath\.dominant\(rgba: buf, width: w, height: h\)/.test(cs), '封面取色宿主：24x24 RGBA 采样 → fitForButton');
+  ok(/"cover\.tone\." \+ String\(h, radix: 16\)/.test(cs) && /UserDefaults\.standard\.set\(fit\.hex, forKey: key\(url\)\)/.test(cs), '封面取色：结果按 url 落盘（下次秒出）');
+  const bd = read('QiReaderLite/Features/BookDetail/BookDetailView.swift');
+  ok(/actionAccent/.test(bd) && /\.fill\(actionAccent\)/.test(bd) && /CoverToneStore\.shared\.cachedColor\(for: book\.cleanCover\)/.test(bd) && /CoverToneStore\.shared\.loadColor\(for: book\.cleanCover\)/.test(bd), '详情页：主按钮用封面色（取不到退回 Theme.accent）');
+  const lcg = read('test/linux-compile-gate.sh');
+  ok(/QiReaderLite\/Core\/OfflineMirror\.swift/.test(lcg) && /QiReaderLite\/Core\/CoverTone\.swift/.test(lcg), 'Linux 编译门禁清单包含 OfflineMirror / CoverTone');
+  const rst = read('test/run-swift-tests.sh');
+  ok(/test\/mirror-tone-test\.swift/.test(rst), 'swift 原生层门禁注册 mirror-tone-test');
+  const rag = read('test/run-all-gates.sh');
+  ok(/mutation-mirror-tone\.sh/.test(rag), '全量门禁变异循环登记 mutation-mirror-tone.sh');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);

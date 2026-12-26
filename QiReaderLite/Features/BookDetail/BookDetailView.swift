@@ -46,6 +46,8 @@ struct BookDetailView: View {
     @State private var layoutReversed = false
     /// 打开阅读器前正在补合并章正文
     @State private var preparingRead = false
+    /// ⭐ 封面取色主题（2026-12-26「全做」P2）：从封面算的主色（取不到 ⇒ nil ⇒ 退回 Theme.accent）
+    @State private var coverTone: Color?
     /// 书内搜索 / 离线下载（2026-12-26「全做」P2）
     @State private var showBookSearch = false
     @State private var showOffline = false
@@ -58,6 +60,9 @@ struct BookDetailView: View {
     }
 
     private var source: BookSource? { sources.source(id: book.origin) }
+
+    /// ⭐ 封面取色主题（2026-12-26「全做」P2）：主按钮用封面色，取不到就退回主题强调色
+    private var actionAccent: Color { coverTone ?? Theme.accent }
 
     // MARK: - 漫画判定（2026-11-26 · 柴阅漫画阅读器 vendor）⭐⭐⭐⭐⭐
 
@@ -209,6 +214,13 @@ struct BookDetailView: View {
             }
         }
         .task { await loadDetail() }
+        // ⭐ 封面取色主题（2026-12-26「全做」P2）：先取上次算好的色（秒出），再后台采样封面
+        .task(id: book.cleanCover) {
+            coverTone = CoverToneStore.shared.cachedColor(for: book.cleanCover)
+            if let c = await CoverToneStore.shared.loadColor(for: book.cleanCover) {
+                coverTone = c
+            }
+        }
         .sheet(isPresented: $showCatalog) {
             CatalogSheet(chapters: chapters, start: readerChapter,
                          bookTitle: book.name.isEmpty ? nil : book.name,
@@ -359,7 +371,7 @@ struct BookDetailView: View {
                     .foregroundStyle(.white)
                     .background(
                         RoundedRectangle(cornerRadius: 999, style: .continuous)
-                            .fill(Theme.accent)
+                            .fill(actionAccent)
                     )
             }
             .buttonStyle(.plain)

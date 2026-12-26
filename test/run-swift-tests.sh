@@ -403,6 +403,24 @@ rctv=${PIPESTATUS[0]}
 [ $rctv -ne 0 ] && rc=$rctv
 _sum "$TMP/outtv.txt"
 
+# ── 离线镜像快照 + 封面取色（2026-12-26「全做」P2）────
+# ⭐⭐⭐ 镜像格式头/往返/目录对齐；主色加权/黑白过滤/按钮色规整/hex 往返（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/OfflineMirror.swift + Core/CoverTone.swift（swiftc 真编）==="
+mkdir -p "$TMP/mt"
+cp test/mirror-tone-test.swift "$TMP/mt/main.swift"
+if ! "$SWIFTC" -O "$TMP/mt/main.swift" QiReaderLite/Core/OfflineMirror.swift QiReaderLite/Core/CoverTone.swift -o "$TMP/mt-test" 2>"$TMP/errmt.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errmt.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/mt-test" | tee "$TMP/outmt.txt"
+rcmt=${PIPESTATUS[0]}
+[ $rcmt -ne 0 ] && rc=$rcmt
+_sum "$TMP/outmt.txt"
+
 echo "=== 编译 Core/SourceCompat.swift + Core/CompatSignature.swift（swiftc 真编）==="
 mkdir -p "$TMP/compat"
 cp test/compat-safety-test.swift "$TMP/compat/main.swift"

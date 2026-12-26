@@ -1,6 +1,7 @@
 import SwiftUI
 import LegadoEngine
 import ChaiyueReader
+import UniformTypeIdentifiers
 
 // ⭐⭐⭐⭐⭐ **离线下载 / 缓存管理面板**（2026-12-26「全做」P2）⭐⭐⭐⭐⭐
 //
@@ -21,6 +22,9 @@ struct OfflineSheet: View {
     @State private var allSize: Int64 = 0
     @State private var busy = false
     @State private var note = ""
+    /// 离线镜像（2026-12-26「全做」P2）：导出的文件 + 系统分享面板
+    @State private var mirrorURL: URL?
+    @State private var showShare = false
 
     /// @Observable 的 manager 直接读就会自动刷新（不用 @State 包）
     private let center = OfflineCenter.shared
@@ -35,6 +39,7 @@ struct OfflineSheet: View {
                         headerCard
                         taskCard
                         manageCard
+                        mirrorCard
                         if !note.isEmpty {
                             Text(note).font(.system(size: 12)).foregroundStyle(.orange)
                         }
@@ -51,7 +56,75 @@ struct OfflineSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("好") { dismiss() } } }
             .task { refresh() }
             .onChange(of: center.manager.tasks) { _, _ in refresh() }
+            .sheet(isPresented: $showShare) {
+                if let u = mirrorURL {
+                    ShareSheet(items: [u])
+                }
+            }
         }
+    }
+
+    // MARK: 离线镜像快照（2026-12-26「全做」P2）
+
+    private var mirrorCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("离线镜像快照")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+            Text("把已缓存的正文打包成一个 JSON 文件：换设备 / 重装后导入，离线内容立刻回来（按章节标题对齐）。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.sub)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button {
+                    exportTapped()
+                } label: {
+                    Label("导出离线镜像（\(cached) 章）", systemImage: "square.and.arrow.up")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.accent)
+                .disabled(cached == 0)
+                Button {
+                    importTapped()
+                } label: {
+                    Label("导入离线镜像", systemImage: "square.and.arrow.down")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Terminal.glass2, in: .rect(cornerRadius: 12))
+    }
+
+    private func exportTapped() {
+        guard let u = center.exportMirror(book: book, chapters: chapters) else {
+            note = "还没有缓存的章节可以导出（先离线下载几章）"
+            return
+        }
+        mirrorURL = u
+        showShare = true
+    }
+
+    private func importTapped() {
+        FilePicker.present(types: [.json], allowsMultiple: false, onPick: { urls in
+            guard let url = urls.first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else {
+                note = "读不了这个文件"
+                return
+            }
+            if let res = center.importMirror(data: data, book: book, chapters: chapters) {
+                note = "已导入 \(res.imported) 章离线正文" + (res.skipped > 0 ? "（跳过 \(res.skipped) 章：对不上当前目录）" : "")
+                Toast.show("离线镜像导入完成：\(res.imported) 章")
+                refresh()
+            } else {
+                note = "这个文件不是离线镜像（格式 / 版本不对）"
+            }
+        })
     }
 
     // MARK: 头

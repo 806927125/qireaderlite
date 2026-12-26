@@ -98,4 +98,55 @@ final class OfflineCenter {
         for t in manager.tasks { manager.remove(t.bookUrl) }
         chapterStore.clearAll()
     }
+
+    // MARK: - 离线镜像快照（2026-12-26「全做」P2）
+
+    /// 导出这本书的离线镜像（已缓存的章 → JSON 文件）；nil = 一章都还没缓存
+    func exportMirror(book: QiBook, chapters: [QiChapter]) -> URL? {
+        let bookUrl = book.cleanBookUrl
+        let converted = ChaiyueReaderAdapter.chapters(chapters, bookUrl: bookUrl)
+        var rows: [(title: String, index: Int, text: String)] = []
+        for (i, c) in chapters.enumerated() where !c.isVolume {
+            if let text = chapterStore.content(bookUrl: bookUrl, chapter: converted.all[i]) {
+                rows.append((c.title, i, text))
+            }
+        }
+        guard !rows.isEmpty else { return nil }
+        let mirror = OfflineMirrorCodec.make(bookUrl: bookUrl, bookName: book.name, chapters: rows)
+        guard let data = OfflineMirrorCodec.encode(mirror) else { return nil }
+        let dir = AppPaths.documents.appendingPathComponent("OfflineMirrors", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let safe = book.name
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let file = dir.appendingPathComponent((safe.isEmpty ? "book" : safe) + "-离线镜像.json")
+        do {
+            try data.write(to: file, options: .atomic)
+            return file
+        } catch {
+            return nil
+        }
+    }
+
+    /// 导入离线镜像：解码 → 按当前目录对齐 → 写回章节缓存
+    /// - Returns: nil = 文件不是离线镜像；否则（导入章数, 跳过章数）
+    func importMirror(data: Data, book: QiBook, chapters: [QiChapter]) -> (imported: Int, skipped: Int)? {
+        guard let mirror = OfflineMirrorCodec.decode(data) else { return nil }
+        let bookUrl = book.cleanBookUrl
+        let current: [(index: Int, title: String)] = chapters.enumerated()
+            .filter { !$0.element.isVolume }
+            .map { (index: $0.offset, title: $0.element.title) }
+        let matched = OfflineMirrorCodec.match(mirror: mirror.chapters, current: current)
+        var imported = 0
+        for m in matched {
+            let c = chapters[m.wholeIndex]
+            var hc = QiChapter(url: c.url, title: c.title, index: m.wholeIndex)
+            hc.isVolume = false
+            let engine = ChaiyueReaderAdapter.chapter(hc, index: m.wholeIndex, bookUrl: bookUrl)
+            chapterStore.saveContent(m.text, bookUrl: bookUrl, chapter: engine)
+            imported += 1
+        }
+        return (imported, mirror.chapters.count - imported)
+    }
 }
