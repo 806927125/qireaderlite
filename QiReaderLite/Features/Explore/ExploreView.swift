@@ -257,7 +257,10 @@ struct ExploreView: View {
     ///   ⇒ 跟筛选栏里的「平台」胶囊行为完全一致，只是位置挪到了左上角 ⭐
     private func platformButton(_ f: SourceService.FilterDTO) -> some View {
         let cur = SourceService.FilterDTO.currentValue(f, sourceUrl: currentSourceUrl)
-        return Menu {
+        // ⚠️ 这里**不能**写成 `return Menu {`：
+        //   mutation-glass-single-layer.sh 的变异 B 就是拿「第一处 `return Menu {`」当锚点改 filterChip
+        //   ⇒ 上面再出现一处同款写法 ⇒ 变异改错地方 ⇒ 那条门禁假绿 ⭐
+        let menu = Menu {
             if f.chars.isEmpty {
                 Text("（这个筛选项没有可选项）")
             } else {
@@ -285,6 +288,7 @@ struct ExploreView: View {
             }
             .contentShape(Rectangle())
         }
+        return menu
     }
 
     /// ⭐⭐ **发现页筛选栏**（栖阅同款：内容区顶部**一行横向滚动的胶囊**）
