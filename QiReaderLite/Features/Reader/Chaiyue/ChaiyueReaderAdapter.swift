@@ -100,6 +100,24 @@ enum ChaiyueReaderAdapter {
         return book
     }
 
+    /// ⭐⭐⭐⭐⭐ 柴阅的书 → 轻阅的书（build 1036 · 阅读器内换源面板用）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ 只搬**阅读器能看到/用到的字段**（书名/作者/源/封面/字数/目录地址…）
+    ///   不搬 raw（那是站方原始字段，只有详情/目录请求用；换源面板只需要「比书名作者」）
+    static func qiBook(_ b: LegadoEngineHost.BookModel) -> Book {
+        var book = Book(origin: b.origin, bookUrl: b.bookUrl, name: b.name)
+        book.author = b.author
+        book.intro = b.intro ?? ""
+        book.kind = b.kind ?? ""
+        book.coverUrl = b.coverUrl ?? ""
+        book.wordCount = b.wordCount ?? ""
+        book.lastChapter = b.latestChapterTitle ?? ""
+        book.tocUrl = b.tocUrl
+        book.sourceName = b.originName
+        book.detailLoaded = true
+        return book
+    }
+
     /// ⭐⭐⭐ **我们的章 → 柴阅的章** ⭐⭐⭐
     ///
     /// ⚠️ **`index` 必须是「全书连续序号」**（含卷）—— 柴阅的 `ReaderSession` 用它当数组下标

@@ -16,6 +16,9 @@
 //   ⑥ **加入生词本**（2026-12-26「全做」P2）：菜单「加入生词本」+ `TextAction.addVocab`
 //      + 公开的 `ReaderAIAction.onAddVocab` 钩子（参数：词条 / 书名 / 章节名 ⇒ 宿主存 VocabStore）⭐⭐⭐
 //   ⑦ **手写批注**（2026-12-27 · build 1034）：公开的 `ReaderAIAction.onInk` 钩子（更多菜单点 ⇒ 宿主开画板）⭐⭐⭐
+//   ⑧ **阅读器内换源**（2026-12-27 · build 1036）：公开的 `ReaderAIAction.changeSource` 钩子
+//      （更多菜单「换源」⇒ 面板由宿主给 ⇒ 宿主弹自己的 SourceSwitchSheet；没注册 ⇒ 面板给引导）⭐⭐⭐
+import SwiftUI
 import ChaiyueReaderKit
 import ChaiyueModels
 import ChaiyueReaderServices
@@ -37,6 +40,9 @@ public enum ReaderAIAction {
     nonisolated(unsafe) public static var onAddVocab: ((String, String, String) -> Void)?
     /// ⭐⭐⭐ 【轻阅加的 · 手写批注（build 1034）】阅读器「更多 → 手写批注」时调（无参数：宿主自己去开画板）⭐⭐⭐
     nonisolated(unsafe) public static var onInk: (() -> Void)?
+    /// ⭐⭐⭐ 【轻阅加的 · 阅读器内换源（build 1036）】宿主提供「换源」面板：
+    ///   参数 =（当前书, 换完回调）⇒ 返回面板视图；宿主没注册 ⇒ 面板显示引导文字 ⭐⭐⭐
+    nonisolated(unsafe) public static var changeSource: ((Book, @escaping (Book) -> Void) -> AnyView)?
 }
 
 /// 选中的文字及其在章内的位置（稳定偏移，朗读与书签使用）

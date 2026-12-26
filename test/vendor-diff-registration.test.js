@@ -44,7 +44,7 @@ const MANIFEST = [
   { file: 'LegadoEngine/Sources/ChaiyueReader/Media/Comic/ComicPerfHooks.swift',
     must: ['onSample', 'emit'] },
   { file: 'LegadoEngine/Sources/ChaiyueReader/TextSelection.swift',
-    must: ['annotate', 'aiExplain', 'onSummarize', 'onShareCard', 'shareCard', 'addVocab', 'onAddVocab', 'onInk', 'ReaderAIAction'] },
+    must: ['annotate', 'aiExplain', 'onSummarize', 'onShareCard', 'shareCard', 'addVocab', 'onAddVocab', 'onInk', 'changeSource', 'ReaderAIAction'] },
   { file: 'LegadoEngine/Sources/ChaiyueReader/ReaderChrome.swift',
     must: ['onSummarize', 'onInk', 'ReaderAIAction'] },
   // ⭐ 2026-12-26 字体导入：FontStore / ImportedFont 公开（public）给宿主设置页用

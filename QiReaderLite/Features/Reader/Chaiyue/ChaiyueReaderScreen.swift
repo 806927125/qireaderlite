@@ -69,13 +69,16 @@ struct ChaiyueReaderScreen: View {
 
     var body: some View {
         ZStack {
-            if let host, let launch = host.launch {
+            // ⚠️ build 1036 换源：用 @State launch（换源后 vendor 会 app.openReader(新书) ⇒ 这里跟着换）
+            if let host, let launch = launch ?? host.launch {
                 // ⭐⭐⭐⭐⭐ **柴阅的阅读界面本体** ⭐⭐⭐⭐⭐
                 //   · `ReaderContainer` = 柴阅 `App/Sources/Reader/ReaderContainer.swift` 原版 ⭐⭐⭐
                 //   · `.environment(host.app)` = 柴阅的 `@Environment(AppModel.self)` ⭐⭐⭐
                 //     （AppModel 是**我们 App 侧**造的 ⇒ shim 在宿主，不在包里）⭐⭐⭐
                 ZStack {
                     ReaderContainer(launch: launch)
+                        // ⭐ 换源（build 1036）：换一本书 ⇒ 换 identity ⇒ @State model 重新建（不然还是旧书）
+                        .id(launch.id)
                         .environment(host.app)
                         // ⭐⭐⭐⭐⭐ **上滑返回**（2026-12-05 用户：「我说的是上滑返回」）⭐⭐⭐⭐⭐
                         //   ⇒ 从屏幕底部往上滑 ⇒ 退出阅读器（走柴阅自己的关闭路径 ⇒ 进度照常回写）⭐⭐⭐
@@ -142,6 +145,17 @@ struct ChaiyueReaderScreen: View {
             }
             // ⭐⭐⭐ 手写批注（build 1034）：阅读器「更多 → 手写批注」⇒ 开画板 ⭐⭐⭐
             ReaderAIAction.onInk = { InkEditCenter.shared.editing = true }
+            // ⭐⭐⭐ 阅读器内换源（build 1036）：vendor 更多菜单「换源」的面板换成宿主的 SourceSwitchSheet ⭐⭐⭐
+            //   ⚠️ 环境对象（sources / library）往里显式塞：这个 sheet 是 vendor 那边弹的 ⇒ 不靠隐式继承
+            ReaderAIAction.changeSource = { [weak host] chaiyueBook, onChanged in
+                let chapter = host?.app.readerPage.chapter ?? 0
+                let view = ReaderChangeSourceSheet(sourceBook: chaiyueBook, currentChapter: chapter) { newBook in
+                    onChanged(newBook)
+                }
+                .environmentObject(sources)
+                .environmentObject(library)
+                return AnyView(view)
+            }
             BrowserPresenter.shared.readerPresented = true
             // ⭐ 进场即冻宿主背景（开书转场不被底下光球抢帧）；计数式，离场解除 ⭐
             if !bgGate { bgGate = true; ScrollGate.shared.depth += 1 }
@@ -160,12 +174,20 @@ struct ChaiyueReaderScreen: View {
             // ⭐ 离场摘掉「手写批注」钩子 + 关画板
             ReaderAIAction.onInk = nil
             InkEditCenter.shared.editing = false
+            // ⭐ 离场摘掉「阅读器内换源」钩子
+            ReaderAIAction.changeSource = nil
             // ⭐ 离场解除冻结 ⇒ 宿主背景无缝续播（合书转场期间仍冻着，转场完才恢复）⭐
             if bgGate { bgGate = false; ScrollGate.shared.depth -= 1 }
         }
         // ⭐⭐⭐ 柴阅的阅读器关闭时会 `app.closeReader()` ⇒ `app.reader` 置 nil ⇒ 这里跟着收摊 ⭐⭐⭐
         .onChange(of: host?.app.reader) { _, newValue in
-            if newValue == nil, launch != nil { close() }
+            if newValue == nil, launch != nil {
+                close()
+            } else if let newValue, newValue.id != launch?.id {
+                // ⭐⭐⭐ 阅读器内换源（build 1036）：vendor 的 onChanged 走 app.openReader(新书)
+                //   ⇒ app.reader 换了个新 launch ⇒ 这边跟着换 ⇒ ReaderContainer 重建 ⇒ 新书开读
+                launch = newValue
+            }
         }
         // ⭐⭐⭐⭐⭐ **阅读器这一层的外观**（叶子优先 ⇒ 盖过根部的强制深色）⭐⭐⭐⭐⭐
         //   · 「日间」⇒ 包内 AppearanceStore 写 `appearance=light` ⇒ 这里切成浅色 ⇒
