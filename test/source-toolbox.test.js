@@ -237,5 +237,19 @@ console.log('\n=== ⑧ P0 第二批：对拍 / 影响面 / 抓包回放 / 响应
   ok(/DiagBundleView\(source: current/.test(tv) && /导出诊断包/.test(tv), '测书源页挂导出诊断包');
 }
 
+console.log('\n=== ⑨ P1 第一批：目录体检 / 正文完整性 / 搜索容错 / 智能换源排序（2026-12-26）===');
+{
+  const q = read('QiReaderLite/Core/SourceQuality.swift');
+  ok(/enum TocCheck/.test(q) && /重复章节/.test(q) && /空章节名/.test(q) && /只有 1 章/.test(q), '目录体检：重复章 / 空章名 / 只有 1 章');
+  ok(/enum ContentCheck/.test(q) && /正文偏短/.test(q) && /重复段落偏多/.test(q) && /结尾疑似截断/.test(q), '正文完整性：偏短 / 重复段落 / 结尾截断');
+  ok(/enum SearchTolerance/.test(q) && /static func normalize/.test(q) && /static func variants/.test(q) && /0xFEE0/.test(q), '搜索容错：全角→半角归一化 + 变体');
+  const runner = read('QiReaderLite/Core/SourceTestRunner.swift');
+  ok(/TocCheck\.check\(chapters\)/.test(runner) && /ContentCheck\.check\(text: c\.content\)/.test(runner), '测书源：目录/正文阶段带上体检警告');
+  const svc = read('QiReaderLite/Core/SourceService.swift');
+  ok(/SearchTolerance\.variants\(keyword\)/.test(svc) && /0 本时用归一化变体重试一次/.test(svc), '搜索：0 本时用变体重试');
+  const sw = read('QiReaderLite/Features/BookDetail/SourceSwitchSheet.swift');
+  ok(/智能换源排序/.test(sw) && /wordCountScore/.test(sw) && /b\.author == book\.author/.test(sw), '换源：同作者 > 同名 > 字数 排序');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);

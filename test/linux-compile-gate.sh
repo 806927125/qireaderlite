@@ -91,6 +91,7 @@ FILES=(
   "QiReaderLite/Core/ResponseCache.swift"        # ⭐⭐⭐⭐ 响应缓存层（2026-12-26「全做」P0）
   "QiReaderLite/Core/CaptureStore.swift"         # ⭐⭐⭐⭐ 抓包快照/离线回放（2026-12-26「全做」P0）
   "QiReaderLite/Core/DiagBundle.swift"           # ⭐⭐⭐⭐ 诊断包（2026-12-26「全做」P0）
+  "QiReaderLite/Core/SourceQuality.swift"        # ⭐⭐⭐⭐ P1：目录体检/正文完整性/搜索容错（纯 Foundation）
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编

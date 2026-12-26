@@ -251,7 +251,8 @@ enum SourceTestRunner {
                 st3.error = "目录 0 章（URL：\(Self.shorten(tocURL, 80))）"
             } else {
                 st3.ok = true
-                st3.summary = "共 \(chapters.count) 章"
+                let tocWarn = TocCheck.check(chapters)
+                st3.summary = "共 \(chapters.count) 章" + (tocWarn.isEmpty ? "" : "　⚠️ " + tocWarn.joined(separator: "；"))
                 st3.book = b
             }
         } catch {
@@ -277,7 +278,8 @@ enum SourceTestRunner {
                 st4.error = "正文是空的"
             } else {
                 st4.ok = true
-                st4.summary = "\(n) 字　《\(c.title.isEmpty ? ch.title : c.title)》"
+                let cWarn = ContentCheck.check(text: c.content)
+                st4.summary = "\(n) 字　《\(c.title.isEmpty ? ch.title : c.title)》" + (cWarn.isEmpty ? "" : "　⚠️ " + cWarn.joined(separator: "；"))
                 st4.chapter = ch
                 st4.book = b
             }

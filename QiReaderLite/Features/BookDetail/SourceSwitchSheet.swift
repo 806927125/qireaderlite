@@ -33,11 +33,29 @@ struct SourceSwitchSheet: View {
     @State private var applying: String?
     @State private var applyError: String?
 
+    /// ⭐⭐⭐⭐⭐ **智能换源排序**（2026-12-26「全做」P1）：同作者 > 同名 > 字数多 排前面
     private var candidates: [(source: QiBookSource, books: [QiBook])] {
-        sources.enabled.compactMap { s in
+        let scored = sources.enabled.compactMap { s -> (QiBookSource, [QiBook], Int)? in
             guard let list = results[s.bookSourceUrl], !list.isEmpty else { return nil }
-            return (s, list)
+            var best = 0
+            for b in list {
+                var sc = 0
+                if !book.author.isEmpty && b.author == book.author { sc += 4 }
+                if b.name == book.name { sc += 2 }
+                sc += min(2, Self.wordCountScore(b.wordCount))
+                best = max(best, sc)
+            }
+            return (s, list, best)
         }
+        return scored.sorted { $0.2 > $1.2 }.map { ($0.0, $0.1) }
+    }
+
+    /// 字数文本 → 0/1/2 分（越多越靠前）
+    private static func wordCountScore(_ s: String) -> Int {
+        let digits = s.filter { $0.isNumber }
+        guard let n = Int(digits) else { return 0 }
+        if s.contains("万") { return n >= 50 ? 2 : (n >= 20 ? 1 : 0) }
+        return n >= 500_000 ? 2 : (n >= 200_000 ? 1 : 0)
     }
 
     var body: some View {

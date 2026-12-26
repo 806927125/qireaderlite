@@ -1232,10 +1232,23 @@ final class SourceService {
 
     /// ⭐ 搜索 + 引擎诊断（2026-12-25）：0 本时把「为啥 0 本」一起带回来（测书源用）
     func searchWithDiag(source: BookSource, keyword: String, page: Int = 1) async throws -> (books: [Book], diag: [String: String]) {
-        let dto: BookListDTO = try await call("search",
+        var dto: BookListDTO = try await call("search",
             json(["keyword": keyword, "page": page]), as: BookListDTO.self, source: source)
         if let e = dto.error, !e.isEmpty { throw ServiceError.engineFailed(e) }
-        return (dto.books.map { $0.toBook(origin: source.bookSourceUrl, sourceName: source.name) }, dto.diag ?? [:])
+        var books = dto.books.map { $0.toBook(origin: source.bookSourceUrl, sourceName: source.name) }
+        // ⭐⭐⭐⭐⭐ **搜索容错**（2026-12-26「全做」P1）：0 本时用归一化变体重试一次
+        //   （全角→半角 / 合并空白 / 去空格 / 小写；原词能搜到就不重试，避免多余请求）
+        if books.isEmpty {
+            for v in SearchTolerance.variants(keyword) {
+                if let d2: BookListDTO = try? await call("search", json(["keyword": v, "page": page]), as: BookListDTO.self, source: source),
+                   (d2.error ?? "").isEmpty, !d2.books.isEmpty {
+                    dto = d2
+                    books = d2.books.map { $0.toBook(origin: source.bookSourceUrl, sourceName: source.name) }
+                    break
+                }
+            }
+        }
+        return (books, dto.diag ?? [:])
     }
 
     // MARK: - 自动选线
