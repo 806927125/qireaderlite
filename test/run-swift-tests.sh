@@ -439,6 +439,24 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── 用眼提醒（build 1037）────
+# ⭐⭐⭐ 阅读器里连续看满 20 分钟 → 弹卡片让抬头歇会儿（纯 Foundation 的判定）⭐⭐⭐
+echo
+echo "=== 编译 Core/EyeCare.swift（swiftc 真编）==="
+mkdir -p "$TMP/eye"
+cp test/eye-care-test.swift "$TMP/eye/main.swift"
+if ! "$SWIFTC" -O "$TMP/eye/main.swift" QiReaderLite/Core/EyeCare.swift -o "$TMP/eye-test" 2>"$TMP/erreyecare.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/erreyecare.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/eye-test" | tee "$TMP/outeyecare.txt"
+rceye=${PIPESTATUS[0]}
+[ $rceye -ne 0 ] && rc=$rceye
+_sum "$TMP/outeyecare.txt"
+
 # ── 手写批注（build 1034）────
 # ⭐⭐⭐ 笔迹的纯逻辑：键 / 落盘 / 去抖 / 增删 / 上限（纯 Foundation）⭐⭐⭐
 echo

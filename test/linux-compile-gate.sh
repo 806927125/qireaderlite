@@ -110,6 +110,8 @@ FILES=(
   # ⭐⭐⭐ 汉字注音（build 1033）：读音表 + 注音区间/网页 span（纯 Foundation）
   # ⭐⭐⭐ 手写批注（build 1034）：笔迹的纯逻辑（键/落盘/去抖/增删，纯 Foundation）
   "QiReaderLite/Core/ReaderInk.swift"
+  # ⭐⭐⭐ 用眼提醒（build 1037）：间隔/锚点/到期判定（纯 Foundation）
+  "QiReaderLite/Core/EyeCare.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   "QiReaderLite/Core/VideoModules.swift"

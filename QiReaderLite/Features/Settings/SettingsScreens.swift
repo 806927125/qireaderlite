@@ -208,6 +208,8 @@ struct ReadingSettingsScreen: View {
     /// ⭐⭐⭐ 横屏双页（2026-12-16 用户拍板）：与柴阅 ReaderSettings.dualPage 同键同步 ⭐⭐⭐
     @AppStorage("reader.dualPage") private var dualPage: Bool = false
     @AppStorage("reader.paragraphComments") private var paragraphComments: Bool = true
+    /// ⭐⭐⭐ 用眼提醒（build 1037）：键跟阅读器那边读的一样（reader.eyeCare / reader.eyeCareMinutes）⭐⭐⭐
+    @AppStorage("reader.eyeCare") private var eyeCare: Bool = true
     /// ⭐⭐⭐ 汉字注音（build 1033）：键跟 vendor 排图层读的是同一个（reader.pinyin）⭐⭐⭐
     @AppStorage("reader.pinyin") private var pinyinRuby: Bool = false
     @AppStorage("reader.autoAddToShelf") private var autoAddToShelf: Bool = true
@@ -252,6 +254,10 @@ struct ReadingSettingsScreen: View {
                 SettingsToggleRow(icon: "book.pages", title: "横屏双页",
                                   subtitle: "横屏时一屏两栏并排、一次翻两页；竖屏不受影响",
                                   isOn: $dualPage, tint: Theme.tagBlue)
+                divider
+                SettingsToggleRow(icon: "eye", title: "用眼提醒",
+                                  subtitle: "连续看满 20 分钟提醒抬头歇会儿；切后台/锁屏不计数",
+                                  isOn: $eyeCare, tint: Theme.tagBlue)
             }
             .padding(.horizontal, 14)
             .glassCard(cornerRadius: 16, strong: true)

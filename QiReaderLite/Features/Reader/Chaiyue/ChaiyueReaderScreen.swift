@@ -64,6 +64,11 @@ struct ChaiyueReaderScreen: View {
     ///   ⇒ 在场期间把 ScrollGate 计数 +1 冻住宿主背景、离场 -1 无缝续播 ⇒ 帧预算全留给转场 ⭐⭐⭐
     ///   ⚠️ 只冻【宿主背景】，阅读器自己的开书/合书/翻页动画一字未动 ⭐⭐⭐
     @State private var bgGate = false
+    /// ⭐⭐⭐ 用眼提醒（build 1037）：连续看满 N 分钟弹卡片（Core/EyeCare.swift 算，这里只管弹）⭐⭐⭐
+    @State private var eyeCareShown = false
+    @AppStorage("reader.eyeCare") private var eyeCareOn = true
+    @AppStorage("reader.eyeCareMinutes") private var eyeCareMinutes = 20.0
+    @Environment(\.scenePhase) private var scenePhase
     /// ⭐⭐⭐ 手写批注（build 1034）：vendor 钩子 ReaderAIAction.onInk 把 editing 置真 ⇒ 这层盖画板 ⭐⭐⭐
     @ObservedObject private var inkEdit = InkEditCenter.shared
 
@@ -109,6 +114,27 @@ struct ChaiyueReaderScreen: View {
             }
         }
         .task { prepare() }
+        // ⭐⭐⭐ 用眼提醒（build 1037）：每 20 秒看一次要不要弹（Core/EyeCare 判；弹完把锚点拨到 now）⭐⭐⭐
+        .task {
+            EyeCare.mark(Date().timeIntervalSince1970)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(20))
+                let now = Date().timeIntervalSince1970
+                let hit = EyeCare.due(now: now, anchor: EyeCare.anchor(),
+                                      intervalMinutes: eyeCareMinutes, enabled: eyeCareOn)
+                if hit && !eyeCareShown {
+                    EyeCare.mark(now)
+                    eyeCareShown = true
+                }
+            }
+        }
+        // ⭐ 切后台 / 回前台都重新起算（锁屏那一会儿不能算「看了 20 分钟」）
+        .onChange(of: scenePhase) { _, _ in
+            EyeCare.mark(Date().timeIntervalSince1970)
+        }
+        .overlay {
+            if eyeCareShown { eyeCareCard }
+        }
         // ⭐⭐⭐⭐⭐ **浏览器浮在【阅读器】之上**（2026-11-27 真机「段评要先回详情页」）⭐⭐⭐⭐⭐
         //   根 View 的 sheet 被 `fullScreenCover`（阅读器）压住 ⇒ 浏览器看不见 ⇒
         //   ⇒ 阅读器在场时改由**这一层**承载浏览器 ⇒ 浮在阅读器之上 ⇒ 关掉浏览器就回到正文 ⭐⭐⭐
@@ -203,6 +229,39 @@ struct ChaiyueReaderScreen: View {
             Button("暂不") { finishClose() }
         } message: {
             Text("《\(book.name)》还不在书架里，要加进去吗？（会一并记住你读到哪一页）")
+        }
+    }
+
+    /// ⭐ 用眼提醒卡片（build 1037）：上面盖一层暗幕 + 一张玻璃卡；点「知道了」关掉并重新计时
+    private var eyeCareCard: some View {
+        ZStack {
+            Color.black.opacity(0.38).ignoresSafeArea()
+            VStack(spacing: 12) {
+                Image(systemName: "eye")
+                    .font(.system(size: 34))
+                    .foregroundStyle(Theme.accent)
+                Text(EyeCare.title())
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+                Text(EyeCare.detail(minutes: eyeCareMinutes))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.sub)
+                    .multilineTextAlignment(.center)
+                Button {
+                    eyeCareShown = false
+                    EyeCare.mark(Date().timeIntervalSince1970)
+                } label: {
+                    Text("知道了")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 22)
+                        .frame(height: 40)
+                }
+                .glassCapsule()
+                .buttonStyle(.plain)
+            }
+            .padding(22)
+            .frame(maxWidth: 300)
+            .glassCard(cornerRadius: 20, strong: true)
         }
     }
 
