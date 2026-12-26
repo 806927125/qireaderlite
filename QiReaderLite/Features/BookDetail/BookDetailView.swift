@@ -779,6 +779,11 @@ struct BookDetailView: View {
     /// 打开阅读器：没有合并章 ⇒ 直接开；有合并章 ⇒ 先把合并正文补齐（缺的才抓）
     private func startReading(_ ch: Chapter?) {
         guard let ch else { return }
+        // ⭐ 青少年模式（2026-12-26「全做」P2）：今日读满上限 ⇒ 拦下（提示明天再来）
+        if let why = TeenMode.blockReason(seconds: ReadingTimeLedger.load(), on: Date()) {
+            Toast.show(why)
+            return
+        }
         if !ChapterMergeBuilder.hasMerged(chapters) {
             openReader(ch)
             return

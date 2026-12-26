@@ -13,13 +13,15 @@
 //      （阅读器「更多」菜单点 ⇒ 宿主取当前章正文 ⇒ 弹 AISummarySheet）⭐⭐⭐
 //   ⑤ **书摘分享卡片**（2026-12-26「全做」P2）：菜单「书摘卡片」+ `TextAction.shareCard`
 //      + 公开的 `ReaderAIAction.onShareCard` 钩子（参数：摘录 / 书名 / 章节名 ⇒ 宿主弹 QuoteCardSheet）⭐⭐⭐
+//   ⑥ **加入生词本**（2026-12-26「全做」P2）：菜单「加入生词本」+ `TextAction.addVocab`
+//      + 公开的 `ReaderAIAction.onAddVocab` 钩子（参数：词条 / 书名 / 章节名 ⇒ 宿主存 VocabStore）⭐⭐⭐
 import ChaiyueReaderKit
 import ChaiyueModels
 import ChaiyueReaderServices
 import UIKit
 
 enum TextAction {
-    case copy, bookmark, speak, lookUp, share, annotate, aiExplain, shareCard
+    case copy, bookmark, speak, lookUp, share, annotate, aiExplain, shareCard, addVocab
 }
 
 /// 【改造·新增】AI 解释钩子（2026-12-24）：宿主要用就在启动时注册（非主隔离：菜单回调本来就在主线程）
@@ -30,6 +32,8 @@ public enum ReaderAIAction {
     nonisolated(unsafe) public static var onSummarize: (() -> Void)?
     /// 划词菜单点「书摘卡片」时调；参数 =（摘录文字, 书名, 章节名）⭐⭐⭐
     nonisolated(unsafe) public static var onShareCard: ((String, String, String) -> Void)?
+    /// 划词菜单点「加入生词本」时调；参数 =（词条, 书名, 章节名）⭐⭐⭐
+    nonisolated(unsafe) public static var onAddVocab: ((String, String, String) -> Void)?
 }
 
 /// 选中的文字及其在章内的位置（稳定偏移，朗读与书签使用）
@@ -165,6 +169,8 @@ final class TextSelection: NSObject, UITextViewDelegate, UIEditMenuInteractionDe
             item("AI 解释", "sparkles", .aiExplain),
             // 【改造·新增】书摘分享卡片（2026-12-26「全做」P2）⭐⭐⭐
             item("书摘卡片", "text.quote", .shareCard),
+            // 【改造·新增】加入生词本（2026-12-26「全做」P2）⭐⭐⭐
+            item("加入生词本", "text.badge.plus", .addVocab),
             item("书签", "bookmark", .bookmark),
             item("朗读", "headphones", .speak),
             item("查词", "character.book.closed", .lookUp),
@@ -344,6 +350,15 @@ enum ReaderTextActions {
                 hook(pick.text, model.book.name, chapterTitle)
             } else {
                 app.island.show("text.quote", "书摘卡片还没接")
+            }
+        case .addVocab:
+            // 【改造·新增】加入生词本（2026-12-26「全做」P2）：宿主注册的钩子存词条
+            if let hook = ReaderAIAction.onAddVocab {
+                let idx = pick.chapter
+                let chapterTitle = model.session.chapters.indices.contains(idx) ? model.session.chapters[idx].title : ""
+                hook(pick.text, model.book.name, chapterTitle)
+            } else {
+                app.island.show("text.badge.plus", "生词本还没接")
             }
         }
     }

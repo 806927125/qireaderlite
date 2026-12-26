@@ -99,6 +99,8 @@ FILES=(
   "QiReaderLite/Core/ChapterSummaryStore.swift"  # ⭐⭐⭐⭐ P2：章节摘要存档（时间线对齐，纯 Foundation）
   "QiReaderLite/Core/QuoteCard.swift"            # ⭐⭐⭐⭐ P2：书摘卡片文本规整（纯 Foundation）
   "QiReaderLite/Core/ReadingReport.swift"        # ⭐⭐⭐⭐ P2：年度阅读报告 + 每日阅读目标（纯 Foundation）
+  "QiReaderLite/Core/TeenMode.swift"             # ⭐⭐⭐⭐ P2：青少年模式（加盐哈希密码 / 时长上限 / 开书拦截，纯 Foundation）
+  "QiReaderLite/Core/VocabStore.swift"           # ⭐⭐⭐⭐ P2：生词本（规整 / 去重 / 上限 / 导出，纯 Foundation）
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编

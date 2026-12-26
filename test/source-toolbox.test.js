@@ -383,5 +383,43 @@ console.log('\n=== ⑭ P2 第三批：书摘分享卡片 + 年度报告/每日�
   ok(/mutation-quote-report\.sh/.test(rag), '全量门禁变异循环登记 mutation-quote-report.sh');
 }
 
+console.log('\n=== ⑮ P2 第四批：青少年模式 + 生词本（2026-12-26）===');
+{
+  const tm = read('QiReaderLite/Core/TeenMode.swift');
+  ok(/enum TeenMode/.test(tm) && /static func validPin\(/.test(tm) && /static func hashPin\(/.test(tm) && /static func enable\(pin:/.test(tm) && /static func disable\(pin:/.test(tm), '青少年模式核心：密码校验 / 加盐哈希 / 开启 / 关闭');
+  ok(/CompatSignature\.sha256\(Array\(\(salt \+ pin\)\.utf8\)\)/.test(tm) && !/set\(pin, forKey/.test(tm), '青少年模式：只存加盐 SHA256，不落明文密码');
+  ok(/static func blockReason\(seconds:/.test(tm) && /今天已读满/.test(tm) && /static func clampLimit\(/.test(tm) && /defaultLimit = 40/.test(tm), '青少年模式：每日上限（默认 40，夹 10...240）+ 开书拦截原因');
+  const ai = read('QiReaderLite/Core/AIClient.swift');
+  ok(/case teenBlocked/.test(ai) && /青少年模式已开启：AI 功能暂时关闭/.test(ai) && /guard !TeenMode\.isEnabled else \{ throw AIError\.teenBlocked \}/.test(ai), 'AI 锁：青少年模式开着 ⇒ ask 抛 teenBlocked（不联网）');
+  const ts = read('QiReaderLite/Features/Settings/TeenModeScreen.swift');
+  ok(/struct TeenModeScreen/.test(ts) && /TeenMode\.enable\(pin: pin, limitMinutes: target\)/.test(ts) && /TeenMode\.disable\(pin: unlockPin\)/.test(ts), '青少年模式页：设密码开启 / 输密码关闭');
+  ok(/TeenMode\.setLimit\(m\)/.test(ts) && /TeenMode\.remainingMinutes\(seconds: ReadingTimeLedger\.load\(\), on: Date\(\)\)/.test(ts), '青少年模式页：调上限 + 今日剩余');
+  const sv = read('QiReaderLite/Features/Settings/SettingsView.swift');
+  ok(/TeenModeScreen\(\)/.test(sv) && /rowLabel\("figure\.and\.child\.holdinghands", "青少年模式", teenRowValue/.test(sv), '设置页：青少年模式入口（行尾显示已开启/未开启）');
+  ok(/VocabScreen\(\)/.test(sv) && /"text\.badge\.plus", "生词本",/.test(sv) && /vocabCount/.test(sv), '设置页：生词本入口（行尾显示词数）');
+  const bd = read('QiReaderLite/Features/BookDetail/BookDetailView.swift');
+  ok(/if let why = TeenMode\.blockReason\(seconds: ReadingTimeLedger\.load\(\), on: Date\(\)\)/.test(bd) && /private func startReading\(_ ch: Chapter\?\)/.test(bd), '详情页开书前拦：青少年模式到上限 ⇒ Toast 提示不打开');
+  const sl = read('QiReaderLite/Features/Bookshelf/ShelfReaderLauncher.swift');
+  ok(/TeenMode\.blockReason\(seconds: ReadingTimeLedger\.load\(\), on: Date\(\)\)/.test(sl) && /func open\(_ book: Book, key: String/.test(sl), '书架直开也拦：到上限不开书');
+  const vf = read('LegadoEngine/Sources/ChaiyueReader/TextSelection.swift');
+  ok(/case copy, bookmark, speak, lookUp, share, annotate, aiExplain, shareCard, addVocab/.test(vf) && /item\("加入生词本", "text\.badge\.plus", \.addVocab\)/.test(vf), 'vendor 划词菜单：新增「加入生词本」动作');
+  ok(/public static var onAddVocab: \(\(String, String, String\) -> Void\)\?/.test(vf) && /case \.addVocab:[\s\S]{0,260}?if let hook = ReaderAIAction\.onAddVocab/.test(vf), 'vendor 公开钩子 ReaderAIAction.onAddVocab（词条/书名/章节）');
+  const rs = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderScreen.swift');
+  ok(/ReaderAIAction\.onAddVocab = \{ text, book, chapter in/.test(rs) && /VocabStore\.add\(word: text, book: book, chapter: chapter\)/.test(rs) && /ReaderAIAction\.onAddVocab = nil/.test(rs), '阅读器：划词钩子接 VocabStore + 离场摘钩子');
+  const vs = read('QiReaderLite/Core/VocabStore.swift');
+  ok(/enum VocabStore/.test(vs) && /static func normalize\(/.test(vs) && /static func add\(word:/.test(vs) && /static func exportText\(\)/.test(vs) && /static let limit = 500/.test(vs), '生词本核心：规整 / 加词（去重上限 500）/ 导出');
+  ok(/static func sameWord\(/.test(vs) && /\.caseInsensitive/.test(vs) && /countKey/.test(vs), '生词本：同词不区分大小写去重 + 计数键给设置页');
+  const vsc = read('QiReaderLite/Features/Settings/VocabScreen.swift');
+  ok(/struct VocabScreen/.test(vsc) && /VocabStore\.exportText\(\)/.test(vsc) && /VocabStore\.clear\(\)/.test(vsc) && /VocabStore\.remove\(word: it\.word\)/.test(vsc), '生词本页：复制全部 / 清空 / 删单条');
+  const vdr = read('test/vendor-diff-registration.test.js');
+  ok(/onAddVocab/.test(vdr) && /addVocab/.test(vdr), 'vendor 登记清单：TextSelection 加上 addVocab / onAddVocab');
+  const lcg = read('test/linux-compile-gate.sh');
+  ok(/QiReaderLite\/Core\/TeenMode\.swift/.test(lcg) && /QiReaderLite\/Core\/VocabStore\.swift/.test(lcg), 'Linux 编译门禁清单包含 TeenMode / VocabStore');
+  const rst = read('test/run-swift-tests.sh');
+  ok(/test\/teen-vocab-test\.swift/.test(rst), 'swift 原生层门禁注册 teen-vocab-test');
+  const rag = read('test/run-all-gates.sh');
+  ok(/mutation-teen-vocab\.sh/.test(rag), '全量门禁变异循环登记 mutation-teen-vocab.sh');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);

@@ -50,6 +50,14 @@ struct SettingsView: View {
         guard AIConfig.hasKey else { return "未填 Key" }
         return AIConfig.model
     }
+    /// ⭐ 青少年模式 / 生词本（2026-12-26「全做」P2）：行尾小字盯键实时刷新
+    @AppStorage(TeenMode.enabledKey) private var teenOn = false
+    @AppStorage(TeenMode.limitKey) private var teenLimitRaw = 0
+    @AppStorage(VocabStore.countKey) private var vocabCount = 0
+    private var teenRowValue: String {
+        guard teenOn else { return "未开启" }
+        return "已开启 · 每日 \(TeenMode.clampLimit(teenLimitRaw)) 分钟"
+    }
 
     var body: some View {
         ZStack {
@@ -176,6 +184,26 @@ struct SettingsView: View {
                                           title: "书架追更通知",
                                           subtitle: "后台定期检查书架，有新章节时通知你；书架上也会亮「N 章新」",
                                           isOn: notifyBinding, tint: Theme.tagOrange)
+                        Divider()
+                        // ⭐ 青少年模式（2026-12-26「全做」P2）：4 位密码 + 每日时长上限 + 锁 AI
+                        NavigationLink {
+                            TeenModeScreen()
+                                .pageZoomDestination("set-teen", in: zoomNS)
+                        } label: {
+                            rowLabel("figure.and.child.holdinghands", "青少年模式", teenRowValue, Theme.tagOrange)
+                        }
+                        .buttonStyle(.plain)
+                        .pageZoomSource("set-teen", in: zoomNS)
+                        Divider()
+                        // ⭐ 生词本（2026-12-26「全做」P2）：划词菜单「加入生词本」收进来的词
+                        NavigationLink {
+                            VocabScreen()
+                                .pageZoomDestination("set-vocab", in: zoomNS)
+                        } label: {
+                            rowLabel("text.badge.plus", "生词本", "\(vocabCount) 个", Theme.tagBlue)
+                        }
+                        .buttonStyle(.plain)
+                        .pageZoomSource("set-vocab", in: zoomNS)
                     }
                     .alert("应用锁", isPresented: Binding(
                         get: { appLock.authError != nil },

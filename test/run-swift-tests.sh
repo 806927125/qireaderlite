@@ -385,6 +385,24 @@ rcqcr=${PIPESTATUS[0]}
 [ $rcqcr -ne 0 ] && rc=$rcqcr
 _sum "$TMP/outqcr.txt"
 
+# ── 青少年模式 + 生词本（2026-12-26「全做」P2）────
+# ⭐⭐⭐ 密码加盐哈希 / 时长上限与拦截 / 生词规整去重导出（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/TeenMode.swift + Core/VocabStore.swift（swiftc 真编）==="
+mkdir -p "$TMP/tv"
+cp test/teen-vocab-test.swift "$TMP/tv/main.swift"
+if ! "$SWIFTC" -O "$TMP/tv/main.swift" QiReaderLite/Core/TeenMode.swift QiReaderLite/Core/VocabStore.swift QiReaderLite/Core/CompatSignature.swift -o "$TMP/tv-test" 2>"$TMP/errtv.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errtv.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/tv-test" | tee "$TMP/outtv.txt"
+rctv=${PIPESTATUS[0]}
+[ $rctv -ne 0 ] && rc=$rctv
+_sum "$TMP/outtv.txt"
+
 echo "=== 编译 Core/SourceCompat.swift + Core/CompatSignature.swift（swiftc 真编）==="
 mkdir -p "$TMP/compat"
 cp test/compat-safety-test.swift "$TMP/compat/main.swift"

@@ -56,6 +56,11 @@ final class ShelfReaderLauncher: ObservableObject {
     /// 点书 ⇒ 取目录 ⇒ 开书。key 用来找封面位置（开书动画从那张封面原位开始）
     func open(_ book: Book, key: String, sources: SourceStore, library: LibraryStore) {
         guard openingName == nil, ready == nil else { return }
+        // ⭐ 青少年模式（2026-12-26「全做」P2）：今日读满上限 ⇒ 直接拦（不发请求、不开书）
+        if let why = TeenMode.blockReason(seconds: ReadingTimeLedger.load(), on: Date()) {
+            Toast.show(why)
+            return
+        }
         openingName = book.name
         let origin = boxes[key]?.frame
         work = Task { @MainActor [weak self] in

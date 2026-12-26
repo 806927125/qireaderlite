@@ -129,6 +129,11 @@ struct ChaiyueReaderScreen: View {
             ReaderAIAction.onShareCard = { text, book, chapter in
                 QuoteCardCenter.shared.request(text: text, book: book, chapter: chapter)
             }
+            // ⭐ 加入生词本（2026-12-26「全做」P2）：划词菜单「加入生词本」→ VocabStore 落盘 + 轻提示
+            ReaderAIAction.onAddVocab = { text, book, chapter in
+                let ok = VocabStore.add(word: text, book: book, chapter: chapter)
+                Toast.show(ok ? "已加入生词本（设置 → 生词本）" : "没存进生词本：词条是空的")
+            }
             BrowserPresenter.shared.readerPresented = true
             // ⭐ 进场即冻宿主背景（开书转场不被底下光球抢帧）；计数式，离场解除 ⭐
             if !bgGate { bgGate = true; ScrollGate.shared.depth += 1 }
@@ -142,6 +147,8 @@ struct ChaiyueReaderScreen: View {
             ReaderAIAction.onSummarize = nil
             // ⭐ 离场摘掉「书摘卡片」钩子
             ReaderAIAction.onShareCard = nil
+            // ⭐ 离场摘掉「加入生词本」钩子
+            ReaderAIAction.onAddVocab = nil
             // ⭐ 离场解除冻结 ⇒ 宿主背景无缝续播（合书转场期间仍冻着，转场完才恢复）⭐
             if bgGate { bgGate = false; ScrollGate.shared.depth -= 1 }
         }

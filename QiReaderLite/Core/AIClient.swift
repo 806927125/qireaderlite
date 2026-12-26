@@ -107,6 +107,7 @@ enum AIConfig {
 /// AI 调用的错误（每种都有中文人话；UI 直接拿 `errorDescription`）
 enum AIError: Error, LocalizedError, Equatable {
     case disabled          // 没开 AI 开关
+    case teenBlocked       // 青少年模式开着（AI 全部关闭）（2026-12-26「全做」P2）
     case noKey             // 没填 API Key
     case badURL            // baseURL 写法不对
     case http(Int, String) // 非 2xx（把服务商回的消息带出来）
@@ -117,6 +118,7 @@ enum AIError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .disabled: return "AI 还没开：去 设置 → AI 里打开开关"
+        case .teenBlocked: return "青少年模式已开启：AI 功能暂时关闭"
         case .noKey: return "还没填 API Key：去 设置 → AI 里填（Key 只存 Keychain）"
         case .badURL: return "AI 地址不对：检查 baseURL（例：https://api.deepseek.com/v1）"
         case let .http(code, msg):
@@ -206,6 +208,8 @@ enum AIClient {
     ///   ⇒ 默认提到 90s；修源 180s、本章小结 120s（调用方显式传）⭐⭐⭐
     static func ask(messages: [[String: String]], timeout: TimeInterval = 90) async throws -> String {
         guard AIConfig.isEnabled else { throw AIError.disabled }
+        // ⭐ 青少年模式（2026-12-26「全做」P2）：AI 全部关闭（不联网、不发请求）
+        guard !TeenMode.isEnabled else { throw AIError.teenBlocked }
         let key = AIConfig.apiKey
         guard !key.isEmpty else { throw AIError.noKey }
         guard let req = makeRequest(base: AIConfig.baseURL, model: AIConfig.model, key: key,
