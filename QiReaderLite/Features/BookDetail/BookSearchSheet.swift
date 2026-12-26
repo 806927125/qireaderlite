@@ -244,7 +244,7 @@ struct BookSearchSheet: View {
         let targets: [(plainIdx: Int, whole: Int, title: String)] = chapters.enumerated()
             .filter { !$0.element.isVolume }
             .enumerated()
-            .map { (plainIdx: $0.offset, whole: $0.element.offset, title: $0.element.title) }
+            .map { (plainIdx: $0.offset, whole: $0.element.offset, title: $0.element.element.title) }
         let total = targets.count
         onlineTask = Task { @MainActor in
             let service = BookContentService(source: engineSource, environment: ChaiyueRuntime.environment,

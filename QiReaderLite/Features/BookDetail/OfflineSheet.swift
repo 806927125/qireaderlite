@@ -1,15 +1,18 @@
 import SwiftUI
+import LegadoEngine
+import ChaiyueReader
 
 // ⭐⭐⭐⭐⭐ **离线下载 / 缓存管理面板**（2026-12-26「全做」P2）⭐⭐⭐⭐⭐
 //
 //   · 本书：已缓存 X / N 章 + 缓存占用；「离线下载整本」入队（引擎 CacheDownloadManager 跑）
 //   · 进度：排队中 / 下载中（进度条 + 已缓存章数）/ 暂停 / 继续 / 移除任务 / 重试失败章
 //   · 缓存管理：清理本书缓存 / 清空全部缓存（显示占用）
-//   ⚠️ 本文件只 import SwiftUI ⇒ Book / Chapter 是宿主自己的模型（不撞柴阅的同名类型）⭐⭐⭐
+//   ⚠️ 本文件 import ChaiyueReader（要用引擎的 CacheTask / CacheDownloadManager 类型）
+//      ⇒ 宿主模型一律写 `QiBook` / `QiChapter` / `QiBookSource`（避免和柴阅同名类型撞）⭐⭐⭐
 struct OfflineSheet: View {
-    let book: Book
-    let chapters: [Chapter]
-    let source: BookSource?
+    let book: QiBook
+    let chapters: [QiChapter]
+    let source: QiBookSource?
 
     @Environment(\.dismiss) private var dismiss
     @State private var cached = 0
