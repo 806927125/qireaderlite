@@ -29,6 +29,9 @@ struct SourceTestView: View {
     @State private var showCode: String?
     /// ⭐⭐⭐ **AI 修源面板**（2026-12-24 用户：「修源应该在这个书源里」）
     @State private var aiFix = false
+    /// ⭐⭐⭐⭐⭐ 固定用例回归 / 历史快照（2026-12-26「全做」P0）⭐⭐⭐⭐⭐
+    @State private var showCases = false
+    @State private var showSnapshots = false
     /// ⭐ **本源本轮测试的日志快照**（2026-12-25 用户：「给 ai 的信息只给当前书源的诊断记录，不要给其他的」）
     ///   测书源前 `clearLogs()` ⇒ 跑完后的 recentLogs 全是本源这一轮的 ⇒ 拍下来给 AI（不带磁盘日志 / 别的源）
     @State private var testLogs: [String] = []
@@ -82,6 +85,18 @@ struct SourceTestView: View {
                         Label("清空日志", systemImage: "trash")
                     }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { showCases = true } label: {
+                            Label("固定用例回归", systemImage: "checklist")
+                        }
+                        Button { showSnapshots = true } label: {
+                            Label("历史快照", systemImage: "clock.arrow.circlepath")
+                        }
+                    } label: {
+                        Label("更多", systemImage: "ellipsis.circle")
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("好") { dismiss() }
                 }
@@ -94,6 +109,12 @@ struct SourceTestView: View {
                     staticIssues = SourceStaticCheck.check(store.source(id: source.bookSourceUrl) ?? source)
                 })
                     .environmentObject(store)
+            }
+            .sheet(isPresented: $showCases) {
+                SourceTestCaseSheet(source: current)
+            }
+            .sheet(isPresented: $showSnapshots) {
+                SourceSnapshotSheet(source: current).environmentObject(store)
             }
             .task { staticIssues = SourceStaticCheck.check(current) }
         }

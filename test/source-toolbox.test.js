@@ -183,5 +183,27 @@ console.log('\n=== ⑥ 内置 JS Console / 正则生成器 / 浏览器录制 / �
   ok(/JSConsoleView\(\)/.test(list) && /RegexToolView\(\)/.test(list) && /WebRecorderView\(\)/.test(list), '书源页挂上 JS Console / 正则生成器 / 浏览器录制入口');
 }
 
+console.log('\n=== ⑦ P0 三件套：固定用例回归 / 自动快照 / Lint 2.0（2026-12-26「全做」）===');
+{
+  const tc = read('QiReaderLite/Core/SourceTestCase.swift');
+  ok(/enum SourceTestCaseStore/.test(tc) && /static func add\(for url: String, keyword: String\)/.test(tc) && /enum SourceTestCaseRunner/.test(tc) && /static func runAll\(source: BookSource/.test(tc), '固定用例：存储 + runAll 回归');
+  ok(/service\.search\(source: source, keyword: c\.keyword/.test(tc), '固定用例：真调 SourceService.search 跑关键词');
+  const casesUI = read('QiReaderLite/Features/Sources/SourceTestCaseSheet.swift');
+  ok(/struct SourceTestCaseSheet/.test(casesUI) && /SourceTestCaseRunner\.runAll\(source: source\)/.test(casesUI) && /SourceTestCaseStore\.add/.test(casesUI), '固定用例界面：添加/删除/跑全部');
+  const snap = read('QiReaderLite/Core/SourceSnapshotStore.swift');
+  ok(/enum SourceSnapshotStore/.test(snap) && /static func push\(for url: String, raw: \[String: Any\], reason: String\)/.test(snap) && /static let limit = 12/.test(snap) && /static func parse/.test(snap), '自动快照：push / limit 12 / parse 还原');
+  const snapUI = read('QiReaderLite/Features/Sources/SourceSnapshotSheet.swift');
+  ok(/struct SourceSnapshotSheet/.test(snapUI) && /SourceSnapshotStore\.parse/.test(snapUI) && /store\.importSources/.test(snapUI), '历史快照界面：列表 + 一键恢复');
+  const fix = read('QiReaderLite/Features/Sources/AIFixSheet.swift');
+  ok(/SourceSnapshotStore\.push\(for: source\.bookSourceUrl, raw: base/.test(fix), 'AI 修源写回前自动存快照');
+  const pc = read('QiReaderLite/Features/Sources/SourcePatchCenter.swift');
+  ok(/SourceSnapshotStore\.push\(for: src\.bookSourceUrl, raw: raw, reason: "补丁/.test(pc), '补丁写入前自动存快照');
+  const tv = read('QiReaderLite/Features/Sources/SourceTestView.swift');
+  ok(/SourceTestCaseSheet\(source: current\)/.test(tv) && /SourceSnapshotSheet\(source: current\)/.test(tv), '测书源页添加固定用例 / 历史快照入口');
+  const sc = read('QiReaderLite/Core/SourceStaticCheck.swift');
+  ok(/static func lint\(_ whereKey: String, rule: String\)/.test(sc) && /{{ }} 模板没闭合/.test(sc) && /@js: 脚本是空的/.test(sc) && /## 替换正则不合法/.test(sc) && /规则里有空段/.test(sc) && /header 不是合法 JSON/.test(sc), 'Lint 2.0：模板闭合 / 空 @js / ## 正则 / 空段 / header JSON');
+  ok(/static func replaceRegex\(in rule: String\)/.test(sc) && /lintFields/.test(sc), 'Lint 2.0：replaceRegex 解析 + 规则字段清单');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);

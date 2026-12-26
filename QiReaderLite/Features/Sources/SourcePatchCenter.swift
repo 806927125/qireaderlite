@@ -94,6 +94,10 @@ final class SourcePatchCenter: ObservableObject {
                         report.append("\(patch.id) 应用失败")
                         continue
                     }
+                    // ⭐⭐⭐⭐⭐ 自动快照：补丁写入前先存一版（2026-12-26「全做」P0）⭐⭐⭐⭐⭐
+                    if let raw = SourceRawArchive.raw(for: src.bookSourceUrl) {
+                        SourceSnapshotStore.push(for: src.bookSourceUrl, raw: raw, reason: "补丁 \(patch.id) 前")
+                    }
                     store.importSources([r.source], raws: r.raws)
                     // 连 bookSourceUrl 都改了的补丁 ⇒ 旧 key 删掉（别变两条源）
                     if r.source.bookSourceUrl != src.bookSourceUrl {

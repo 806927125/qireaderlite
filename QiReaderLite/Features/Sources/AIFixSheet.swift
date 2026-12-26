@@ -400,6 +400,8 @@ struct AIFixSheet: View {
                 return
             case .success(let patched):
                 do {
+                    // ⭐⭐⭐⭐⭐ 自动快照：AI 改之前先存一版（2026-12-26「全做」P0）⭐⭐⭐⭐⭐
+                    SourceSnapshotStore.push(for: source.bookSourceUrl, raw: base, reason: "AI 修源前：\(plan.reason.prefix(40))")
                     let data = try JSONSerialization.data(withJSONObject: patched)
                     let parsed = try BookSourceParser.parse(data, archive: false)
                     guard parsed.list.count == 1, let updated = parsed.list.first else {

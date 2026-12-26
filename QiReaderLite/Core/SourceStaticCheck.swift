@@ -88,7 +88,85 @@ enum SourceStaticCheck {
                 issues.append(SourceStaticIssue(whereKey: whereKey, message: "JS 语法错误：\(err)", isSyntax: true))
             }
         }
+
+        // ── 4. 语义体检（Lint 2.0 · 2026-12-26「全做」P0 第 3 件）──
+        //   · {{ }} 模板没闭合 / @js: 空脚本 / ## 替换正则不合法 / 规则里 @ 空段 / header 不是合法 JSON
+        let lintFields: [(String, String)] = [
+            ("searchUrl", source.searchUrl ?? ""),
+            ("exploreUrl", source.exploreUrl ?? ""),
+            ("ruleSearch.bookList", source.ruleSearch.bookList.raw ?? ""),
+            ("ruleSearch.name", source.ruleSearch.name.raw ?? ""),
+            ("ruleSearch.bookUrl", source.ruleSearch.bookUrl.raw ?? ""),
+            ("ruleExplore.bookList", source.ruleExplore.bookList.raw ?? ""),
+            ("ruleBookInfo.name", source.ruleBookInfo.name.raw ?? ""),
+            ("ruleBookInfo.tocUrl", source.ruleBookInfo.tocUrl.raw ?? ""),
+            ("ruleToc.chapterList", source.ruleToc.chapterList.raw ?? ""),
+            ("ruleToc.chapterName", source.ruleToc.chapterName.raw ?? ""),
+            ("ruleToc.chapterUrl", source.ruleToc.chapterUrl.raw ?? ""),
+            ("ruleContent.content", source.ruleContent.content.raw ?? ""),
+            ("ruleContent.nextContentUrl", source.ruleContent.nextContentUrl.raw ?? ""),
+        ]
+        for (key, raw) in lintFields where !raw.isEmpty {
+            issues.append(contentsOf: lint(key, rule: raw))
+        }
+        if let h = source.header, !h.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           h.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{") {
+            let d = Data(h.utf8)
+            if (try? JSONSerialization.jsonObject(with: d)) == nil {
+                issues.append(SourceStaticIssue(whereKey: "header", message: "header 不是合法 JSON", isSyntax: false))
+            }
+        }
         return issues
+    }
+
+    /// 语义体检（Lint 2.0）：返回发现的问题（空 = 没问题）
+    static func lint(_ whereKey: String, rule: String) -> [SourceStaticIssue] {
+        var out: [SourceStaticIssue] = []
+        let t = rule.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return out }
+        // ① {{ }} 模板没闭合
+        let open = t.components(separatedBy: "{{").count - 1
+        let close = t.components(separatedBy: "}}").count - 1
+        if open != close {
+            out.append(SourceStaticIssue(whereKey: whereKey, message: "{{ }} 模板没闭合（{{ \(open) 个 / }} \(close) 个）", isSyntax: false))
+        }
+        // ② @js: 空脚本
+        if t.hasPrefix("@js:") || t.hasPrefix("<js>") {
+            let code = (jsCode(in: t) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if code.isEmpty {
+                out.append(SourceStaticIssue(whereKey: whereKey, message: "@js: 脚本是空的", isSyntax: false))
+            }
+            return out
+        }
+        // ③ ## 替换正则（Legado：rule##regex##replacement##）
+        if t.contains("##") {
+            if let r = replaceRegex(in: t) {
+                if (try? NSRegularExpression(pattern: r.pattern, options: [])) == nil {
+                    out.append(SourceStaticIssue(whereKey: whereKey, message: "## 替换正则不合法：\(r.pattern.prefix(60))", isSyntax: false))
+                }
+            } else {
+                out.append(SourceStaticIssue(whereKey: whereKey, message: "## 替换语法不完整（要写成 规则##正则##替换##）", isSyntax: false))
+            }
+            return out
+        }
+        // ④ 规则里 @ 空段（a@@b / 结尾 @）
+        if !t.hasPrefix("@") {
+            let segs = t.components(separatedBy: "@")
+            if segs.count > 1 && segs.contains(where: { $0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+                out.append(SourceStaticIssue(whereKey: whereKey, message: "规则里有空段（@ 后面没内容）", isSyntax: false))
+            }
+        }
+        return out
+    }
+
+    /// 从规则里解出 ##正则##替换##（拆不开 ⇒ nil）
+    static func replaceRegex(in rule: String) -> (pattern: String, replacement: String)? {
+        let parts = rule.components(separatedBy: "##")
+        guard parts.count >= 3 else { return nil }
+        let pattern = parts[1]
+        let replacement = parts[2]
+        if pattern.isEmpty && replacement.isEmpty { return nil }
+        return (pattern, replacement)
     }
 
     /// 从一条规则里抠出 JS 代码（`@js:` 前缀 / `<js>…</js>`）
