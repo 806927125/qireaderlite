@@ -18,6 +18,8 @@ struct SourceSwitchSheet: View {
     let book: QiBook
     /// 当前目录（迁移进度时取旧章名用；可能还没加载完 ⇒ 空表也允许换）
     let chapters: [QiChapter]
+    /// ⭐⭐⭐⭐⭐ 自动换源（推荐）：搜完直接挑排序第一的候选去换（2026-12-26「全做」P1）
+    var autoPick: Bool = false
     /// 换源成功回调：新书 / 新目录 / 新正章节下标 / 站方标的形态
     let onSwitched: (QiBook, [QiChapter], Int, Int?) -> Void
 
@@ -135,12 +137,21 @@ struct SourceSwitchSheet: View {
                     Button("关闭") { dismiss() }
                 }
             }
-            .task { await searchAll() }
+            .task {
+                await searchAll()
+                if autoPick { await autoApplyTop() }
+            }
             .alert("换源失败", isPresented: Binding(
                 get: { applyError != nil }, set: { if !$0 { applyError = nil } })) {
                 Button("好", role: .cancel) {}
             } message: { Text(applyError ?? "") }
         }
+    }
+
+    /// 自动换源：取智能排序后的第一个候选直接换
+    private func autoApplyTop() async {
+        guard applying == nil, let first = candidates.first, let cand = first.books.first else { return }
+        await apply(source: first.source, candidate: cand)
     }
 
     // MARK: - 搜索

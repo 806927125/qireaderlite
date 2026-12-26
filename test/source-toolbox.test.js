@@ -251,5 +251,18 @@ console.log('\n=== ⑨ P1 第一批：目录体检 / 正文完整性 / 搜索容
   ok(/智能换源排序/.test(sw) && /wordCountScore/.test(sw) && /b\.author == book\.author/.test(sw), '换源：同作者 > 同名 > 字数 排序');
 }
 
+console.log('\n=== ⑩ P1 第二批：自动换源 + 元数据补全（2026-12-26）===');
+{
+  const sw = read('QiReaderLite/Features/BookDetail/SourceSwitchSheet.swift');
+  ok(/var autoPick: Bool = false/.test(sw) && /autoApplyTop/.test(sw) && /if autoPick \{ await autoApplyTop\(\) \}/.test(sw), '自动换源：autoPick 搜完直接换排序第一的候选');
+  const bd = read('QiReaderLite/Features/BookDetail/BookDetailView.swift');
+  ok(/自动换源（推荐）/.test(bd) && /autoPick: autoPickSwitch/.test(bd), '详情页换源菜单：手动选源 / 自动换源（推荐）');
+  ok(/MetadataSheet\(book: book\)/.test(bd) && /showMetadata/.test(bd) && /元数据补全/.test(bd), '详情页挂元数据补全入口');
+  const meta = read('QiReaderLite/Core/MetadataEnrich.swift');
+  ok(/enum MetadataEnrich/.test(meta) && /static func search\(title: String, author: String\)/.test(meta), '元数据补全核心：search(title:author:)');
+  ok(/www\.googleapis\.com\/books\/v1\/volumes/.test(meta) && /openlibrary\.org\/search\.json/.test(meta), '元数据补全：Google Books + Open Library 双源');
+  ok(/coverUrl = c\.coverURL|item\.book\.coverUrl/.test(read('QiReaderLite/Features/BookDetail/MetadataSheet.swift')), '元数据补全：可写回作者/简介/封面');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);

@@ -34,6 +34,10 @@ struct BookDetailView: View {
     @State private var readMode: ReadModeChoice = .auto
     /// ⭐⭐⭐ **一键换源**（2026-12-16 用户拍板）：候选搜索 + 进度迁移在 SourceSwitchSheet ⭐⭐⭐
     @State private var showSourceSwitch = false
+    /// 自动换源（推荐）
+    @State private var autoPickSwitch = false
+    /// 元数据补全（2026-12-26「全做」P1）
+    @State private var showMetadata = false
 
     init(book: Book) {
         _book = State(initialValue: book)
@@ -176,10 +180,14 @@ struct BookDetailView: View {
         }
         // ⭐⭐⭐ **一键换源面板**（2026-12-16）：换完原地落库 + 刷新本页状态 ⭐⭐⭐
         .sheet(isPresented: $showSourceSwitch) {
-            SourceSwitchSheet(book: book, chapters: chapters) { newBook, newChapters, plainIndex, bookType in
+            SourceSwitchSheet(book: book, chapters: chapters, autoPick: autoPickSwitch) { newBook, newChapters, plainIndex, bookType in
                 applySourceSwitch(newBook: newBook, newChapters: newChapters,
                                   plainIndex: plainIndex, bookType: bookType)
             }
+        }
+        // ⭐⭐⭐ **元数据补全**（2026-12-26「全做」P1）
+        .sheet(isPresented: $showMetadata) {
+            MetadataSheet(book: book).environmentObject(library)
         }
         .fullScreenCover(item: $readerChapter) { ch in
             // ⭐⭐⭐⭐⭐ **柴阅的阅读界面**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
@@ -323,18 +331,41 @@ struct BookDetailView: View {
             .disabled(chapters.isEmpty)
             .opacity(chapters.isEmpty ? 0.5 : 1)
 
-            // ⭐⭐⭐ **一键换源**（2026-12-16）：这本读不了/缺章 ⇒ 换个源接着读，进度不清零 ⭐⭐⭐
-            Button {
-                showSourceSwitch = true
+            // ⭐⭐⭐ **一键换源**（2026-12-16）+ 自动换源（2026-12-26「全做」P1）⭐⭐⭐
+            Menu {
+                Button {
+                    autoPickSwitch = false
+                    showSourceSwitch = true
+                } label: {
+                    Label("手动选源", systemImage: "list.bullet")
+                }
+                Button {
+                    autoPickSwitch = true
+                    showSourceSwitch = true
+                } label: {
+                    Label("自动换源（推荐）", systemImage: "wand.and.stars")
+                }
             } label: {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .font(.system(size: 16, weight: .medium))
                     .frame(width: 50, height: 50)
                     .foregroundStyle(Theme.ink)
             }
-            .buttonStyle(.plain)
             .liquidGlass(cornerRadius: 999)
             .accessibilityLabel("一键换源")
+
+            // ⭐⭐⭐ **元数据补全**（2026-12-26「全做」P1）⭐⭐⭐
+            Button {
+                showMetadata = true
+            } label: {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 50, height: 50)
+                    .foregroundStyle(Theme.ink)
+            }
+            .buttonStyle(.plain)
+            .liquidGlass(cornerRadius: 999)
+            .accessibilityLabel("元数据补全")
         }
     }
 
