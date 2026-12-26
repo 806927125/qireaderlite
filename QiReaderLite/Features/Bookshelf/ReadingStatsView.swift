@@ -81,6 +81,10 @@ enum ReadingTimeLedger {
 
 struct ReadingStatsView: View {
     @State private var seconds: [String: Int] = [:]
+    /// ⭐ 每日目标分钟数（原始值；展示/计算时过 ReadingReport.goalMinutes 夹取）（2026-12-26「全做」P2）
+    @AppStorage(ReadingReport.goalKey) private var goalRaw: Int = ReadingReport.defaultGoal
+    /// ⭐ 每日 20:00 读书提醒（本地通知，开关状态）
+    @AppStorage(ReadingReport.reminderKey) private var reminderOn: Bool = false
 
     private let weekdayNames = ["一", "二", "三", "四", "五", "六", "日"]
 
@@ -90,8 +94,10 @@ struct ReadingStatsView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     todayCard
+                    goalCard
                     weekCard
                     heatmapCard
+                    yearCard
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 10)
@@ -140,6 +146,101 @@ struct ReadingStatsView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 18)
         .terminalCard(cornerRadius: 18)
+    }
+
+    // MARK: - 每日目标（2026-12-26「全做」P2）
+
+    private var goalCard: some View {
+        let goal = ReadingReport.goalMinutes(goalRaw)
+        let p = ReadingReport.goal(seconds: seconds, goalMinutes: goal, on: Date())
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("每日目标")
+                    .font(.system(size: 15, weight: .bold, design: .serif))
+                    .foregroundStyle(Terminal.ink)
+                Spacer()
+                Menu {
+                    ForEach([15, 30, 45, 60, 90, 120], id: \.self) { m in
+                        Button("\(m) 分钟") {
+                            goalRaw = m
+                            if reminderOn { ReadingGoalReminder.sync(enabled: true, goalMinutes: m) }
+                        }
+                    }
+                } label: {
+                    Text("目标 \(goal) 分钟 ▾")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Terminal.cyan)
+                }
+            }
+            ProgressView(value: p.fraction)
+                .tint(Terminal.cyan)
+            HStack {
+                Text("今日 \(p.todayMinutes) / \(goal) 分钟")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Terminal.dim)
+                Spacer()
+                Text(p.done ? "已达标 ✓" : "还差 \(max(0, goal - p.todayMinutes)) 分钟")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(p.done ? Terminal.cyan : Terminal.dim)
+            }
+            Toggle(isOn: Binding(
+                get: { reminderOn },
+                set: { on in
+                    reminderOn = on
+                    if on {
+                        ReadingGoalReminder.sync(enabled: true, goalMinutes: goal)
+                    } else {
+                        ReadingGoalReminder.cancel()
+                    }
+                })) {
+                Text("每天 20:00 提醒我读书")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Terminal.dim)
+            }
+            .tint(Terminal.cyan)
+        }
+        .padding(16)
+        .terminalCard(cornerRadius: 18)
+    }
+
+    // MARK: - 年度报告（2026-12-26「全做」P2）
+
+    private var yearCard: some View {
+        let year = Calendar(identifier: .gregorian).component(.year, from: Date())
+        let r = ReadingReport.yearReport(seconds: seconds, year: year)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("\(String(year)) 年度报告")
+                    .font(.system(size: 15, weight: .bold, design: .serif))
+                    .foregroundStyle(Terminal.ink)
+                Spacer()
+                Text("截至今天")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Terminal.dim)
+            }
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 12) {
+                statCell("总阅读", String(format: "%.1f 小时", Double(r.totalMinutes) / 60))
+                statCell("阅读天数", "\(r.daysRead) 天")
+                statCell("最长连续", "\(r.longestStreak) 天")
+                statCell("最爱月份", r.bestMonth.map { "\($0) 月 · \(r.bestMonthMinutes) 分钟" } ?? "—")
+            }
+        }
+        .padding(16)
+        .terminalCard(cornerRadius: 18)
+    }
+
+    private func statCell(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 11))
+                .foregroundStyle(Terminal.dim)
+            Text(value)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Terminal.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - 本周柱状图

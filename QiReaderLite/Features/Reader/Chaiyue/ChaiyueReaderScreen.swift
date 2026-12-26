@@ -52,6 +52,8 @@ struct ChaiyueReaderScreen: View {
     @ObservedObject private var aiExplain = AIExplainCenter.shared
     /// ⭐⭐⭐ **AI 本章小结面板**（2026-12-24）：更多菜单钩子 `ReaderAIAction.onSummarize` ⇒ `AISummaryCenter` ⇒ 这里 .sheet
     @ObservedObject private var aiSummary = AISummaryCenter.shared
+    /// ⭐⭐⭐ **书摘卡片面板**（2026-12-26「全做」P2）：划词菜单钩子 `ReaderAIAction.onShareCard` ⇒ `QuoteCardCenter` ⇒ 这里 .sheet
+    @ObservedObject private var quoteCard = QuoteCardCenter.shared
     /// ⭐⭐⭐⭐⭐ **退出时问一句「是否加入书架」**（2026-12-10 用户：「退出阅读要弹出是否加入书架」）⭐⭐⭐⭐⭐
     ///   ⇒ 已经在书架上的不打扰；没在架上的才问
     ///   ⇒ 选「加入」后【继续退出】，进度一并写回轻阅的书库 ⭐⭐⭐
@@ -116,9 +118,17 @@ struct ChaiyueReaderScreen: View {
         .sheet(item: $aiSummary.ask) { ask in
             AISummarySheet(ask: ask)
         }
+        // ⭐⭐⭐ **书摘卡片面板**（2026-12-26「全做」P2）：划词菜单「书摘卡片」→ QuoteCardCenter ⇒ 这里 .sheet
+        .sheet(item: $quoteCard.ask) { ask in
+            QuoteCardSheet(ask: ask)
+        }
         .onAppear {
             // ⭐ 把 vendor 划词菜单的「AI 解释」接到宿主（不接 ⇒ 菜单点了只 island 提示）
             ReaderAIAction.onExplain = { text in AIExplainCenter.shared.request(text) }
+            // ⭐ 书摘卡片（2026-12-26「全做」P2）：划词菜单「书摘卡片」→ 宿主弹 QuoteCardSheet
+            ReaderAIAction.onShareCard = { text, book, chapter in
+                QuoteCardCenter.shared.request(text: text, book: book, chapter: chapter)
+            }
             BrowserPresenter.shared.readerPresented = true
             // ⭐ 进场即冻宿主背景（开书转场不被底下光球抢帧）；计数式，离场解除 ⭐
             if !bgGate { bgGate = true; ScrollGate.shared.depth += 1 }
@@ -130,6 +140,8 @@ struct ChaiyueReaderScreen: View {
             BrowserPresenter.shared.dismissIfReading()
             // ⭐ 离场摘掉「AI 本章小结」钩子（闭包弱引用 host ⇒ 不留环）
             ReaderAIAction.onSummarize = nil
+            // ⭐ 离场摘掉「书摘卡片」钩子
+            ReaderAIAction.onShareCard = nil
             // ⭐ 离场解除冻结 ⇒ 宿主背景无缝续播（合书转场期间仍冻着，转场完才恢复）⭐
             if bgGate { bgGate = false; ScrollGate.shared.depth -= 1 }
         }

@@ -351,5 +351,37 @@ console.log('\n=== ⑬ P2 第二批：AI 整本问答 + 章节摘要时间线（
   ok(/mutation-book-qa\.sh/.test(rag), '全量门禁变异循环登记 mutation-book-qa.sh');
 }
 
+console.log('\n=== ⑭ P2 第三批：书摘分享卡片 + 年度报告/每日目标（2026-12-26）===');
+{
+  const vf = read('LegadoEngine/Sources/ChaiyueReader/TextSelection.swift');
+  ok(/case copy, bookmark, speak, lookUp, share, annotate, aiExplain, shareCard/.test(vf) && /item\("书摘卡片", "text\.quote", \.shareCard\)/.test(vf), 'vendor 划词菜单：新增「书摘卡片」动作');
+  ok(/public static var onShareCard: \(\(String, String, String\) -> Void\)\?/.test(vf) && /case \.shareCard:[\s\S]{0,260}?if let hook = ReaderAIAction\.onShareCard/.test(vf), 'vendor 公开钩子 ReaderAIAction.onShareCard（摘录/书名/章节）');
+  ok(/书摘分享卡片/.test(vf) && /onShareCard/.test(vf), 'vendor 头注释登记书摘卡片 diff');
+  const cs = read('QiReaderLite/Features/Reader/Chaiyue/QuoteCardSheet.swift');
+  ok(/final class QuoteCardCenter: ObservableObject/.test(cs) && /struct QuoteCardSheet: View/.test(cs) && /QuoteCardFormatter\.clipped\(ask\.text\)/.test(cs), '书摘卡片面板：QuoteCardCenter + QuoteCardSheet');
+  ok(/ImageRenderer\(content: content\)/.test(cs) && /ShareSheet\(items: \[img\]\)/.test(cs) && /QuoteCardFormatter\.shareText\(text: ask\.text, book: ask\.book, chapter: ask\.chapter\)/.test(cs), '书摘卡片：ImageRenderer 渲染成图 + 系统分享 + 复制文字版');
+  const rs = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderScreen.swift');
+  ok(/ReaderAIAction\.onShareCard = \{ text, book, chapter in/.test(rs) && /QuoteCardCenter\.shared\.request\(text: text, book: book, chapter: chapter\)/.test(rs), '阅读器：划词钩子接到 QuoteCardCenter');
+  ok(/ReaderAIAction\.onShareCard = nil/.test(rs) && /\.sheet\(item: \$quoteCard\.ask\)/.test(rs) && /QuoteCardSheet\(ask: ask\)/.test(rs), '阅读器：离场摘钩子 + .sheet 弹卡片面板');
+  const qc = read('QiReaderLite/Core/QuoteCard.swift');
+  ok(/enum QuoteCardFormatter/.test(qc) && /static let maxChars = 220/.test(qc) && /static func normalized\(/.test(qc) && /static func clipped\(/.test(qc) && /static func shareText\(text: String, book: String, chapter: String\)/.test(qc), '书摘卡片核心：normalized / clipped / shareText（纯 Foundation）');
+  const rr = read('QiReaderLite/Core/ReadingReport.swift');
+  ok(/enum ReadingReport/.test(rr) && /static func goalMinutes\(/.test(rr) && /static func goal\(seconds:/.test(rr) && /static func yearReport\(seconds:/.test(rr), '阅读报告核心：goalMinutes / goal / yearReport（纯 Foundation）');
+  ok(/static let defaultGoal = 30/.test(rr) && /static let goalKey = "reader.dailyGoalMinutes"/.test(rr) && /longestStreak/.test(rr) && /bestMonth/.test(rr), '阅读报告：默认目标 30 / 键名 / 最长连续 / 最爱月份');
+  const st = read('QiReaderLite/Features/Bookshelf/ReadingStatsView.swift');
+  ok(/goalCard/.test(st) && /yearCard/.test(st) && /ReadingReport\.goal\(seconds: seconds, goalMinutes: goal, on: Date\(\)\)/.test(st) && /ReadingReport\.yearReport\(seconds: seconds, year: year\)/.test(st), '统计页：每日目标卡（进度/达标）+ 年度报告卡');
+  ok(/ReadingGoalReminder\.sync\(enabled: true, goalMinutes:/.test(st) && /ReadingGoalReminder\.cancel\(\)/.test(st) && /每天 20:00 提醒我读书/.test(st), '统计页：每日 20:00 提醒开关');
+  const rg = read('QiReaderLite/Features/Bookshelf/ReadingGoalReminder.swift');
+  ok(/enum ReadingGoalReminder/.test(rg) && /UNCalendarNotificationTrigger\(dateMatching: comps, repeats: true\)/.test(rg) && /removePendingNotificationRequests\(withIdentifiers: \[identifier\]\)/.test(rg), '目标提醒：每日 20:00 重复本地通知 + 可撤');
+  const vdr = read('test/vendor-diff-registration.test.js');
+  ok(/onShareCard/.test(vdr) && /shareCard/.test(vdr), 'vendor 登记清单：TextSelection 加上 onShareCard / shareCard');
+  const lcg = read('test/linux-compile-gate.sh');
+  ok(/QiReaderLite\/Core\/QuoteCard\.swift/.test(lcg) && /QiReaderLite\/Core\/ReadingReport\.swift/.test(lcg), 'Linux 编译门禁清单包含 QuoteCard / ReadingReport');
+  const rst = read('test/run-swift-tests.sh');
+  ok(/test\/quote-card-report-test\.swift/.test(rst), 'swift 原生层门禁注册 quote-card-report-test');
+  const rag = read('test/run-all-gates.sh');
+  ok(/mutation-quote-report\.sh/.test(rag), '全量门禁变异循环登记 mutation-quote-report.sh');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);

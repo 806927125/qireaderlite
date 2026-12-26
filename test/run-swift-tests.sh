@@ -367,6 +367,24 @@ rcbqa=${PIPESTATUS[0]}
 [ $rcbqa -ne 0 ] && rc=$rcbqa
 _sum "$TMP/outbqa.txt"
 
+# ── 书摘卡片文本 + 年度报告/每日目标（2026-12-26「全做」P2）────
+# ⭐⭐⭐ 空白规整 / 截断 / 文字版格式 / 目标夹取与进度 / 年度统计（连续天数、最爱月份）（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/QuoteCard.swift + Core/ReadingReport.swift（swiftc 真编）==="
+mkdir -p "$TMP/qcr"
+cp test/quote-card-report-test.swift "$TMP/qcr/main.swift"
+if ! "$SWIFTC" -O "$TMP/qcr/main.swift" QiReaderLite/Core/QuoteCard.swift QiReaderLite/Core/ReadingReport.swift -o "$TMP/qcr-test" 2>"$TMP/errqcr.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errqcr.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/qcr-test" | tee "$TMP/outqcr.txt"
+rcqcr=${PIPESTATUS[0]}
+[ $rcqcr -ne 0 ] && rc=$rcqcr
+_sum "$TMP/outqcr.txt"
+
 echo "=== 编译 Core/SourceCompat.swift + Core/CompatSignature.swift（swiftc 真编）==="
 mkdir -p "$TMP/compat"
 cp test/compat-safety-test.swift "$TMP/compat/main.swift"
