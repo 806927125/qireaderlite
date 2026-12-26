@@ -8,6 +8,9 @@
 //
 // ⚠️ **许可**：柴阅（github.com/Lincb522/Chaiyue）= **GPL-3.0** ⇒ 本文件是柴阅源码 ⭐⭐⭐
 // 原文件：App/Sources/Design/FontStore.swift
+//
+// ⭐ **与上游的 diff**（2026-12-26 · 字体导入）：ImportedFont 及其字段公开（public）
+//   ⇒ 宿主「设置 → 字体」页列出已导入字体（名称 / PostScript 名）⭐⭐⭐
 
 import CoreText
 import Foundation
@@ -15,10 +18,10 @@ import Observation
 import UniformTypeIdentifiers
 import ZIPFoundation
 
-struct ImportedFont: Identifiable, Hashable, Sendable {
+public struct ImportedFont: Identifiable, Hashable, Sendable {
     /// PostScript 名，排版时用它取字体
-    let id: String
-    let name: String
-    let file: String
+    public let id: String
+    public let name: String
+    public let file: String
 }
 #endif  // #if os(iOS)

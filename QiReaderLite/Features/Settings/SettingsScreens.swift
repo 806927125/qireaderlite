@@ -978,6 +978,8 @@ struct ReaderThemesScreen: View {
 ///   ⇒ 键 `reader.font`；`reader.customFont` 是导入字体的 PostScript 名（优先级更高）⭐⭐⭐
 struct FontsScreen: View {
     @AppStorage("reader.font") private var font: Int = ReaderFontChoice.song.rawValue
+    /// ⭐ 导入字体的 PostScript 名（柴阅 ReaderSettings.customFont 同一个键；优先级高于内置字体）（2026-12-26「全做」P2）
+    @AppStorage("reader.customFont") private var customFont = ""
 
     var body: some View {
         SettingsScreenScaffold(title: "字体") {
@@ -994,6 +996,9 @@ struct FontsScreen: View {
             }
             .padding(.horizontal, 14)
             .glassCard(cornerRadius: 16, strong: true)
+
+            // ⭐ 导入的字体（2026-12-26「全做」P2）：导 ttf/otf/zip、选用、删除
+            FontImportSection()
         }
     }
 
@@ -1009,7 +1014,7 @@ struct FontsScreen: View {
                 .font(Self.previewFont(f, size: 15))
                 .foregroundStyle(Theme.ink)
             Spacer()
-            if font == f.rawValue {
+            if font == f.rawValue && customFont.isEmpty {
                 Image(systemName: "checkmark")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.accent)
@@ -1017,7 +1022,11 @@ struct FontsScreen: View {
         }
         .padding(.vertical, 10)
         .contentShape(Rectangle())
-        .onTapGesture { font = f.rawValue }
+        // ⚠️ 选内置字体要顺手清掉 customFont：不改的话导入字体优先级更高 ⇒ 点了没反应（2026-12-26）⭐⭐⭐
+        .onTapGesture {
+            font = f.rawValue
+            customFont = ""
+        }
     }
 
     /// 每项用它自己的字体渲染（柴阅同款）

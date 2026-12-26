@@ -44,6 +44,11 @@ const MANIFEST = [
     must: ['annotate', 'aiExplain', 'onSummarize', 'onShareCard', 'shareCard', 'addVocab', 'onAddVocab', 'ReaderAIAction'] },
   { file: 'LegadoEngine/Sources/ChaiyueReader/ReaderChrome.swift',
     must: ['onSummarize', 'ReaderAIAction'] },
+  // ⭐ 2026-12-26 字体导入：FontStore / ImportedFont 公开（public）给宿主设置页用
+  { file: 'LegadoEngine/Sources/ChaiyueReader/Shims/FontStore.swift',
+    must: ['与上游的 diff', 'public final class FontStore', 'importTypes'] },
+  { file: 'LegadoEngine/Sources/ChaiyueReader/Shims/ImportedFont.swift',
+    must: ['与上游的 diff', 'public struct ImportedFont'] },
   // 下面这些是**原样搬运**（我们没改）⇒ 只要有 GPL 署名就行（许可合规）
   { file: 'LegadoEngine/Sources/ChaiyueReader/Shims/Support/DesignComponents.swift', mode: 'verbatim' },
   { file: 'LegadoEngine/Sources/ChaiyueReader/Shims/Support/SettingRows.swift', mode: 'verbatim' },

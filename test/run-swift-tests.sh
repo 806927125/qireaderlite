@@ -421,6 +421,24 @@ rcmt=${PIPESTATUS[0]}
 [ $rcmt -ne 0 ] && rc=$rcmt
 _sum "$TMP/outmt.txt"
 
+# ── 批注本（2026-12-26「全做」P2）────
+# ⭐⭐⭐ 同 key 读 vendor 写的批注 / 排序 / 改想法 / 删 / 清空 / 导出 Markdown（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/ReaderNotes.swift（swiftc 真编）==="
+mkdir -p "$TMP/rn"
+cp test/reader-notes-test.swift "$TMP/rn/main.swift"
+if ! "$SWIFTC" -O "$TMP/rn/main.swift" QiReaderLite/Core/ReaderNotes.swift -o "$TMP/rn-test" 2>"$TMP/errrn.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errrn.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/rn-test" | tee "$TMP/outrn.txt"
+rcrn=${PIPESTATUS[0]}
+[ $rcrn -ne 0 ] && rc=$rcrn
+_sum "$TMP/outrn.txt"
+
 echo "=== 编译 Core/SourceCompat.swift + Core/CompatSignature.swift（swiftc 真编）==="
 mkdir -p "$TMP/compat"
 cp test/compat-safety-test.swift "$TMP/compat/main.swift"

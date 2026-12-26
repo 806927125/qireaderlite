@@ -450,5 +450,38 @@ console.log('\n=== ⑯ P2 第五批：离线镜像快照 + 封面取色主题（
   ok(/mutation-mirror-tone\.sh/.test(rag), '全量门禁变异循环登记 mutation-mirror-tone.sh');
 }
 
+console.log('\n=== ⑰ P2 第六批：批注本 + 字体导入（2026-12-26）===');
+{
+  const rn = read('QiReaderLite/Core/ReaderNotes.swift');
+  ok(/struct ReaderNote: Codable, Identifiable, Equatable/.test(rn) && /enum ReaderNotesStore/.test(rn) && /static let key = "reader.annotations"/.test(rn), '批注本核心：ReaderNote 同形结构 + 读 vendor 同一个 key');
+  ok(/static func loadAll\(\)/.test(rn) && /static func marks\(bookUrl: String\)/.test(rn) && /static func remove\(bookUrl: String, id: UUID\)/.test(rn) && /static func updateNote\(bookUrl: String, id: UUID, note: String\)/.test(rn) && /static func clear\(bookUrl: String\)/.test(rn), '批注本核心：loadAll / marks / remove / updateNote / clear');
+  ok(/static func exportMarkdown\(book: String, chapterTitles: \[String\], marks: \[ReaderNote\]\) -> String/.test(rn) && /# 《/.test(rn) && /## " \+ head/.test(rn) && /想法：/.test(rn), '批注本核心：导出 Markdown（# 书名 / ## 章节 / 想法：）');
+  ok(/guard !excerpt\.isEmpty else \{ continue \}/.test(rn) && /a\.chapter != b\.chapter \? a\.chapter < b\.chapter : a\.offset < b\.offset/.test(rn), '批注本核心：空摘录先跳过（不留空章标题）+ 按章/偏移排序');
+  const ns = read('QiReaderLite/Features/BookDetail/NotesSheet.swift');
+  ok(/struct NotesSheet/.test(ns) && /ReaderNotesStore\.marks\(bookUrl: bookUrl\)/.test(ns) && /ReaderNotesStore\.remove\(bookUrl: bookUrl, id: m\.id\)/.test(ns), '批注本面板：列表 + 删单条');
+  ok(/ReaderNotesStore\.exportMarkdown\(book: book\.name, chapterTitles: titles, marks: marks\)/.test(ns) && /ReaderNotesStore\.clear\(bookUrl: bookUrl\)/.test(ns), '批注本面板：复制全部 Markdown + 清空确认');
+  ok(/onOpen\(ch\)/.test(ns) && /想法：/.test(ns), '批注本面板：点一条跳那一章 + 显示想法');
+  const bd = read('QiReaderLite/Features/BookDetail/BookDetailView.swift');
+  ok(/NotesSheet\(book: book, chapters: chapters\)/.test(bd) && /批注本（划线 \/ 想法）/.test(bd) && /showNotes = true/.test(bd), '详情页「⋯」菜单：批注本入口 + sheet');
+  const fs = read('LegadoEngine/Sources/ChaiyueReader/Shims/FontStore.swift');
+  ok(/与上游的 diff/.test(fs) && /public final class FontStore/.test(fs) && /public static let importTypes/.test(fs) && /public func importFiles/.test(fs) && /public func remove/.test(fs) && /public private\(set\) var fonts/.test(fs), 'vendor FontStore 公开（登记 diff）：importTypes / importFiles / remove / fonts');
+  const inf = read('LegadoEngine/Sources/ChaiyueReader/Shims/ImportedFont.swift');
+  ok(/与上游的 diff/.test(inf) && /public struct ImportedFont/.test(inf) && /public let id: String/.test(inf) && /public let name: String/.test(inf), 'vendor ImportedFont 公开（登记 diff）');
+  const fi = read('QiReaderLite/Features/Settings/FontImportSection.swift');
+  ok(/struct FontImportSection/.test(fi) && /FontStore\.shared/.test(fi) && /FilePicker\.present\(types: FontStore\.importTypes/.test(fi) && /store\.importFiles\(urls\)/.test(fi), '字体导入区：FilePicker（FontStore.importTypes）→ importFiles');
+  ok(/@AppStorage\("reader\.customFont"\)/.test(fi) && /customFont = f\.id/.test(fi) && /store\.remove\(f\)/.test(fi), '字体导入区：选用写 reader.customFont + 删除回内置');
+  const ss = read('QiReaderLite/Features/Settings/SettingsScreens.swift');
+  ok(/@AppStorage\("reader\.customFont"\) private var customFont = ""/.test(ss) && /FontImportSection\(\)/.test(ss), '字体页：挂上导入区 + 盯 reader.customFont');
+  ok(/font = f\.rawValue\s*\n\s*customFont = ""/.test(ss) && /if font == f\.rawValue && customFont\.isEmpty \{/.test(ss), '字体页：选内置字体清掉 customFont（否则点了没反应）+ 勾选跟着切换');
+  const vdr = read('test/vendor-diff-registration.test.js');
+  ok(/FontStore\.swift/.test(vdr) && /ImportedFont\.swift/.test(vdr) && /public final class FontStore/.test(vdr) && /public struct ImportedFont/.test(vdr), 'vendor 登记清单：加上 FontStore / ImportedFont');
+  const lcg = read('test/linux-compile-gate.sh');
+  ok(/QiReaderLite\/Core\/ReaderNotes\.swift/.test(lcg), 'Linux 编译门禁清单包含 ReaderNotes.swift');
+  const rst = read('test/run-swift-tests.sh');
+  ok(/test\/reader-notes-test\.swift/.test(rst), 'swift 原生层门禁注册 reader-notes-test');
+  const rag = read('test/run-all-gates.sh');
+  ok(/mutation-reader-notes\.sh/.test(rag), '全量门禁变异循环登记 mutation-reader-notes.sh');
+}
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 process.exit(fail ? 1 : 0);

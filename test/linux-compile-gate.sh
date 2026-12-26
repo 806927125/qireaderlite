@@ -103,6 +103,7 @@ FILES=(
   "QiReaderLite/Core/VocabStore.swift"           # ⭐⭐⭐⭐ P2：生词本（规整 / 去重 / 上限 / 导出，纯 Foundation）
   "QiReaderLite/Core/OfflineMirror.swift"        # ⭐⭐⭐⭐ P2：离线镜像快照（编解码 / 格式校验 / 目录对齐，纯 Foundation）
   "QiReaderLite/Core/CoverTone.swift"            # ⭐⭐⭐⭐ P2：封面取色（主色加权 / 规整成按钮色 / hex 往返，纯 Foundation）
+  "QiReaderLite/Core/ReaderNotes.swift"          # ⭐⭐⭐⭐ P2：批注本（同 key 读批注 / 删 / 改想法 / 导出 Markdown，纯 Foundation）
   "QiReaderLite/Core/SourceService.swift"      # ⭐⭐⭐ 本次事故的主角（引擎调用的入口）
   "QiReaderLite/Core/HostHealth.swift"          # ⭐⭐⭐ 线路调度引擎（2026-12-21 · ②）
   "QiReaderLite/Core/ObsEvent.swift"             # ⭐⭐⭐ 观测引擎（2026-12-21 · ③）· 纯 Foundation ⇒ Linux 能编

@@ -3,6 +3,10 @@
 //
 // ⚠️ **许可**：柴阅（github.com/Lincb522/Chaiyue）= **GPL-3.0** ⇒ 本文件是柴阅源码 ⭐⭐⭐
 // 原文件：App/Sources/Design/FontStore.swift
+//
+// ⭐ **与上游的 diff**（2026-12-26 · 字体导入）：把 FontStore / ImportedFont 公开（public）
+//   ⇒ 宿主「设置 → 字体」页能导入 / 删除 / 选用本地字体（importTypes / importFiles / remove / fonts）
+//   ⇒ 逻辑一字未改，只改访问级别 ⭐⭐⭐
 
 import CoreText
 import Foundation
@@ -11,15 +15,16 @@ import UniformTypeIdentifiers
 import ZIPFoundation
 
 @Observable
-final class FontStore {
-    static let shared = FontStore()
+public final class FontStore {
+    public static let shared = FontStore()
 
     nonisolated static let extensions: Set<String> = ["ttf", "otf", "ttc", "otc", "woff", "woff2", "dfont"]
-    static let importTypes: [UTType] = [.font, .zip] + ["ttc", "otc", "woff", "woff2", "dfont"].compactMap { UTType(filenameExtension: $0) }
+    /// 【改造】public：宿主设置页的 FilePicker 用它
+    public static let importTypes: [UTType] = [.font, .zip] + ["ttc", "otc", "woff", "woff2", "dfont"].compactMap { UTType(filenameExtension: $0) }
 
-    private(set) var fonts: [ImportedFont] = []
+    public private(set) var fonts: [ImportedFont] = []
     /// 字体增删后递增，排版据此重排
-    private(set) var version = 0
+    public private(set) var version = 0
 
     nonisolated private static var directory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -36,13 +41,13 @@ final class FontStore {
         fonts = loaded.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    func font(_ id: String?) -> ImportedFont? {
+    public func font(_ id: String?) -> ImportedFont? {
         guard let id else { return nil }
         return fonts.first { $0.id == id }
     }
 
     /// 导入字体文件或 zip，返回新增的字面
-    func importFiles(_ urls: [URL]) async throws -> [ImportedFont] {
+    public func importFiles(_ urls: [URL]) async throws -> [ImportedFont] {
         let known = Set(fonts.map(\.id))
         let added = try await Task.detached(priority: .userInitiated) {
             try Self.copyIn(urls, known: known)
@@ -54,7 +59,7 @@ final class FontStore {
     }
 
     /// 删掉字体所在的文件（同一文件里的其他字面一起删）
-    func remove(_ font: ImportedFont) {
+    public func remove(_ font: ImportedFont) {
         let url = Self.directory.appending(path: font.file)
         CTFontManagerUnregisterFontsForURL(url as CFURL, .process, nil)
         try? FileManager.default.removeItem(at: url)
@@ -62,10 +67,10 @@ final class FontStore {
         version += 1
     }
 
-    enum ImportError: LocalizedError {
+    public enum ImportError: LocalizedError {
         case unsupported
 
-        var errorDescription: String? { "没有找到可用的字体文件" }
+        public var errorDescription: String? { "没有找到可用的字体文件" }
     }
 
     nonisolated private static func copyIn(_ urls: [URL], known: Set<String>) throws -> [ImportedFont] {
