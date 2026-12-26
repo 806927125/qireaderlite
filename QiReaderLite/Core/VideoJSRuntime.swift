@@ -262,8 +262,8 @@ final class VideoJSRuntime {
         installHost(context, sourceId: sourceId, entry: entry, session: hostSession)
 
         let moduleObject = JSValue(newObjectIn: context)!
-        moduleObject.setObject(JSValue(newObjectIn: context)!, forKeyedSubscript: "exports")
-        context.setObject(moduleObject, forKeyedSubscript: "module")
+        moduleObject.setObject(JSValue(newObjectIn: context)!, forKeyedSubscript: "exports" as NSString)
+        context.setObject(moduleObject, forKeyedSubscript: "module" as NSString)
         _ = context.evaluateScript(entry.code, withSourceURL: URL(string: "https://qireaderlite.local/video/\(sourceId)/main.js"))
         if let thrown { throw VideoSourceError.message(cleanError(thrown, entry: entry)) }
 
@@ -273,7 +273,7 @@ final class VideoJSRuntime {
         guard let target = exports.forProperty(method), !target.isUndefined, !target.isNull else {
             throw VideoSourceError.missingMethod(entry.name, method)
         }
-        context.setObject(exports, forKeyedSubscript: "__vExports")
+        context.setObject(exports, forKeyedSubscript: "__vExports" as NSString)
         let rawArgs = args
         guard let call = context.evaluateScript("(function(m, a) { return __vExports[m].apply(__vExports, a); })") else {
             throw VideoSourceError.runtime
@@ -308,7 +308,7 @@ final class VideoJSRuntime {
 
     private func installHost(_ context: JSContext, sourceId: String, entry: VideoModuleEntry, session: VideoModuleSession) {
         let host = JSValue(newObjectIn: context)!
-        host.setObject(sourceId, forKeyedSubscript: "source")
+        host.setObject(sourceId, forKeyedSubscript: "source" as NSString)
 
         func define(_ name: String, _ body: @escaping ([JSValue], JSContext) throws -> Any?) {
             let block: @convention(block) () -> Any? = {
@@ -454,7 +454,7 @@ final class VideoJSRuntime {
             return VideoJSBridge.typed(boxed, in: ctx)
         }
 
-        context.setObject(host, forKeyedSubscript: "host")
+        context.setObject(host, forKeyedSubscript: "host" as NSString)
     }
 
     private func jsonStringLiteral(_ text: String) -> String {

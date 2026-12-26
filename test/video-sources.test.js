@@ -46,7 +46,10 @@ for (const m of pack.modules) {
 }
 const defined = new Set();
 for (const hit of runtime.matchAll(/define\("([A-Za-z_][A-Za-z0-9_]*)"/g)) defined.add(hit[1]);
-if (/setObject\(sourceId, forKeyedSubscript: "source"\)/.test(runtime)) defined.add('source');
+if (/setObject\(sourceId, forKeyedSubscript: "source"/.test(runtime)) defined.add('source');
+// ⚠️ CI 实测（build1027 第一发）：JSValue 的 forKeyedSubscript 要 NSCopying ⇒ 键必须 `as NSString`
+const badKeys = runtime.split('\n').filter((line) => /forKeyedSubscript:/.test(line) && !/as NSString/.test(line) && !/setObject\(block, forKeyedSubscript: name/.test(line));
+ok(badKeys.length === 0, 'JSValue 的 forKeyedSubscript 键都是 NSString（否则 CI 编译错误 NSCopying）→ 违规 ' + badKeys.length + ' 行');
 const missing = [...used].filter((name) => !defined.has(name));
 ok(missing.length === 0, '模块用到的 host 方法都有实现（缺：' + (missing.join(',') || '无') + '）');
 ok(used.size >= 35, '测到的 host 方法数量合理（' + used.size + '）');
