@@ -23,6 +23,8 @@ struct BookshelfView: View {
     /// ⭐⭐⭐ **书架直开正文**（2026-12-16 用户：「进出都会经过详情页」）：
     ///   点书原地开阅读器，一个页面都不 push（详见 ShelfReaderLauncher）⭐⭐⭐
     @StateObject private var launcher = ShelfReaderLauncher()
+    /// ⭐ P4（build 1047）：Spotlight / Handoff / 快捷指令要求开哪本书
+    @ObservedObject private var router = AppRouter.shared
     /// ⭐⭐⭐ **书架分组**（2026-12-16 用户拍板）：分组名列表 + 当前选中的组（nil = 全部）⭐⭐⭐
     @ObservedObject private var groups = ShelfGroupStore.shared
     @State private var selectedGroup: String? = nil
@@ -52,6 +54,17 @@ struct BookshelfView: View {
         let recent: [LibraryItem]      // 最近阅读轨道（前 12 本）
         let visibleCount: Int          // 普通书架本数（私密书不计数，不露存在感）
         let privateCount: Int          // 私密书架本数（只给入口行用）
+    }
+
+    /// ⭐ P4（build 1047）：打开路由指定的书（书架里找得到才开）
+    private func openPendingBook() {
+        guard let id = router.pendingBookId, !id.isEmpty else { return }
+        router.pendingBookId = nil
+        guard let item = library.items.first(where: { $0.book.id == id }) else {
+            Toast.show("书架上没找到这本书")
+            return
+        }
+        launcher.open(item.book, key: "lib-" + item.id, sources: sources, library: library)
     }
 
     private func deriveShelf() -> ShelfData {
@@ -769,7 +782,12 @@ struct BookshelfView: View {
         .padding(14)
         .terminalCard(cornerRadius: 16)
         // 跨天回到书架 ⇒ 换今天那句（手动偏移也在 DailyQuote 里按天归零）
-        .onAppear { quote = DailyQuote.current() }
+        .onAppear {
+            quote = DailyQuote.current()
+            openPendingBook()
+        }
+        // ⭐ P4（build 1047）：路由传来「要开哪本书」
+        .onChange(of: router.pendingBookId) { _, _ in openPendingBook() }
         // ⭐⭐⭐ 今天那句三级链：① 在线一言（当天缓存秒回，没有才拉）⇒ ② 端侧 AI
         //   ⇒ ③ 保持本地句。先显本地句，好了再弹簧过渡上去（卡片永不空）⭐⭐⭐
         .task {

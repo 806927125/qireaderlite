@@ -24,6 +24,9 @@ struct SourcesView: View {
     @State private var showWebDebugger = false
     @State private var showTemplates = false
     @State private var showAdLearning = false
+    /// ⭐ P4（build 1047）：RSS 订阅 / 书源市场
+    @State private var showRSS = false
+    @State private var showMarket = false
     @AppStorage(LabsFlags.key("webDebugger")) private var labsWebDebugger = LabsFlags.defaultOn("webDebugger")
     @AppStorage(LabsFlags.key("sourceTemplates")) private var labsTemplates = LabsFlags.defaultOn("sourceTemplates")
     @AppStorage(LabsFlags.key("adLearning")) private var labsAdLearning = LabsFlags.defaultOn("adLearning")
@@ -164,6 +167,13 @@ struct SourcesView: View {
                             Label("广告模式学习", systemImage: "scissors")
                         }
                     }
+                    // ⭐ P4（build 1047）：RSS 订阅 + 书源市场
+                    Button { showRSS = true } label: {
+                        Label("RSS 订阅", systemImage: "dot.radiowaves.left.and.right")
+                    }
+                    Button { showMarket = true } label: {
+                        Label("书源市场", systemImage: "storefront")
+                    }
                     Button { showCompare = true } label: {
                         Label("规则对拍", systemImage: "arrow.left.arrow.right")
                     }
@@ -266,6 +276,13 @@ struct SourcesView: View {
         }
         .sheet(isPresented: $showAdLearning) {
             AdLearningView().environmentObject(store)
+        }
+        // ⭐ P4（build 1047）：RSS 订阅 / 书源市场
+        .sheet(isPresented: $showRSS) {
+            RSSScreen()
+        }
+        .sheet(isPresented: $showMarket) {
+            SourceMarketSheet().environmentObject(store)
         }
         // ⭐⭐⭐⭐⭐ 规则对拍 / 影响面 / 抓包快照（2026-12-26）
         .sheet(isPresented: $showCompare) {

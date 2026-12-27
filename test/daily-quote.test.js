@@ -97,7 +97,8 @@ console.log('\n── ④ 书架接线（动画不砍）──');
   ok(/\.id\(quote\.text\)/.test(shelf), '④ ⭐⭐⭐ 句子换 id ⇒ 过渡才触发（同 id 只换字没有动画）');
   ok(/\.transition\(\.asymmetric\(\s*\n\s*insertion: \.opacity\.combined\(with: \.move\(edge: \.bottom\)\),\s*\n\s*removal: \.opacity\)\)/.test(shelf),
      '④ ⭐⭐⭐ 切换过渡：淡入上浮 / 淡出（动画不砍）');
-  ok(/\.onAppear \{ quote = DailyQuote\.current\(\) \}/.test(shelf), '④ ⭐⭐⭐ 回到书架跨天刷新');
+  // ⭐ build 1047（深链开书）起：onAppear 里多了 openPendingBook()
+  ok(/\.onAppear \{\s*quote = DailyQuote\.current\(\)\s*openPendingBook\(\)\s*\}/.test(shelf), '④ ⭐⭐⭐ 回到书架跨天刷新');
   ok(/\.terminalCard\(cornerRadius: 16\)/.test((shelf.match(/private var dailyQuoteCard[\s\S]*?\n    \}/) || [''])[0]),
      '④ ⭐⭐ 卡片走终端玻璃卡（与书架同一套皮肤）');
   const mAnim = shelf.replace('withAnimation(Motion.spring(0.35, 0.8)) {\n                            quote = q ?? DailyQuote.advance()\n                        }', 'quote = q ?? DailyQuote.advance()');

@@ -81,6 +81,10 @@
 	<!-- ⭐⭐⭐ 2026-12-16 书架追更通知：BGAppRefreshTask 的两条硬声明
 	     （标识符不在 PermittedIdentifiers 里 ⇒ register 直接抛异常；
 	      UIBackgroundModes 缺 fetch/processing ⇒ 系统根本不会唤醒）⭐⭐⭐ -->
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>com.qireaderlite.book</string>
+	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.qireaderlite.shelfrefresh</string>

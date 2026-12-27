@@ -59,6 +59,8 @@ struct BookDetailView: View {
     /// ⭐ P4（build 1046）：传进度二维码 / 导出 EPUB
     @State private var showProgressQR = false
     @State private var showExportEPUB = false
+    /// ⭐ P4（build 1047）：Handoff（正在看这本书）
+    @State private var handoff: NSUserActivity?
 
     init(book: Book) {
         _book = State(initialValue: book)
@@ -281,6 +283,8 @@ struct BookDetailView: View {
                 startReading(ch)
             }
         }
+        // ⭐ P4（build 1047）：Handoff —— 在看这本书时把活动挂出去
+        .onAppear { startBookHandoff() }
         // ⭐ P4（build 1046）：传进度二维码 / 导出 EPUB
         .sheet(isPresented: $showProgressQR) {
             ProgressQRSheet(book: book, chapterIndex: progressChapterIndex, chapterTitle: progressChapterTitle)
@@ -515,6 +519,16 @@ struct BookDetailView: View {
             .liquidGlass(cornerRadius: 999)
             .accessibilityLabel("元数据补全 / 章节整理")
         }
+    }
+
+    /// ⭐ P4（build 1047）：Handoff 挂活动（另一台登录同账号的设备能接）
+    private func startBookHandoff() {
+        let a = NSUserActivity(activityType: "com.qireaderlite.book")
+        a.title = book.name
+        a.userInfo = ["bookId": book.id]
+        a.isEligibleForHandoff = true
+        a.becomeCurrent()
+        handoff = a
     }
 
     /// ⭐ P4（build 1046）：传进度二维码用的「现在读到哪」

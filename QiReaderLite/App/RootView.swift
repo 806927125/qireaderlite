@@ -2,6 +2,8 @@ import SwiftUI
 
 struct RootView: View {
     @State private var tab = 0
+    /// ⭐ P4（build 1047）：深链 / 快捷指令 / Spotlight 的路由（切 tab 用）
+    @ObservedObject private var router = AppRouter.shared
     /// ⭐⭐⭐ **全局主题**（壁纸 + 强调色）：改动后靠 `.id(revision)` 整棵重画 ⭐⭐⭐
     @ObservedObject private var appTheme = AppThemeStore.shared
     /// 外壳外观：浅色 / 深色 / 跟随系统（默认跟随系统）
@@ -49,6 +51,8 @@ struct RootView: View {
         }
         // ⭐⭐⭐ 切标签用弹簧曲线（2026-12-06 用户：「多加一些动画效果」· 强度「明显」）⭐⭐⭐
         .animation(Motion.spring(), value: tab)
+        // ⭐ P4（build 1047）：路由要求切 tab（快捷指令 / 深链）
+        .onChange(of: router.tab) { _, v in if v != tab { tab = v } }
         // ⭐⭐⭐ **TabView 后面垫一层主题底色**（2026-12-06 真机：「过程中四周都是白色」）⭐⭐⭐
         //   ⇒ 标签切换的动效会让内容短暂缩放/半透明 ⇒ 任何露出来的缝都不能是系统白底
         //   ⇒ 这里垫上与 PageBackdrop 同一套的渐变 ⇒ 就算露缝也是深空色，不是白 ⭐⭐⭐

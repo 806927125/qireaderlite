@@ -439,6 +439,26 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── P4 补余项（build 1047）──
+# ⭐⭐⭐ RSS / 书源市场 / 深链路由（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 P4 补余 Core（swiftc 真编）==="
+mkdir -p "$TMP/p4b"
+cp test/p4b-test.swift "$TMP/p4b/main.swift"
+if ! "$SWIFTC" -O "$TMP/p4b/main.swift" \
+      QiReaderLite/Core/RSSFeed.swift QiReaderLite/Core/SourceMarket.swift QiReaderLite/Core/DeepLinkRoute.swift \
+      -o "$TMP/p4b-test" 2>"$TMP/errp4b.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errp4b.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/p4b-test" | tee "$TMP/outp4b.txt"
+rcp4b=${PIPESTATUS[0]}
+[ $rcp4b -ne 0 ] && rc=$rcp4b
+_sum "$TMP/outp4b.txt"
+
 # ── P4 九项（build 1046）──
 # ⭐⭐⭐ 迁移 / 分享码 / 进度码 / 剪贴板 / EPUB / 加密备份 / 录制草稿（纯 Foundation）⭐⭐⭐
 echo

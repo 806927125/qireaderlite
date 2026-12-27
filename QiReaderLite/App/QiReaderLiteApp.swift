@@ -1,5 +1,6 @@
 import SwiftUI
 import ImageIO
+import CoreSpotlight
 
 @main
 struct QiReaderLiteApp: App {
@@ -11,6 +12,8 @@ struct QiReaderLiteApp: App {
     @StateObject private var splash = SplashPresenter.shared
     /// 液态玻璃浓度（用户可调）—— 0 最透，1 最实
     @AppStorage(GlassTintStore.key) private var glassTintPercent: Double = 45
+    /// ⭐ P4（build 1047）：隐私模式（切后台 / 多任务时盖模糊，不锁 App）
+    @AppStorage("privacy.shield") private var privacyShield = false
     /// ⭐⭐⭐ **应用锁**（2026-12-16 用户：「app 锁，这个要联通 faceid」）⭐⭐⭐
     @StateObject private var appLock = AppLockController.shared
     /// ⭐⭐⭐ 前后台切换（上锁 / 预约追更后台刷新都要看它）⭐⭐⭐
@@ -153,6 +156,8 @@ struct QiReaderLiteApp: App {
                     await SourceCompatCenter.shared.refreshIfDue()
                     // ⭐ 适配补丁热更新（2026-12-25）：24h 一次，拉远端补丁改本机书源规则（不用发新包）
                     await SourcePatchCenter.shared.refreshIfDue(store: sources)
+                    // ⭐ P4（build 1047）：启动后索引进 Spotlight
+                    SpotlightIndexer.reindex(library.items)
                 }
                 // ⭐⭐⭐ **前后台切换**：退后台上锁（快照拍到的是锁屏）+ 预约追更后台刷新 ⭐⭐⭐
                 .onChange(of: scenePhase) { _, phase in
@@ -192,6 +197,13 @@ struct QiReaderLiteApp: App {
                             .transition(.opacity)
                     }
                 }
+                // ⭐ P4（build 1047）：隐私模式 —— 切后台 / 多任务时盖模糊（不锁 App）
+                .overlay {
+                    if privacyShield && scenePhase != .active {
+                        PrivacyBlurView()
+                            .transition(.opacity)
+                    }
+                }
                 // ⭐⭐⭐ **文件 / 分享进来的书源**（2026-10-26）
                 //   ⇒ 以前**没有这个入口** ⇒ 文件送进来了没人接 ⇒ 静默无反应（「选中打不开」）⭐⭐⭐
                 // ⭐⭐⭐ **按类型分流**（2026-12-06 用户：「文件管理的文件导不进去」）⭐⭐⭐
@@ -199,8 +211,25 @@ struct QiReaderLiteApp: App {
                 //   ⇒ 现在：主题包 → 主题仓；图片 → 壁纸；其余 → 书源（见 Core/IncomingFileRouter.swift）⭐
                 .onOpenURL { url in
                     Task { @MainActor in
+                        // ⭐ P4（build 1047）：qireaderlite:// 深链先走路由（快捷指令 / 外部链接）
+                        if AppRouter.shared.handle(url) { return }
                         IncomingFileRouter.handle(url, sources: sources, library: library)
                     }
+                }
+                // ⭐ P4（build 1047）：Spotlight / Handoff 点回来 ⇒ 打开那本书
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    if let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String, !id.isEmpty {
+                        AppRouter.shared.openBook(id)
+                    }
+                }
+                .onContinueUserActivity("com.qireaderlite.book") { activity in
+                    if let id = activity.userInfo?["bookId"] as? String, !id.isEmpty {
+                        AppRouter.shared.openBook(id)
+                    }
+                }
+                // ⭐ P4（build 1047）：书架变了就重新索引 Spotlight
+                .onChange(of: library.items.count) { _, _ in
+                    SpotlightIndexer.reindex(library.items)
                 }
                 // 玻璃浓度注入 environment → 全站 25 处玻璃调用点自动跟随
                 // （0 = 纯玻璃，0.85 = 乳白玻璃 ≈ 栖阅的 rgba(255,255,255,.82)）

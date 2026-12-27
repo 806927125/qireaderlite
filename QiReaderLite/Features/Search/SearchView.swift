@@ -16,6 +16,8 @@ import SwiftUI
 struct SearchView: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var library: LibraryStore
+    /// ⭐ P4（build 1047）：快捷指令 / 深链传来的关键词
+    @ObservedObject private var router = AppRouter.shared
 
     @State private var keyword = ""
     @State private var sourceId: String?
@@ -56,7 +58,12 @@ struct SearchView: View {
         }
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { history = UserDefaults.standard.stringArray(forKey: historyKey) ?? [] }
+        .onAppear {
+            history = UserDefaults.standard.stringArray(forKey: historyKey) ?? []
+            consumePendingSearch(router.pendingSearch)
+        }
+        // ⭐ P4（build 1047）：快捷指令 / 深链传来关键词 ⇒ 直接搜
+        .onChange(of: router.pendingSearch) { _, v in consumePendingSearch(v) }
         // ⭐ 猜你喜欢：进页只算一次（失败/空结果不反复打引擎）
         .task { await loadGuess(force: false) }
         .onSubmit(of: .search) { Task { await run() } }
@@ -394,6 +401,14 @@ struct SearchView: View {
         guessTried = true
         guessBooks = await GuessYouLike.suggest(library: library, sources: sources)
         guessBusy = false
+    }
+
+    /// ⭐ P4（build 1047）：把路由传来的关键词填进去并开搜
+    private func consumePendingSearch(_ v: String?) {
+        guard let kw = v?.trimmingCharacters(in: .whitespacesAndNewlines), !kw.isEmpty else { return }
+        router.pendingSearch = nil
+        keyword = kw
+        Task { await run() }
     }
 
     // MARK: - 搜索

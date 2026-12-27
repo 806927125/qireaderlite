@@ -159,7 +159,8 @@ console.log('\n── ⑤ 书架接线（三级链：在线一言 ⇒ AI ⇒ 本
      '⑤ ⭐⭐⭐ 在线/AI 句上屏也走弹簧（动画不砍）');
   ok(/withAnimation\(Motion\.spring\(0\.35, 0\.8\)\) \{\s*\n\s*quote = q \?\? DailyQuote\.advance\(\)/.test(shelf),
      '⑤ ⭐⭐⭐ 本地池兜底路弹簧包着（daily-quote 门禁钉的就是它）');
-  ok(/\.onAppear \{ quote = DailyQuote\.current\(\) \}/.test(shelf),
+  // ⭐ build 1047（深链开书）起：onAppear 里多了 openPendingBook()
+  ok(/\.onAppear \{\s*quote = DailyQuote\.current\(\)\s*openPendingBook\(\)\s*\}/.test(shelf),
      '⑤ ⭐⭐⭐ 先显本地句再等在线/AI（不闪空）');
   const mFallback = shelf.replace('quote = q ?? DailyQuote.advance()', 'quote = q!');
   ok(!/quote = q \?\? DailyQuote\.advance\(\)/.test(mFallback),

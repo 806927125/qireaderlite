@@ -81,7 +81,8 @@ console.log('\n── ③ 书架点书原地开正文（不经过详情页）─
   const launcher = strip(read('QiReaderLite/Features/Bookshelf/ShelfReaderLauncher.swift'));
   ok(launcher.length > 0, '③ ⭐⭐⭐ ShelfReaderLauncher 存在');
   const entries = (shelf.match(/launcher\.open\(item\.book, key: "(cabin|rail|lib)-" \+ item\.id/g) || []).length;
-  ok(entries === 3, '③ ⭐⭐⭐⭐⭐ 三个入口（驾驶舱/最近阅读/我的藏书）都走 launcher.open', '实际 ' + entries);
+  // ⭐ build 1047（深链/Spotlight/Hanoff 开书）：多了一个 openPendingBook 里的 launcher.open ⇒ 至少 3 个
+  ok(entries >= 3, '③ ⭐⭐⭐⭐⭐ 三个入口（驾驶舱/最近阅读/我的藏书）都走 launcher.open', '实际 ' + entries);
   ok(!/BookDetailView\(book: item\.book/.test(shelf),
      '③ ⭐⭐⭐⭐⭐ 书架不再 push 详情页当跳板（autoOpen 那套已删）');
   ok(!/autoOpen/.test(shelf) && !/autoOpen/.test(detail),
@@ -92,7 +93,8 @@ console.log('\n── ③ 书架点书原地开正文（不经过详情页）─
   const explore = strip(read('QiReaderLite/Features/Explore/ExploreView.swift'));
   ok(/BookDetailView\(book: b\)/.test(explore), '③ 发现页入口保持原样（先进详情页）');
 
-  const mutated = shelf.replace('launcher.open(item.book, key: "lib-" + item.id', 'fake.open(item.book, key: "lib-" + item.id');
+  // ⭐ build 1047 起有 2 处 lib-（我的藏书 + 深链开书）⇒ 两处一起改掉
+  const mutated = shelf.split('launcher.open(item.book, key: "lib-" + item.id').join('fake.open(item.book, key: "lib-" + item.id');
   ok((mutated.match(/launcher\.open\(item\.book, key: "(cabin|rail|lib)-" \+ item\.id/g) || []).length === 2,
      '③ 变异：摘掉一个入口 ⇒ 上面那条会红');
 }

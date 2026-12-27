@@ -28,6 +28,8 @@ struct SettingsView: View {
     @ObservedObject private var noticeCenter = NoticeCenter.shared
     /// ⭐⭐⭐ 自动追更下载（build 1043 · P3-3）：键跟 ShelfUpdateCenter 读的一样（shelf.autoDownload）⭐⭐⭐
     @AppStorage("shelf.autoDownload") private var autoDownload = false
+    /// ⭐ P4（build 1047）：隐私模式（切后台 / 多任务时盖模糊）
+    @AppStorage("privacy.shield") private var privacyShield = false
     /// ⭐⭐⭐ 限速与反爬 / 定时巡检 / 实验室（build 1044 · P3-4/5/9）：行尾小字 + 实验室开关
     @AppStorage(RateLimitPolicy.intervalKey) private var rateLimitMs = 0
     @AppStorage(SourcePatrol.enabledKey) private var patrolOn = false
@@ -260,6 +262,12 @@ struct SettingsView: View {
                                           title: "自动追更下载",
                                           subtitle: "追更发现有新章 ⇒ 自动加进离线下载队列（已缓存的章跳过；每本一次最多补 20 章）",
                                           isOn: $autoDownload, tint: Theme.tagOrange)
+                        Divider()
+                        // ⭐ 隐私模式（build 1047 · P4）：切后台 / 多任务时盖模糊（不锁 App）
+                        SettingsToggleRow(icon: "eye.slash",
+                                          title: "隐私模式",
+                                          subtitle: "切到后台 / 多任务切换器时盖一层模糊（不用扫脸，回前台直接恢复）",
+                                          isOn: $privacyShield, tint: Theme.tagGreen)
                         // ⭐ 限速与反爬（build 1044 · P3-4）+ 定时巡检（P3-9）：实验室开关关掉就藏
                         if labsRateLimit {
                             Divider()
