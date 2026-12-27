@@ -25,6 +25,9 @@ struct VideoHomeView: View {
     @State private var query = ""
     @State private var generation = 0
     @State private var loaded = false
+    /// ⭐⭐⭐ 影视来源登录（build 1041）：登录态 + 登录面板开没开 ⭐⭐⭐
+    @ObservedObject private var loginStore = VideoLoginStore.shared
+    @State private var showLogin = false
     /// ⭐⭐⭐ **点封面进的详情（build 1031 修「点封面没反应」）** ⭐⭐⭐
     ///   ⚠️ 这里**不用** `NavigationLink(value:) + navigationDestination(for:)`：
     ///     本页是从「短剧」页里 **push 进来的二级页**（短剧页自己是栈根）
@@ -70,7 +73,14 @@ struct VideoHomeView: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { loginButton }
             ToolbarItem(placement: .topBarTrailing) { sourceMenu }
+        }
+        .sheet(isPresented: $showLogin) {
+            VideoLoginSheet(moduleId: sourceId, name: current?.name ?? "来源",
+                            loginURL: VideoLogin.loginURL(baseUrl: current?.baseUrl ?? "")) { changed in
+                if changed > 0 { Toast.show("已保存 \(current?.name ?? "来源") 的登录态 · 再点一集试试") }
+            }
         }
         .navigationDestination(item: $picked) { drama in
             VideoDetailView(sourceId: drama.source, rawId: drama.sourceId,
@@ -84,6 +94,21 @@ struct VideoHomeView: View {
             let target = modules.contains { $0.id == wanted } ? wanted : (modules.first?.id ?? "")
             use(target)
         }
+    }
+
+    /// ⭐ 登录按钮（build 1041）：苹果 CMS 站（黑桃这类）登完才给播放配置
+    private var loginButton: some View {
+        Button {
+            showLogin = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: loginStore.hasLogin(sourceId) ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
+                    .font(.system(size: 13))
+                Text(loginStore.hasLogin(sourceId) ? "已登录" : "登录")
+                    .font(.system(size: 13, weight: .medium))
+            }
+        }
+        .disabled(VideoLogin.loginURL(baseUrl: current?.baseUrl ?? "").isEmpty)
     }
 
     // MARK: - 换来源

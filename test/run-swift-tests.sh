@@ -532,6 +532,24 @@ rcpy=${PIPESTATUS[0]}
 [ $rcpy -ne 0 ] && rc=$rcpy
 _sum "$TMP/outpinyin.txt"
 
+# ── 影视来源登录（build 1041）────
+# ⭐⭐⭐ Cookie 拆/并/存 + 登录页地址（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/VideoLogin.swift（swiftc 真编）==="
+mkdir -p "$TMP/vlog"
+cp test/video-login-test.swift "$TMP/vlog/main.swift"
+if ! "$SWIFTC" -O "$TMP/vlog/main.swift" QiReaderLite/Core/VideoLogin.swift -o "$TMP/vlog-test" 2>"$TMP/errvlog.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errvlog.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/vlog-test" | tee "$TMP/outvlog.txt"
+rcvl=${PIPESTATUS[0]}
+[ $rcvl -ne 0 ] && rc=$rcvl
+_sum "$TMP/outvlog.txt"
+
 # ── 影视来源（build 1027 · 合入 hongguo-android-cast）────
 # ⭐⭐⭐ 模块包 25 个 / 模型宽松解析 / preserveIntegers / URL / 媒体载荷 / HTML 树（纯 Foundation）⭐⭐⭐
 echo

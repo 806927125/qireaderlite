@@ -338,11 +338,11 @@ final class VideoJSRuntime {
         define("chapterId") { a, _ in sourceId + ":" + s(a, 0) + ":" + s(a, 1) }
         define("parseUrl") { a, _ in VideoURLTools.parse(s(a, 0)) }
         define("resolveUrl") { a, _ in VideoURLTools.resolve(s(a, 0), s(a, 1)) }
-        define("fetchText") { a, _ in try self.fetch(a, index: 0, text: true, session: session) }
-        define("fetch") { a, _ in try self.fetch(a, index: 0, text: false, session: session) }
+        define("fetchText") { a, _ in try self.fetch(a, index: 0, text: true, session: session, sourceId: sourceId) }
+        define("fetch") { a, _ in try self.fetch(a, index: 0, text: false, session: session, sourceId: sourceId) }
         define("fetchPlaylist") { a, ctx in
             let input = VideoJSBridge.dictionary(a.first)
-            let payload = try self.performFetch(input, text: true, session: session)
+            let payload = try self.performFetch(input, text: true, session: session, sourceId: sourceId)
             let body = VideoJSON.string(payload["body"])
             var duration = 0.0
             for line in body.split(separator: "\n") where line.hasPrefix("#EXTINF:") {
@@ -469,12 +469,14 @@ final class VideoJSRuntime {
 
     // MARK: 同步网络
 
-    private func fetch(_ args: [JSValue], index: Int, text: Bool, session: VideoModuleSession) throws -> Any? {
+    private func fetch(_ args: [JSValue], index: Int, text: Bool, session: VideoModuleSession,
+                       sourceId: String) throws -> Any? {
         let input = VideoJSBridge.dictionary(index < args.count ? args[index] : nil)
-        return try performFetch(input, text: text, session: session)
+        return try performFetch(input, text: text, session: session, sourceId: sourceId)
     }
 
-    private func performFetch(_ input: [String: Any], text: Bool, session: VideoModuleSession) throws -> [String: Any] {
+    private func performFetch(_ input: [String: Any], text: Bool, session: VideoModuleSession,
+                              sourceId: String) throws -> [String: Any] {
         let rawURL = VideoJSON.string(input["url"]).trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: rawURL), let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https", let host = url.host?.lowercased() else {
@@ -518,6 +520,13 @@ final class VideoJSRuntime {
         let cookie = VideoJSON.string(input["cookie"])
         if !cookie.isEmpty { headers["cookie"] = cookie }
         else if let jar = session.cookies[host], !jar.isEmpty { headers["cookie"] = jar }
+        // ⭐⭐⭐ 影视登录态（build 1041）：该源在内置浏览器里登过 ⇒ 带上这份 Cookie
+        //   （黑桃这类「会员专享」站：登了才给播放页的 player_aaaa 配置）⭐⭐⭐
+        let login = VideoLoginStore.shared.cookie(for: sourceId)
+        if !login.isEmpty {
+            if let existing = headers["cookie"], !existing.isEmpty { headers["cookie"] = existing + "; " + login }
+            else { headers["cookie"] = login }
+        }
         if body != nil && headers["content-type"] == nil { headers["content-type"] = "application/json" }
         request.allHTTPHeaderFields = headers
 

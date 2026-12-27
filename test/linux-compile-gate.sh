@@ -118,6 +118,8 @@ FILES=(
   "QiReaderLite/Core/AppNotice.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
+  # ⭐⭐⭐ 影视来源登录（build 1041）：cookie 拆并存 + 登录页地址（纯 Foundation）
+  "QiReaderLite/Core/VideoLogin.swift"
   "QiReaderLite/Core/VideoModules.swift"
   "QiReaderLite/Core/VideoHostTools.swift"
   "QiReaderLite/Core/VideoHTMLTree.swift"

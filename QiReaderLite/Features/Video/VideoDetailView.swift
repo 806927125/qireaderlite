@@ -19,6 +19,8 @@ struct VideoDetailView: View {
     @State private var playError = ""
     @State private var playing: PlayItem?
     @State private var choices: VariantChoice?
+    /// ⭐⭐⭐ 影视登录（build 1041）：播放失败说要会员/登录 ⇒ 弹「去登录」⭐⭐⭐
+    @State private var showLogin = false
     /// ⭐⭐⭐ **选完线路要等 sheet 关掉再弹播放器**（build 1031）⭐⭐⭐
     ///   ⚠️ 在 sheet 里的按钮那一下里同时 `choices = nil` + `playing = item`
     ///     ⇒ sheet 还在收起来 + fullScreenCover 要弹 ⇒ SwiftUI 只办一件事 ⇒ **播放器弹不出来** ⭐
@@ -96,9 +98,23 @@ struct VideoDetailView: View {
         .alert("播放失败", isPresented: Binding(
             get: { !playError.isEmpty },
             set: { if !$0 { playError = "" } })) {
+            // ⭐ 需要会员/登录 ⇒ 直接给「去登录」入口（build 1041）
+            if playError.contains("会员") || playError.contains("登录") {
+                Button("去登录") {
+                    playError = ""
+                    showLogin = true
+                }
+            }
             Button("知道了", role: .cancel) {}
         } message: {
             Text(playError)
+        }
+        .sheet(isPresented: $showLogin) {
+            let module = VideoSourceService.shared.module(sourceId)
+            VideoLoginSheet(moduleId: sourceId, name: module?.name ?? "来源",
+                            loginURL: VideoLogin.loginURL(baseUrl: module?.baseUrl ?? "")) { changed in
+                if changed > 0 { Toast.show("登录态已保存 · 再点一次这一集") }
+            }
         }
         .fullScreenCover(item: $playing) { item in
             DirectVideoPlayerView(url: item.url, headers: item.headers, title: item.title) {
