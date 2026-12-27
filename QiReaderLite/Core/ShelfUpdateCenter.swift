@@ -123,6 +123,12 @@ final class ShelfUpdateCenter: ObservableObject {
             }
         }
         if notify { postNotification(report.updated) }
+        // ⭐⭐⭐ 通知中心（build 1039 · P3-2）：有更新就留一条痕迹（跟本地通知同一份摘要）
+        if !report.updated.isEmpty {
+            let parts = report.updated.prefix(3).map { "《\($0.name)》更新 \($0.delta) 章" }
+            let detail = parts.joined(separator: "、") + (report.updated.count > 3 ? " 等 \(report.updated.count) 本" : "")
+            NoticeCenter.shared.post(kind: .update, title: "书架追更", detail: detail)
+        }
         return report
     }
 

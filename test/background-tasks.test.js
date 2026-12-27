@@ -56,7 +56,8 @@ ok(/@ObservedObject private var backgroundTasks = BackgroundTaskCenter\.shared/.
 ok(/TaskCenterScreen\(\)/.test(sv) && /pageZoomDestination\("set-tasks", in: zoomNS\)/.test(sv), '设置入口挂 set-tasks');
 ok(/rowLabel\("clock\.arrow\.circlepath", "后台任务"/.test(sv), '入口叫「后台任务」');
 const pz = read('test/page-zoom-transitions.test.js');
-ok(/set-tasks/.test(pz) && /14 个子页/.test(pz), '页面转场门禁：子页 13 → 14（set-tasks）');
+// ⚠️ 别钉死总子页数（每加一个设置子页就要改一次）⇒ 只钉「这一页挂上了转场」
+ok(/set-tasks/.test(pz), '页面转场门禁：set-tasks 在子页清单里');
 
 console.log('── ④ 门禁登记 ──');
 const lcg = read('test/linux-compile-gate.sh');

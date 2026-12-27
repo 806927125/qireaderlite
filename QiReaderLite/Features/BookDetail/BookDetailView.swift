@@ -791,6 +791,9 @@ struct BookDetailView: View {
         readerChapter = nil
         statusText = ""
         Toast.show("已换到「\(newBook.sourceName)」· 续读第 \(plainIndex + 1) 章")
+        // ⭐⭐⭐ 通知中心（build 1039 · P3-2）：换源成功留一条痕
+        NoticeCenter.shared.post(kind: .sourceFailed, title: "已换源",
+                                 detail: "《\(newBook.name)》换到「\(newBook.sourceName.isEmpty ? "新源" : newBook.sourceName)」· 续读第 \(plainIndex + 1) 章")
     }
 
     // MARK: - 章节整理（2026-12-26「全做」P1）

@@ -24,6 +24,8 @@ struct SettingsView: View {
     @ObservedObject private var shelfUpdater = ShelfUpdateCenter.shared
     /// ⭐⭐⭐ 后台任务中心（build 1038 · P3-1）：入口上显示「N 个进行中」⭐⭐⭐
     @ObservedObject private var backgroundTasks = BackgroundTaskCenter.shared
+    /// ⭐⭐⭐ 通知中心（build 1039 · P3-2）：入口上显示「N 条未读」⭐⭐⭐
+    @ObservedObject private var noticeCenter = NoticeCenter.shared
 
     // ⭐⭐⭐ **主题/字体都改成柴阅的槽位**（2026-11-25 接柴阅阅读器）⭐⭐⭐
     //   轻阅全局强制深色外观 ⇒ 阅读页里 `colorScheme == .dark`
@@ -104,6 +106,18 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .pageZoomSource("set-tasks", in: zoomNS)
+
+                        // ⭐⭐⭐ 通知中心（build 1039 · P3-2）⭐⭐⭐
+                        NavigationLink {
+                            NoticeCenterScreen()
+                                .pageZoomDestination("set-notice", in: zoomNS)
+                        } label: {
+                            rowLabel("bell.badge", "通知中心",
+                                     noticeCenter.unreadCount > 0 ? "\(noticeCenter.unreadCount) 条未读" : "",
+                                     Theme.tagPink)
+                        }
+                        .buttonStyle(.plain)
+                        .pageZoomSource("set-notice", in: zoomNS)
                     }
 
                     // ⭐⭐⭐⭐⭐ **设置项 = 柴阅的「一页一个独立子页」** ⭐⭐⭐⭐⭐

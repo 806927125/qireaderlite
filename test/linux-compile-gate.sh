@@ -114,6 +114,8 @@ FILES=(
   "QiReaderLite/Core/EyeCare.swift"
   # ⭐⭐⭐ 后台任务中心（build 1038）：任务看板状态机（纯 Foundation）
   "QiReaderLite/Core/BackgroundTaskBoard.swift"
+  # ⭐⭐⭐ 通知中心（build 1039）：通知看板（合并去重/未读/上限，纯 Foundation）
+  "QiReaderLite/Core/AppNotice.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   "QiReaderLite/Core/VideoModules.swift"

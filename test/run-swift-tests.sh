@@ -439,6 +439,24 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── 通知中心（build 1039）────
+# ⭐⭐⭐ 通知看板：发/合并去重/未读已读/删清/上限（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/AppNotice.swift（swiftc 真编）==="
+mkdir -p "$TMP/notice"
+cp test/notice-board-test.swift "$TMP/notice/main.swift"
+if ! "$SWIFTC" -O "$TMP/notice/main.swift" QiReaderLite/Core/AppNotice.swift -o "$TMP/notice-test" 2>"$TMP/errnotice.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errnotice.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/notice-test" | tee "$TMP/outnotice.txt"
+rcnt=${PIPESTATUS[0]}
+[ $rcnt -ne 0 ] && rc=$rcnt
+_sum "$TMP/outnotice.txt"
+
 # ── 后台任务中心（build 1038）────
 # ⭐⭐⭐ 任务看板状态机：入队/开跑/进度/完成/暂停/继续/取消/重试/历史（纯 Foundation）⭐⭐⭐
 echo
