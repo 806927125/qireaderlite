@@ -28,6 +28,8 @@ struct VideoHomeView: View {
     /// ⭐⭐⭐ 影视来源登录（build 1041）：登录态 + 登录面板开没开 ⭐⭐⭐
     @ObservedObject private var loginStore = VideoLoginStore.shared
     @State private var showLogin = false
+    /// ⭐ JS 沙盒权限（build 1044 · P3-8）：当前影视来源的联网 / 缓存 / 域名权限
+    @State private var showSandbox = false
     /// ⭐⭐⭐ **点封面进的详情（build 1031 修「点封面没反应」）** ⭐⭐⭐
     ///   ⚠️ 这里**不用** `NavigationLink(value:) + navigationDestination(for:)`：
     ///     本页是从「短剧」页里 **push 进来的二级页**（短剧页自己是栈根）
@@ -82,6 +84,9 @@ struct VideoHomeView: View {
                 if changed > 0 { Toast.show("已保存 \(current?.name ?? "来源") 的登录态 · 再点一集试试") }
             }
         }
+        .sheet(isPresented: $showSandbox) {
+            JSSandboxSheet(ownerId: sourceId, title: current?.name ?? "")
+        }
         .navigationDestination(item: $picked) { drama in
             VideoDetailView(sourceId: drama.source, rawId: drama.sourceId,
                             title: drama.title, cover: drama.cover)
@@ -122,6 +127,8 @@ struct VideoHomeView: View {
                     Text(entry.name + (entry.adult ? " · 18+" : "") + (entry.id == sourceId ? "  ✓" : ""))
                 }
             }
+            Divider()
+            Button { showSandbox = true } label: { Text("JS 沙盒权限（当前来源）") }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "square.stack.3d.up.fill")

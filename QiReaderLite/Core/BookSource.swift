@@ -239,6 +239,9 @@ struct BookSource: Codable, Identifiable, Hashable {
     var enabledExplore: Bool = true
     var enabledCookieJar: Bool = true
     var header: String? = nil
+    /// ⭐ 并发率（build 1044 · P3-4 限速）：引擎按它在两次请求之间等（"1000" = 等 1 秒；"0" = 不限）
+    ///   ⚠️ 以前模型里**没这个字段** ⇒ 导入时被整个丢掉 ⇒ 站方自己写的并发率没了、我们也写不进去 ⭐
+    var concurrentRate: String? = nil
     var jsLib: String? = nil
     var loginUrl: String? = nil
     /// 登录界面（Legado 的 loginUi，JSON 串）。
@@ -279,6 +282,7 @@ struct BookSource: Codable, Identifiable, Hashable {
         enabledExplore = g(.enabledExplore, true)
         enabledCookieJar = g(.enabledCookieJar, true)
         header = (try? c.decodeIfPresent(String.self, forKey: .header)) ?? nil
+        concurrentRate = (try? c.decodeIfPresent(String.self, forKey: .concurrentRate)) ?? nil
         jsLib = (try? c.decodeIfPresent(String.self, forKey: .jsLib)) ?? nil
         loginUrl = (try? c.decodeIfPresent(String.self, forKey: .loginUrl)) ?? nil
         loginUi = (try? c.decodeIfPresent(String.self, forKey: .loginUi)) ?? nil
@@ -297,7 +301,7 @@ struct BookSource: Codable, Identifiable, Hashable {
     private enum K: String, CodingKey {
         case bookSourceUrl, bookSourceName, bookSourceGroup, bookSourceComment
         case bookSourceType, enabled, enabledExplore, enabledCookieJar
-        case header, jsLib, loginUrl, loginUi, bookUrlPattern, lastUpdateTime
+        case header, concurrentRate, jsLib, loginUrl, loginUi, bookUrlPattern, lastUpdateTime
         case ruleSearch, ruleExplore, ruleBookInfo, ruleToc, ruleContent
         // searchUrl / exploreUrl 是顶层字段（实测都在顶层，不在 ruleSearch 里）
         case searchUrl, exploreUrl
@@ -398,6 +402,7 @@ enum BookSourceParser {
         if (s.loginUrl ?? "").isEmpty { s.loginUrl = raw["loginUrl"] as? String }
         if (s.jsLib ?? "").isEmpty { s.jsLib = raw["jsLib"] as? String }
         if (s.header ?? "").isEmpty { s.header = raw["header"] as? String }
+        if (s.concurrentRate ?? "").isEmpty { s.concurrentRate = raw["concurrentRate"] as? String }
         if (s.searchUrl ?? "").isEmpty { s.searchUrl = raw["searchUrl"] as? String }
         if (s.exploreUrl ?? "").isEmpty { s.exploreUrl = raw["exploreUrl"] as? String }
         if (s.bookUrlPattern ?? "").isEmpty { s.bookUrlPattern = raw["bookUrlPattern"] as? String }

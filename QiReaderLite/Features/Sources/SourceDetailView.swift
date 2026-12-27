@@ -40,6 +40,9 @@ struct SourceDetailView: View {
     @State private var shareURL: URL? = nil
     /// ⭐⭐⭐ 二维码分享（2026-12-16 用户拍板 · 批4）
     @State private var showQR = false
+    /// ⭐ JS 沙盒权限（build 1044 · P3-8）
+    @State private var showJSSandbox = false
+    @AppStorage(LabsFlags.key("jsSandbox")) private var labsJSSandbox = LabsFlags.defaultOn("jsSandbox")
     /// 删除
     @State private var showDelete = false
 
@@ -95,6 +98,12 @@ struct SourceDetailView: View {
                 showQR = true
             }
         ]
+        // ⭐ JS 沙盒权限（build 1044 · P3-8）：按来源管 JS 能干什么（实验室开关关掉就藏）
+        if labsJSSandbox {
+            rows.append(ChaiyueSourceDetailRow(icon: "lock.shield", title: "JS 沙盒权限") {
+                showJSSandbox = true
+            })
+        }
         if hasLogin {
             rows.append(
                 // ⚠️⭐⭐⭐ **标题照搬柴阅：就叫「登录」**（2026-12-01 用户截图实证）⭐⭐⭐
@@ -214,6 +223,10 @@ struct SourceDetailView: View {
             if let s = source {
                 SourceQRCodeSheet(source: s)
             }
+        }
+        // ── JS 沙盒权限（build 1044 · P3-8）
+        .sheet(isPresented: $showJSSandbox) {
+            JSSandboxSheet(ownerId: sourceURL, title: source?.name ?? "")
         }
     }
 

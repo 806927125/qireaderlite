@@ -147,10 +147,11 @@ console.log('\n── ② 书源健康看板：档案 + 失效判定 + 3 并发 
      '② ⭐⭐⭐ 书源页菜单有「健康看板」入口');
   ok(/\.sheet\(isPresented: \$showHealth\) \{\s*SourceHealthView\(\)\.environmentObject\(store\)/.test(sourcesView),
      '② ⭐⭐⭐ sheet 弹看板并注入 store（与测速面板同款接线）');
-  ok(/\.onAppear \{ SourceHealthStore\.shared\.checkAll\(store\) \}/.test(sourcesView),
+  // ⭐ build 1044（P3-9 定时巡检）起：onAppear 里先调到点巡检（runIfDue），再跑原来的 24 小时自动检测
+  ok(/\.onAppear \{\s*SourcePatrolCenter\.shared\.runIfDue\(store\)\s*SourceHealthStore\.shared\.checkAll\(store\)\s*\}/.test(sourcesView),
      '② ⭐⭐ 进书源页自动检测（checkAll 内部判 stale，不反复跑）');
-  const mEntry = sourcesView.split('.onAppear { SourceHealthStore.shared.checkAll(store) }').join('');
-  ok(!/\.onAppear \{ SourceHealthStore\.shared\.checkAll\(store\) \}/.test(mEntry),
+  const mEntry = sourcesView.split('SourceHealthStore.shared.checkAll(store)').join('');
+  ok(!/SourceHealthStore\.shared\.checkAll\(store\)/.test(mEntry),
      '② 变异：拆掉定期检测接线 ⇒ 会被上面那条抓住（档案永远不更新）');
   // 搜索联动
   ok(/let targets = \(sourceId == nil && health\.skipDead\)\s*\? all\.filter \{ !health\.isDead\(\$0\.bookSourceUrl\) \}\s*: all/.test(search),

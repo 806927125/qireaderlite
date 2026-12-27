@@ -118,6 +118,15 @@ FILES=(
   "QiReaderLite/Core/AppNotice.swift"
   # ⭐⭐⭐ 自动追更下载（build 1043）：开关/上限/补章计划（纯 Foundation）
   "QiReaderLite/Core/AutoUpdateDownload.swift"
+  # ⭐⭐⭐ P3 剩余六项（build 1044）：限速与反爬 / 实验室 / 网页调试器 / 模板库 / 广告学习 / JS 沙盒 / 定时巡检
+  #   ⇒ 全纯 Foundation ⇒ 沙盒里能 typecheck 能真跑
+  "QiReaderLite/Core/RateLimitPolicy.swift"
+  "QiReaderLite/Core/LabsFlags.swift"
+  "QiReaderLite/Core/WebDebugLog.swift"
+  "QiReaderLite/Core/SourceTemplates.swift"
+  "QiReaderLite/Core/AdPatternLearner.swift"
+  "QiReaderLite/Core/JSSandboxPolicy.swift"
+  "QiReaderLite/Core/SourcePatrol.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   # ⭐⭐⭐ 影视来源登录（build 1041）：cookie 拆并存 + 登录页地址（纯 Foundation）

@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "list-css",
+      "name": "静态列表页 · CSS 选择器",
+      "site": "静态 HTML 站（搜索 / 分类都是页面）",
+      "summary": "最常见的写法：用 CSS 选择器抓列表、目录、正文；搜索是 GET 表单。",
+      "tips": [
+        "把 bookSourceUrl 换成目标站域名（后面不要带路径）",
+        "searchUrl 里的 {{key}} 会被替换成搜索词，{{page}} 是页码",
+        "bookList 填「每本书的容器」，其余规则都在这个容器里找",
+        "正文有多页时用 ruleContent.nextContentUrl（如 .next@href）",
+        "去广告用 ruleContent.replaceRegex，写法：##正则##替换成什么##"
+      ],
+      "json": "{\n  \"bookSourceName\": \"示例站（CSS 列表）\",\n  \"bookSourceUrl\": \"https://template-css.example.com\",\n  \"bookSourceGroup\": \"模板\",\n  \"bookSourceType\": 0,\n  \"enabled\": true,\n  \"enabledExplore\": true,\n  \"searchUrl\": \"/search.php?q={{key}}&page={{page}}\",\n  \"exploreUrl\": \"[{\\\"title\\\":\\\"全部分类\\\",\\\"url\\\":\\\"/list/{{page}}.html\\\"}]\",\n  \"ruleSearch\": {\n    \"bookList\": \".book-list > li\",\n    \"name\": \"h3 a@text\",\n    \"author\": \".author@text\",\n    \"bookUrl\": \"h3 a@href\",\n    \"coverUrl\": \"img@src\",\n    \"intro\": \".intro@text\",\n    \"lastChapter\": \".latest@text\"\n  },\n  \"ruleBookInfo\": {\n    \"name\": \"h1@text\",\n    \"author\": \".author@text\",\n    \"intro\": \".intro@text\",\n    \"coverUrl\": \".cover img@src\",\n    \"tocUrl\": \"\"\n  },\n  \"ruleToc\": {\n    \"chapterList\": \"#list dd a\",\n    \"chapterName\": \"text\",\n    \"chapterUrl\": \"href\",\n    \"nextTocUrl\": \"\"\n  },\n  \"ruleContent\": {\n    \"content\": \"#content@textNodes\",\n    \"nextContentUrl\": \".next@href\",\n    \"replaceRegex\": \"##本章未完.*##\"\n  }\n}"
+    },
+    {
+      "id": "list-xpath",
+      "name": "静态列表页 · XPath",
+      "site": "静态 HTML 站（页面结构乱，CSS 不好选）",
+      "summary": "跟上一版一样是页面，但规则用 XPath 写；table / 嵌套 div 多的老站更稳。",
+      "tips": [
+        "XPath 以 // 或 / 开头，取属性用 @href / @src",
+        "bookList 用 //table//tr[position()>1] 这种写法跳过表头",
+        "正文取文本节点用 //div[@id='content']/text()",
+        "同一处有些章节用 text() 有些用 //text()，先用「规则调试器」试"
+      ],
+      "json": "{\n  \"bookSourceName\": \"示例站（XPath 列表）\",\n  \"bookSourceUrl\": \"https://template-xpath.example.com\",\n  \"bookSourceGroup\": \"模板\",\n  \"bookSourceType\": 0,\n  \"enabled\": true,\n  \"enabledExplore\": true,\n  \"searchUrl\": \"/s?wd={{key}}\",\n  \"ruleSearch\": {\n    \"bookList\": \"//table//tr[position()>1]\",\n    \"name\": \"//td[1]/a/text()\",\n    \"author\": \"//td[2]/text()\",\n    \"bookUrl\": \"//td[1]/a/@href\",\n    \"lastChapter\": \"//td[3]/a/text()\"\n  },\n  \"ruleBookInfo\": {\n    \"name\": \"//h1/text()\",\n    \"author\": \"//div[@class='info']//span[1]/text()\",\n    \"intro\": \"//div[@id='intro']//text()\",\n    \"coverUrl\": \"//img[@class='cover']/@src\"\n  },\n  \"ruleToc\": {\n    \"chapterList\": \"//div[@id='list']//dd/a\",\n    \"chapterName\": \"text()\",\n    \"chapterUrl\": \"@href\"\n  },\n  \"ruleContent\": {\n    \"content\": \"//div[@id='content']/text()\",\n    \"nextContentUrl\": \"//a[@class='next']/@href\"\n  }\n}"
+    },
+    {
+      "id": "json-api",
+      "name": "JSON 接口 · JSONPath",
+      "site": "接口返回 JSON（App / 小程序站）",
+      "summary": "搜索、目录、正文都是 JSON；规则用 $.xxx 的 JSONPath 写。",
+      "tips": [
+        "先用「浏览器录制」在网页里录到接口，把 URL 粘进 searchUrl / exploreUrl",
+        "JSON 规则用 $.data.list[*] 这种写法；取字段用 $.name",
+        "某些接口要带请求头（token）：写在书源 header 里",
+        "分页参数用 {{page}}，步长从 1 开始试（有的站从 0 开始）"
+      ],
+      "json": "{\n  \"bookSourceName\": \"示例站（JSON 接口）\",\n  \"bookSourceUrl\": \"https://template-json.example.com\",\n  \"bookSourceGroup\": \"模板\",\n  \"bookSourceType\": 0,\n  \"enabled\": true,\n  \"enabledExplore\": true,\n  \"searchUrl\": \"/api/search?keyword={{key}}&page={{page}}\",\n  \"header\": \"{\\\"user-agent\\\":\\\"Mozilla/5.0\\\",\\\"accept\\\":\\\"application/json\\\"}\",\n  \"ruleSearch\": {\n    \"bookList\": \"$.data.list[*]\",\n    \"name\": \"$.name\",\n    \"author\": \"$.author\",\n    \"bookUrl\": \"$.id\",\n    \"coverUrl\": \"$.cover\",\n    \"intro\": \"$.intro\",\n    \"lastChapter\": \"$.lastChapter\",\n    \"kind\": \"$.category\"\n  },\n  \"ruleBookInfo\": {\n    \"name\": \"$.data.name\",\n    \"author\": \"$.data.author\",\n    \"intro\": \"$.data.intro\",\n    \"coverUrl\": \"$.data.cover\",\n    \"tocUrl\": \"/api/toc?id={{$.data.id}}\"\n  },\n  \"ruleToc\": {\n    \"chapterList\": \"$.data.chapters[*]\",\n    \"chapterName\": \"$.title\",\n    \"chapterUrl\": \"$.id\"\n  },\n  \"ruleContent\": {\n    \"content\": \"$.data.content\"\n  }\n}"
+    },
+    {
+      "id": "search-post",
+      "name": "搜索要 POST",
+      "site": "搜索是表单 POST（/search 带 body）",
+      "summary": "GET 搜不到 ⇒ 站点把搜索做成 POST，用 searchUrl 的 ,{...} 后缀或 body 参数。",
+      "tips": [
+        "searchUrl 写成 /search，后面跟 ,{\"method\":\"POST\",\"body\":\"keyword={{key}}\"}",
+        "body 里多个参数用 & 拼；Content-Type 默认是表单，要 JSON 就写进 header",
+        "POST 搜不到先看站点是不是要 Referer（写在 header 里）"
+      ],
+      "json": "{\n  \"bookSourceName\": \"示例站（POST 搜索）\",\n  \"bookSourceUrl\": \"https://template-post.example.com\",\n  \"bookSourceGroup\": \"模板\",\n  \"bookSourceType\": 0,\n  \"enabled\": true,\n  \"enabledExplore\": true,\n  \"searchUrl\": \"/search,{\\\"method\\\":\\\"POST\\\",\\\"body\\\":\\\"keyword={{key}}&page={{page}}\\\",\\\"charset\\\":\\\"utf-8\\\"}\",\n  \"ruleSearch\": {\n    \"bookList\": \".result .item\",\n    \"name\": \"h2 a@text\",\n    \"author\": \".author@text\",\n    \"bookUrl\": \"h2 a@href\",\n    \"coverUrl\": \"img@src\"\n  },\n  \"ruleBookInfo\": {\n    \"name\": \"h1@text\",\n    \"intro\": \".intro@text\",\n    \"coverUrl\": \".cover img@src\"\n  },\n  \"ruleToc\": {\n    \"chapterList\": \"#chapters a\",\n    \"chapterName\": \"text\",\n    \"chapterUrl\": \"href\"\n  },\n  \"ruleContent\": {\n    \"content\": \"#content@textNodes\"\n  }\n}"
+    },
+    {
+      "id": "js-lib",
+      "name": "接口要签名（jsLib 骨架）",
+      "site": "接口带 sign / token，每次请求现算",
+      "summary": "接口要算签名：把算法写进 jsLib，searchUrl 里用 <java.js> 调它拼参数。",
+      "tips": [
+        "jsLib 里写 function 签名算法（比如 sign(path)），searchUrl 里用 <java.js('sign','/api/search')>",
+        "也可以直接在 searchUrl 里写 @js: 块（规则以 @js: 开头，返回值就是结果）",
+        "签名用的 key / 盐值放进 jsLib 的变量里；注意不要留多余的引号",
+        "先用「JS Console」把签名函数跑一遍，跟网页里的值对一对"
+      ],
+      "json": "{\n  \"bookSourceName\": \"示例站（签名接口）\",\n  \"bookSourceUrl\": \"https://template-sign.example.com\",\n  \"bookSourceGroup\": \"模板\",\n  \"bookSourceType\": 0,\n  \"enabled\": true,\n  \"enabledExplore\": false,\n  \"jsLib\": \"function sign(path){ var ts = Date.now(); var raw = path + '_' + ts + '_demoSalt'; var key = ''; for (var i = 0; i < raw.length; i++) { key += (raw.charCodeAt(i) ^ 7).toString(16); } return '&sign=' + key + '&ts=' + ts; }\",\n  \"searchUrl\": \"/api/search?keyword={{key}}{{<java.js('sign','/api/search')>}}\",\n  \"ruleSearch\": {\n    \"bookList\": \"$.data.list[*]\",\n    \"name\": \"$.name\",\n    \"author\": \"$.author\",\n    \"bookUrl\": \"$.id\"\n  },\n  \"ruleBookInfo\": {\n    \"name\": \"$.data.name\",\n    \"intro\": \"$.data.intro\"\n  },\n  \"ruleToc\": {\n    \"chapterList\": \"$.data.chapters[*]\",\n    \"chapterName\": \"$.title\",\n    \"chapterUrl\": \"$.id\"\n  },\n  \"ruleContent\": {\n    \"content\": \"$.data.content\"\n  }\n}"
+    },
+    {
+      "id": "next-page",
+      "name": "目录分页（nextTocUrl）",
+      "site": "目录分好几页，正文也分页",
+      "summary": "目录一页装不下：ruleToc.nextTocUrl 指向下一页（可以是「下一页」按钮，也可以是 1,2,3 这种页码）。",
+      "tips": [
+        "nextTocUrl 填「下一页」链接的规则（如 .page a:last-child@href）",
+        "如果页码是 1,2,3 几个链接：nextTocUrl 写成指向这几个链接的规则（会自动全抓）",
+        "正文也分页时 ruleContent.nextContentUrl 同理"
+      ],
+      "json": "{\n  \"bookSourceName\": \"示例站（分页目录）\",\n  \"bookSourceUrl\": \"https://template-paging.example.com\",\n  \"bookSourceGroup\": \"模板\",\n  \"bookSourceType\": 0,\n  \"enabled\": true,\n  \"enabledExplore\": true,\n  \"searchUrl\": \"/search?key={{key}}\",\n  \"ruleSearch\": {\n    \"bookList\": \".list li\",\n    \"name\": \"a@text\",\n    \"bookUrl\": \"a@href\"\n  },\n  \"ruleBookInfo\": {\n    \"name\": \"h1@text\",\n    \"intro\": \".intro@text\"\n  },\n  \"ruleToc\": {\n    \"chapterList\": \"#chapters a\",\n    \"chapterName\": \"text\",\n    \"chapterUrl\": \"href\",\n    \"nextTocUrl\": \".pager a:last-child@href\"\n  },\n  \"ruleContent\": {\n    \"content\": \"#content@textNodes\",\n    \"nextContentUrl\": \".next@href\"\n  }\n}"
+    }
+  ]
+}

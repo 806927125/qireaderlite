@@ -53,7 +53,8 @@ ok(/@ObservedObject private var noticeCenter = NoticeCenter\.shared/.test(sv), '
 ok(/NoticeCenterScreen\(\)/.test(sv) && /pageZoomDestination\("set-notice", in: zoomNS\)/.test(sv), '设置入口挂 set-notice');
 ok(/rowLabel\("bell\.badge", "通知中心"/.test(sv), '入口叫「通知中心」');
 const pz = read('test/page-zoom-transitions.test.js');
-ok(/set-notice/.test(pz) && /15 个子页/.test(pz), '页面转场门禁：子页 14 → 15（set-notice）');
+// ⚠️ 别钉死总子页数（build 1044 起又加了 set-rate / set-patrol / set-labs）⇒ 只钉「set-notice 在清单里」
+ok(/set-notice/.test(pz), '页面转场门禁：set-notice 在子页清单里');
 const lcg = read('test/linux-compile-gate.sh');
 ok(/QiReaderLite\/Core\/AppNotice\.swift/.test(lcg), 'Linux 编译门禁清单含 AppNotice.swift');
 const rst = read('test/run-swift-tests.sh');

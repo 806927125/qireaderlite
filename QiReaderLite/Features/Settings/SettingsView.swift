@@ -28,6 +28,27 @@ struct SettingsView: View {
     @ObservedObject private var noticeCenter = NoticeCenter.shared
     /// ⭐⭐⭐ 自动追更下载（build 1043 · P3-3）：键跟 ShelfUpdateCenter 读的一样（shelf.autoDownload）⭐⭐⭐
     @AppStorage("shelf.autoDownload") private var autoDownload = false
+    /// ⭐⭐⭐ 限速与反爬 / 定时巡检 / 实验室（build 1044 · P3-4/5/9）：行尾小字 + 实验室开关
+    @AppStorage(RateLimitPolicy.intervalKey) private var rateLimitMs = 0
+    @AppStorage(SourcePatrol.enabledKey) private var patrolOn = false
+    @AppStorage(SourcePatrol.intervalKey) private var patrolHours = SourcePatrol.defaultIntervalHours
+    @AppStorage(LabsFlags.key("rateLimit")) private var labsRateLimit = LabsFlags.defaultOn("rateLimit")
+    @AppStorage(LabsFlags.key("sourcePatrol")) private var labsSourcePatrol = LabsFlags.defaultOn("sourcePatrol")
+    @AppStorage(LabsFlags.key("sourceTemplates")) private var labsTemplates = LabsFlags.defaultOn("sourceTemplates")
+    @AppStorage(LabsFlags.key("adLearning")) private var labsAdLearning = LabsFlags.defaultOn("adLearning")
+    @AppStorage(LabsFlags.key("webDebugger")) private var labsWebDebugger = LabsFlags.defaultOn("webDebugger")
+    @AppStorage(LabsFlags.key("jsSandbox")) private var labsSandbox = LabsFlags.defaultOn("jsSandbox")
+    private var rateLimitRowValue: String {
+        if rateLimitMs <= 0 { return "不限" }
+        return rateLimitMs % 1000 == 0 ? "\(rateLimitMs / 1000) 秒" : String(format: "%.1f 秒", Double(rateLimitMs) / 1000)
+    }
+    private var patrolRowValue: String {
+        patrolOn ? "每 \(SourcePatrol.clampInterval(patrolHours)) 小时" : "未开启"
+    }
+    private var labsRowValue: String {
+        let n = [labsRateLimit, labsSourcePatrol, labsTemplates, labsAdLearning, labsWebDebugger, labsSandbox].filter { $0 }.count
+        return "\(n) / \(LabsFlags.all.count) 项"
+    }
 
     // ⭐⭐⭐ **主题/字体都改成柴阅的槽位**（2026-11-25 接柴阅阅读器）⭐⭐⭐
     //   轻阅全局强制深色外观 ⇒ 阅读页里 `colorScheme == .dark`
@@ -220,6 +241,29 @@ struct SettingsView: View {
                                           title: "自动追更下载",
                                           subtitle: "追更发现有新章 ⇒ 自动加进离线下载队列（已缓存的章跳过；每本一次最多补 20 章）",
                                           isOn: $autoDownload, tint: Theme.tagOrange)
+                        // ⭐ 限速与反爬（build 1044 · P3-4）+ 定时巡检（P3-9）：实验室开关关掉就藏
+                        if labsRateLimit {
+                            Divider()
+                            NavigationLink {
+                                RateLimitScreen()
+                                    .pageZoomDestination("set-rate", in: zoomNS)
+                            } label: {
+                                rowLabel("speedometer", "限速与反爬", rateLimitRowValue, Theme.tagOrange)
+                            }
+                            .buttonStyle(.plain)
+                            .pageZoomSource("set-rate", in: zoomNS)
+                        }
+                        if labsSourcePatrol {
+                            Divider()
+                            NavigationLink {
+                                SourcePatrolScreen()
+                                    .pageZoomDestination("set-patrol", in: zoomNS)
+                            } label: {
+                                rowLabel("stethoscope", "定时巡检", patrolRowValue, Theme.tagGreen)
+                            }
+                            .buttonStyle(.plain)
+                            .pageZoomSource("set-patrol", in: zoomNS)
+                        }
                         Divider()
                         // ⭐ 青少年模式（2026-12-26「全做」P2）：4 位密码 + 每日时长上限 + 锁 AI
                         NavigationLink {
@@ -250,6 +294,18 @@ struct SettingsView: View {
                     }
 
                     // ⭐⭐⭐ 全局主题：壁纸 + 强调色（2026-12-05）
+                    // ⭐⭐⭐ 实验室（build 1044 · P3-5）：新功能总开关（关掉 ⇒ 对应入口藏起来）
+                    settingsGroup {
+                        NavigationLink {
+                            LabsScreen()
+                                .pageZoomDestination("set-labs", in: zoomNS)
+                        } label: {
+                            rowLabel("eyeglasses", "实验室", labsRowValue, Theme.tagPurple)
+                        }
+                        .buttonStyle(.plain)
+                        .pageZoomSource("set-labs", in: zoomNS)
+                    }
+
                     settingsGroup {
                         NavigationLink {
                             AppThemeScreen()

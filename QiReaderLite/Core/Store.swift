@@ -25,6 +25,32 @@ final class SourceStore: ObservableObject {
     ///    编译器报 'initializer is inaccessible due to private protection level'。
     var service: SourceService { .shared }
 
+    /// 限速与反爬（build 1044 · P3-4）：给全部书源写并发率
+    /// （引擎按它在该源的两次请求之间等 n 毫秒；0 = 不限）
+    @discardableResult
+    func applyConcurrentRate(ms: Int) -> Int {
+        guard !sources.isEmpty else { return 0 }
+        noteMutation()
+        let rate = RateLimitPolicy.concurrentRate(forIntervalMs: ms)
+        for i in sources.indices { sources[i].concurrentRate = rate }
+        SourceDictCache.invalidate()
+        persist()
+        return sources.count
+    }
+
+    /// 广告模式学习（build 1044 · P3-7）：把学到的行写成书源的净化规则
+    /// （追加在原有 replaceRegex 后面，不冲掉用户原来的规则）
+    @discardableResult
+    func appendContentCleaningRule(_ rule: String, for id: String) -> Bool {
+        guard !rule.isEmpty, let i = sources.firstIndex(where: { $0.bookSourceUrl == id }) else { return false }
+        noteMutation()
+        let old = sources[i].ruleContent.replaceRegex.raw ?? ""
+        sources[i].ruleContent.replaceRegex = .text(old.isEmpty ? rule : old + "\n" + rule)
+        SourceDictCache.invalidate()
+        persist()
+        return true
+    }
+
     func source(id: String) -> BookSource? { sources.first { $0.bookSourceUrl == id } }
 
     func replaceAll(_ list: [BookSource]) {

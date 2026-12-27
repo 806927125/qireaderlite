@@ -29,7 +29,10 @@ ok(/static func decode\(_ data: Data\) -> VideoLoginBook/.test(core) && /func en
 
 console.log('── ② 抓取带登录态 ──');
 const rt = read('QiReaderLite/Core/VideoJSRuntime.swift');
-ok(/let login = VideoLoginStore\.shared\.cookie\(for: sourceId\)/.test(rt), 'performFetch 里取该源登录 cookie');
+// ⭐ build 1044（P3-8 JS 沙盒权限）起：不允许 Cookie 就不带登录态
+ok(/let login = cookiesAllowed \? VideoLoginStore\.shared\.cookie\(for: sourceId\) : ""/.test(rt)
+   && /let cookiesAllowed = JSSandboxStore\.allowsCookies\(id: sourceId\)/.test(rt),
+   'performFetch 里取该源登录 cookie（受 JS 沙盒的 Cookie 开关管）');
 ok(/headers\["cookie"\] = existing \+ "; " \+ login/.test(rt), '登录 cookie 拼在已有 cookie 后面');
 ok(/headers\["cookie"\] = login\b/.test(rt), '没别的 cookie ⇒ 直接用登录 cookie');
 ok(/define\("fetchText"\) \{ a, _ in try self\.fetch\(a, index: 0, text: true, session: session, sourceId: sourceId\) \}/.test(rt), 'fetchText 把 sourceId 传进 fetch');

@@ -382,6 +382,8 @@ final class VideoJSRuntime {
             return entry.value
         }
         define("cacheSet") { a, _ in
+            // ⭐ JS 沙盒权限（build 1044 · P3-8）：关掉写缓存 ⇒ 静默不写（脚本不报错）
+            guard JSSandboxStore.allowsStorage(id: sourceId) else { return nil }
             let key = s(a, 0)
             guard a.count > 1 else { return nil }
             let raw = a[1]
@@ -400,6 +402,7 @@ final class VideoJSRuntime {
         }
         define("loadState") { a, _ in session.state[s(a, 0)] ?? "" }
         define("saveState") { a, _ in
+            guard JSSandboxStore.allowsStorage(id: sourceId) else { return nil }
             let key = s(a, 0)
             guard !key.isEmpty else { return nil }
             session.state[key] = s(a, 1)
@@ -482,6 +485,10 @@ final class VideoJSRuntime {
               scheme == "http" || scheme == "https", let host = url.host?.lowercased() else {
             throw VideoSourceError.message("来源地址无效")
         }
+        // ⭐ JS 沙盒权限（build 1044 · P3-8）：这个来源的联网权限被关掉 / 主机不在白名单 ⇒ 直接拒
+        guard JSSandboxStore.allowsNetwork(id: sourceId, host: host) else {
+            throw VideoSourceError.message("这个来源的 JS 联网权限被关了（影视来源 → JS 沙盒权限里打开）")
+        }
         var request = URLRequest(url: url)
         let timeoutMs = (input["timeoutMs"] as? NSNumber)?.doubleValue ?? 15_000
         request.timeoutInterval = min(30, max(3, timeoutMs / 1000))
@@ -517,18 +524,23 @@ final class VideoJSRuntime {
         if !userAgent.isEmpty { headers["user-agent"] = userAgent }
         let referer = VideoJSON.string(input["referer"])
         if !referer.isEmpty { headers["referer"] = referer }
+        // ⭐ JS 沙盒权限（build 1044 · P3-8）：不允许 Cookie ⇒ 不带
+        let cookiesAllowed = JSSandboxStore.allowsCookies(id: sourceId)
         let cookie = VideoJSON.string(input["cookie"])
-        if !cookie.isEmpty { headers["cookie"] = cookie }
-        else if let jar = session.cookies[host], !jar.isEmpty { headers["cookie"] = jar }
+        if cookiesAllowed && !cookie.isEmpty { headers["cookie"] = cookie }
+        else if cookiesAllowed, let jar = session.cookies[host], !jar.isEmpty { headers["cookie"] = jar }
         // ⭐⭐⭐ 影视登录态（build 1041）：该源在内置浏览器里登过 ⇒ 带上这份 Cookie
         //   （黑桃这类「会员专享」站：登了才给播放页的 player_aaaa 配置）⭐⭐⭐
-        let login = VideoLoginStore.shared.cookie(for: sourceId)
+        let login = cookiesAllowed ? VideoLoginStore.shared.cookie(for: sourceId) : ""
         if !login.isEmpty {
             if let existing = headers["cookie"], !existing.isEmpty { headers["cookie"] = existing + "; " + login }
             else { headers["cookie"] = login }
         }
         if body != nil && headers["content-type"] == nil { headers["content-type"] = "application/json" }
         request.allHTTPHeaderFields = headers
+
+        // ⭐ 限速与反爬（build 1044 · P3-4）：按主机礼让（影视宿主是同步网络 ⇒ 同步等）
+        if RateLimitPolicy.videoPacing() { HostPacer.shared.pace(host: host) }
 
         final class Box { var data: Data?; var response: HTTPURLResponse?; var error: Error? }
         let box = Box()
@@ -551,6 +563,8 @@ final class VideoJSRuntime {
         guard let response = box.response else { throw VideoSourceError.message("来源网络请求失败") }
         let data = box.data ?? Data()
         let status = response.statusCode
+        // ⭐ 反爬（build 1044 · P3-4）：403/429/503 ⇒ 冷却这个主机
+        HostPacer.shared.noteResponse(host: host, statusCode: status)
         // cookie 罐
         if let fields = response.allHeaderFields as? [String: String] {
             let found = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)

@@ -439,6 +439,28 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── P3 剩余六项（build 1044）──
+# ⭐⭐⭐ 限速与反爬 / 实验室 / 网页调试器 / 模板库 / 广告学习 / JS 沙盒 / 定时巡检（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 P3 剩余六项 Core（swiftc 真编）==="
+mkdir -p "$TMP/p3rest"
+cp test/p3-rest-test.swift "$TMP/p3rest/main.swift"
+if ! "$SWIFTC" -O "$TMP/p3rest/main.swift" \
+      QiReaderLite/Core/RateLimitPolicy.swift QiReaderLite/Core/LabsFlags.swift \
+      QiReaderLite/Core/WebDebugLog.swift QiReaderLite/Core/SourceTemplates.swift \
+      QiReaderLite/Core/AdPatternLearner.swift QiReaderLite/Core/JSSandboxPolicy.swift \
+      QiReaderLite/Core/SourcePatrol.swift -o "$TMP/p3rest-test" 2>"$TMP/errp3rest.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errp3rest.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/p3rest-test" | tee "$TMP/outp3rest.txt"
+rcp3=${PIPESTATUS[0]}
+[ $rcp3 -ne 0 ] && rc=$rcp3
+_sum "$TMP/outp3rest.txt"
+
 # ── 自动追更下载（build 1043）────
 # ⭐⭐⭐ 开关/上限/补章计划（纯 Foundation）⭐⭐⭐
 echo

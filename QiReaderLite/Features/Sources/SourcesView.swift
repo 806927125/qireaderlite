@@ -20,6 +20,13 @@ struct SourcesView: View {
     @State private var showJSConsole = false
     @State private var showRegexTool = false
     @State private var showWebRecorder = false
+    /// ⭐⭐⭐ 网页调试器 / 书源模板库 / 广告模式学习（build 1044 · P3-6/7）
+    @State private var showWebDebugger = false
+    @State private var showTemplates = false
+    @State private var showAdLearning = false
+    @AppStorage(LabsFlags.key("webDebugger")) private var labsWebDebugger = LabsFlags.defaultOn("webDebugger")
+    @AppStorage(LabsFlags.key("sourceTemplates")) private var labsTemplates = LabsFlags.defaultOn("sourceTemplates")
+    @AppStorage(LabsFlags.key("adLearning")) private var labsAdLearning = LabsFlags.defaultOn("adLearning")
     /// ⭐⭐⭐⭐⭐ 对拍 / 影响面 / 抓包 / 清缓存（2026-12-26「全做」P0）⭐⭐⭐⭐⭐
     @State private var showCompare = false
     @State private var showImpact = false
@@ -142,6 +149,21 @@ struct SourcesView: View {
                     Button { showWebRecorder = true } label: {
                         Label("浏览器录制", systemImage: "record.circle")
                     }
+                    if labsWebDebugger {
+                        Button { showWebDebugger = true } label: {
+                            Label("网页调试器", systemImage: "ladybug")
+                        }
+                    }
+                    if labsTemplates {
+                        Button { showTemplates = true } label: {
+                            Label("书源模板库", systemImage: "square.stack.3d.up")
+                        }
+                    }
+                    if labsAdLearning {
+                        Button { showAdLearning = true } label: {
+                            Label("广告模式学习", systemImage: "scissors")
+                        }
+                    }
                     Button { showCompare = true } label: {
                         Label("规则对拍", systemImage: "arrow.left.arrow.right")
                     }
@@ -235,6 +257,16 @@ struct SourcesView: View {
         .sheet(isPresented: $showWebRecorder) {
             WebRecorderView()
         }
+        // ⭐⭐⭐ 网页调试器 / 书源模板库 / 广告模式学习（build 1044 · P3-6/7）
+        .sheet(isPresented: $showWebDebugger) {
+            WebDebuggerView()
+        }
+        .sheet(isPresented: $showTemplates) {
+            SourceTemplateLibraryView().environmentObject(store)
+        }
+        .sheet(isPresented: $showAdLearning) {
+            AdLearningView().environmentObject(store)
+        }
         // ⭐⭐⭐⭐⭐ 规则对拍 / 影响面 / 抓包快照（2026-12-26）
         .sheet(isPresented: $showCompare) {
             RuleCompareView().environmentObject(store)
@@ -250,7 +282,12 @@ struct SourcesView: View {
             SourceHealthView().environmentObject(store)
         }
         // ⭐⭐⭐ 进书源页时若距上次检测超过 24 小时 ⇒ 自动跑一轮（checkAll 内部判 stale，可停）⭐⭐⭐
-        .onAppear { SourceHealthStore.shared.checkAll(store) }
+        // ⭐⭐⭐ 定时巡检（build 1044 · P3-9）：开着且到点了就先跑巡检（内部会跑 checkAll(force: true)）；
+        //   没开 / 没到点 ⇒ 照旧交给书源健康看板那套 24 小时自动检测
+        .onAppear {
+            SourcePatrolCenter.shared.runIfDue(store)
+            SourceHealthStore.shared.checkAll(store)
+        }
         // 引擎自检：改成 sheet（alert 装不下日志，也没有复制按钮）
         .sheet(isPresented: $showDiag) {
             EngineLogSheet()

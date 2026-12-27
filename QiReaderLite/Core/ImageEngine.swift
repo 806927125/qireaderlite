@@ -131,9 +131,15 @@ final class ImageEngine: @unchecked Sendable {
         } else {
             return Result(image: nil, status: -1, bytes: 0, note: "URL 解析失败")
         }
+        // ⭐ 限速与反爬（build 1044 · P3-4）：图片按主机礼让 + 记一次响应（403/429 ⇒ 冷却该主机）
+        let paceHost = HostPacer.host(of: req.url?.absoluteString ?? url) ?? ""
+        if !paceHost.isEmpty, RateLimitPolicy.imagePacing() {
+            await HostPacer.shared.waitTurn(host: paceHost)
+        }
         do {
             let (data, resp) = try await session.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
+            if !paceHost.isEmpty { HostPacer.shared.noteResponse(host: paceHost, statusCode: code) }
             guard code == 200 else { return Result(image: nil, status: code, bytes: data.count, note: "HTTP " + String(code)) }
             writeDisk(data, key: key)
             let __t0 = Date()
