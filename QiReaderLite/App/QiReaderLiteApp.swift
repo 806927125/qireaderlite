@@ -21,6 +21,8 @@ struct QiReaderLiteApp: App {
     /// ⭐ P4（build 1046）：剪贴板里看出来的书源 / 分享码 / 进度码 ⇒ 顶部小条问要不要导入
     @State private var clipPrompt: ClipboardPrompt?
     @State private var lastClipText = ""
+    /// ⭐ 分享扩展（build 1050）：转交过来的文字 / 链接
+    @ObservedObject private var router = AppRouter.shared
 
     init() {
         // ⭐⭐⭐ **build252：老 JS 引擎（WKWebView）退役**（用户明确要求：「老引擎给我去掉先」）
@@ -103,6 +105,20 @@ struct QiReaderLiteApp: App {
         // ⭐⭐⭐ 2026-11-19：老引擎（WebView JS + 自研 Swift）**全部退役**
         //   ⇒ 引擎 = **柴阅/Chaiyue**（vendor 进本仓库；语义 = Legado 3.0；模块名保留 LegadoEngine）
         //   ⇒ **没有 JS 后端要装、也没有引擎沙盒要起** ⭐⭐⭐
+    }
+
+    /// ⭐ 分享扩展（build 1050）：书源 JSON / 分享码 / 进度码 ⇒ 直接导入；其余文字 / 链接 ⇒ 带回搜索框
+    @MainActor
+    private func handleShared(_ text: String?) {
+        guard let t = text?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return }
+        AppRouter.shared.pendingShare = nil
+        let kind = ClipboardDetect.detect(t)
+        if ClipboardDetect.isHandled(kind) {
+            Toast.show(ClipboardImport.handle(t, kind: kind, store: sources, library: library))
+        } else {
+            Toast.show("已把分享内容带到搜索")
+            AppRouter.shared.search(String(t.prefix(60)))
+        }
     }
 
     /// ⭐ P4（build 1046）：回前台看一眼剪贴板（只认书源 JSON / 分享码 / 进度码）
@@ -231,6 +247,8 @@ struct QiReaderLiteApp: App {
                 .onChange(of: library.items.count) { _, _ in
                     SpotlightIndexer.reindex(library.items)
                 }
+                // ⭐ 分享扩展（build 1050）：别的 App 分享过来的文字 / 链接
+                .onChange(of: router.pendingShare) { _, v in handleShared(v) }
                 // 玻璃浓度注入 environment → 全站 25 处玻璃调用点自动跟随
                 // （0 = 纯玻璃，0.85 = 乳白玻璃 ≈ 栖阅的 rgba(255,255,255,.82)）
                 .environment(\.glassTint, glassTintPercent / 100 * GlassTintStore.maxVeil)

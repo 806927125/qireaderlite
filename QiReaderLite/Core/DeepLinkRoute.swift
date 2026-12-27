@@ -12,6 +12,8 @@ enum DeepLinkRoute: Equatable {
     case search(String)
     case book(String)
     case home
+    /// ⭐ 分享扩展转交过来的文字 / 链接（qireaderlite://share?text=…）
+    case share(String)
 }
 
 enum DeepLink {
@@ -34,6 +36,8 @@ enum DeepLink {
             return .search(kw)
         case "book":
             return .book(q("id"))
+        case "share":
+            return .share(q("text"))
         case "home", "":
             return .home
         default:

@@ -14,6 +14,8 @@ final class AppRouter: ObservableObject {
     @Published var tab: Int = 0
     @Published var pendingSearch: String?
     @Published var pendingBookId: String?
+    /// ⭐ 分享扩展转交过来的文字 / 链接（build 1050）
+    @Published var pendingShare: String?
 
     func goHome() { tab = 0 }
     func search(_ keyword: String) { pendingSearch = keyword; tab = 2 }
@@ -33,6 +35,8 @@ final class AppRouter: ObservableObject {
             if kw.isEmpty { tab = 2 } else { search(kw) }
         case .book(let id):
             if id.isEmpty { tab = 0 } else { openBook(id) }
+        case .share(let text):
+            if text.isEmpty { tab = 0 } else { pendingShare = text; tab = 0 }
         case .home:
             tab = 0
         }
