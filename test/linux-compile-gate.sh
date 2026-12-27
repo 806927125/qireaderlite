@@ -112,6 +112,8 @@ FILES=(
   "QiReaderLite/Core/ReaderInk.swift"
   # ⭐⭐⭐ 用眼提醒（build 1037）：间隔/锚点/到期判定（纯 Foundation）
   "QiReaderLite/Core/EyeCare.swift"
+  # ⭐⭐⭐ 后台任务中心（build 1038）：任务看板状态机（纯 Foundation）
+  "QiReaderLite/Core/BackgroundTaskBoard.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   "QiReaderLite/Core/VideoModules.swift"

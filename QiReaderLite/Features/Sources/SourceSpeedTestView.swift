@@ -163,7 +163,15 @@ struct SourceSpeedTestView: View {
         running = true
         let targets = sources
         let service = SourceService.shared
+        // ⭐⭐⭐ 后台任务中心（build 1038 · P3-1）：测速登记成看板任务 ⭐⭐⭐
+        let names = Dictionary(uniqueKeysWithValues: targets.map { ($0.bookSourceUrl, $0.bookSourceName) })
+        let taskID = BackgroundTaskCenter.shared.enqueue(kind: .speedTest, title: "书源测速",
+                                                         detail: "共 \(targets.count) 个启用书源", total: targets.count)
+        BackgroundTaskCenter.shared.start(taskID)
         task = Task { @MainActor in
+            var done = 0
+            var fastest: (name: String, ms: Int)?
+            var failed = 0
             // 滑动窗口并发：同时最多 4 个
             await withTaskGroup(of: (String, SpeedResult).self) { group in
                 var pending = targets.makeIterator()
@@ -174,10 +182,27 @@ struct SourceSpeedTestView: View {
                 while let (url, result) = await group.next() {
                     if Task.isCancelled { break }
                     results[url] = result
+                    done += 1
+                    // 看板进度：每测完一个 +1
+                    BackgroundTaskCenter.shared.progress(taskID, done: done)
+                    if let ms = result.ms {
+                        if fastest == nil || ms < fastest!.ms { fastest = (names[url] ?? url, ms) }
+                    } else {
+                        failed += 1
+                    }
                     if let s = pending.next() {
                         group.addTask { (s.bookSourceUrl, await Self.measure(s, service: service)) }
                     }
                 }
+            }
+            // 看板收尾：取消 / 完成（带摘要）
+            if Task.isCancelled {
+                BackgroundTaskCenter.shared.cancel(taskID)
+            } else if let f = fastest {
+                BackgroundTaskCenter.shared.finish(taskID, ok: true,
+                                                   message: "最快：\(f.name.isEmpty ? "（未命名）" : f.name) \(f.ms)ms" + (failed > 0 ? " · \(failed) 个失败" : ""))
+            } else {
+                BackgroundTaskCenter.shared.finish(taskID, ok: failed > 0, message: "\(failed) 个源都失败了（网络或站方问题）")
             }
             running = false
         }

@@ -22,6 +22,8 @@ struct SettingsView: View {
     /// ⭐⭐⭐ **应用锁 / 追更通知**（2026-12-16 用户拍板）⭐⭐⭐
     @ObservedObject private var appLock = AppLockController.shared
     @ObservedObject private var shelfUpdater = ShelfUpdateCenter.shared
+    /// ⭐⭐⭐ 后台任务中心（build 1038 · P3-1）：入口上显示「N 个进行中」⭐⭐⭐
+    @ObservedObject private var backgroundTasks = BackgroundTaskCenter.shared
 
     // ⭐⭐⭐ **主题/字体都改成柴阅的槽位**（2026-11-25 接柴阅阅读器）⭐⭐⭐
     //   轻阅全局强制深色外观 ⇒ 阅读页里 `colorScheme == .dark`
@@ -90,6 +92,18 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .pageZoomSource("set-bookshelf", in: zoomNS)
+
+                        // ⭐⭐⭐ 后台任务中心（build 1038 · P3-1）⭐⭐⭐
+                        NavigationLink {
+                            TaskCenterScreen()
+                                .pageZoomDestination("set-tasks", in: zoomNS)
+                        } label: {
+                            rowLabel("clock.arrow.circlepath", "后台任务",
+                                     backgroundTasks.activeCount > 0 ? "\(backgroundTasks.activeCount) 个进行中" : "",
+                                     Theme.tagPurple)
+                        }
+                        .buttonStyle(.plain)
+                        .pageZoomSource("set-tasks", in: zoomNS)
                     }
 
                     // ⭐⭐⭐⭐⭐ **设置项 = 柴阅的「一页一个独立子页」** ⭐⭐⭐⭐⭐

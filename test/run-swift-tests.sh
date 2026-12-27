@@ -439,6 +439,24 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── 后台任务中心（build 1038）────
+# ⭐⭐⭐ 任务看板状态机：入队/开跑/进度/完成/暂停/继续/取消/重试/历史（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/BackgroundTaskBoard.swift（swiftc 真编）==="
+mkdir -p "$TMP/bt"
+cp test/background-tasks-test.swift "$TMP/bt/main.swift"
+if ! "$SWIFTC" -O "$TMP/bt/main.swift" QiReaderLite/Core/BackgroundTaskBoard.swift -o "$TMP/bt-test" 2>"$TMP/errbt.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errbt.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/bt-test" | tee "$TMP/outbt.txt"
+rcbt=${PIPESTATUS[0]}
+[ $rcbt -ne 0 ] && rc=$rcbt
+_sum "$TMP/outbt.txt"
+
 # ── 用眼提醒（build 1037）────
 # ⭐⭐⭐ 阅读器里连续看满 20 分钟 → 弹卡片让抬头歇会儿（纯 Foundation 的判定）⭐⭐⭐
 echo
