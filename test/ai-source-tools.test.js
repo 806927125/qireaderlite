@@ -70,7 +70,7 @@ ok(core.includes('static func allToolCallIDs(from message: [String: Any]) -> [St
    'allToolCallIDs（把被截掉的调用 id 也取出来）');
 ok(agent.includes('var roundsUsed = 0') && agent.includes('roundsUsed = round'), '记录实际用了几轮');
 ok(agent.includes('let handled = Set(calls.map { $0.id })')
-   && agent.includes('for id in AISourceTools.allToolCallIDs(from: msg) where !handled.contains(id)')
+   && agent.includes('for id in AISourceTools.allToolCallIDs(from: msg) where !handled.contains(id) {')
    && agent.includes('messages.append(["role": "tool", "tool_call_id": id, "content": AISourceTools.skippedResult])'),
    '★ 被 maxCallsPerRound 截掉的调用也补一条 tool 回复（协议完整，否则 400）');
 ok(agent.includes('messages.append(["role": "user", "content": AISourceTools.concludePrompt])'),
