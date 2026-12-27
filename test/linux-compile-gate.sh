@@ -116,6 +116,8 @@ FILES=(
   "QiReaderLite/Core/BackgroundTaskBoard.swift"
   # ⭐⭐⭐ 通知中心（build 1039）：通知看板（合并去重/未读/上限，纯 Foundation）
   "QiReaderLite/Core/AppNotice.swift"
+  # ⭐⭐⭐ 自动追更下载（build 1043）：开关/上限/补章计划（纯 Foundation）
+  "QiReaderLite/Core/AutoUpdateDownload.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   # ⭐⭐⭐ 影视来源登录（build 1041）：cookie 拆并存 + 登录页地址（纯 Foundation）

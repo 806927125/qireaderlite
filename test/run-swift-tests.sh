@@ -439,6 +439,24 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── 自动追更下载（build 1043）────
+# ⭐⭐⭐ 开关/上限/补章计划（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/AutoUpdateDownload.swift（swiftc 真编）==="
+mkdir -p "$TMP/autoupd"
+cp test/auto-update-download-test.swift "$TMP/autoupd/main.swift"
+if ! "$SWIFTC" -O "$TMP/autoupd/main.swift" QiReaderLite/Core/AutoUpdateDownload.swift -o "$TMP/autoupd-test" 2>"$TMP/errautoupd.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errautoupd.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/autoupd-test" | tee "$TMP/outautoupd.txt"
+rcau=${PIPESTATUS[0]}
+[ $rcau -ne 0 ] && rc=$rcau
+_sum "$TMP/outautoupd.txt"
+
 # ── 通知中心（build 1039）────
 # ⭐⭐⭐ 通知看板：发/合并去重/未读已读/删清/上限（纯 Foundation）⭐⭐⭐
 echo

@@ -26,6 +26,8 @@ struct SettingsView: View {
     @ObservedObject private var backgroundTasks = BackgroundTaskCenter.shared
     /// ⭐⭐⭐ 通知中心（build 1039 · P3-2）：入口上显示「N 条未读」⭐⭐⭐
     @ObservedObject private var noticeCenter = NoticeCenter.shared
+    /// ⭐⭐⭐ 自动追更下载（build 1043 · P3-3）：键跟 ShelfUpdateCenter 读的一样（shelf.autoDownload）⭐⭐⭐
+    @AppStorage("shelf.autoDownload") private var autoDownload = false
 
     // ⭐⭐⭐ **主题/字体都改成柴阅的槽位**（2026-11-25 接柴阅阅读器）⭐⭐⭐
     //   轻阅全局强制深色外观 ⇒ 阅读页里 `colorScheme == .dark`
@@ -212,6 +214,12 @@ struct SettingsView: View {
                                           title: "书架追更通知",
                                           subtitle: "后台定期检查书架，有新章节时通知你；书架上也会亮「N 章新」",
                                           isOn: notifyBinding, tint: Theme.tagOrange)
+                        Divider()
+                        // ⭐ 自动追更下载（build 1043 · P3-3）：有新章就自动入离线下载队列
+                        SettingsToggleRow(icon: "arrow.down.circle",
+                                          title: "自动追更下载",
+                                          subtitle: "追更发现有新章 ⇒ 自动加进离线下载队列（已缓存的章跳过；每本一次最多补 20 章）",
+                                          isOn: $autoDownload, tint: Theme.tagOrange)
                         Divider()
                         // ⭐ 青少年模式（2026-12-26「全做」P2）：4 位密码 + 每日时长上限 + 锁 AI
                         NavigationLink {

@@ -93,17 +93,19 @@ final class ShelfUpdateCenter: ObservableObject {
             return (item.book.id, item.book, s)
         }
         var pending = jobs.makeIterator()
-        await withTaskGroup(of: (String, Int?, String).self) { group in
+        // ⭐ 自动追更下载（build 1043 · P3-3）：有更新的书（带目录）先攒起来，循环完再入离线下载队列
+        var pendingDownload: [(book: Book, source: BookSource, chapters: [Chapter])] = []
+        await withTaskGroup(of: (String, Int?, String, [Chapter]).self) { group in
             func addNext() -> Bool {
                 guard let job = pending.next() else { return false }
                 group.addTask {
                     let r = await Self.fetchToc(book: job.book, source: job.source)
-                    return (job.id, r?.count, r?.lastTitle ?? "")
+                    return (job.id, r?.count, r?.lastTitle ?? "", r?.chapters ?? [])
                 }
                 return true
             }
             for _ in 0..<3 { if !addNext() { break } }
-            while let (id, count, lastTitle) = await group.next() {
+            while let (id, count, lastTitle, chapters) = await group.next() {
                 // BG 任务到期 ⇒ 立刻收手（已查的照常入账，没查的下轮再说）
                 if Task.isCancelled { group.cancelAll(); break }
                 _ = addNext()
@@ -119,6 +121,10 @@ final class ShelfUpdateCenter: ObservableObject {
                 }
                 if let seen = seenBefore, count > seen {
                     report.updated.append((item.book.name, count - seen))
+                    // ⭐ 有新章 ⇒ 记下来，稍后自动入离线下载队列（build 1043）
+                    if let src = sources.source(id: item.book.origin), !chapters.isEmpty {
+                        pendingDownload.append((item.book, src, chapters))
+                    }
                 }
             }
         }
@@ -129,7 +135,37 @@ final class ShelfUpdateCenter: ObservableObject {
             let detail = parts.joined(separator: "、") + (report.updated.count > 3 ? " 等 \(report.updated.count) 本" : "")
             NoticeCenter.shared.post(kind: .update, title: "书架追更", detail: detail)
         }
+        // ⭐⭐⭐ 自动追更下载（build 1043 · P3-3）：开着开关 ⇒ 有新章的书自动进离线下载队列 ⭐⭐⭐
+        //   （队列/去重/已缓存跳过/失败重试都归引擎 CacheDownloadManager；看板记一条任务，通知中心留一条痕）
+        if AutoUpdateDownload.isEnabled(), !pendingDownload.isEmpty {
+            await autoDownload(pendingDownload)
+        }
         return report
+    }
+
+    /// 自动追更下载：把「有新章」的书按上限补齐（只补 seen 之后的新章；第一次检查的基线不算）
+    @MainActor
+    private func autoDownload(_ jobs: [(book: Book, source: BookSource, chapters: [Chapter])]) async {
+        let limit = AutoUpdateDownload.limit()
+        let taskID = BackgroundTaskCenter.shared.enqueue(kind: .update, title: "自动追更下载",
+                                                         detail: "\(jobs.count) 本有新章", total: jobs.count)
+        BackgroundTaskCenter.shared.start(taskID)
+        var queued: [(name: String, chapters: Int)] = []
+        for (index, job) in jobs.enumerated() {
+            defer { BackgroundTaskCenter.shared.progress(taskID, done: index + 1) }
+            let seen = library?.item(for: job.book.id)?.seenChapterCount
+            let plain = job.chapters.filter { !$0.isVolume }.count
+            guard let range = AutoUpdateDownload.plan(seen: seen, total: plain, limit: limit) else { continue }
+            // 整本入队 ⇒ 引擎把已缓存的章跳过 ⇒ 实际上只补新章（目录口径与阅读器一致）
+            if OfflineCenter.shared.enqueue(book: job.book, chapters: job.chapters, source: job.source) {
+                queued.append((job.book.name, range.count))
+            }
+        }
+        let detail = AutoUpdateDownload.summary(queued: queued)
+        BackgroundTaskCenter.shared.finish(taskID, ok: true, message: detail)
+        if !queued.isEmpty {
+            NoticeCenter.shared.post(kind: .update, title: "自动追更下载", detail: detail)
+        }
     }
 
     /// 用户打开这本书 ⇒ 目录到手时把「看到的总数」推到最新 ⇒ 徽章清零
@@ -142,7 +178,7 @@ final class ShelfUpdateCenter: ObservableObject {
     }
 
     /// 拉一本书的目录（30 秒 UI 级上限；站方多线路兜底可能等很久，不能让它拖死整轮检查）
-    private nonisolated static func fetchToc(book: Book, source: BookSource) async -> (count: Int, lastTitle: String)? {
+    private nonisolated static func fetchToc(book: Book, source: BookSource) async -> (count: Int, lastTitle: String, chapters: [Chapter])? {
         let tocURL = book.tocUrl.isEmpty ? book.cleanBookUrl : book.tocUrl
         do {
             let res = try await withThrowingTaskGroup(of: SourceService.TocResult.self) { group -> SourceService.TocResult in
@@ -160,7 +196,7 @@ final class ShelfUpdateCenter: ObservableObject {
             }
             let plain = res.chapters.filter { !$0.isVolume }
             guard !plain.isEmpty else { return nil }
-            return (plain.count, plain.last?.title ?? "")
+            return (plain.count, plain.last?.title ?? "", res.chapters)
         } catch {
             return nil
         }
