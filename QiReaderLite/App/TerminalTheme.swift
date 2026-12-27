@@ -116,148 +116,38 @@ enum Terminal {
 // =============================================================================
 
 /// ⭐⭐⭐ **深空背景**（原型的 `.stars` + `.orb`）⭐⭐⭐
+///
+/// ⚠️⭐⭐⭐ **build 1052（2026-12-27 用户：「UI 滑动有时候会掉帧」+「不能缩减动画」+「动画质量要增加」）**：
+///   · 旧版：`TimelineView(.animation)` **每帧**重算一棵 SwiftUI 树（3 个 RadialGradient +
+///     drawingGroup + 2 个 Canvas + GeometryReader）⇒ 120Hz 下主线程每帧都有活；
+///     滚动时还得**冻结背景**去换帧预算（本质上是把动画停了）⭐⭐⭐
+///   · 现在：**全部交给 Core Animation**（见 `TerminalBackdropLayer.swift`）
+///     – 渐变 / 星点各烤**一次**位图 ⇒ 之后只是图层合成
+///     – 漂移 / 缩放 / 星屑闪烁 / 辉光呼吸 全是 `CABasicAnimation`
+///       ⇒ 插值在 **render server** 跑（主线程零逐帧开销）
+///     – **滚动时不再冻结**：背景照常漂移 ⇒ 动画一点没砍，反而滚动中也在动 ⭐⭐⭐
+///     – 三颗光球各自周期+相位、星屑两层错相、辉光慢呼吸 ⇒ 层次感更足（质量增加）
+///   · 幅度 / 周期 / 相位都在 `Core/BackdropMotion.swift`（单一真相，探针 + 门禁钉死）
 struct TerminalBackdrop: View {
-    /// 浅色底上辉光/光球要淡得多，否则整屏被染成一片粉蓝
+    /// 深色 / 浅色（决定用哪一套烘焙纹理；旧版在 SwiftUI 侧按它区分辉光浓度）
     @Environment(\.colorScheme) private var scheme
-    /// ⭐⭐⭐ 滚动暂停的「补时」：暂停那一刻记下时间，恢复时把暂停时长补进偏移
-    ///   ⇒ 余弦相位连续 ⇒ 松手后光球从冻结的位置**无缝续播**，不会跳一下 ⭐⭐⭐
-    @State private var pausedAt: Date? = nil
-    @State private var driftOffset: TimeInterval = 0
 
     var body: some View {
         ZStack {
             // ① 底：纵向渐变（深色 = 平涂深空；浅色 = 初版那套浅蓝白渐变）
-            //   + 两团大范围辉光（径向渐变，**不 blur**）⭐⭐⭐
             LinearGradient(colors: [Terminal.pageTop, Terminal.pageBottom],
                            startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
-            GeometryReader { geo in
-                let w = geo.size.width, h = geo.size.height
-                ZStack {
-                    glow(w * 0.15, -h * 0.10, max(w, h) * 1.05,
-                         Terminal.glow1, opacity: scheme == .dark ? 0.85 : 0.70)
-                    glow(w * 1.05, h * 0.25, max(w, h) * 0.95,
-                         Terminal.glow2, opacity: scheme == .dark ? 0.85 : 0.70)
-                    glow(w * 0.62, h * 0.45, max(w, h) * 0.62,
-                         Terminal.glow3, opacity: scheme == .dark ? 0.5 : 0.55)
-                }
-            }
-            .ignoresSafeArea()
 
-            // ② 三个漂移光球 + 一层闪烁星屑（原型 .o1/.o2/.o3 + .stars）⭐⭐⭐
-            // ⭐⭐⭐⭐⭐ **满帧率 + 滚动闸门**（2026-12-16 用户：「动画性能和动画效果给我全部拉满」）⭐⭐⭐⭐⭐
-            //   · 空闲时：minimumInterval: nil ⇒ 跟满屏幕刷新率（ProMotion 120fps，
-            //     配合 Info.plist 的 CADisableMinimumFrameDurationOnPhone）⇒ 漂移丝滑到顶 ⭐⭐⭐
-            //   · 滚动时：ScrollGate 冻结本 TimelineView ⇒ 背景静止 ⇒ 压在上面的每张玻璃卡片
-            //     不再逐帧重采样背景 ⇒ 帧预算全留给滚动和卡片入场（16s 慢漂移停 1s 肉眼无感）⭐⭐⭐
-            //   · 松手后：driftOffset 补掉暂停时长 ⇒ 相位连续、无缝续播（不跳变）⭐⭐⭐
-            //   ⇒ 曲线仍是余弦（两端缓入缓出）≈ 最初的 easeInOut + autoreverses，幅度不变 ⭐⭐⭐
-            let scrolling = ScrollGate.shared.depth > 0
-            TimelineView(.animation(minimumInterval: nil, paused: Motion.reduceMotion || scrolling)) { ctx in
-                let t = ctx.date.timeIntervalSinceReferenceDate - driftOffset
-                let phase = (1 - cos(t * .pi / 16)) / 2
-                // 星屑闪烁：8s 一个明暗来回（只动 opacity ⇒ 图层变换，Canvas 不重画）⭐⭐⭐
-                let twinkle = (1 + sin(t * .pi / 4)) / 2
-                GeometryReader { geo in
-                    let w = geo.size.width, h = geo.size.height
-                    ZStack {
-                        orb(w * 0.16, h * 0.08, min(w, h) * 0.62,
-                            Terminal.orb1, phase: phase)
-                        orb(w * 0.84, h * 0.72, min(w, h) * 0.56,
-                            Terminal.orb2, phase: phase)
-                        orb(w * 0.72, h * 0.45, min(w, h) * 0.42,
-                            Terminal.orb3, phase: phase)
-                        // 第二层星屑（另一套种子）⇑ 明暗呼吸 ⇒ 星空是「活」的 ⭐⭐⭐
-                        StarField(seedValue: 0x85EBCA6B24C27929)
-                            .opacity(0.18 + 0.30 * twinkle)
-                    }
-                }
-            }
-            .ignoresSafeArea()
-            // ⭐⭐⭐ 暂停/恢复的补时（相位连续的关键）：
-            //   开始滚 ⇒ 记下时刻；停滚 ⇒ 把这段时长累进 driftOffset ⇒ cos 的 t 不动 ⭐⭐⭐
-            .onChange(of: scrolling) { _, now in
-                if now {
-                    pausedAt = .now
-                } else if let p = pausedAt {
-                    driftOffset += Date.now.timeIntervalSince(p)
-                    pausedAt = nil
-                }
-            }
-
-            // ③ 星点（原型 `.stars`）—— 用 Canvas 画，**不生成几百个 View** ⭐⭐⭐
-            StarField()
-                .opacity(0.5)
+            // ② 三团辉光 + 三颗漂移光球 + 两层星屑 —— 全在 CA 图层里（render server 直驱）
+            //   ⚠️ 这里**没有** TimelineView / Canvas / GeometryReader ⇒ 没有逐帧重算 ⭐⭐⭐
+            TerminalBackdropField(isDark: scheme == .dark)
                 .ignoresSafeArea()
         }
         .allowsHitTesting(false)
     }
-
-    /// ⭐⭐⭐ **大范围辉光**（径向渐变，零模糊成本）⭐⭐⭐
-    private func glow(_ x: CGFloat, _ y: CGFloat, _ size: CGFloat,
-                      _ c: Color, opacity: Double = 0.85) -> some View {
-        RadialGradient(colors: [c.opacity(opacity), c.opacity(0)],
-                       center: .center, startRadius: 0, endRadius: size / 2)
-            .frame(width: size, height: size)
-            .position(x: x, y: y)
-    }
-
-    /// ⭐⭐⭐ **漂移光球**（径向渐变 + 缓慢位移）⭐⭐⭐
-    private func orb(_ x: CGFloat, _ y: CGFloat, _ size: CGFloat,
-                     _ c: Color, phase: Double) -> some View {
-        RadialGradient(colors: [c.opacity(0.42), c.opacity(0)],
-                       center: .center, startRadius: 0, endRadius: size / 2)
-            .frame(width: size, height: size)
-            // ⭐⭐⭐ **光栅化一次**（2026-12-06 用户：「有时候滑动会卡顿」· 动画照旧，不砍）⭐⭐⭐
-            //   原来这里没有它 ⇒ `.scaleEffect(1 → 1.12)` 16 秒来回，**每一帧**都要把一张
-            //   大面积径向渐变按新缩放**重新光栅化一遍**；而这层背景压在**所有页面**的
-            //   系统玻璃卡片底下（玻璃要采样背景）⇒ 每帧整屏重光栅 + 玻璃重新采样 ⇒ 滚动掉帧 ⭐⭐⭐
-            //   ⇒ 加上 drawingGroup：渐变只画一次进离屏层，之后的漂移/缩放只是**图层变换**
-            //   ⇒ 动画**一模一样**，但每帧不再重画 ⭐⭐⭐
-            .drawingGroup()
-            .position(x: x, y: y)
-            // ⭐ phase 现在是 0…1 连续值（TimelineView 余弦驱动）⇒ 按线性插值取位移/缩放
-            //   （幅度与原来完全一致：26/22pt、1→1.12；全程 CGFloat ⇒ 不踩隐式转换坑）⭐⭐⭐
-            .offset(x: CGFloat(26 * phase), y: CGFloat(22 * phase))
-            .scaleEffect(1 + 0.12 * CGFloat(phase))
-    }
 }
 
-/// ⭐⭐⭐ **星点层**（Canvas 一次画完 ⇒ 几十个 View 变成一次绘制）⭐⭐⭐
-struct StarField: View {
-    /// 浅色底上白点看不见 ⇒ 换成淡蓝紫的「星屑」
-    @Environment(\.colorScheme) private var scheme
-    /// ⭐ 种子可换 ⇒ 同一片天空可以叠两套不同的星点（闪烁层用另一套种子）⭐⭐⭐
-    var seedValue: UInt64 = 0x9E3779B97F4A7C15
-
-    var body: some View {
-        Canvas { ctx, size in
-            // 固定种子 ⇒ 每次布局星点位置一样（不会每次滚动都换位置）⭐⭐⭐
-            var seed: UInt64 = seedValue
-            func rnd() -> Double {
-                seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17
-                return Double(seed % 10000) / 10000.0
-            }
-            let cols = 12, rows = 26
-            for r in 0..<rows {
-                for c in 0..<cols {
-                    // ⚠️⚠️ **Swift 不做 CGFloat ↔ Double 的隐式转换** ⭐⭐⭐
-                    //   ⇒ 这里必须**全程用 CGFloat** ⇒ 否则 Xcode 编译报
-                    //   「binary operator '*' cannot be applied to 'CGFloat' and 'Double'」⭐⭐⭐
-                    let x = size.width * (CGFloat(c) + CGFloat(rnd() * 0.9)) / CGFloat(cols)
-                    let y = size.height * (CGFloat(r) + CGFloat(rnd() * 0.9)) / CGFloat(rows)
-                    let r0 = CGFloat(0.6 + rnd() * 0.9)
-                    let dot: Color = scheme == .dark
-                        ? .white.opacity(0.35 + rnd() * 0.45)
-                        : Color(red: 0.42, green: 0.50, blue: 0.86).opacity(0.10 + rnd() * 0.16)
-                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r0, height: r0)),
-                             with: .color(dot))
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
 
 // =============================================================================
 // 品牌标题（原型的 `.topbar .brand`）

@@ -998,6 +998,27 @@ rcHH=${PIPESTATUS[0]}
 [ $rcHH -ne 0 ] && rc=$rcHH
 _sum "$TMP/out_hosthealth.txt"
 
+# ── 第四组之十二：**深空背景运动学**（Core/BackdropMotion.swift，build 1052）────
+# ⭐⭐⭐ 背景动画改成 CA render server 直驱后，幅度/周期/相位是「动画本体」⇒ 单独探针钉住：
+#   26/22pt、1→1.12、星屑 0.18↔0.48 不许砍；三球各自周期+相位、双星错相、辉光 ±8% 呼吸要在
+echo
+echo "=== 编译 Core/BackdropMotion.swift（背景运动学，swiftc 真编）==="
+mkdir -p "$TMP/backdrop"
+cp test/backdrop-motion-test.swift "$TMP/backdrop/main.swift"
+if ! "$SWIFTC" -O "$TMP/backdrop/main.swift" \
+      QiReaderLite/Core/BackdropMotion.swift \
+      -o "$TMP/backdrop-test" 2>"$TMP/err_backdrop.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err_backdrop.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/backdrop-test" | tee "$TMP/out_backdrop.txt"
+rcBD=${PIPESTATUS[0]}
+[ $rcBD -ne 0 ] && rc=$rcBD
+_sum "$TMP/out_backdrop.txt"
+
 # ⚠️ 汇总行必须**只有一行**、且是**合并后的总数** ——
 #    跑器的汇总解析取「最后一行」⇒ 三组各打一行会把总数算错。
 echo

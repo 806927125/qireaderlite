@@ -377,7 +377,10 @@ struct CoverImage: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Theme.sub.opacity(0.12))
             if let img = image {
+                // ⭐ build 1052（2026-12-27「动画质量要增加」）：封面到位**淡入 + 微放大**，
+                //   不再「啪」一下硬切进来（占位块 → 封面的过渡有质感）⭐⭐⭐
                 Image(uiImage: img).resizable().aspectRatio(contentMode: .fill)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if failed {
                 Image(systemName: "book.closed")
                     .font(.system(size: width * 0.34))
@@ -388,6 +391,8 @@ struct CoverImage: View {
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        // ⚠️ 只在「有没有图」这件事翻转时才动（不是每帧）；减弱动态效果 ⇒ 不动 ⭐⭐⭐
+        .animation(Motion.reduceMotion ? nil : Motion.spring(0.36, 0.86), value: image == nil)
         .task(id: url) { await load() }
     }
 

@@ -52,6 +52,9 @@ for (const key of ['static let bg', 'static let ink', 'static let cyan', 'static
 //   例外：① 终端主题自身 ② 阅读器的「纸色配色表」（那是阅读设置，不是壳）③ 玻璃实现内部
 const EXEMPT = [
   'App/TerminalTheme.swift',
+  // ⭐ build 1052：背景的 CA 图层场（星点图是原来 StarField 的逐点搬运，颜色同一个淡蓝紫）
+  //   ⇒ 它属于「终端主题自身」那一层，不是页面硬编码 ⇒ 豁免
+  'App/TerminalBackdropLayer.swift',
   'App/LiquidGlass.swift',
   'App/GlassTint.swift',
   // ⭐⭐⭐ **开屏动画自带三套配色**（2026-12-06 用户：「要青绿米白的这个」）⭐⭐⭐
@@ -137,7 +140,9 @@ ok(/static let pageTop = dyn\(0x070912, 0xDAE5F6\)/.test(theme) &&
    '⭐⭐⭐ 日间底色 = 初版那套浅蓝白渐变（顶 #DAE5F6 → 底 #F2F6FB）');
 ok(/glow1 = dyn\(/.test(theme) && /orb1 = dyn\(/.test(theme),
    '⭐⭐⭐ 背景的辉光 / 光球也是动态色（浅色底上是淡彩）');
-ok(/let dot: Color = scheme == \.dark/.test(theme) && /Color\(red: 0\.42, green: 0\.50, blue: 0\.86\)/.test(theme),
+ok(/if dark \{/.test(read('App/TerminalBackdropLayer.swift'))
+   && /UIColor\.white/.test(read('App/TerminalBackdropLayer.swift'))
+   && /UIColor\(red: 0\.42, green: 0\.50, blue: 0\.86/.test(read('App/TerminalBackdropLayer.swift')),
    '⭐⭐⭐ 星点跟着外观走（浅色底上白点看不见 ⇒ 换成淡蓝紫）');
 ok(/toolbarColorScheme\(scheme, for: \.navigationBar\)/.test(rootView) &&
    /toolbarColorScheme\(scheme, for: \.tabBar\)/.test(rootView),
@@ -220,46 +225,50 @@ const root = read('App/RootView.swift');
 ok(/Label\("终端"/.test(root), '⑤ 第一个 tab 叫「终端」（原型同名）');
 ok(/Label\("发现"/.test(root), '⑤ 「发现」tab 保留（筛选键所在页）');
 
-// ── ⑥ 背景光球：满帧率 + 滚动闸门（2026-12-16 用户：「动画性能和动画效果给我全部拉满」）──────────
-//   空闲时 TimelineView 满帧率（ProMotion 120fps）⇒ 效果拉满；
-//   滚动时 ScrollGate 冻结背景 ⇒ 玻璃卡片不逐帧重采样 ⇒ 性能拉满；
-//   松手后 driftOffset 补时 ⇒ 相位连续、无缝续播。幅度/曲线与最初完全一致。
+// ── ⑥ 背景：Core Animation 直驱（build 1052 · 2026-12-27「不能缩减动画」+「动画质量要增加」）──────────
+//   ⚠️ 旧版 TimelineView(.animation) 每帧重算 SwiftUI（120Hz 下主线程每帧都有活 = 滑动掉帧的老病根），
+//     而且「滚动时 ScrollGate 冻结背景」= 把动画停了（缩减动画）。
+//   ⇒ 现在：渐变/星点烤一次位图 + CABasicAnimation 在 **render server** 上漂移/闪烁/呼吸
+//     ⇒ 主线程零逐帧；**滚动时照常漂移**；幅度仍是 26/22pt、1→1.12、星屑 0.18↔0.48。
+//   ⇒ 细节门禁：test/backdrop-ca.test.js + test/backdrop-motion-test.swift（这里只钉主题层约定）。
 const themeSrc = read('App/TerminalTheme.swift');
-ok(/TimelineView\(\.animation\(minimumInterval: nil, paused: Motion\.reduceMotion \|\| scrolling\)\)/.test(themeSrc),
-   '⑥ ⭐⭐⭐ 光球满帧率驱动（minimumInterval: nil）+ 滚动时暂停（性能拉满）');
-ok(/let scrolling = ScrollGate\.shared\.depth > 0/.test(themeSrc),
-   '⑥ ⭐⭐⭐ 滚动状态来自 ScrollGate（滚动闸门接上了）');
-ok(/let t = ctx\.date\.timeIntervalSinceReferenceDate - driftOffset/.test(themeSrc)
-   && /let phase = \(1 - cos\(t \* \.pi \/ 16\)\) \/ 2/.test(themeSrc),
-   '⑥ ⭐⭐⭐ 余弦曲线 16s 半程 + driftOffset 补时（暂停后相位连续）');
-ok(/\.onChange\(of: scrolling\)/.test(themeSrc)
-   && /driftOffset \+= Date\.now\.timeIntervalSince\(p\)/.test(themeSrc),
-   '⑥ ⭐⭐⭐ 松手把暂停时长补进 driftOffset（无缝续播，不跳变）');
-ok(/\.offset\(x: CGFloat\(26 \* phase\), y: CGFloat\(22 \* phase\)\)/.test(themeSrc)
-   && /\.scaleEffect\(1 \+ 0\.12 \* CGFloat\(phase\)\)/.test(themeSrc),
+const layerSrc = read('App/TerminalBackdropLayer.swift');
+const coreSrc = read('Core/BackdropMotion.swift');
+const stripTheme = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+ok(/TerminalBackdropField\(isDark: scheme == \.dark\)/.test(themeSrc),
+   '⑥ ⭐⭐⭐ 背景交给 CA 图层场（render server 直驱，主线程零逐帧）');
+ok(!/TimelineView\(/.test(stripTheme(themeSrc)) && !/struct StarField/.test(stripTheme(themeSrc)),
+   '⑥ ⭐⭐⭐ 不再是 TimelineView/Canvas 每帧重算（旧逐帧路径已移除）');
+ok(/CABasicAnimation\(keyPath: keyPath\)/.test(layerSrc) && /a\.autoreverses = true/.test(layerSrc)
+   && /a\.repeatCount = \.infinity/.test(layerSrc),
+   '⑥ ⭐⭐⭐ 漂移/闪烁是无限循环的 CA 动画（动画还在，不砍）');
+ok(/static let driftX: Double = 26/.test(coreSrc) && /static let driftY: Double = 22/.test(coreSrc)
+   && /static let scaleRise: Double = 0\.12/.test(coreSrc),
    '⑥ ⭐⭐⭐ 漂移幅度与原来完全一致（26/22pt、1→1.12）');
-ok(/\.drawingGroup\(\)/.test(themeSrc),
-   '⑥ ⭐⭐ 光球仍光栅化一次（drawingGroup 保留 ⇒ 漂移只是图层变换）');
-ok(/StarField\(seedValue: 0x85EBCA6B24C27929\)/.test(themeSrc)
-   && /\.opacity\(0\.18 \+ 0\.30 \* twinkle\)/.test(themeSrc)
-   && /let twinkle = \(1 \+ sin\(t \* \.pi \/ 4\)\) \/ 2/.test(themeSrc),
-   '⑥ ⭐⭐ 第二层星屑在闪烁（8s 明暗呼吸，只动 opacity ⇒ 不重光栅）');
+ok(/static let twinkleLow: Double = 0\.18/.test(coreSrc) && /static let twinkleHigh: Double = 0\.48/.test(coreSrc),
+   '⑥ ⭐⭐ 星屑闪烁 0.18↔0.48 保留（只动 opacity，render server 上零成本）');
+ok(/static let orbCycles: \[Double\] = \[32, 36, 40\]/.test(coreSrc)
+   && /static let orbPhases: \[Double\] = \[0\.0, 0\.34, 0\.68\]/.test(coreSrc),
+   '⑥ ⭐⭐ 质量升级：三颗光球各自周期+相位（不再同步晃）');
+ok(/static let glowPulseDepth: Double = 0\.08/.test(coreSrc)
+   && /static let starTwinklePhases: \[Double\] = \[0\.0, 0\.5\]/.test(coreSrc),
+   '⑥ ⭐⭐ 质量升级：辉光 ±8% 慢呼吸 + 两层星屑错相');
+ok(!/ScrollGate/.test(stripTheme(themeSrc)) && !/ScrollGate/.test(layerSrc),
+   '⑥ ⭐⭐⭐ 滚动时不再冻结背景（不缩减动画）');
 ok(!/withAnimation\(\.easeInOut\(duration: 16\)\.repeatForever/.test(themeSrc),
-   '⑥ ⭐⭐⭐ 不许退回 repeatForever（那样滚动时没法冻结背景 ⇒ 玻璃逐帧重采样回归）');
-const m20 = themeSrc.replace('TimelineView(.animation(minimumInterval: nil,',
-                             'TimelineView(.animation(minimumInterval: 1.0 / 20.0,');
-ok(!/TimelineView\(\.animation\(minimumInterval: nil, paused: Motion\.reduceMotion \|\| scrolling\)\)/.test(m20),
-   '⑥ 变异：退回 20fps 降频 ⇒ 上面那条会红（用户要效果拉满）');
-const mNoPause = themeSrc.replace('paused: Motion.reduceMotion || scrolling', 'paused: Motion.reduceMotion');
-ok(!/paused: Motion\.reduceMotion \|\| scrolling/.test(mNoPause),
-   '⑥ 变异：摘掉滚动暂停 ⇒ 上面那条会红（滚动卡顿回归）');
-const mJump = themeSrc.replace('let t = ctx.date.timeIntervalSinceReferenceDate - driftOffset',
-                               'let t = ctx.date.timeIntervalSinceReferenceDate');
-ok(!/let t = ctx\.date\.timeIntervalSinceReferenceDate - driftOffset/.test(mJump),
-   '⑥ 变异：摘掉补时 ⇒ 上面那条会红（松手后光球会跳一下）');
-const mStatic = themeSrc.replace(/TimelineView\(\.animation/, 'TimelineView(.periodic(from: .now, by: 999999');
-ok(!/TimelineView\(\.animation/.test(mStatic),
-   '⑥ 变异：把漂移弄成静止 ⇒ 上面那条会红（用户要动画照旧）');
+   '⑥ ⭐⭐⭐ 不许退回 SwiftUI repeatForever（那样主线程又有每帧活了）');
+const mStatic = themeSrc.replace('TerminalBackdropField(isDark: scheme == .dark)', 'Color.clear');
+ok(!/TerminalBackdropField\(isDark: scheme == \.dark\)/.test(mStatic),
+   '⑥ 变异：把背景层去掉 ⇒ 上面那条会红');
+const mNowhere = stripTheme(themeSrc) + '\nTimelineView(.animation) { _ in EmptyView() }';
+ok(/TimelineView\(/.test(mNowhere),
+   '⑥ 变异：把 TimelineView 塞回主题层 ⇒ 上面那条会红（逐帧重算回来）');
+const mNoLoop = layerSrc.replace('a.repeatCount = .infinity', 'a.repeatCount = 1');
+ok(!/a\.repeatCount = \.infinity/.test(mNoLoop),
+   '⑥ 变异：动画只播一次 ⇒ backdrop-ca 门禁会红（动画被砍）');
+const mNoFreeze = layerSrc + '\nlet _mutFreeze = ScrollGate.shared.depth > 0';
+ok(/ScrollGate/.test(mNoFreeze),
+   '⑥ 变异：背景又去读 ScrollGate（滚动冻结）⇒ 上面那条会红');
 
 console.log(fail === 0 ? `通过 ${pass} / 失败 ${fail}` : `通过 ${pass} / 失败 ${fail}`);
 process.exit(fail === 0 ? 0 : 1);
