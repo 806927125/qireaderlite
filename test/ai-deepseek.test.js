@@ -89,7 +89,8 @@ console.log('\n── ③ 没开 / 没 key ⇒ 不发请求 ──');
   ok(/case \.disabled: return "AI 还没开/.test(core) && /case \.noKey: return "还没填 API Key/.test(core), '③ ⭐⭐ 两种错误都有中文人话');
   ok(/case 401, 403: return "Key 不对/.test(core) && /case 402: return "余额不足/.test(core) && /case 404: return "地址\/模型名不对/.test(core) && /case 429: return "被限流了/.test(core),
      '③ ⭐⭐ 401/402/404/429 各自有人话（服务商原文也带出来）');
-  const mNoKey = core.replace('guard !key.isEmpty else { throw AIError.noKey }', '');
+  // ⭐ build 1051：AIClient 里 now 有两处 noKey 守卫（ask 与 chatMessage）⇒ 全部摘掉才叫变异
+  const mNoKey = core.split('guard !key.isEmpty else { throw AIError.noKey }').join('');
   ok(!/guard !key\.isEmpty else \{ throw AIError\.noKey \}/.test(mNoKey), '③ 变异：摘掉没 key 守卫 ⇒ 上面那条会红');
 }
 

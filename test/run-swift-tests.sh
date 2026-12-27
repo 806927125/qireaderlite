@@ -439,6 +439,24 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── AI 修源工具调用（build 1051）──
+# ⭐⭐⭐ 工具清单 / 解析 tool_calls / 压文本（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/AISourceTools.swift（swiftc 真编）==="
+mkdir -p "$TMP/aitools"
+cp test/ai-source-tools-test.swift "$TMP/aitools/main.swift"
+if ! "$SWIFTC" -O "$TMP/aitools/main.swift" QiReaderLite/Core/AISourceTools.swift -o "$TMP/aitools-test" 2>"$TMP/erraitools.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/erraitools.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/aitools-test" | tee "$TMP/outaitools.txt"
+rcait=${PIPESTATUS[0]}
+[ $rcait -ne 0 ] && rc=$rcait
+_sum "$TMP/outaitools.txt"
+
 # ── 灵动岛（build 1048）──
 # ⭐⭐⭐ 进度 / 文案（纯 Foundation）⭐⭐⭐
 echo

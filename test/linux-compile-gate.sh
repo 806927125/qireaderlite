@@ -147,6 +147,8 @@ FILES=(
   "QiReaderLite/Core/DeepLinkRoute.swift"
   # ⭐⭐⭐ 灵动岛（build 1048）：进度 / 文案纯逻辑
   "QiReaderLite/Core/ReaderLiveProgress.swift"
+  # ⭐⭐⭐ AI 修源 · 工具调用（build 1051）：工具清单 / 解析 tool_calls / 压文本（纯逻辑）
+  "QiReaderLite/Core/AISourceTools.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   # ⭐⭐⭐ 影视来源登录（build 1041）：cookie 拆并存 + 登录页地址（纯 Foundation）

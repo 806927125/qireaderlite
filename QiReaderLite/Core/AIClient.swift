@@ -327,4 +327,76 @@ enum AIClient {
         let out = "\n\n===== 输出要求 =====\n只输出一个 JSON 对象，不要解释文字、不要 Markdown 代码块，格式：\n{\"reason\":\"不超过 80 字的原因\",\"changes\":[{\"path\":\"ruleToc.chapterList\",\"value\":\"新的规则值\"}],\"compat\":{\"pre\":\"可选，引擎规则库 pre 脚本\",\"post\":\"可选，引擎规则库 post 脚本\"},\"note\":\"可选说明\"}\n① 材料里若写明「本次要修的环节」（搜索 / 发现 / 详情 / 目录 / 正文之一）⇒ **只修那一环对应的规则字段**，除非公共字段（如 header）确实有问题；若写的是「全部」则整个书源都能修；② path 是书源 JSON 的点路径（如 ruleSearch.bookList、ruleToc.chapterList、ruleContent.content、header、bookSourceName、exploreUrl …）——**书源 JSON 里的任何字段都能改**，只改确实有问题的；③ value 是要写入的新值（字符串即规则原文；数组/对象按 bookSource JSON 原样）；④ 不确定或无需修改时 changes 给空数组；⑤ 严格按上面的「轻阅 Lite 书源适配规则」判断（前缀、{{...}}、##、变量三槽、@js 铁律、nextContentUrl / replaceRegex 等），不要编造材料里没有的内容；⑥ 材料里若带「这个书源之前的修改记录」：先看上次把哪个字段从什么改成了什么，**不要无理由把同一字段改回去**（来回改）；确实要回滚时，必须在 reason / note 里说明上次改错在哪；⑦ 材料里若带「本源当前的引擎规则库条目」，要按下面「引擎规则库」规则处理。\n\n===== 引擎规则库（compat，可选）=====\n如果诊断显示是「轻阅引擎没模拟某个 JS/API」——例如 ReferenceError: Can't find variable: Packages / Packages.android.os.Build 读不到 / java.getThemeMode is not a function / okhttpPost、okhttpGet 未定义 / 某些 Android java.* 缺失——**优先**在 JSON 里加 \"compat\":{\"pre\":\"…\",\"post\":\"…\"}，不要去改书源 jsLib 打补丁：\n· compat.pre 在引擎 JSPrelude 之后、书源 jsLib 之前执行；compat.post 在书源 jsLib 之后执行；至少给一个，另一个可为空串；\n· 脚本里可用全局 Packages、java、source、cookie、cache；能补 Packages.*（如 Packages.android.os.Build = {...}）、全局裸类名（BigInteger 等）、java.* 缺失函数、okhttpPost/okhttpGet（可用 java.ajax 实现）；\n· 只作用于本源（按 bookSourceUrl 精确匹配），不改书源 JSON；同时有书源规则本身的问题可以 changes + compat 一起给；\n· 若材料里已有「本源当前的引擎规则库条目」，请返回**完整**的 pre/post（在已有内容上增量补全，不要丢掉已有逻辑）；\n· compat 只写纯 JS，不要 Markdown 围栏；不要用 compat 去改 Swift 引擎才能做的事（如 HTML 解析/网络层）；\n· 示例：{\"reason\":\"引擎缺 Packages.android.os.Build\",\"changes\":[],\"compat\":{\"pre\":\"(function(){var G=(typeof globalThis!=='undefined')?globalThis:this;G.Packages=G.Packages||{};G.Packages.android=G.Packages.android||{};G.Packages.android.os=G.Packages.android.os||{};G.Packages.android.os.Build=G.Packages.android.os.Build||{BRAND:'Xiaomi',MODEL:'M2102K1C',VERSION:{SDK_INT:30,RELEASE:'11'}};})();\",\"post\":\"\"},\"note\":\"由引擎规则库补 Build\"}"
         return [["role": "system", "content": head + rules + out]] + history + [["role": "user", "content": t]]
     }
+
+    // ⭐⭐⭐ AI 修源 · 工具调用（build 1051）：带 tools 的请求 / 拿整条 assistant message（含 tool_calls）⭐⭐⭐
+
+    /// 纯函数：带 tools 的请求体（OpenAI 兼容：`tools` + `tool_choice: auto`）
+    static func requestBodyAny(model: String, messages: [[String: Any]],
+                               tools: [[String: Any]]? = nil, temperature: Double = 0.3) -> Data {
+        var obj: [String: Any] = [
+            "model": model,
+            "messages": messages,
+            "stream": false,
+            "temperature": temperature,
+        ]
+        if let tools, !tools.isEmpty {
+            obj["tools"] = tools
+            obj["tool_choice"] = "auto"
+        }
+        return (try? JSONSerialization.data(withJSONObject: obj)) ?? Data()
+    }
+
+    /// 纯函数：拼一个带 tools 的请求
+    static func makeRequestAny(base: String, model: String, key: String, messages: [[String: Any]],
+                               tools: [[String: Any]]? = nil, timeout: TimeInterval = 180) -> URLRequest? {
+        guard let url = chatURL(for: base), url.scheme != nil, url.host != nil else { return nil }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = timeout
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.httpBody = requestBodyAny(model: model, messages: messages, tools: tools)
+        return req
+    }
+
+    /// 纯函数：把响应解成 assistant 的整条 message（content 可能是空串，带 tool_calls 也算成功）
+    static func decodeMessage(data: Data, status: Int) -> Result<[String: Any], AIError> {
+        if status < 200 || status >= 300 {
+            let msg = errorMessage(in: data) ?? String(decoding: data.prefix(200), as: UTF8.self)
+            return .failure(.http(status, msg))
+        }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = obj["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any] else {
+            return .failure(.decode)
+        }
+        let content = (message["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let hasCalls = (message["tool_calls"] as? [[String: Any]])?.isEmpty == false
+        if content.isEmpty && !hasCalls { return .failure(.empty) }
+        return .success(message)
+    }
+
+    /// 问一次（带 tools）：返回 assistant message（content 或 tool_calls）。
+    /// 开关 / 青少年模式 / Key / URL 校验与 `ask` 同一套。
+    static func chatMessage(messages: [[String: Any]], tools: [[String: Any]]? = nil,
+                            timeout: TimeInterval = 180) async throws -> [String: Any] {
+        guard AIConfig.isEnabled else { throw AIError.disabled }
+        guard !TeenMode.isEnabled else { throw AIError.teenBlocked }
+        let key = AIConfig.apiKey
+        guard !key.isEmpty else { throw AIError.noKey }
+        guard let req = makeRequestAny(base: AIConfig.baseURL, model: AIConfig.model, key: key,
+                                       messages: messages, tools: tools, timeout: timeout) else { throw AIError.badURL }
+        do {
+            let (data, resp) = try await transport(req)
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            switch decodeMessage(data: data, status: status) {
+            case .success(let m): return m
+            case .failure(let e): throw e
+            }
+        } catch let e as AIError {
+            throw e
+        } catch {
+            throw AIError.network(error.localizedDescription)
+        }
+    }
 }

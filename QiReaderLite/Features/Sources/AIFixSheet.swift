@@ -40,6 +40,10 @@ struct AIFixSheet: View {
     @State private var records: [AIFixRecord] = []
     /// ⭐⭐⭐⭐⭐ 多轮对话：本源之前聊了几轮（2026-12-25 用户：「多轮对话式 ai 修源」）
     @State private var convTurns = 0
+    /// ⭐ AI 调工具的轨迹（build 1051）：每一轮每一个工具一行
+    @State private var toolTrace: [AIToolTrace] = []
+    /// ⭐ 允许 AI 调用 App 里的工具（规则调试器 / 抓页面 / JS Console / 正则预览 / 规则对拍 / 体检档案）
+    @AppStorage("ai.tools.enabled") private var toolsEnabled = true
 
     init(source: BookSource, report: SourceTestReport?, logs: [String], onApplied: (() -> Void)? = nil) {
         self.source = source
@@ -109,6 +113,11 @@ struct AIFixSheet: View {
                         }
                     }
 
+                    // ⭐ 工具调用轨迹（build 1051）：AI 真的调了哪些工具、拿到什么
+                    if !toolTrace.isEmpty {
+                        toolTraceView
+                    }
+
                     // ⭐ 修改记录（避免同一规则反复来回改）
                     if !records.isEmpty {
                         historyView
@@ -121,6 +130,13 @@ struct AIFixSheet: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(Theme.sub)
                                 .fixedSize(horizontal: false, vertical: true)
+                            // ⭐ 工具调用开关（build 1051）：让它能调规则调试器 / 抓页面 / JS Console / 正则 / 对拍…
+                            Toggle(isOn: $toolsEnabled) {
+                                Label("允许 AI 调用工具（规则调试器 / 抓页面 / JS / 正则 / 对拍）", systemImage: "wrench.and.screwdriver")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.ink)
+                            }
+                            .tint(Theme.accent)
                             Button {
                                 Task { await run() }
                             } label: {
@@ -136,7 +152,7 @@ struct AIFixSheet: View {
                             .tint(Theme.accent)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 12)
-                        Text("正在分析并生成修改（\(AIConfig.model)）…")
+                        Text(toolsEnabled ? "正在分析（可调用工具自查 · \(AIConfig.model)）…" : "正在分析并生成修改（\(AIConfig.model)）…")
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.sub)
                             .frame(maxWidth: .infinity)
@@ -474,6 +490,39 @@ struct AIFixSheet: View {
         onApplied?()
     }
 
+    // MARK: - 工具轨迹（build 1051）
+
+    private var toolTraceView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("AI 调用了工具（\(toolTrace.count) 次）", systemImage: "wrench.and.screwdriver")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.sub)
+            ForEach(toolTrace) { t in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Image(systemName: t.done ? "checkmark.circle.fill" : "hourglass")
+                            .font(.system(size: 11))
+                            .foregroundStyle(t.done ? Theme.accent : Theme.sub)
+                        Text("第 \(t.round) 轮 · " + t.args)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(2)
+                    }
+                    Text(t.summary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.sub)
+                        .lineLimit(2)
+                }
+                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.sub.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+        }
+        .padding(10)
+        .glassCard(cornerRadius: 14, strong: true)
+    }
+
     // MARK: - 跑
 
     private func run() async {
@@ -492,11 +541,20 @@ struct AIFixSheet: View {
             errorText = "没有可分析的诊断内容"
             return
         }
+        toolTrace = []
         do {
-            // ⚠️ 全量诊断 prompt 很大 ⇒ 给 180s（默认 90s 真机会「请求超时」）⭐⭐⭐
             // ⭐⭐⭐⭐⭐ 多轮对话：带上本源之前几轮（user 诊断 + assistant 原文）
             let hist = AIFixConversationStore.load(for: source.bookSourceUrl)
-            let r = try await AIClient.ask(messages: AIClient.fixMessages(log: inputText, history: hist), timeout: 180)
+            let r: String
+            if toolsEnabled {
+                // ⭐ AI 调工具（build 1051）：模型可以多轮调 App 里的工具（规则调试器 / 抓页面 / JS / 正则 / 对拍…）
+                r = try await AISourceFixAgent.run(source: source, input: inputText, history: hist) { traces in
+                    toolTrace = traces
+                }
+            } else {
+                // ⚠️ 全量诊断 prompt 很大 ⇒ 给 180s（默认 90s 真机会「请求超时」）⭐⭐⭐
+                r = try await AIClient.ask(messages: AIClient.fixMessages(log: inputText, history: hist), timeout: 180)
+            }
             answer = r
             plan = AISourceFix.parsePlan(r)
             // 解析成功才记入对话（模型胡言乱语不污染历史）
