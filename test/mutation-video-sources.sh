@@ -113,6 +113,12 @@ mpatch QiReaderLite/Features/Video/VideoHomeView.swift 'Button { picked = drama 
 if node_gate; then ok 1 "变异 I 后 node 门禁仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 I 后 node 门禁红了"; grep -E '✗' "$TMP/gate.txt" | head -2 | sed 's/^/     /'; fi
 cp "$TMP/home.bak" QiReaderLite/Features/Video/VideoHomeView.swift
 
+echo "▶ [⑨c] 变异 J：resolveMedia 不带 chapter 的 videoUrl/pageUrl（hanime1 实测）"
+cp QiReaderLite/Features/Video/VideoDetailView.swift "$TMP/detail.bak"
+mpatch QiReaderLite/Features/Video/VideoDetailView.swift 'chapterExtras: chapter.extras' 'chapterExtras: [:]' || { ok 1 "变异 J 找不到目标"; }
+if node_gate; then ok 1 "变异 J 后 node 门禁仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 J 后 node 门禁红了"; grep -E '✗' "$TMP/gate.txt" | head -2 | sed 's/^/     /'; fi
+cp "$TMP/detail.bak" QiReaderLite/Features/Video/VideoDetailView.swift
+
 echo "▶ [⑩] 复原后必须恢复绿"
 if build_and_run && node_gate; then ok 0 "复原后探针 + 门禁恢复绿"; else ok 1 "复原后仍红"; fi
 

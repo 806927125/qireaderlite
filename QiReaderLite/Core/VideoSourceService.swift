@@ -94,10 +94,17 @@ final class VideoSourceService {
         return VideoDetail(drama: drama, chapters: chapters)
     }
 
-    func media(sourceId: String, dramaId: String, chapterId: String) async throws -> VideoMedia? {
+    func media(sourceId: String, dramaId: String, chapterId: String,
+               chapterExtras: [String: String] = [:]) async throws -> VideoMedia? {
+        // ⭐ build 1042（hanime1 实测）：模块要读 chapter.videoUrl / pageUrl / referer 等字段
+        //   ⇒ detail 给的标量字段原样带回去（id / source 最后再盖一次，别被 extras 改掉）
+        var chapter: [String: Any] = [:]
+        for (key, value) in chapterExtras { chapter[key] = value }
+        chapter["id"] = chapterId
+        chapter["source"] = sourceId
         let task: [String: Any] = [
             "dramaId": dramaId,
-            "chapter": ["id": chapterId, "source": sourceId],
+            "chapter": chapter,
         ]
         let raw = try await run {
             try self.runtime.invoke(sourceId: sourceId, method: "resolveMedia", args: [task])

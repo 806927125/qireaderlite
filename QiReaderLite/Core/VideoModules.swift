@@ -158,6 +158,11 @@ struct VideoChapter: Hashable, Identifiable {
     let id: String
     let title: String
     let index: Int
+    /// ⭐⭐⭐ build 1042（hanime1 实测）：模块在 resolveMedia 里还会读 chapter 的别的字段 ——
+    ///   `videoUrl`（hanime1 强校验 / chaoliu 兜底）、`pageUrl`（guipian/heitao/hanxiaoquan 兜底）、
+    ///   `referer`（huangguoai）⇒ 只传 id 就给「播放任务与视频 ID 不一致」⭐
+    ///   ⇒ detail 返回的 chapter 里**标量字段**全留着（字符串化，能 Hashable），调 resolveMedia 时原样带回去
+    let extras: [String: String]
 
     init?(json: [String: Any], fallbackIndex: Int) {
         let id = VideoJSON.string(json["id"])
@@ -167,6 +172,13 @@ struct VideoChapter: Hashable, Identifiable {
         self.title = title.isEmpty ? "第\(fallbackIndex)集" : title
         let number = Int(VideoJSON.string(json["currentEpisode"])) ?? fallbackIndex
         self.index = number > 0 ? number : fallbackIndex
+        var extra: [String: String] = [:]
+        for (key, value) in json {
+            if value is [String: Any] || value is [Any] || value is NSNull { continue }   // 嵌套的不要（Hashable 要稳）
+            let text = VideoJSON.string(value)
+            if !text.isEmpty { extra[key] = text }
+        }
+        self.extras = extra
     }
 }
 

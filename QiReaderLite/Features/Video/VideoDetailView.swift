@@ -205,7 +205,8 @@ struct VideoDetailView: View {
         do {
             guard let media = try await VideoSourceService.shared.media(sourceId: sourceId,
                                                                      dramaId: dramaId,
-                                                                     chapterId: chapter.id) else {
+                                                                     chapterId: chapter.id,
+                                                                     chapterExtras: chapter.extras) else {
                 throw VideoSourceError.message("这个来源没给出可播地址（线路可能失效了）")
             }
             // 多线路 ⇒ 让用户选；单线路 ⇒ 直接播

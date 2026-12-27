@@ -71,8 +71,16 @@ ok(/VideoMediaPayload\.normalize/.test(runtime), 'finishMedia/prepareWebMedia �
 ok(/VideoHTMLTree\.json/.test(runtime) && /VideoHostText\.preserveIntegers/.test(runtime), '宿主复用了纯 Foundation 那两个工具');
 const service = read('QiReaderLite/Core/VideoSourceService.swift');
 ok(/func categories\(sourceId: String\) async/.test(service) && /func catalog\(/.test(service) && /func search\(/.test(service), '服务层：categories / catalog / search');
-ok(/func detail\(sourceId: String, rawId: String\) async/.test(service) && /func media\(sourceId: String, dramaId: String, chapterId: String\) async/.test(service), '服务层：detail / media');
+// ⚠️ build 1042：media 多了 chapterExtras 参数（hanime1 要 chapter.videoUrl）⇒ 签名别钉死
+ok(/func detail\(sourceId: String, rawId: String\) async/.test(service) && /func media\(sourceId: String, dramaId: String, chapterId: String[^)]*\) async/.test(service), '服务层：detail / media');
 ok(/method: "catalogPage"/.test(service) && /method: "resolveMedia"/.test(service) && /method: "categories"/.test(service), '调用的是模块契约里的方法名');
+// ⭐ build 1042（hanime1 实测）：resolveMedia 的 chapter 要带上 detail 给的 videoUrl/pageUrl/referer
+const modulesCore = read('QiReaderLite/Core/VideoModules.swift');
+ok(/let extras: \[String: String\]/.test(modulesCore) && /value is \[String: Any\] \|\| value is \[Any\] \|\| value is NSNull/.test(modulesCore), 'VideoChapter 存 extras（嵌套/空值不进）');
+ok(/chapterExtras: \[String: String\] = \[:\]/.test(service), 'media() 收 chapterExtras');
+ok(/for \(key, value\) in chapterExtras \{ chapter\[key\] = value \}/.test(service) && /chapter\["id"\] = chapterId/.test(service), 'extras 先铺、id/source 最后盖（不被改掉）');
+const detailView = read('QiReaderLite/Features/Video/VideoDetailView.swift');
+ok(/chapterExtras: chapter\.extras/.test(detailView), '详情页把 chapter.extras 传进 media');
 ok(/queue\.async/.test(service) && /withCheckedThrowingContinuation/.test(service), '所有调用丢到串行队列（不堵主线程）');
 
 console.log('── ④ UI 接线（影视入口 → 首页 → 详情 → 播放）──');

@@ -73,6 +73,21 @@ check(chapter?.index == 2, "★ chapter 序号读 currentEpisode")
 let chapterNoTitle = VideoChapter(json: ["id": "c1"], fallbackIndex: 5)
 check(chapterNoTitle?.title == "第5集", "★ 没标题 ⇒ 「第 N 集」")
 
+// ⭐ build 1042（hanime1 实测）：chapter 的标量字段要留着（resolveMedia 会读 videoUrl / pageUrl / referer）
+let hanimeChapter = VideoChapter(json: ["id": "hanime1:123:1", "title": "正片", "currentEpisode": 1,
+                                        "videoUrl": "https://hanime1.me/watch?v=123",
+                                        "pageUrl": "https://hanime1.me/watch?v=123",
+                                        "referer": "https://hanime1.me/",
+                                        "meta": ["a": 1], "tags": ["x", "y"], "nothing": NSNull()],
+                                 fallbackIndex: 1)
+check(hanimeChapter?.extras["videoUrl"] == "https://hanime1.me/watch?v=123", "★ extras 带上 videoUrl（hanime1 强校验）")
+check(hanimeChapter?.extras["pageUrl"] == "https://hanime1.me/watch?v=123", "★ extras 带上 pageUrl")
+check(hanimeChapter?.extras["referer"] == "https://hanime1.me/", "★ extras 带上 referer")
+check(hanimeChapter?.extras["currentEpisode"] == "1", "★ 数字字段字符串化")
+check(hanimeChapter?.extras["meta"] == nil && hanimeChapter?.extras["tags"] == nil && hanimeChapter?.extras["nothing"] == nil,
+      "★ 嵌套对象/数组/NULL 不进 extras（Hashable 要稳）")
+check(hanimeChapter?.id == "hanime1:123:1" && hanimeChapter?.title == "正片", "★ id/title 不受 extras 影响")
+
 let mediaJSON: [String: Any] = ["url": "https://v.com/a.m3u8", "format": "hls", "referer": "https://v.com/",
                                 "variants": [["url": "u1", "label": "线路1"], ["url": "u2", "label": "线路2"]]]
 let media = VideoMedia(json: mediaJSON)
