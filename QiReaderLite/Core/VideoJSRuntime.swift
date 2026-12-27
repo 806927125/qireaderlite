@@ -291,6 +291,10 @@ final class VideoJSRuntime {
     private func cleanError(_ raw: String, entry: VideoModuleEntry) -> String {
         let first = raw.split(separator: "\n").first.map(String.init) ?? raw
         let text = first.replacingOccurrences(of: "Error: ", with: "").trimmingCharacters(in: .whitespaces)
+        // ⭐⭐⭐ build 1040（黑桃实测）：站方把播放页改成「会员专享」门页 ⇒ 模块读不到 player_aaaa 配置
+        //   ⇒ 模块原文案「黑桃播放器未返回配置」对用户是天书 ⇒ 翻成人话（说清可能是会员/登录或改版）⭐
+        if text.contains("未返回配置") { return entry.name + " 的播放页没给出播放配置（可能要会员/登录，或站点改版了）" }
+        if text.contains("会员专享") || text.contains("请登录") { return entry.name + " 要会员/登录才能播" }
         if text.contains("来源地址无效") || text.contains("来源域名") { return entry.name + " 的接口地址不对，可能换域名了" }
         if text.contains("来源请求") || text.contains("来源网络") { return entry.name + " 网络请求失败，稍后再试" }
         if text.contains("HTTP ") { return entry.name + " 的服务器返回 " + text.replacingOccurrences(of: "HTTP ", with: "HTTP ") }

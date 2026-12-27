@@ -62,6 +62,9 @@ ok(/func invoke\(sourceId: String, method: String/.test(runtime), 'invoke(source
 ok(/evaluateScript\(entry\.code/.test(runtime), '每个来源真跑它自己的 main.js');
 ok(/urlSession\.dataTask/.test(runtime) && /DispatchSemaphore/.test(runtime), '同步网络 = URLSession + 信号量');
 ok(/enum VideoSourceError: LocalizedError/.test(runtime) && /errorDescription/.test(runtime), '错误都有中文说法（LocalizedError）');
+// ⭐ build 1040 黑桃实测：站方播放页变成「会员专享」门页 ⇒ 模块报「未返回配置」⇒ 宿主翻成人话
+ok(/text\.contains\("未返回配置"\)/.test(runtime) && /播放页没给出播放配置/.test(runtime), '「未返回配置」翻成：播放页没给出播放配置（可能要会员/登录，或站点改版）');
+ok(/text\.contains\("会员专享"\)/.test(runtime), '「会员专享 / 请登录」也翻成人话');
 ok(/__vBytesToHex/.test(runtime) && /__vHexToBytes/.test(runtime) && /new Uint8Array/.test(runtime), 'Uint8Array 往返（prelude 里两个小函数）');
 ok(/evaluateScript\("__vJsonParse"/.test(runtime) && /define\("parseHtml"\)/.test(runtime), 'parseHtml 走 JSON 树 + JSON.parse');
 ok(/VideoMediaPayload\.normalize/.test(runtime), 'finishMedia/prepareWebMedia 走 VideoMediaPayload.normalize');
