@@ -439,6 +439,24 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── 灵动岛（build 1048）──
+# ⭐⭐⭐ 进度 / 文案（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 Core/ReaderLiveProgress.swift（swiftc 真编）==="
+mkdir -p "$TMP/la"
+cp test/live-activity-test.swift "$TMP/la/main.swift"
+if ! "$SWIFTC" -O "$TMP/la/main.swift" QiReaderLite/Core/ReaderLiveProgress.swift -o "$TMP/la-test" 2>"$TMP/errla.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errla.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/la-test" | tee "$TMP/outla.txt"
+rcla=${PIPESTATUS[0]}
+[ $rcla -ne 0 ] && rc=$rcla
+_sum "$TMP/outla.txt"
+
 # ── P4 补余项（build 1047）──
 # ⭐⭐⭐ RSS / 书源市场 / 深链路由（纯 Foundation）⭐⭐⭐
 echo

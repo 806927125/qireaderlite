@@ -136,5 +136,7 @@ struct QingYueReadingWidget: Widget {
 struct QingYueWidgetBundle: WidgetBundle {
     var body: some Widget {
         QingYueReadingWidget()
+        // ⭐ 灵动岛 / 锁屏实时活动（build 1048）
+        ReaderLiveActivityWidget()
     }
 }

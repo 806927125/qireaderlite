@@ -145,6 +145,8 @@ FILES=(
   "QiReaderLite/Core/RSSFeed.swift"
   "QiReaderLite/Core/SourceMarket.swift"
   "QiReaderLite/Core/DeepLinkRoute.swift"
+  # ⭐⭐⭐ 灵动岛（build 1048）：进度 / 文案纯逻辑
+  "QiReaderLite/Core/ReaderLiveProgress.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   # ⭐⭐⭐ 影视来源登录（build 1041）：cookie 拆并存 + 登录页地址（纯 Foundation）

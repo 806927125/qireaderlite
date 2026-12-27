@@ -72,6 +72,17 @@ struct ChaiyueReaderScreen: View {
     /// ⭐⭐⭐ 手写批注（build 1034）：vendor 钩子 ReaderAIAction.onInk 把 editing 置真 ⇒ 这层盖画板 ⭐⭐⭐
     @ObservedObject private var inkEdit = InkEditCenter.shared
 
+    /// ⭐ 灵动岛（build 1048）：现在读到第几章 / 章名 / 总章数
+    private var liveChapterIndex: Int { host?.app.readerPage.chapter ?? 0 }
+    private var liveChapterTitle: String {
+        let i = liveChapterIndex
+        return (i >= 0 && i < chapters.count) ? chapters[i].title : ""
+    }
+    private func startLiveActivity() {
+        ReaderLiveActivity.start(bookName: book.name, chapterTitle: liveChapterTitle,
+                                 chapterIndex: liveChapterIndex, chapterCount: chapters.count)
+    }
+
     var body: some View {
         ZStack {
             // ⚠️ build 1036 换源：用 @State launch（换源后 vendor 会 app.openReader(新书) ⇒ 这里跟着换）
@@ -183,11 +194,15 @@ struct ChaiyueReaderScreen: View {
                 return AnyView(view)
             }
             BrowserPresenter.shared.readerPresented = true
+            // ⭐ 灵动岛（build 1048）：开书就把「书名 + 当前章 + 进度」挂上锁屏 / 灵动岛
+            startLiveActivity()
             // ⭐ 进场即冻宿主背景（开书转场不被底下光球抢帧）；计数式，离场解除 ⭐
             if !bgGate { bgGate = true; ScrollGate.shared.depth += 1 }
         }
         .onDisappear {
             BrowserPresenter.shared.readerPresented = false
+            // ⭐ 灵动岛（build 1048）：退出阅读器就把实时活动收掉
+            ReaderLiveActivity.end()
             // ⚠️ 用户直接关阅读器而浏览器还开着 ⇒ 收掉浏览器并**回调空结果**
             //   （不回调 ⇒ 站方等的 `startBrowserAwait` 结果永远不来 ⇒ 卡死）⭐⭐⭐
             BrowserPresenter.shared.dismissIfReading()
@@ -219,6 +234,11 @@ struct ChaiyueReaderScreen: View {
         //   · 「日间」⇒ 包内 AppearanceStore 写 `appearance=light` ⇒ 这里切成浅色 ⇒
         //     纸面换成 `lightTheme` 槽、玻璃面板变浅 ⭐⭐⭐
         //   · 「自动」档在轻阅里**按深色处理**（轻阅全局强制深色 ⇒ 跟随系统会打回原形）⭐⭐⭐
+        // ⭐ 灵动岛（build 1048）：翻章就更新实时活动（书名不动，章名/章号/进度跟着改）
+        .onChange(of: host?.app.readerPage.chapter) { _, _ in
+            ReaderLiveActivity.update(chapterTitle: liveChapterTitle, chapterIndex: liveChapterIndex,
+                                      chapterCount: chapters.count)
+        }
         .preferredColorScheme(appearance == "light" ? .light : .dark)
         // ⭐⭐⭐⭐⭐ **退出时问「是否加入书架」**（2026-12-10 用户要求）⭐⭐⭐⭐⭐
         .alert("加入书架", isPresented: $pendingAddToShelf) {
