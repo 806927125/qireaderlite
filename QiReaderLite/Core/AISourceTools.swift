@@ -9,7 +9,9 @@ import Foundation
 //      真正的执行在 Features/Sources/AISourceToolRunner.swift（要引擎 / 缓存 / 网络）
 //
 // 限制（写死）：
-//   · 一轮最多 maxRounds = 5 轮工具调用；每轮最多 maxCallsPerRound = 5 个调用
+//   · 最多 maxRounds = 30 轮工具调用；每轮最多 maxCallsPerRound = 12 个调用
+//     （2026-12-28 用户：「工具不能只调用 5 次，现在 5 次以后就要失败重试」
+//      ⇒ 5 轮改成 30 轮；而且轮数到顶**不再失败**，自动进「收尾轮」让模型直接给结论 ⭐⭐⭐）
 //   · 工具结果给模型前截到 digestLimit = 6000 字（防 body 爆 prompt）
 //   · 只针对当前这个书源（runner 传的就是 source）
 
@@ -37,9 +39,19 @@ struct AIToolCall: Hashable {
 }
 
 enum AISourceTools {
-    static let maxRounds = 5
-    static let maxCallsPerRound = 5
+    /// 最多几轮工具调用（build 1053：5 → 30；够 AI 反复验证，又不会无限跑）
+    static let maxRounds = 30
+    /// 一轮（一次响应）里最多执行几个调用（build 1053：5 → 12）
+    static let maxCallsPerRound = 12
     static let digestLimit = 6000
+
+    /// ⭐ 本轮调用数被 maxCallsPerRound 截掉的那些调用，也要给模型回一条 tool 消息
+    ///   （OpenAI 协议要求 assistant.tool_calls 里每个 id 都有对应 tool 回复 ⇒ 否则 400）
+    static let skippedResult = "（本轮调用太多，这个调用被跳过了；需要的话下一轮再调）"
+
+    /// ⭐ 轮数用尽后的「收尾提示」：这一轮不再给 tools（模型只能回正文）
+    ///   ⇒ 依据已经查到的结果直接给最终结论，用户不用「失败重试」⭐⭐⭐
+    static let concludePrompt: String = "（系统提示）工具调用轮数已经到上限（" + String(maxRounds) + " 轮），不能再调用工具了。请立刻根据上面已经查到的结果给出最终结论：按约定的 JSON 格式（reason + changes + 可选 compat/note），不要再呼叫工具；如果确实还缺信息，就在 reason 里写清楚缺什么、建议下一步查哪里。"
 
     static let all: [AIToolSpec] = [
         AIToolSpec(name: "rule_debug", title: "规则调试器",
@@ -120,10 +132,22 @@ enum AISourceTools {
     · source_state：书源体检档案 —— 健康档案 + 最近修改记录
     · ad_clean_preview：广告清理预览 —— 用已学广告行清一下正文样本
     · list_templates：书源模板库 —— 内置骨架参考
-    规则：① 改规则前先用 rule_debug / rule_compare 真跑一遍，看到命中样本再定稿；② 最多 5 轮工具调用；③ 工具报错或查不到就说明白，不要编；④ **最终结论仍然按上面的 JSON 格式输出（reason + changes + 可选 compat/note）**，不要只回一段话。
+    规则：① 改规则前先用 rule_debug / rule_compare 真跑一遍，看到命中样本再定稿；② 最多 30 轮工具调用（上限是给你反复验证的空间：该调就调，查够了再下结论）；③ 工具报错或查不到就说明白，不要编；④ **最终结论仍然按上面的 JSON 格式输出（reason + changes + 可选 compat/note）**，不要只回一段话。
     """
 
     // MARK: - 解析 tool_calls
+
+    /// assistant message 里**全部** tool_call id（含被 maxCallsPerRound 截掉的）
+    /// ⚠️ 被截掉的调用也要回一条 tool 消息（否则协议里 tool_call_id 缺回复 ⇒ 400）⭐
+    static func allToolCallIDs(from message: [String: Any]) -> [String] {
+        guard let arr = message["tool_calls"] as? [[String: Any]] else { return [] }
+        var ids: [String] = []
+        for (i, c) in arr.enumerated() {
+            let id = (c["id"] as? String) ?? ("call_" + String(i + 1))
+            ids.append(id)
+        }
+        return ids
+    }
 
     /// 从 assistant message 里取出 `tool_calls`（最多 maxCallsPerRound 个）
     static func parseToolCalls(from message: [String: Any]) -> [AIToolCall] {

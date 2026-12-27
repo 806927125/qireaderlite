@@ -42,7 +42,7 @@ check(okAll, "★ 每个工具都有 name + description")
 // ── ③ 提示词追加 ──
 let addon = AISourceTools.promptAddon
 check(want.allSatisfy { addon.contains($0) }, "★ 提示词提到全部工具")
-check(addon.contains("最多 5 轮"), "★ 提示词写明 5 轮上限")
+check(addon.contains("最多 " + String(AISourceTools.maxRounds) + " 轮工具调用"), "★ 提示词写的轮数 = maxRounds（两边一致）")
 check(addon.contains("最终结论仍然按上面的 JSON 格式输出"), "★ 提示词要求最终仍按 JSON 回")
 
 // ── ④ parseToolCalls ──
@@ -60,8 +60,8 @@ check(bad.count == 1 && bad[0].parseError != nil && bad[0].arguments.isEmpty, "�
 let noName: [String: Any] = ["tool_calls": [["id": "x", "function": ["arguments": "{}"]]]]
 check(AISourceTools.parseToolCalls(from: noName).isEmpty, "★ 没 name 的调用丢掉")
 var many: [[String: Any]] = []
-for i in 0..<9 { many.append(["id": "m" + String(i), "function": ["name": "js_eval", "arguments": "{}"]]) }
-check(AISourceTools.parseToolCalls(from: ["tool_calls": many]).count == AISourceTools.maxCallsPerRound, "★ 一轮最多 5 个调用")
+for i in 0..<20 { many.append(["id": "m" + String(i), "function": ["name": "js_eval", "arguments": "{}"]]) }
+check(AISourceTools.parseToolCalls(from: ["tool_calls": many]).count == AISourceTools.maxCallsPerRound, "★ 一轮最多 maxCallsPerRound 个调用")
 check(AISourceTools.parseToolCalls(from: ["content": "直接回话"]).isEmpty, "★ 没有 tool_calls ⇒ 空数组")
 let fetchFn: [String: Any] = ["name": "fetch_page", "arguments": ["url": "https://x.com"]]
 let objArgs: [String: Any] = ["tool_calls": [["id": "o1", "function": fetchFn]]]
@@ -86,7 +86,27 @@ check(AISourceTools.traceSummary(name: "rule_debug", result: "命中条数：3\n
 check(AISourceTools.traceSummary(name: "rule_debug", result: "").contains("没有返回内容"), "★ 空结果摘要也有话")
 let tsLong = AISourceTools.traceSummary(name: "x", result: String(repeating: "z", count: 200), maxLength: 20)
 check(tsLong.count == 21 && tsLong.hasSuffix("…"), "★ 摘要超长截断")
-check(AISourceTools.maxRounds == 5 && AISourceTools.maxCallsPerRound == 5 && AISourceTools.digestLimit == 6000, "★ 常量：5 轮 / 5 个 / 6000 字")
+check(AISourceTools.maxRounds == 30 && AISourceTools.maxCallsPerRound == 12 && AISourceTools.digestLimit == 6000, "★ 常量：30 轮 / 12 个 / 6000 字")
+
+// ── ⑦ build 1053：不再「5 轮就失败重试」（30 轮 + 收尾轮 + 截断补回复）──
+check(AISourceTools.maxRounds >= 20, "★ 轮数上限已放宽（5 轮就停 → 30 轮）")
+check(AISourceTools.maxCallsPerRound >= 8, "★ 每轮调用上限已放宽（5 → 12）")
+check(AISourceTools.concludePrompt.contains("不能再调用工具") && AISourceTools.concludePrompt.contains("JSON"), "★ 收尾提示：明确不能再调工具 + 仍要 JSON 结论")
+check(AISourceTools.concludePrompt.contains(String(AISourceTools.maxRounds)), "★ 收尾提示里带上限轮数")
+check(!AISourceTools.skippedResult.isEmpty && AISourceTools.skippedResult.contains("跳过"), "★ 被截断的调用有占位回复文案")
+let many20: [[String: Any]] = (0..<20).map { i in
+    ["id": "k" + String(i), "function": ["name": "js_eval", "arguments": "{}"]]
+}
+let ids20 = AISourceTools.allToolCallIDs(from: ["tool_calls": many20])
+check(ids20.count == 20, "★ allToolCallIDs 取到全部 20 个（含被 maxCallsPerRound 截掉的）")
+check(ids20.first == "k0" && ids20.last == "k19", "★ allToolCallIDs 顺序与 id 原样")
+check(AISourceTools.parseToolCalls(from: ["tool_calls": many20]).count == AISourceTools.maxCallsPerRound, "★ 只执行 maxCallsPerRound 个（其余补占位回复）")
+let noIdMsg: [String: Any] = ["tool_calls": [
+    ["function": ["name": "js_eval", "arguments": "{}"]],
+    ["function": ["name": "js_eval", "arguments": "{}"]],
+]]
+check(AISourceTools.allToolCallIDs(from: noIdMsg) == ["call_1", "call_2"], "★ 没 id 的调用补 call_N（与 parseToolCalls 一致）")
+check(AISourceTools.allToolCallIDs(from: ["content": "x"]).isEmpty, "★ 没有 tool_calls ⇒ 空数组")
 
 print("")
 print("通过 " + String(pass) + " / 失败 " + String(fail))

@@ -19,14 +19,14 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
 console.log('── ① Core/AISourceTools ──');
 const core = read('QiReaderLite/Core/AISourceTools.swift');
 ok(core.includes('enum AISourceTools'), 'AISourceTools 在 Core');
-ok(core.includes('static let maxRounds = 5') && core.includes('static let maxCallsPerRound = 5') && core.includes('static let digestLimit = 6000'), '常量：5 轮 / 5 个调用 / 6000 字');
+ok(core.includes('static let maxRounds = 30') && core.includes('static let maxCallsPerRound = 12') && core.includes('static let digestLimit = 6000'), '常量：30 轮 / 12 个调用 / 6000 字');
 ok((core.match(/AIToolSpec\(name: "/g) || []).length === 8, '8 个工具规格');
 ok(core.includes('static func openAITools() -> [[String: Any]]'), 'openAITools()');
 ok(core.includes('"type": "function"') && core.includes('"parameters": params'), 'OpenAI tools JSON 形状');
 ok(core.includes('if p.required { required.append(p.name) }'), 'required 按规格填');
 ok(core.includes('static let promptAddon: String'), 'promptAddon（提示词追加）');
 ok(core.includes('static func parseToolCalls(from message: [String: Any]) -> [AIToolCall]'), 'parseToolCalls');
-ok(core.includes('return Array(out.prefix(maxCallsPerRound))'), '每轮最多 5 个调用');
+ok(core.includes('return Array(out.prefix(maxCallsPerRound))'), '每轮最多 maxCallsPerRound 个调用');
 ok(core.includes('static func argsPreview(') && core.includes('static func digest(') && core.includes('static func traceSummary('), 'argsPreview / digest / traceSummary');
 
 console.log('── ② AIClient 带 tools ──');
@@ -53,12 +53,37 @@ const agent = read('QiReaderLite/Features/Sources/AISourceFixAgent.swift');
 ok(agent.includes('struct AIToolTrace: Identifiable, Hashable') && agent.includes('enum AISourceFixAgent'), '轨迹模型 + 循环');
 ok(agent.includes('AISourceTools.promptAddon'), 'system 里追工具说明');
 ok(agent.includes('let tools = AISourceTools.openAITools()'), '带 tools 请求');
-ok(agent.includes('for round in 1...AISourceTools.maxRounds {') && agent.includes('AIClient.chatMessage(messages: messages, tools: tools, timeout: 180)'), '最多 5 轮，每轮 chatMessage');
+ok(agent.includes('for round in 1...AISourceTools.maxRounds {') && agent.includes('AIClient.chatMessage(messages: messages, tools: tools, timeout: 180)'), '最多 30 轮，每轮 chatMessage');
 ok(agent.includes('let calls = AISourceTools.parseToolCalls(from: msg)') && agent.includes('messages.append(["role": "tool", "tool_call_id": call.id, "content": AISourceTools.digest(result)])'), '回 role=tool 带 tool_call_id + 截断文本');
 ok(agent.includes('AISourceToolRunner.run(call, source: source)'), '真跑工具');
 ok((agent.match(/onTrace\(traces\)/g) || []).length >= 2, '调用前后都回调轨迹（实时刷）');
 ok(agent.includes('messageForHistory(msg)') && agent.includes('static func messageForHistory'), 'assistant message 整理回传（tool_calls 保留）');
 ok(agent.includes('AI 调了') && agent.includes('throw ServiceError.engineFailed'), '轮数用完没结论 ⇒ 报错说人话');
+
+console.log('── ④b build 1053：工具可多轮（30 轮），到顶自动收尾不再失败重试 ──');
+ok(core.includes('static let maxRounds = 30') && core.includes('static let maxCallsPerRound = 12'),
+   '★ 轮数上限 30 / 每轮 12（不再是 5 轮就停）');
+ok(core.includes('最多 30 轮工具调用') && !core.includes('最多 5 轮'), '★ 提示词写 30 轮，旧的「最多 5 轮」不再出现');
+ok(core.includes('static let concludePrompt') && core.includes('static let skippedResult'),
+   '核心常量：收尾提示 + 截断占位回复');
+ok(core.includes('static func allToolCallIDs(from message: [String: Any]) -> [String]'),
+   'allToolCallIDs（把被截掉的调用 id 也取出来）');
+ok(agent.includes('var roundsUsed = 0') && agent.includes('roundsUsed = round'), '记录实际用了几轮');
+ok(agent.includes('let handled = Set(calls.map { $0.id })')
+   && agent.includes('for id in AISourceTools.allToolCallIDs(from: msg) where !handled.contains(id)')
+   && agent.includes('messages.append(["role": "tool", "tool_call_id": id, "content": AISourceTools.skippedResult])'),
+   '★ 被 maxCallsPerRound 截掉的调用也补一条 tool 回复（协议完整，否则 400）');
+ok(agent.includes('messages.append(["role": "user", "content": AISourceTools.concludePrompt])'),
+   '★ 轮数用尽追加收尾提示');
+ok(agent.includes('let tailMsg = try await AIClient.chatMessage(messages: messages, tools: nil, timeout: 180)'),
+   '★ 收尾轮不再给 tools（模型只能给最终结论）');
+ok(agent.indexOf('AISourceTools.concludePrompt') > 0
+   && agent.indexOf('AISourceTools.concludePrompt') < agent.indexOf('throw ServiceError.engineFailed'),
+   '★ 先自动收尾，实在没结论才报错（顺序钉住）');
+ok(agent.includes('String(roundsUsed)') && !agent.includes('轮工具还没给最终结论'),
+   '报错文案带实际轮数；旧的「5 轮没结论就报错」已移除');
+ok((read('QiReaderLite/Features/Sources/AIFixSheet.swift').match(/AISourceTools\.maxRounds/g) || []).length >= 3, '面板 3 处文案都引用 maxRounds（最多 30 轮，随常量走）');
+ok(!read('QiReaderLite/Features/Sources/AIFixSheet.swift').includes('最多等 180 秒'), '面板不再写「最多等 180 秒」（多轮工具总时长不封顶 180s）');
 
 console.log('── ⑤ AIFixSheet 接线 ──');
 const sheet = read('QiReaderLite/Features/Sources/AIFixSheet.swift');

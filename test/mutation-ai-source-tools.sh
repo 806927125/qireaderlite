@@ -6,6 +6,9 @@
 #   ③ required 不填          ④ 提示词轮数写错
 #   ⑤ 请求不带 tool_choice    ⑥ 执行器不认 rule_debug
 #   ⑦ 回传少了 tool_call_id   ⑧ 面板不按开关走工具循环
+#   （build 1053 新增）
+#   I 轮数上限退回 5           J 收尾轮又给 tools（收不了尾）
+#   K 截断的调用不补 tool 回复  L 不追加收尾提示
 # ============================================================
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -87,7 +90,7 @@ if build_and_run; then ok 1 "变异 C 后探针仍绿 ⇒ 假绿"; else ok 0 "�
 restore
 
 echo "▶ [⑤] 变异 D：提示词轮数写错"
-mpatch QiReaderLite/Core/AISourceTools.swift '最多 5 轮工具调用' '最多 9 轮工具调用' || ok 1 "变异 D 找不到目标"
+mpatch QiReaderLite/Core/AISourceTools.swift '最多 30 轮工具调用' '最多 9 轮工具调用' || ok 1 "变异 D 找不到目标"
 if build_and_run; then ok 1 "变异 D 后探针仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 D 后探针红了"; grep -E '^FAIL' "$TMP/b/out.txt" | head -2 | sed 's/^/     /'; fi
 restore
 
@@ -109,6 +112,27 @@ restore
 echo "▶ [⑨] 变异 H：面板不按开关走工具循环"
 mpatch QiReaderLite/Features/Sources/AIFixSheet.swift 'if toolsEnabled {' 'if false {' || ok 1 "变异 H 找不到目标"
 if node_gate; then ok 1 "变异 H 后 node 门禁仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 H 后 node 门禁红了"; grep -E '✗' "$TMP/gate.txt" | head -2 | sed 's/^/     /'; fi
+restore
+
+echo "▶ [⑩b] 变异 I：轮数上限退回 5"
+mpatch QiReaderLite/Core/AISourceTools.swift 'static let maxRounds = 30' 'static let maxRounds = 5' || ok 1 "变异 I 找不到目标"
+if build_and_run; then ok 1 "变异 I 后探针仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 I 后探针红了"; grep -E '^FAIL' "$TMP/b/out.txt" | head -2 | sed 's/^/     /'; fi
+restore
+
+echo "▶ [⑩c] 变异 J：收尾轮又给 tools（模型还能继续调工具 ⇒ 收不了尾）"
+mpatch QiReaderLite/Features/Sources/AISourceFixAgent.swift 'let tailMsg = try await AIClient.chatMessage(messages: messages, tools: nil, timeout: 180)' 'let tailMsg = try await AIClient.chatMessage(messages: messages, tools: tools, timeout: 180)' || ok 1 "变异 J 找不到目标"
+if node_gate; then ok 1 "变异 J 后 node 门禁仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 J 后 node 门禁红了"; grep -E '✗' "$TMP/gate.txt" | head -2 | sed 's/^/     /'; fi
+restore
+
+echo "▶ [⑩d] 变异 K：被截断的调用不补 tool 回复（协议缺口）"
+mpatch QiReaderLite/Features/Sources/AISourceFixAgent.swift 'for id in AISourceTools.allToolCallIDs(from: msg) where !handled.contains(id) {' 'for id in AISourceTools.allToolCallIDs(from: msg) where !handled.contains(id) && false {' || ok 1 "变异 K 找不到目标"
+if node_gate; then ok 1 "变异 K 后 node 门禁仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 K 后 node 门禁红了"; grep -E '✗' "$TMP/gate.txt" | head -2 | sed 's/^/     /'; fi
+restore
+
+echo "▶ [⑩e] 变异 L：轮数用尽不追加收尾提示（模型不知道要收尾）"
+mpatch QiReaderLite/Features/Sources/AISourceFixAgent.swift '            messages.append(["role": "user", "content": AISourceTools.concludePrompt])
+' '' || ok 1 "变异 L 找不到目标"
+if node_gate; then ok 1 "变异 L 后 node 门禁仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 L 后 node 门禁红了"; grep -E '✗' "$TMP/gate.txt" | head -2 | sed 's/^/     /'; fi
 restore
 
 echo "▶ [⑩] 复原后必须恢复绿"

@@ -126,13 +126,13 @@ struct AIFixSheet: View {
                     if !started {
                         // ⭐ 2026-12-25 用户：「修源应该加个开始按钮，别一进去就开始」
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("点「开始分析」后会把本源的规则 + 测试结果 + 源日志（+ 修改记录）发给 AI，最多等 180 秒。")
+                            Text("点「开始分析」后会把本源的规则 + 测试结果 + 源日志（+ 修改记录）发给 AI；开着工具时 AI 会自己多轮调用工具查证（最多 \(AISourceTools.maxRounds) 轮），进度在下面实时显示，请耐心等它查完。")
                                 .font(.system(size: 12))
                                 .foregroundStyle(Theme.sub)
                                 .fixedSize(horizontal: false, vertical: true)
                             // ⭐ 工具调用开关（build 1051）：让它能调规则调试器 / 抓页面 / JS Console / 正则 / 对拍…
                             Toggle(isOn: $toolsEnabled) {
-                                Label("允许 AI 调用工具（规则调试器 / 抓页面 / JS / 正则 / 对拍）", systemImage: "wrench.and.screwdriver")
+                                Label("允许 AI 调用工具（规则调试器 / 抓页面 / JS / 正则 / 对拍 · 可多轮，最多 \(AISourceTools.maxRounds) 轮）", systemImage: "wrench.and.screwdriver")
                                     .font(.system(size: 12))
                                     .foregroundStyle(Theme.ink)
                             }
@@ -180,7 +180,7 @@ struct AIFixSheet: View {
                             .font(.system(size: 13))
                             .foregroundStyle(.orange)
                             .padding(.top, 4)
-                        Text("没配好的话：去「设置 → AI」里打开开关、填 API Key（只存 Keychain）。\n诊断内容较多时 AI 要算一会儿（最多等 180 秒）；也可以换个范围小一点的环节再试。")
+                        Text("没配好的话：去「设置 → AI」里打开开关、填 API Key（只存 Keychain）。\n诊断内容较多时 AI 要算一会儿（开着工具时它会多轮调用工具查证）；也可以换个范围小一点的环节再试。")
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.sub)
                         // ⭐ 「请求超时」时不用关掉重开：原地再试一次（2026-12-25 用户真机：「网络失败：请求超时」）
@@ -494,7 +494,7 @@ struct AIFixSheet: View {
 
     private var toolTraceView: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("AI 调用了工具（\(toolTrace.count) 次）", systemImage: "wrench.and.screwdriver")
+            Label("AI 调用了工具（\(toolTrace.count) 次 · 最多 \(AISourceTools.maxRounds) 轮）", systemImage: "wrench.and.screwdriver")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.sub)
             ForEach(toolTrace) { t in

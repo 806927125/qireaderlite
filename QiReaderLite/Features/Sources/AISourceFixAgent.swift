@@ -6,6 +6,11 @@ import Foundation
 //   · 模型回 tool_calls（要调工具）⇒ 真的去跑（AISourceToolRunner）⇒ 结果按 role=tool 塞回去再问
 //   · 模型回正文 ⇒ 就当最终结论（照旧 AISourceFix.parsePlan 解析）
 // 最多 AISourceTools.maxRounds 轮；每轮最多 maxCallsPerRound 个调用。
+// ⭐ build 1053（2026-12-28 用户：「工具不能只调用 5 次，现在 5 次以后就要失败重试」）：
+//   · 轮数上限 5 → 30；每轮调用数 5 → 12
+//   · 轮数用尽**不再报错让用户重试** ⇒ 自动进「收尾轮」（不再给 tools + 追加 concludePrompt）
+//     ⇒ 模型只能依据已查到的结果直接给最终结论 ⭐⭐⭐
+//   · 被 maxCallsPerRound 截掉的调用也补一条 tool 回复（保持 OpenAI 协议完整）⭐
 // 轨迹（AIToolTrace）通过 onTrace 回传给面板展示。
 
 struct AIToolTrace: Identifiable, Hashable {
@@ -39,8 +44,10 @@ enum AISourceFixAgent {
         let tools = AISourceTools.openAITools()
         var traces: [AIToolTrace] = []
         var finalContent = ""
+        var roundsUsed = 0
 
         for round in 1...AISourceTools.maxRounds {
+            roundsUsed = round
             let msg = try await AIClient.chatMessage(messages: messages, tools: tools, timeout: 180)
             messages.append(messageForHistory(msg))
             let calls = AISourceTools.parseToolCalls(from: msg)
@@ -63,11 +70,26 @@ enum AISourceFixAgent {
                 onTrace(traces)
                 messages.append(["role": "tool", "tool_call_id": call.id, "content": AISourceTools.digest(result)])
             }
+            // ⭐ 被 maxCallsPerRound 截掉的调用也补一条 tool 回复（assistant.tool_calls 里每个 id 都要有回复）⭐
+            let handled = Set(calls.map { $0.id })
+            for id in AISourceTools.allToolCallIDs(from: msg) where !handled.contains(id) {
+                messages.append(["role": "tool", "tool_call_id": id, "content": AISourceTools.skippedResult])
+            }
+        }
+
+        // ⭐ build 1053：轮数用尽**不再失败重试** ⇒ 自动进「收尾轮」
+        //   ① 这一轮**不给 tools**（模型只能回正文）② 追加一句收尾提示
+        //   ⇒ 模型依据已经查到的结果直接给最终结论（用户拿到结果，不用再点一次「开始分析」）⭐⭐⭐
+        if finalContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            messages.append(["role": "user", "content": AISourceTools.concludePrompt])
+            let tailMsg = try await AIClient.chatMessage(messages: messages, tools: nil, timeout: 180)
+            finalContent = (tailMsg["content"] as? String) ?? ""
         }
 
         let content = finalContent.trimmingCharacters(in: .whitespacesAndNewlines)
         if content.isEmpty {
-            throw ServiceError.engineFailed("AI 调了 " + String(AISourceTools.maxRounds) + " 轮工具还没给最终结论，可以再点一次「开始分析」")
+            // 只有「收尾轮也没回正文」才报错（极少见；提示让用户重试并说明已到上限）
+            throw ServiceError.engineFailed("AI 调了 " + String(roundsUsed) + " 轮工具（上限 " + String(AISourceTools.maxRounds) + " 轮）并且收尾轮也没给出结论，可以再点一次「开始分析」")
         }
         return finalContent
     }
