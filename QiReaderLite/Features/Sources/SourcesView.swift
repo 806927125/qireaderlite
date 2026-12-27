@@ -255,7 +255,7 @@ struct SourcesView: View {
         }
         // ⭐⭐⭐⭐⭐ 浏览器录制（2026-12-25）
         .sheet(isPresented: $showWebRecorder) {
-            WebRecorderView()
+            WebRecorderView().environmentObject(store)
         }
         // ⭐⭐⭐ 网页调试器 / 书源模板库 / 广告模式学习（build 1044 · P3-6/7）
         .sheet(isPresented: $showWebDebugger) {

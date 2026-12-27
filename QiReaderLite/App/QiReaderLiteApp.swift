@@ -15,6 +15,9 @@ struct QiReaderLiteApp: App {
     @StateObject private var appLock = AppLockController.shared
     /// ⭐⭐⭐ 前后台切换（上锁 / 预约追更后台刷新都要看它）⭐⭐⭐
     @Environment(\.scenePhase) private var scenePhase
+    /// ⭐ P4（build 1046）：剪贴板里看出来的书源 / 分享码 / 进度码 ⇒ 顶部小条问要不要导入
+    @State private var clipPrompt: ClipboardPrompt?
+    @State private var lastClipText = ""
 
     init() {
         // ⭐⭐⭐ **build252：老 JS 引擎（WKWebView）退役**（用户明确要求：「老引擎给我去掉先」）
@@ -99,6 +102,18 @@ struct QiReaderLiteApp: App {
         //   ⇒ **没有 JS 后端要装、也没有引擎沙盒要起** ⭐⭐⭐
     }
 
+    /// ⭐ P4（build 1046）：回前台看一眼剪贴板（只认书源 JSON / 分享码 / 进度码）
+    @MainActor
+    private func checkClipboard() {
+        guard let text = ClipboardImport.readText() else { return }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t != lastClipText else { return }
+        let kind = ClipboardDetect.detect(t)
+        guard let msg = ClipboardDetect.prompt(kind) else { return }
+        lastClipText = t
+        clipPrompt = ClipboardPrompt(text: t, kind: kind, message: msg)
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -115,6 +130,18 @@ struct QiReaderLiteApp: App {
                 //   屏幕四周露出来的是 **window 的底色** ⇒ 浅色模式下系统默认是**白** ⇒ 真机一圈白框
                 //   ⇒ 这里把 window 底色设成 Terminal.pageTop（页面渐变的顶色）⇒ 露出来的是主题色 ⭐⭐⭐
                 .task { WindowBackdrop.apply() }
+                // ⭐ P4（build 1046）：剪贴板提示条（顶部）
+                .overlay(alignment: .top) {
+                    if let p = clipPrompt {
+                        ClipboardBanner(prompt: p, onImport: {
+                            let msg = ClipboardImport.handle(p.text, kind: p.kind, store: sources, library: library)
+                            Toast.show(msg)
+                            clipPrompt = nil
+                        }, onDismiss: { clipPrompt = nil })
+                        .padding(.horizontal, 14)
+                        .padding(.top, 8)
+                    }
+                }
                 // ⭐⭐⭐ **追更中心挂上两个仓 + 订阅自动同步 + 冷启动解锁**（2026-12-16）⭐⭐⭐
                 .task {
                     ShelfUpdateCenter.shared.attach(library: library, sources: sources)
@@ -130,6 +157,7 @@ struct QiReaderLiteApp: App {
                 // ⭐⭐⭐ **前后台切换**：退后台上锁（快照拍到的是锁屏）+ 预约追更后台刷新 ⭐⭐⭐
                 .onChange(of: scenePhase) { _, phase in
                     appLock.scenePhaseChanged(phase)
+                    if phase == .active { checkClipboard() }
                     if phase == .background {
                         ShelfUpdateCenter.shared.scheduleBackgroundRefresh()
                         // ⭐⭐⭐⭐⭐ **退后台回收引擎温会话**（2026-12-20 build942「切去别的 App

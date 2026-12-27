@@ -56,6 +56,9 @@ struct BookDetailView: View {
     @State private var showSummaries = false
     /// 批注本（2026-12-26「全做」P2）
     @State private var showNotes = false
+    /// ⭐ P4（build 1046）：传进度二维码 / 导出 EPUB
+    @State private var showProgressQR = false
+    @State private var showExportEPUB = false
 
     init(book: Book) {
         _book = State(initialValue: book)
@@ -278,6 +281,13 @@ struct BookDetailView: View {
                 startReading(ch)
             }
         }
+        // ⭐ P4（build 1046）：传进度二维码 / 导出 EPUB
+        .sheet(isPresented: $showProgressQR) {
+            ProgressQRSheet(book: book, chapterIndex: progressChapterIndex, chapterTitle: progressChapterTitle)
+        }
+        .sheet(isPresented: $showExportEPUB) {
+            ExportEPUBSheet(book: book)
+        }
         .fullScreenCover(item: $readerChapter) { ch in
             // ⭐⭐⭐⭐⭐ **柴阅的阅读界面**（2026-11-25 接柴阅阅读器）⭐⭐⭐⭐⭐
             //   以前这里开的是**我们自己手写**的那套阅读界面（WebView + 自研原生分页/滚动）⭐⭐⭐
@@ -485,6 +495,17 @@ struct BookDetailView: View {
                     Label("批注本（划线 / 想法）", systemImage: "highlighter")
                 }
                 .disabled(chapters.isEmpty)
+                // ⭐ P4（build 1046）：传进度二维码 + 导出 EPUB
+                Button {
+                    showProgressQR = true
+                } label: {
+                    Label("传进度二维码", systemImage: "qrcode")
+                }
+                Button {
+                    showExportEPUB = true
+                } label: {
+                    Label("导出 EPUB（已缓存章节）", systemImage: "book.closed")
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 16, weight: .medium))
@@ -494,6 +515,13 @@ struct BookDetailView: View {
             .liquidGlass(cornerRadius: 999)
             .accessibilityLabel("元数据补全 / 章节整理")
         }
+    }
+
+    /// ⭐ P4（build 1046）：传进度二维码用的「现在读到哪」
+    private var progressChapterIndex: Int { library.item(for: book.id)?.lastChapterIndex ?? 0 }
+    private var progressChapterTitle: String {
+        let i = progressChapterIndex
+        return (i >= 0 && i < chapters.count) ? chapters[i].title : ""
     }
 
     /// 栖阅那三列「分组 / 类型 / 更新」——横向分栏，各自带图标

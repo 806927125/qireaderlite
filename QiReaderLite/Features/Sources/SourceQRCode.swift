@@ -204,7 +204,7 @@ struct SourceScanSheet: View {
 }
 
 /// 相机扫码（AVCaptureSession + AVCaptureMetadataOutput 的 SwiftUI 壳）
-private struct QRScannerRepresentable: UIViewControllerRepresentable {
+struct QRScannerRepresentable: UIViewControllerRepresentable {
     let onFound: (String) -> Void
     let onDenied: () -> Void
 
@@ -218,7 +218,7 @@ private struct QRScannerRepresentable: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: QRScannerViewController, context: Context) {}
 }
 
-private final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     var onFound: ((String) -> Void)?
     var onDenied: (() -> Void)?
     private let session = AVCaptureSession()

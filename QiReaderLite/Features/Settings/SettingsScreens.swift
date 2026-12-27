@@ -1276,6 +1276,10 @@ struct BackupScreen: View {
                 .padding(.horizontal, 14)
                 .glassCard(cornerRadius: 16, strong: true)
                 .cardAppear(2)
+
+                // ⭐ 迁移 / 配置分享码 / 加密备份（build 1046 · P4）
+                BackupExtrasCard()
+                    .cardAppear(3)
             }
         }
         // ── 配置输入（alert ⇒ 系统自己的输入框，不踩玻璃输入法坑）──

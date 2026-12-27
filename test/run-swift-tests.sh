@@ -439,6 +439,28 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── P4 九项（build 1046）──
+# ⭐⭐⭐ 迁移 / 分享码 / 进度码 / 剪贴板 / EPUB / 加密备份 / 录制草稿（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 P4 Core（swiftc 真编）==="
+mkdir -p "$TMP/p4"
+cp test/p4-test.swift "$TMP/p4/main.swift"
+if ! "$SWIFTC" -O "$TMP/p4/main.swift" \
+      QiReaderLite/Core/MigrationImport.swift QiReaderLite/Core/ShareCode.swift QiReaderLite/Core/ProgressCode.swift \
+      QiReaderLite/Core/ClipboardDetect.swift QiReaderLite/Core/EPUBBuilder.swift QiReaderLite/Core/EncryptedBackup.swift \
+      QiReaderLite/Core/RecordedSourceGen.swift QiReaderLite/Core/HongguoCrypto.swift \
+      -o "$TMP/p4-test" 2>"$TMP/errp4.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errp4.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/p4-test" | tee "$TMP/outp4.txt"
+rcp4=${PIPESTATUS[0]}
+[ $rcp4 -ne 0 ] && rc=$rcp4
+_sum "$TMP/outp4.txt"
+
 # ── P1 收尾 + P2 余项（build 1045）──
 # ⭐⭐⭐ 搜索同名合并 / 离线词典 / 主题字体商店 / 朗读进阶（纯 Foundation）⭐⭐⭐
 echo

@@ -132,6 +132,15 @@ FILES=(
   "QiReaderLite/Core/OfflineDict.swift"
   "QiReaderLite/Core/ThemeFontStore.swift"
   "QiReaderLite/Core/SpeechEnhanced.swift"
+  # ⭐⭐⭐ P4（build 1046）：迁移 / 分享码 / 进度码 / 剪贴板 / EPUB / 加密备份 / 录制草稿（+ 复用 HongguoCrypto）
+  "QiReaderLite/Core/MigrationImport.swift"
+  "QiReaderLite/Core/ShareCode.swift"
+  "QiReaderLite/Core/ProgressCode.swift"
+  "QiReaderLite/Core/ClipboardDetect.swift"
+  "QiReaderLite/Core/EPUBBuilder.swift"
+  "QiReaderLite/Core/EncryptedBackup.swift"
+  "QiReaderLite/Core/RecordedSourceGen.swift"
+  "QiReaderLite/Core/HongguoCrypto.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   # ⭐⭐⭐ 影视来源登录（build 1041）：cookie 拆并存 + 登录页地址（纯 Foundation）

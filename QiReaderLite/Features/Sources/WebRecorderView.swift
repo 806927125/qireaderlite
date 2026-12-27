@@ -22,6 +22,8 @@ struct WebRecorderView: View {
     @State private var pageURL = ""
     @State private var goToken = 0
     @State private var requests: [RecordedRequest] = []
+    /// ⭐ 录制 → 书源草稿（build 1046 · P4）：把录到的请求推成一份草稿书源
+    @State private var draftTemplate: SourceTemplate?
 
     var body: some View {
         NavigationStack {
@@ -52,6 +54,9 @@ struct WebRecorderView: View {
                         .foregroundStyle(Theme.sub)
                         .lineLimit(1)
                     Spacer()
+                    Button("生成书源草稿") { makeDraft() }
+                        .font(.system(size: 12))
+                        .disabled(requests.isEmpty)
                     Button("清空") { requests.removeAll() }
                         .font(.system(size: 12))
                 }
@@ -80,12 +85,25 @@ struct WebRecorderView: View {
             }
             .navigationTitle("浏览器录制")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $draftTemplate) { t in SourceTemplateDetailSheet(template: t) }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("好") { dismiss() }
                 }
             }
         }
+    }
+}
+
+extension WebRecorderView {
+    /// ⭐ 录制 → 书源草稿（build 1046 · P4 第 9 项）
+    fileprivate func makeDraft() {
+        let reqs = requests.map { RecordedSourceGen.Req(kind: $0.kind, method: $0.method, url: $0.url, body: $0.body) }
+        let site = pageURL.isEmpty ? urlText : pageURL
+        let d = RecordedSourceGen.draft(siteURL: site, requests: reqs)
+        draftTemplate = SourceTemplate(id: "recorded-draft", name: "录制草稿", site: "录制生成",
+                                       summary: "从录到的 \(requests.count) 个请求推的草稿（★\(d.confidence)）",
+                                       json: d.json, tips: d.notes)
     }
 }
 
