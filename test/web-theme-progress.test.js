@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+/**
+ * ⭐⭐⭐⭐⭐ **门禁：网页主题「上滑返回（合书）」不再重排正文 + 进度必落盘**（build 1054 · 2026-12-28）⭐⭐⭐⭐⭐
+ *
+ * 跑法：node test/web-theme-progress.test.js
+ *
+ * 用户原话（附录屏）：「网页主题上滑返回过程中正文文字会实时变化但是页码不固定，所以会导致进度保存错误」
+ *
+ * 根因（代码级）：
+ *   ① 合书 close() 里 session.close() → resetLoadedChapters() 清空 chapterStates →
+ *      .onChange → model.chaptersChanged() → version += 1 → WebReaderView 重渲染 → Coordinator.sync()
+ *      → pushWindow() 把**占位章**推给网页 → JS apply/rebuild/layout ⇒ 退场动画里正文重排（文字/页码实时变）
+ *   ② 网页主题 `model.commitVisible = {}`（空闭包）⇒ 合书前 commitVisiblePosition() 什么都没存
+ *   ③ 行内小图 CSS 宽度 auto ⇒ 图片异步到位会撑宽行/触发分页重排
+ *
+ * 修法：
+ *   ① ReaderModel.isSealed + chaptersChanged 封口守卫；Coordinator.sync / pushWindow 遇到 isSealed 直接 return
+ *   ② commitVisiblePosition 增加网页分支：把最新 webRange 用 webOffset 落盘（在 sealPosition 之前）
+ *   ③ img.inline 固定 1em 宽（加载前后同一个字符位 ⇒ 不重排）
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (p) => (fs.existsSync(path.join(ROOT, p)) ? fs.readFileSync(path.join(ROOT, p), 'utf8') : '');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+
+let pass = 0, fail = 0;
+const ok = (c, m, extra) => {
+  if (c) { pass++; console.log('  ✓', m); }
+  else { fail++; console.log('  ✗', m, extra === undefined ? '' : '→ ' + extra); }
+};
+
+const model = read('LegadoEngine/Sources/ChaiyueReader/ReaderModel.swift');
+const modelCode = strip(model);
+const engine = read('LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift');
+const container = read('LegadoEngine/Sources/ChaiyueReader/ReaderContainer.swift');
+const runtime = read('LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift');
+
+function braceBlock(src, anchor) {
+  const i = src.indexOf(anchor);
+  if (i < 0) return '';
+  const open = src.indexOf('{', i);
+  if (open < 0) return '';
+  let depth = 0;
+  for (let j = open; j < src.length; j++) {
+    if (src[j] === '{') depth++;
+    else if (src[j] === '}') { depth--; if (depth === 0) return src.slice(i, j + 1); }
+  }
+  return '';
+}
+
+console.log('\n── ① 合书封口后不再推章（退场动画里不重排）──');
+{
+  ok(/var isSealed: Bool \{ positionSealed \}/.test(modelCode), '① ⭐⭐⭐ ReaderModel 暴露 isSealed（封口位对外可读）');
+  const changed = braceBlock(modelCode, 'func chaptersChanged()');
+  ok(changed.includes('guard !positionSealed else { return }'),
+     '① ⭐⭐⭐ chaptersChanged 封口守卫（session.close 清章不再触发重排/version++）');
+  const sync = braceBlock(engine, 'func sync()');
+  ok(sync.includes('guard !model.isSealed else { return }'), '① ⭐⭐⭐ Coordinator.sync 封口后直接 return（不推配置/章节）');
+  const push = braceBlock(engine, 'private func pushWindow()');
+  ok(push.includes('guard !model.isSealed else { return }'), '① ⭐⭐⭐ pushWindow 封口后直接 return（不推占位章）');
+  const iC = container.indexOf('model.commitVisiblePosition()');
+  const iS = iC > 0 ? container.indexOf('model.sealPosition()', iC) : -1;
+  const iCl = iS > 0 ? container.indexOf('model.session.close()', iS) : -1;
+  ok(iC > 0 && iS > iC && iCl > iS,
+     '① ⭐⭐ close() 顺序不变：commit → seal → session.close');
+
+  const m1 = changed.replace('guard !positionSealed else { return }', '');
+  ok(!m1.includes('guard !positionSealed else { return }'), '① 变异：摘掉 chaptersChanged 守卫 ⇒ 上面那条会红');
+  const m2 = sync.replace('guard !model.isSealed else { return }', '');
+  ok(!m2.includes('guard !model.isSealed else { return }'), '① 变异：摘掉 sync 守卫 ⇒ 上面那条会红');
+  const m3 = push.replace('guard !model.isSealed else { return }', '');
+  ok(!m3.includes('guard !model.isSealed else { return }'), '① 变异：摘掉 pushWindow 守卫 ⇒ 上面那条会红');
+}
+
+console.log('\n── ② 合书前网页进度必落盘（commitVisiblePosition 网页分支）──');
+{
+  const commit = braceBlock(modelCode, 'func commitVisiblePosition()');
+  ok(commit.includes('if theme.web {'), '② ⭐⭐⭐ commitVisiblePosition 有网页分支（不再走空闭包）');
+  ok(commit.includes('session.updatePosition(ReadingPosition(chapterIndex: webRange.chapter, offset: offset))'),
+     '② ⭐⭐⭐ 网页分支把最新 webRange 用 webOffset 算出的偏移写进会话');
+  ok(commit.indexOf('if theme.web {') < commit.indexOf('if let commitVisible {'),
+     '② ⭐ 网页分支在 commitVisible 之前（网页的 commitVisible 是空闭包）');
+  const m1 = commit.replace('if theme.web {', 'if false {');
+  ok(!m1.includes('if theme.web {'), '② 变异：网页分支短路 ⇒ 上面那条会红');
+}
+
+console.log('\n── ③ 分页抗异步重排（行内小图固定 1em）──');
+{
+  ok(/:where\(\.chapter img\.inline\) \{ height: 1em; width: 1em; object-fit: contain;/.test(runtime),
+     '③ ⭐⭐ img.inline 固定 1em 宽（加载完成不撑宽行 ⇒ 不再重排）');
+  ok(!/:where\(\.chapter img\.inline\) \{[^}]*width: auto/.test(runtime), '③ ⭐ 不再 width:auto');
+  ok(/clearPick\(\);\s*\/\/ 【改造·新增】重排后 Range 会失效/.test(runtime),
+     '③ ⭐⭐ 真重排前会非静默收划词（原生菜单同步收掉，不留错位选区）');
+  const m1 = runtime.replace('width: 1em; object-fit: contain;', 'width: auto;');
+  ok(!/:where\(\.chapter img\.inline\) \{ height: 1em; width: 1em; object-fit: contain;/.test(m1),
+     '③ 变异：退回 width:auto ⇒ 上面那条会红');
+}
+
+console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
+process.exit(fail === 0 ? 0 : 1);

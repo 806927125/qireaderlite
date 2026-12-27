@@ -610,6 +610,8 @@ declare -a GATES=(
   #   ⇒ baseCSS 关原生 user-select + 自己算 Range/CSS Highlight + 页内 #pickmenu（AI 解释/复制/划线）
   #   ⇒ post('textAction') ⇒ Swift 复用原生 TextAction；长按在 JS（lpTimer 420ms）⇒ 各翻页模式都有效
   "web-theme-pick:test/web-theme-pick.test.js"
+  # ⭐⭐⭐⭐⭐ 网页主题合书不重排 + 进度必落盘（build 1054 · 2026-12-28 用户上滑返回报告）
+  "web-theme-progress:test/web-theme-progress.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

@@ -155,6 +155,8 @@ final class ReaderModel {
 
     /// 章节正文加载完成或失败
     func chaptersChanged() {
+        // ⭐ build 1054：合书已封口 ⇒ 不再重排/推进版本（否则 session.close() 清章会触发网页重排：文字/页码实时变）
+        guard !positionSealed else { return }
         for index in Array(layouts.keys) where session.text(of: index) != sources[index] {
             layouts[index] = nil
             texts[index] = nil
@@ -534,6 +536,17 @@ final class ReaderModel {
 
     /// 离开阅读器前把屏幕上正在看的位置写进进度
     func commitVisiblePosition() {
+        // ⭐ build 1054：网页主题的 commitVisible 是空闭包 ⇒ 合书前必须把最新可见范围落盘
+        //   （原来走空闭包 = 什么都没存；最后一条 JS 回报若还没到就会存成上一页）⭐
+        if theme.web {
+            if let webRange, webRange.chapter == pointer.chapter {
+                let offset = webOffset(chapter: webRange.chapter, range: webRange.range)
+                session.updatePosition(ReadingPosition(chapterIndex: webRange.chapter, offset: offset))
+            } else if let pending = pendingOffset {
+                session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: pending))
+            }
+            return
+        }
         if let commitVisible {
             commitVisible()
             return
@@ -544,6 +557,9 @@ final class ReaderModel {
 
     /// 最后一次交回位置后封口：合书动画期间的一切位置回报作废（网页拆毁/重排会报「章首 0」）
     func sealPosition() { positionSealed = true }
+
+    /// ⭐ build 1054：合书已封口（网页主题据此停止 sync/pushWindow —— 退场动画里不再重排正文）
+    var isSealed: Bool { positionSealed }
 
     // MARK: - 翻页
 

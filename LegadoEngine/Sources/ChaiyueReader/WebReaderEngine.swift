@@ -7,8 +7,11 @@
 //   ⇒ 与上游的 diff（**2026-12-13 更新**：不止那两行了 ⇒ 去掉下面这些才能回到柴阅原样）⭐⭐⭐
 //   ① **`engine.onMessage = nil`**（拆毁的网页不能再往模型里报位置）⭐⭐⭐
 //      ⇒ 垂死的网页重排时会报「章首 0」⇒ 把刚存好的进度打回开头 ⭐⭐⭐
-//   ② **网页主题划词动作回传**（2026-12-24 用户：「正文长按文字弹出的是系统的窗口」= 网页主题不适配）⭐⭐⭐
-//      ⇒ JS 自己的划词菜单（AI 解释 / 复制 / 划线）发 `textAction` ⇒ 复用原生 TextAction（与原生模式一套）⭐⭐⭐
+//   ② **网页主题划词 = 普通主题同款选中**（2026-12-24 起；build 1054 改原生菜单）⭐⭐⭐
+//      ⇒ JS 报 `selection`（文字 / 章 / 稳定偏移 / 屏幕矩形）⇒ 原生 `WebSelectionMenu`（UIEditMenuInteraction）
+//        弹 `TextSelectionMenu`（与普通主题同一个 UIMenu）⇒ 菜单动作直接 model.onTextAction（同一套 TextAction）⭐⭐⭐
+//   ④ **合书封口后不再推章**（build 1054）：`model.isSealed` ⇒ sync/pushWindow 直接 return
+//      ⇒ 上滑返回时 session.close() 清空章节不会再往网页推占位章（否则退场动画里正文会重排/页码乱跳）⭐⭐⭐
 //   ③ **汉字注音**（2026-12-27 · build 1033）：`WebReaderDocument.chapter` 里的文字改走 `rubyHTML`
 //      ⇒ 每个汉字包 `<span class="qr-py" data-py="hàn">汉</span>`（拼音是 CSS `::before` 画的**生成内容**
 //      ⇒ **不进 textContent** ⇒ 稳定偏移 / 划词 / 复制一个字都不变）⭐
@@ -1295,6 +1298,9 @@ struct WebReaderView: UIViewControllerRepresentable {
         private var forceFocus = true
         /// 拖页码条时每过一页轻震一下
         private let selection = UISelectionFeedbackGenerator()
+        /// ⭐ build 1054：网页主题划词的原生菜单（与普通主题同一个 UIMenu）+ 当前选区（稳定偏移）
+        private let selectionMenu = WebSelectionMenu()
+        private var webPick: TextPick?
 
         func attach(host: WebHostController, model: ReaderModel, onCenterTap: @escaping () -> Void) {
             self.host = host
@@ -1309,11 +1315,16 @@ struct WebReaderView: UIViewControllerRepresentable {
             model.commitVisible = {}
             model.onWebFollow = { [weak self] chapter, offset in self?.follow(chapter: chapter, offset: offset) }
             model.onSpokenChange = { [weak self] in self?.pushSpoken() }
+            // ⭐ build 1054：划词菜单（与普通主题同一套选中）
+            selectionMenu.attach(to: host.view)
+            selectionMenu.onAction = { [weak self] action in self?.performWebSelection(action) }
         }
 
         func detach() {
             pageCurl.teardown()
             finishWave()
+            selectionMenu.detach()
+            webPick = nil
             // 拆毁的网页不能再往模型里报位置：垂死的网页重排时会报「章首 0」，把刚存好的进度打回开头
             engine.onMessage = nil
             guard let model else { return }
@@ -1327,6 +1338,8 @@ struct WebReaderView: UIViewControllerRepresentable {
 
         func sync() {
             guard let model, size.width > 0 else { return }
+            // ⭐ build 1054：合书已封口 ⇒ 不再往网页推配置/章节（否则退场动画里会重排：文字/页码实时变）
+            guard !model.isSealed else { return }
             let theme = model.theme
             let store = ReaderThemeStore.shared
             guard let id = theme.customID, let custom = store.theme(id) else { return }
@@ -1389,6 +1402,7 @@ struct WebReaderView: UIViewControllerRepresentable {
         /// 把上一章、本章、下一章交给网页；没加载好的章先放占位页并开始加载
         private func pushWindow() {
             guard let model else { return }
+            guard !model.isSealed else { return }
             let session = model.session
             let current = model.pointer.chapter
             guard session.chapters.indices.contains(current) else { return }
@@ -1433,6 +1447,18 @@ struct WebReaderView: UIViewControllerRepresentable {
                     self?.engine.call("publish")
                 })
             }
+        }
+
+        /// 原生菜单点了某一项：与普通主题一样走 model.onTextAction（ReaderStage 的同一套动作）
+        private func performWebSelection(_ action: TextAction) {
+            guard let model else { return }
+            let pick = webPick
+            // 先让网页把选区/手柄收掉（会回一条 selection {active:false} ⇒ 这里再兜一次）
+            engine.call("clearSelection")
+            webPick = nil
+            selectionMenu.dismiss()
+            pageCurl.setSelection(false)
+            if let pick { model.onTextAction?(action, pick) }
         }
 
         private func meta(chapter: Int) -> [String: Any] {
@@ -1491,7 +1517,30 @@ struct WebReaderView: UIViewControllerRepresentable {
             case "scrubbing":
                 pageCurl.setScrubbing(Self.flag(body["active"]))
             case "selection":
-                pageCurl.setSelection(Self.flag(body["active"]))
+                // ⭐ build 1054：网页主题划词 = 普通主题同款选中
+                //   active ⇒ 记下选区（TextPick：文字/章/稳定偏移/长度）+ 让卷页遮罩让位 + 弹**原生同款菜单**
+                //   dragging ⇒ 正在拖手柄 ⇒ 只收菜单（松手 JS 会再报一次 active 带新矩形）
+                if Self.flag(body["active"]) {
+                    let text = (body["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let chapter = Self.int(body["chapter"]) ?? model.pointer.chapter
+                    let offset = Self.int(body["offset"]) ?? 0
+                    let length = max(1, Self.int(body["length"]) ?? max(1, text.count))
+                    if !text.isEmpty {
+                        webPick = TextPick(text: text, chapter: chapter, offset: offset, length: length)
+                    }
+                    pageCurl.setSelection(true)
+                    selectionMenu.dismiss()
+                    if !Self.flag(body["dragging"]), let host, webPick != nil {
+                        let box = CGRect(x: Self.number(body["x"]) ?? 0, y: Self.number(body["y"]) ?? 0,
+                                         width: Self.number(body["w"]) ?? 0, height: Self.number(body["h"]) ?? 0)
+                        let rect = engine.webView.convert(box, to: host.view)
+                        selectionMenu.present(at: CGPoint(x: rect.midX, y: rect.minY))
+                    }
+                } else {
+                    webPick = nil
+                    selectionMenu.dismiss()
+                    pageCurl.setSelection(false)
+                }
             case "edge":
                 handleEdge(forward: body["dir"] as? String == "next")
             case "wave":
@@ -1540,25 +1589,6 @@ struct WebReaderView: UIViewControllerRepresentable {
                 }
                 guard let comment = text.extras[paragraph]?.comment else { return }
                 model.perform(.comment(comment), chapter: chapter)
-            case "textAction":
-                // ⭐⭐⭐ 【改造·新增】网页主题划词（2026-12-24）：JS 菜单（AI 解释 / 复制 / 划线）⇒
-                //   复用原生同一套 TextAction（ReaderStage 的 model.onTextAction）= 两条路行为一致 ⭐⭐⭐
-                let name = body["action"] as? String ?? ""
-                let text = (body["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty else { return }
-                let action: TextAction?
-                switch name {
-                case "ai": action = .aiExplain
-                case "copy": action = .copy
-                case "annotate": action = .annotate
-                default: action = nil
-                }
-                guard let action else { return }
-                let chapter = Self.int(body["chapter"]) ?? model.pointer.chapter
-                let pick = TextPick(text: text, chapter: chapter,
-                                    offset: Self.int(body["offset"]) ?? 0,
-                                    length: max(1, Self.int(body["length"]) ?? text.count))
-                model.onTextAction?(action, pick)
             case "retry":
                 windowKey = ""
                 model.retry(model.pointer.chapter)

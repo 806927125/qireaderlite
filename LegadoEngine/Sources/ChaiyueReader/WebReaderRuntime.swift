@@ -10,11 +10,12 @@
 //      · `pinSpot(offset)`：把**命令去处**的精确偏移钉成真相
 //        ⇒ 字体到达重排后 anchor 仍回到这里 ⭐⭐⭐
 //      （原则搬自参考项目 Yuedu-reader：偏移是真相、页码是派生）⭐⭐⭐
-//   ② **网页主题划词菜单**（2026-12-24 用户：「正文长按文字弹出的是系统的窗口」= 网页主题不适配）⭐⭐⭐
+//   ② **网页主题划词（与普通主题同一套选中）**（2026-12-24 起；build 1054 改「原生菜单 + 手柄」）⭐⭐⭐
 //      · baseCSS 关掉原生 `-webkit-user-select`（否则长按弹 WebKit 系统菜单：拷贝/查询/翻译）
-//      · `R.selectWord` 改成**自己做选区**：Range + 自绘高亮层（`#pickhl`：range.getClientRects() 的矩形） +
-//        （build975 用 ::highlight 真机 WKWebView 上不显影 ⇒ build977 改自绘 overlay，不依赖 CSS Highlight API）
-//        页内 `#pickmenu`（AI 解释 / 复制 / 划线 / ✕）⇒ `post('textAction', …)` 回原生复用 TextAction
+//      · `R.selectWord` 自己做选区：Range + 自绘高亮层 `#pickhl`（range.getClientRects 的矩形；同普通主题 tint 0xE0A100）
+//        + 两个可拖手柄 `#pickhl b`（拖端点扩选/缩选）
+//      · 菜单**不在页内画**：选区（text / chapter / offset / length / 矩形）`post('selection', …)` 给原生
+//        ⇒ 原生 `WebSelectionMenu`（UIEditMenuInteraction）+ `TextSelectionMenu` = **跟普通主题同一个 UIMenu**
 //      · 长按检测也在 JS（`lpTimer` 420ms）⇒ 不依赖原生卷页手势，**所有翻页模式**都能划词 ⭐⭐⭐
 //   ③ **汉字注音**（2026-12-27 · build 1033）：基础样式里加 `.qr-py` 两条 ——
 //      span 相对定位 + `::before { content: attr(data-py) }` 把拼音画在字上方
@@ -78,27 +79,26 @@ enum WebReaderRuntime {
       margin: 0; padding: 0; height: 100%; overflow: hidden;
       -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
       -webkit-touch-callout: none;
-      /* 【改造·新增】网页主题划词（2026-12-24）：关掉原生长按选区 ⇒ 不弹系统菜单（自己的菜单在 #pickmenu） */
+      /* 【改造·新增】网页主题划词（build 1054）：关掉原生长按选区 ⇒ 不弹系统菜单（菜单由原生弹，同普通主题） */
       -webkit-user-select: none; user-select: none;
     }
     :where(body) {
       font-family: var(--reader-font); font-size: var(--reader-font-size);
       line-height: var(--reader-line-height); color: var(--reader-ink); background-color: var(--reader-paper);
     }
-    /* 【改造·新增】划词高亮 + 自己的菜单（网页主题原来长按弹的是 WebKit 系统菜单） */
-    /* 高亮用自绘 overlay 层（range.getClientRects 的矩形）——CSS Highlight API 在 WKWebView 上实测不显影（build975 真机） */
+    /* 【改造·新增】网页主题划词高亮 + 手柄（build 975 起；build 1054 = 与普通主题同一套选中）：
+       原生 user-select 关掉 ⇒ 不弹 WebKit 系统菜单；高亮/手柄自绘（颜色 = 普通主题 TextSelection 的 tint 0xE0A100）；
+       菜单交给原生 UIEditMenuInteraction（与普通主题同一个 UIMenu）⇒ 页内不再画 #pickmenu ⭐⭐⭐ */
     #pickhl { position: fixed; inset: 0; z-index: 29; pointer-events: none; display: none; }
-    #pickhl i { position: absolute; background: rgba(57, 132, 255, 0.30); border-radius: 4px; }
-    #pickmenu {
-      position: fixed; z-index: 30; display: none; align-items: center; gap: 2px; padding: 6px;
-      border-radius: 14px; background: rgba(28, 28, 30, 0.94); box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
-      font: 600 14px -apple-system, system-ui, sans-serif; white-space: nowrap;
-    }
-    #pickmenu button {
-      appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: #fff;
-      padding: 8px 12px; border-radius: 10px; font: inherit; margin: 0;
-    }
-    #pickmenu button:active { background: rgba(255, 255, 255, .18); }
+    #pickhl i { position: absolute; background: rgba(224, 161, 0, 0.28); border-radius: 2px; }
+    /* 起点 / 终点手柄：2pt 竖线 + 圆钮（圆钮起点在上、终点在下，跟系统一致）；::before 扩大可点区域 */
+    #pickhl b { position: absolute; display: none; width: 2px; background: rgb(224, 161, 0); border-radius: 1px;
+      pointer-events: auto; touch-action: none; }
+    #pickhl b::before { content: ''; position: absolute; left: -18px; right: -18px; top: -20px; bottom: -20px; }
+    #pickhl b::after { content: ''; position: absolute; left: -5px; width: 12px; height: 12px; border-radius: 50%;
+      background: rgb(224, 161, 0); box-shadow: 0 1px 3px rgba(0, 0, 0, .28); }
+    #pickhl b.l::after { top: -12px; }
+    #pickhl b.r::after { bottom: -12px; }
     :where(.page) {
       position: fixed; inset: 0; overflow: hidden; box-sizing: border-box;
       padding: 30px 26px 25px; background-color: var(--reader-paper); color: inherit;
@@ -137,7 +137,8 @@ enum WebReaderRuntime {
     :where(.chap-title) { font-size: 1.4em; font-weight: 700; letter-spacing: 1.5px; margin: 0; line-height: 1.35; }
     :where(.chapter figure) { margin: 0 0 var(--reader-para); text-align: center; break-inside: avoid; }
     :where(.chapter figure img) { max-width: 100%; max-height: calc(var(--reader-page-height) - 8px); object-fit: contain; }
-    :where(.chapter img.inline) { height: 1em; width: auto; vertical-align: -.12em; }
+    /* ⭐ build 1054：行内小图**固定 1em 宽**（一个稳定字符位）⇒ 图片加载完成不再撑宽行/不触发重排 */
+    :where(.chapter img.inline) { height: 1em; width: 1em; object-fit: contain; vertical-align: -.12em; }
     /* 【build930】段评总开关关闭：段评卡片 figure 高度收零（data-o 仍在，偏移换算不动）；行内段评小图宽高收零 */
     .chapter figure.cmt-off { height: 0; margin: 0; overflow: hidden; }
     .chapter img.inline.cmt-hide { width: 0; height: 0; vertical-align: 0; }
@@ -546,7 +547,7 @@ enum WebReaderRuntime {
         clearTimeout(relayoutTimer);
         relayoutTimer = setTimeout(() => {
           if (busy() || quiet) { dirty = true; return; }
-          clearPick(true);          // 【改造·新增】重排后 Range 会失效 ⇒ 收掉划词
+          clearPick();               // 【改造·新增】重排后 Range 会失效 ⇒ 收掉划词（报 inactive ⇒ 原生收菜单）
           rebuild(anchor());
         }, 60);
       }
@@ -995,11 +996,8 @@ enum WebReaderRuntime {
       }
       /// 点在系统卷页上时，先问网页这下是翻页、菜单，还是贴纸
       R.hit = function (x, y) {
-        // 【改造·新增】划词在场：点菜单 = 交给 JS；点别处 = 取消选择（不翻页）
+        // 【改造·新增】划词在场：点别处 = 取消选择（不翻页）；菜单由原生弹（页内不再有 #pickmenu）
         if (hasSelection()) {
-          const pm = document.getElementById('pickmenu');
-          const el = document.elementFromPoint(x, y);
-          if (pm && el && pm.contains(el)) return 'used';
           clearPick();
           return 'used';
         }
@@ -1021,87 +1019,179 @@ enum WebReaderRuntime {
         if (cfg.menu) return 'menu';
         return zoneAct(x);
       };
-      // ⭐⭐⭐ 【改造·新增】网页主题划词（2026-12-24 用户：「正文长按文字弹出的是系统的窗口」= 网页主题不适配）
-      //   以前：`selectWord` 用系统 selection ⇒ 长按出的是 WebKit 系统菜单（拷贝/查询/翻译）⇒ 没有 划线 / AI 解释
-      //   现在：原生 user-select 关掉（baseCSS）⇒ 自己算 Range + CSS Highlight 画高亮 + 页内 #pickmenu
-      //         动作 post('textAction', {action, text, chapter, offset, length}) ⇒ 原生复用 TextAction（同原生模式一套）
+      // ⭐⭐⭐ 网页主题划词（build 975 起；build 1054 = 「普通主题同款选中」）⭐⭐⭐
+      //   ① baseCSS 关掉原生 user-select ⇒ 不弹 WebKit 系统菜单；自己用 Range 算选区（长按 420ms / Swift 卷页都调 selectWord）
+      //   ② 高亮 + 两个手柄**自绘**（同普通主题 TextSelection 的 tint 0xE0A100；手柄可以拖端点扩选/缩选）
+      //   ③ 菜单**不在页内画**了：选区（文字 / 章 / 稳定偏移 / 屏幕矩形）post('selection') 给原生
+      //      ⇒ 原生用 UIEditMenuInteraction 弹**与普通主题同一个 UIMenu**（TextSelectionMenu）
+      //   ④ 原生菜单动作走 model.onTextAction（复制 / 划线 / AI 解释 / 书摘卡片 / 加入生词本 / 书签 / 朗读 / 查词 / 分享）
       let pick = null;
-      let pickMenuEl = null;
       let pickHlEl = null;
+      let pickRectsEl = null, pickStartEl = null, pickEndEl = null;
       let pickTimer = 0;
-      /// 高亮：自绘 overlay 矩形（range.getClientRects）——build975 用 ::highlight 在真机 WKWebView 上不显影
+      let pickDrag = null;
+      let pickBox = null;
+
+      function rangeRects(range) {
+        try {
+          return Array.prototype.slice.call(range.getClientRects()).filter(function (rc) { return rc && rc.width >= 1 && rc.height >= 1; });
+        } catch (e) { return []; }
+      }
+
+      /// 高亮 + 手柄：全部自绘（range.getClientRects 的矩形；build975 证实 ::highlight 在 WKWebView 不显影）
       function paintPick() {
         if (!pickHlEl) {
           pickHlEl = document.createElement('div');
           pickHlEl.id = 'pickhl';
+          pickRectsEl = document.createElement('div');
+          pickStartEl = document.createElement('b');
+          pickStartEl.className = 'l';
+          pickEndEl = document.createElement('b');
+          pickEndEl.className = 'r';
+          pickHlEl.appendChild(pickRectsEl);
+          pickHlEl.appendChild(pickStartEl);
+          pickHlEl.appendChild(pickEndEl);
           document.body.appendChild(pickHlEl);
+          pickHlEl.addEventListener('touchstart', pickHandleStart, { passive: false });
         }
-        while (pickHlEl.firstChild) pickHlEl.removeChild(pickHlEl.firstChild);
-        if (!pick || !pick.range) { pickHlEl.style.display = 'none'; return; }
-        let rects = [];
-        try { rects = Array.prototype.slice.call(pick.range.getClientRects()); } catch (e) {}
+        while (pickRectsEl.firstChild) pickRectsEl.removeChild(pickRectsEl.firstChild);
+        pickBox = null;
+        if (!pick || !pick.range) {
+          pickHlEl.style.display = 'none';
+          pickStartEl.style.display = 'none';
+          pickEndEl.style.display = 'none';
+          return;
+        }
+        const rects = rangeRects(pick.range);
         const vw = window.innerWidth || W, vh = window.innerHeight || H;
-        let shown = 0;
+        let first = null, last = null, shown = 0;
         for (const rc of rects) {
-          if (!rc || rc.width < 1 || rc.height < 1) continue;
           if (rc.right < 0 || rc.left > vw || rc.bottom < 0 || rc.top > vh) continue;
           const d = document.createElement('i');
           d.style.left = rc.left + 'px';
           d.style.top = rc.top + 'px';
           d.style.width = rc.width + 'px';
           d.style.height = rc.height + 'px';
-          pickHlEl.appendChild(d);
+          pickRectsEl.appendChild(d);
+          if (!first) first = rc;
+          last = rc;
+          pickBox = pickBox
+            ? { l: Math.min(pickBox.l, rc.left), t: Math.min(pickBox.t, rc.top), r: Math.max(pickBox.r, rc.right), b: Math.max(pickBox.b, rc.bottom) }
+            : { l: rc.left, t: rc.top, r: rc.right, b: rc.bottom };
           shown += 1;
         }
         pickHlEl.style.display = shown ? 'block' : 'none';
+        if (!shown || !first || !last) return;
+        Object.assign(pickStartEl.style, { left: first.left + 'px', top: first.top + 'px', height: first.height + 'px', display: 'block' });
+        Object.assign(pickEndEl.style, { left: (last.right - 2) + 'px', top: last.top + 'px', height: last.height + 'px', display: 'block' });
       }
+
       function clearPick(silent) {
         clearTimeout(pickTimer);
-        hidePickMenu();
-        if (!pick) return;
+        const had = !!pick;
         pick = null;
+        pickDrag = null;
         paintPick();
-        if (!silent) post('selection', { active: false });
+        if (had && !silent) post('selection', { active: false });
       }
-      function hidePickMenu() { if (pickMenuEl) pickMenuEl.style.display = 'none'; }
-      function showPickMenu(range) {
-        if (!pickMenuEl) {
-          pickMenuEl = document.createElement('div');
-          pickMenuEl.id = 'pickmenu';
-          const add = (name, label) => {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.textContent = label;
-            b.dataset.a = name;
-            const fire = ev => { if (ev) { ev.preventDefault(); ev.stopPropagation(); } pickAction(name); };
-            b.addEventListener('pointerdown', fire);
-            b.addEventListener('click', fire);
-            pickMenuEl.appendChild(b);
-          };
-          add('ai', 'AI 解释');
-          add('copy', '复制');
-          add('annotate', '划线');
-          add('close', '✕');
-          document.body.appendChild(pickMenuEl);
-        }
-        let r;
-        try { r = range.getBoundingClientRect(); } catch (e) { return; }
-        pickMenuEl.style.display = 'flex';
-        const m = pickMenuEl.getBoundingClientRect();
-        const x = Math.max(8, Math.min(Math.max(8, W - m.width - 8), r.left + r.width / 2 - m.width / 2));
-        let y = r.top - m.height - 10;
-        if (y < 8) y = Math.min(H - m.height - 8, r.bottom + 10);
-        pickMenuEl.style.left = Math.round(x) + 'px';
-        pickMenuEl.style.top = Math.round(y) + 'px';
-      }
-      function pickAction(name) {
+
+      /// 选区报文（原生据此弹菜单 / 更新菜单位置）
+      function postSelection(dragging) {
         if (!pick) return;
-        if (name === 'close') { clearPick(); return; }
-        const body = { action: name, text: pick.text, chapter: pick.chapter, offset: pick.offset, length: pick.length };
-        clearPick(true);
-        post('selection', { active: false });
-        post('textAction', body);
+        paintPick();
+        const b = pickBox || { l: 0, t: 0, r: 0, b: 0 };
+        post('selection', {
+          active: true, dragging: !!dragging, text: pick.text, chapter: pick.chapter,
+          offset: pick.offset, length: pick.length,
+          x: b.l, y: b.t, w: Math.max(0, b.r - b.l), h: Math.max(0, b.b - b.t)
+        });
       }
+
+      /// 文本里的点 → 稳定偏移（拖手柄跨段落也能算；拿不到返回 null）
+      function pickOffsetAt(node, inner) {
+        if (!node) return null;
+        if (node.nodeType === 3 && node.parentElement && node.parentElement.closest('[data-o]')) {
+          return offsetAt(node, inner);
+        }
+        if (node.nodeType === 1 && node.closest && node.closest('[data-o]')) {
+          const el = node.closest('[data-o]');
+          const r = document.createRange();
+          r.setStart(el, 0);
+          try { r.setEnd(node, inner); } catch (e) { return +el.dataset.o; }
+          const images = r.cloneContents().querySelectorAll('img.inline').length;
+          return +el.dataset.o + Math.min(+el.dataset.len, r.toString().length + images);
+        }
+        return null;
+      }
+
+      /// 拖手柄：起点/终点只动一端（另一端 pickDrag.fixed 钉住）
+      function pickHandleStart(e) {
+        if (!pick) return;
+        const el = e.target && e.target.closest ? e.target.closest('b') : null;
+        if (!el) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const isStart = el.classList.contains('l');
+        const r = pick.range;
+        pickDrag = {
+          kind: isStart ? 'start' : 'end',
+          fixed: isStart
+            ? { node: r.endContainer, offset: r.endOffset }
+            : { node: r.startContainer, offset: r.startOffset }
+        };
+        document.addEventListener('touchmove', pickHandleMoveDoc, { passive: false });
+        document.addEventListener('touchend', pickHandleEndDoc);
+        document.addEventListener('touchcancel', pickHandleEndDoc);
+        postSelection(true);
+      }
+
+      function pickHandleMove(e) {
+        if (!pick || !pickDrag) return false;
+        const t = e.touches && e.touches[0];
+        if (!t) return true;
+        let range = document.caretRangeFromPoint ? document.caretRangeFromPoint(t.clientX, t.clientY) : null;
+        if (!range && document.caretPositionFromPoint) {
+          const pos = document.caretPositionFromPoint(t.clientX, t.clientY);
+          if (pos) { range = document.createRange(); range.setStart(pos.offsetNode, pos.offset); range.collapse(true); }
+        }
+        if (!range || !cur || !cur.el.contains(range.startContainer)) return true;
+        const cp = { node: range.startContainer, offset: range.startOffset };
+        const a = pickDrag.kind === 'start' ? cp : pickDrag.fixed;
+        const b = pickDrag.kind === 'start' ? pickDrag.fixed : cp;
+        const next = document.createRange();
+        try {
+          if (a.node === b.node && a.offset > b.offset) {
+            next.setStart(b.node, b.offset); next.setEnd(a.node, a.offset);
+          } else {
+            next.setStart(a.node, a.offset); next.setEnd(b.node, b.offset);
+          }
+        } catch (e) { return true; }
+        const text = next.toString().replace(/\uFFFC/g, '');
+        if (!text) return true;
+        const so = pickOffsetAt(next.startContainer, next.startOffset);
+        const eo = pickOffsetAt(next.endContainer, next.endOffset);
+        if (so == null || eo == null || eo <= so) return true;
+        pick.range = next;
+        pick.text = text;
+        pick.offset = so;
+        pick.length = Math.max(1, eo - so);
+        paintPick();
+        return true;
+      }
+
+      function pickHandleMoveDoc(e) {
+        if (pickHandleMove(e)) e.preventDefault();
+      }
+
+      function pickHandleEndDoc() {
+        document.removeEventListener('touchmove', pickHandleMoveDoc);
+        document.removeEventListener('touchend', pickHandleEndDoc);
+        document.removeEventListener('touchcancel', pickHandleEndDoc);
+        if (!pickDrag) return;
+        pickDrag = null;
+        if (pick) postSelection(false);
+      }
+
       /// 词边界：Intl.Segmenter 优先（中文分词）；不行退「连续同类字符」（中文会是一句）
       function pickWordBounds(node, offset) {
         const s = node.data || '';
@@ -1131,7 +1221,7 @@ enum WebReaderRuntime {
       /// 长按选词（我们自己做；Swift 卷页模式调它，JS 的 lpTimer 也调它）
       R.selectWord = function (x, y) {
         const hit = document.elementFromPoint(x, y);
-        if (!hit || (hit.closest && hit.closest('#scrub-hit, [data-scrub], [data-tap], button, a, #pickmenu'))) return;
+        if (!hit || (hit.closest && hit.closest('#scrub-hit, [data-scrub], [data-tap], button, a'))) return;
         let range = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
         if (!range && document.caretPositionFromPoint) {
           const pos = document.caretPositionFromPoint(x, y);
@@ -1158,10 +1248,11 @@ enum WebReaderRuntime {
         } catch (e) { off = 0; }
         pick = { range: r, text: text, chapter: cur.index,
                  offset: (+el.dataset.o || 0) + off, length: Math.max(1, text.length) };
-        paintPick();
-        showPickMenu(r);
-        post('selection', { active: true });
+        postSelection(false);
       };
+
+      /// 原生菜单动作做完 / 原生要求收掉选区时调（post selection {active:false} ⇒ 原生收菜单 + 恢复遮罩）
+      R.clearSelection = function () { clearPick(); };
 
       function hasSelection() { return !!(pick && pick.text); }
 

@@ -17,6 +17,9 @@
 //      + 公开的 `ReaderAIAction.onAddVocab` 钩子（参数：词条 / 书名 / 章节名 ⇒ 宿主存 VocabStore）⭐⭐⭐
 //   ⑦ **手写批注**（2026-12-27 · build 1034）：公开的 `ReaderAIAction.onInk` 钩子（更多菜单点 ⇒ 宿主开画板）⭐⭐⭐
 //   ⑧ **阅读器内换源**（2026-12-27 · build 1036）：公开的 `ReaderAIAction.changeSource` 钩子
+//   ⑨ **网页主题划词 = 普通主题同款选中**（2026-12-28 · build 1054）：菜单的单一真相 `TextSelectionMenu`
+//      （普通主题 `TextSelection` 与网页主题 `WebSelectionMenu` 共用同一个 UIMenu：同样的项目/顺序/图标）
+//      + `WebSelectionMenu`：网页主题用 UIEditMenuInteraction 弹**系统同款菜单**（原来是页内自绘 #pickmenu）⭐⭐⭐
 //      （更多菜单「换源」⇒ 面板由宿主给 ⇒ 宿主弹自己的 SourceSwitchSheet；没注册 ⇒ 面板给引导）⭐⭐⭐
 import SwiftUI
 import ChaiyueReaderKit
@@ -52,6 +55,80 @@ struct TextPick {
     let offset: Int
     /// 【改造·新增】选区长度（稳定字符数；划线批注用）⭐⭐⭐
     var length: Int = 0
+}
+
+/// ⭐⭐⭐ 【轻阅加的 · build 1054】划词菜单的**单一真相**：普通主题（`TextSelection`）与网页主题（`WebSelectionMenu`）
+///   共用同一个 UIMenu（同样的项目 / 顺序 / 图标 / 动作）⇒ 两边的「选中模式」完全一致 ⭐⭐⭐
+enum TextSelectionMenu {
+    static func make(_ perform: @escaping (TextAction) -> Void) -> UIMenu {
+        func item(_ title: String, _ symbol: String, _ action: TextAction) -> UIAction {
+            UIAction(title: title, image: UIImage.icon(symbol)) { _ in perform(action) }
+        }
+        return UIMenu(children: [
+            item("复制", "doc.on.doc", .copy),
+            // 【改造·新增】划线批注（2026-12-16 用户拍板）⭐⭐⭐
+            item("划线", "highlighter", .annotate),
+            // 【改造·新增】AI 解释（2026-12-24 用户：「那就接入你的 DeepSeek 吧」）⭐⭐⭐
+            item("AI 解释", "sparkles", .aiExplain),
+            // 【改造·新增】书摘分享卡片（2026-12-26「全做」P2）⭐⭐⭐
+            item("书摘卡片", "text.quote", .shareCard),
+            // 【改造·新增】加入生词本（2026-12-26「全做」P2）⭐⭐⭐
+            item("加入生词本", "text.badge.plus", .addVocab),
+            item("书签", "bookmark", .bookmark),
+            item("朗读", "headphones", .speak),
+            item("查词", "character.book.closed", .lookUp),
+            item("分享", "square.and.arrow.up", .share),
+        ])
+    }
+}
+
+/// ⭐⭐⭐ 【轻阅加的 · build 1054】网页主题划词的原生菜单（与普通主题同一套选中）：
+///   WKWebView 里没法给系统选区菜单加项目 ⇒ 由网页自绘高亮/手柄，菜单交给 UIKit 的 `UIEditMenuInteraction`：
+///   弹出来就是**系统玻璃样式 + TextSelectionMenu**（复制 / 划线 / AI 解释 / 书摘卡片 / 加入生词本 / …）⇒ 跟普通主题一模一样 ⭐⭐⭐
+final class WebSelectionMenu: NSObject, UIEditMenuInteractionDelegate {
+    /// 透明锚点：在响应者链里（能 becomeFirstResponder），但**不拦触摸**（hitTest 返回 nil）
+    private final class Anchor: UIView {
+        override var canBecomeFirstResponder: Bool { true }
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+    }
+    private let anchor = Anchor()
+    private var interaction: UIEditMenuInteraction?
+    /// 菜单点了哪一项（动作值 = 与普通主题同一个 TextAction）
+    var onAction: ((TextAction) -> Void)?
+
+    func attach(to host: UIView) {
+        anchor.frame = host.bounds
+        anchor.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        anchor.backgroundColor = .clear
+        host.addSubview(anchor)
+        let menu = UIEditMenuInteraction(delegate: self)
+        anchor.addInteraction(menu)
+        interaction = menu
+    }
+
+    func detach() {
+        interaction?.dismissMenu()
+        anchor.removeFromSuperview()
+        interaction = nil
+    }
+
+    /// 在锚点坐标（= 宿主视图坐标）的 `point` 处弹系统同款菜单
+    func present(at point: CGPoint) {
+        guard anchor.window != nil else { return }
+        anchor.becomeFirstResponder()
+        interaction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+    }
+
+    func dismiss() { interaction?.dismissMenu() }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
+        TextSelectionMenu.make { [weak self] action in self?.onAction?(action) }
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+        .zero
+    }
 }
 
 /// 长按选字：在正文上盖一层与分页排版完全一致的透明 UITextView，选择手柄与编辑菜单都用系统的。
@@ -167,24 +244,7 @@ final class TextSelection: NSObject, UITextViewDelegate, UIEditMenuInteractionDe
     }
 
     private func makeMenu() -> UIMenu {
-        func item(_ title: String, _ symbol: String, _ action: TextAction) -> UIAction {
-            UIAction(title: title, image: UIImage.icon(symbol)) { [weak self] _ in self?.perform(action) }
-        }
-        return UIMenu(children: [
-            item("复制", "doc.on.doc", .copy),
-            // 【改造·新增】划线批注（2026-12-16 用户拍板）⭐⭐⭐
-            item("划线", "highlighter", .annotate),
-            // 【改造·新增】AI 解释（2026-12-24 用户：「那就接入你的 DeepSeek 吧」）⭐⭐⭐
-            item("AI 解释", "sparkles", .aiExplain),
-            // 【改造·新增】书摘分享卡片（2026-12-26「全做」P2）⭐⭐⭐
-            item("书摘卡片", "text.quote", .shareCard),
-            // 【改造·新增】加入生词本（2026-12-26「全做」P2）⭐⭐⭐
-            item("加入生词本", "text.badge.plus", .addVocab),
-            item("书签", "bookmark", .bookmark),
-            item("朗读", "headphones", .speak),
-            item("查词", "character.book.closed", .lookUp),
-            item("分享", "square.and.arrow.up", .share),
-        ])
+        TextSelectionMenu.make { [weak self] action in self?.perform(action) }
     }
 
     private func perform(_ action: TextAction) {
