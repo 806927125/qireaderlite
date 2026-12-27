@@ -133,27 +133,42 @@ console.log('\n── ③ 书架分组 ──');
      '③ ⭐⭐ 删除选中的分组后回到「全部」（不许停留在幽灵分组上白屏）');
 }
 
-console.log('\n── ④ 聚合搜索按书源分组 ──');
+console.log('\n── ④ 聚合搜索：同名多源合入一行（build 1045 · P1 收尾）──');
 {
+  const core = read('QiReaderLite/Core/SearchMerge.swift');
+  ok(/enum SearchMerge/.test(core) && /struct SearchSourceHit: Hashable, Identifiable/.test(core), '④ 同名合并逻辑在 Core/SearchMerge.swift（纯 Foundation，沙盒能真测）');
+  ok(/static func key\(name: String, author: String\) -> String/.test(core) && /return a\.isEmpty \? n : n \+ "\|" \+ a/.test(core), '④ 同名判定键 = 书名（+ 作者），都归一化');
+  ok(/static func group\(_ books: \[Book\], latency: \[String: Int\] = \[:\]\) -> \[String: \[SearchSourceHit\]\]/.test(core), '④ group：按书名归并、同一个源重复只留第一条');
+  ok(/static func sorted\(_ hits: \[SearchSourceHit\]\) -> \[SearchSourceHit\]/.test(core) && /case let \(x\?, y\?\): return x < y/.test(core), '④ sorted：按耗时升序（快的在前）');
+  ok(/static func summary\(_ hits: \[SearchSourceHit\]\) -> String/.test(core) && /个源/.test(core) && /最快/.test(core), '④ summary：「N 个源 · 最快 xx ms」');
+  ok(/static func line\(_ hit: SearchSourceHit\) -> String/.test(core) && /unknownWordCount/.test(core) && /unknownLatency/.test(core), '④ line：源名 · 字数 · 耗时（缺了就写未知）');
   ok(/let unique = BookDedup\.unique\(results\)/.test(search),
      '④ ⭐⭐⭐ 去重仍是全局的（同一本书不会在两个源里重复出现）');
-  ok(/if sourceId == nil \{\s*ForEach\(resultSections\(unique\)\)/.test(search),
-     '④ ⭐⭐⭐⭐⭐ 全部书源 ⇒ 按书源分节；单源保持平铺');
-  ok(!/ForEach\(resultSections\(unique\)\)/.test(search.replace('ForEach(resultSections(unique))', 'ForEach(unique)')),
-     '④ 变异：不分节 ⇒ 上面那条会红');
-  ok(/private struct ResultSection: Identifiable/.test(search)
-     && /ResultSection\(id: origin, name: name, books: list\)/.test(search),
-     '④ ⭐⭐⭐ 节的 id 用 origin（源名可能重复 ⇒ 用名字做 id 会撞车闪退）');
-  ok(!/ResultSection\(id: origin/.test(search.replace('ResultSection(id: origin', 'ResultSection(id: name')),
-     '④ 变异：id 改用源名 ⇒ 上面那条会红（同名源直接让 SwiftUI 抛异常）');
-  ok(/if byOrigin\[b\.origin\] == nil \{ order\.append\(b\.origin\) \}/.test(search),
-     '④ ⭐⭐ 节序 = 结果里首次出现的顺序（results 已按书源顺序排好 ⇒ 稳定不跳）');
-  ok(/private func sectionHeader/.test(search) && /Text\("\\\(sec\.books\.count\) 本"\)/.test(search),
-     '④ ⭐⭐ 节头：源名 + 本数');
+  const foldStart = search.indexOf('if sourceId == nil {');
+  ok(foldStart >= 0 && search.indexOf('foldedRow(b, index: i)', foldStart) >= 0
+     && search.indexOf('foldedRow(b, index: i)', foldStart) - foldStart < 600,
+     '④ ⭐⭐⭐⭐⭐ 全部书源 ⇒ 同名多源只占一行（foldedRow）；单源保持平铺');
+  ok(/@State private var hitsByKey: \[String: \[SearchSourceHit\]\] = \[:\]/.test(search)
+     && /@State private var expandedKeys: Set<String> = \[\]/.test(search)
+     && /@State private var latencyBySource: \[String: Int\] = \[:\]/.test(search),
+     '④ ⭐⭐ 状态：归并表 / 各源耗时 / 展开集合');
+  ok(/private func foldedRow\(_ b: Book, index i: Int\) -> some View/.test(search)
+     && /let hits = hitsByKey\[key\] \?\? \[SearchMerge\.hit\(b, latency: latencyBySource\)\]/.test(search),
+     '④ ⭐⭐⭐ foldedRow：拿归并表里这一行的所有源（没有就退化成自己一条）');
+  ok(/SearchMerge\.summary\(hits\)/.test(search) && /expandedKeys\.insert\(key\)/.test(search) && /expandedKeys\.remove\(key\)/.test(search),
+     '④ ⭐⭐ 行下摘要 + 点开展开收起');
+  ok(/ForEach\(SearchMerge\.sorted\(hits\)\) \{ hit in/.test(search) && /Text\(SearchMerge\.line\(hit\)\)/.test(search),
+     '④ ⭐⭐⭐ 展开后每个源一行：源名 · 字数 · 耗时（最快的排最前）');
+  ok(!/ForEach\(SearchMerge\.sorted\(hits\)\)/.test(search.replace('ForEach(SearchMerge.sorted(hits))', 'ForEach(hits)')),
+     '④ 变异：展开不按耗时排 ⇒ 上面那条会红');
+  ok(/hitsByKey = SearchMerge\.group\(collected, latency: latency\)/.test(search)
+     && /latencyBySource = latency/.test(search),
+     '④ ⭐⭐⭐ publish：边搜边上屏时同步重建归并表与耗时');
+  ok(/latency\[url\] = ms/.test(search) && /withTaskGroup\(of: \(String, Result<\[Book\], Error>, Int\)\.self\)/.test(search),
+     '④ ⭐⭐ 每个源搜完记一笔耗时（ms）');
   ok(/private func resultRow\(_ b: Book, index i: Int\)/.test(search)
      && /\.cardAppear\(i\)/.test(search) && /\.pageZoomSource\(b\.id, in: zoomNS\)/.test(search),
      '④ ⭐⭐⭐ 两种布局共用同一结果行（入场动画/放大转场只写一处，一个都不丢）');
 }
-
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 process.exit(fail > 0 ? 1 : 0);

@@ -159,8 +159,9 @@ console.log('\n── ② 书源健康看板：档案 + 失效判定 + 3 并发 
   ok(/health\.record\(url, ok: true, store: sources\)/.test(search)
      && /health\.record\(url, ok: false, store: sources\)/.test(search),
      '② ⭐⭐⭐ 被动记录：搜索每完成一个源记一笔成败（档案越用越准）');
-  ok(/withTaskGroup\(of: \(String, Result<\[Book\], Error>\)\.self\)/.test(search)
-     && /let \(url, result\) = r/.test(search),
+  // ⭐ build 1045（P1 聚合搜索同名合并）起：结果多带一个 ms（每个源耗时）
+  ok(/withTaskGroup\(of: \(String, Result<\[Book\], Error>, Int\)\.self\)/.test(search)
+     && /let \(url, result, ms\) = r/.test(search),
      '② ⭐⭐ 结果带源 URL 回来（不然不知道给谁记账）');
   const mSkipAll = search.split('(sourceId == nil && health.skipDead)').join('health.skipDead');
   ok(!/let targets = \(sourceId == nil && health\.skipDead\)/.test(mSkipAll),

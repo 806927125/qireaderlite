@@ -127,6 +127,11 @@ FILES=(
   "QiReaderLite/Core/AdPatternLearner.swift"
   "QiReaderLite/Core/JSSandboxPolicy.swift"
   "QiReaderLite/Core/SourcePatrol.swift"
+  # ⭐⭐⭐ P1 收尾 + P2 余项（build 1045）：搜索同名合并 / 离线词典 / 主题字体商店 / 朗读进阶
+  "QiReaderLite/Core/SearchMerge.swift"
+  "QiReaderLite/Core/OfflineDict.swift"
+  "QiReaderLite/Core/ThemeFontStore.swift"
+  "QiReaderLite/Core/SpeechEnhanced.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   # ⭐⭐⭐ 影视来源登录（build 1041）：cookie 拆并存 + 登录页地址（纯 Foundation）

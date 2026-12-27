@@ -23,6 +23,8 @@ struct SpeechSettingsScreen: View {
     @State private var importText = ""
     @State private var importError: String?
     @State private var message: String?
+    /// ⭐ 朗读进阶（build 1045 · P2 余项）：系统音色 + 语速 + 试听
+    @State private var showEnhance = false
 
     var body: some View {
         SettingsScreenScaffold(title: "朗读设置",
@@ -63,6 +65,18 @@ struct SpeechSettingsScreen: View {
             .padding(.horizontal, 14)
             .glassCard(cornerRadius: 16, strong: true)
 
+            // ⭐ 朗读进阶（build 1045 · P2 余项）：系统音色（按质量排序 + 试听）+ 语速
+            VStack(spacing: 0) {
+                Button { showEnhance = true } label: {
+                    SettingsRowLabel(icon: "waveform.badge.plus", title: "朗读进阶",
+                                     subtitle: "系统音色（增强 / 高级语音优先）+ 语速 + 试听",
+                                     tint: Theme.tagPurple)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .glassCard(cornerRadius: 16, strong: true)
+
             if let message {
                 Text(message)
                     .font(.system(size: 12))
@@ -82,6 +96,7 @@ struct SpeechSettingsScreen: View {
                 message = "已保存「\(saved.name)」"
             }
         }
+        .sheet(isPresented: $showEnhance) { SpeechEnhanceSheet() }
         .sheet(isPresented: $showImport) {
             NavigationStack {
                 VStack(spacing: 10) {

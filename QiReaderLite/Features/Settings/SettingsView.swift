@@ -175,6 +175,25 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                         .pageZoomSource("set-fonts", in: zoomNS)
 
+                        // ⭐ 主题字体商店 / 离线词典（build 1045 · P2 余项）
+                        NavigationLink {
+                            ThemeFontStoreScreen()
+                                .pageZoomDestination("set-store", in: zoomNS)
+                        } label: {
+                            rowLabel("bag", "主题字体商店", "", Theme.tagPurple)
+                        }
+                        .buttonStyle(.plain)
+                        .pageZoomSource("set-store", in: zoomNS)
+
+                        NavigationLink {
+                            DictionaryScreen()
+                                .pageZoomDestination("set-dict", in: zoomNS)
+                        } label: {
+                            rowLabel("character.book.closed", "离线词典", "", Theme.tagBlue)
+                        }
+                        .buttonStyle(.plain)
+                        .pageZoomSource("set-dict", in: zoomNS)
+
                         NavigationLink {
                             SpeechSettingsScreen()
                                 .pageZoomDestination("set-speech", in: zoomNS)

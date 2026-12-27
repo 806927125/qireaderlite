@@ -439,6 +439,27 @@ rcrn=${PIPESTATUS[0]}
 [ $rcrn -ne 0 ] && rc=$rcrn
 _sum "$TMP/outrn.txt"
 
+# ── P1 收尾 + P2 余项（build 1045）──
+# ⭐⭐⭐ 搜索同名合并 / 离线词典 / 主题字体商店 / 朗读进阶（纯 Foundation）⭐⭐⭐
+echo
+echo "=== 编译 P1+P2 余项 Core（swiftc 真编）==="
+mkdir -p "$TMP/p1p2"
+cp test/p1p2-rest-test.swift "$TMP/p1p2/main.swift"
+if ! "$SWIFTC" -O "$TMP/p1p2/main.swift" \
+      QiReaderLite/Core/SearchMerge.swift QiReaderLite/Core/Book.swift QiReaderLite/Core/AnalyzeUrl.swift \
+      QiReaderLite/Core/OfflineDict.swift QiReaderLite/Core/ThemeFontStore.swift QiReaderLite/Core/SpeechEnhanced.swift \
+      -o "$TMP/p1p2-test" 2>"$TMP/errp1p2.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/errp1p2.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/p1p2-test" | tee "$TMP/outp1p2.txt"
+rcp12=${PIPESTATUS[0]}
+[ $rcp12 -ne 0 ] && rc=$rcp12
+_sum "$TMP/outp1p2.txt"
+
 # ── P3 剩余六项（build 1044）──
 # ⭐⭐⭐ 限速与反爬 / 实验室 / 网页调试器 / 模板库 / 广告学习 / JS 沙盒 / 定时巡检（纯 Foundation）⭐⭐⭐
 echo

@@ -20,6 +20,10 @@ struct SearchView: View {
     @State private var keyword = ""
     @State private var sourceId: String?
     @State private var results: [Book] = []
+    /// ⭐⭐⭐ 聚合搜索 · 同名多源合并（build 1045 · P1 收尾）：各源耗时 + 归并表 + 展开状态
+    @State private var latencyBySource: [String: Int] = [:]
+    @State private var hitsByKey: [String: [SearchSourceHit]] = [:]
+    @State private var expandedKeys: Set<String> = []
     @State private var busy = false
     @State private var searched = false
     @State private var statusText = ""
@@ -229,11 +233,10 @@ struct SearchView: View {
             LazyVStack(spacing: 12) {
                 let unique = BookDedup.unique(results)
                 if sourceId == nil {
-                    ForEach(resultSections(unique)) { sec in
-                        sectionHeader(sec)
-                        ForEach(Array(sec.books.enumerated()), id: \.element.id) { i, b in
-                            resultRow(b, index: i)
-                        }
+                    // ⭐⭐⭐ 聚合搜索 · 同名多源合并（build 1045 · P1 收尾）：
+                    //   同一本书只占一行，行下写「N 个源 · 最快 xx ms」，点开展开看每个源
+                    ForEach(Array(unique.enumerated()), id: \.element.id) { i, b in
+                        foldedRow(b, index: i)
                     }
                 } else {
                     ForEach(Array(unique.enumerated()), id: \.element.id) { i, b in
@@ -255,47 +258,55 @@ struct SearchView: View {
             .cardAppear(i)
     }
 
-    // MARK: - 按书源分组（全部书源时）
+    // MARK: - 聚合搜索 · 同名多源合并（全部书源时）
 
-    private struct ResultSection: Identifiable {
-        let id: String        // 书源 origin（唯一；用源名做 id 会撞车闪退）
-        let name: String
-        let books: [Book]
-    }
-
-    /// 按「结果里首次出现的顺序」分节（results 已按书源顺序排好 ⇒ 节序稳定不跳）
-    private func resultSections(_ books: [Book]) -> [ResultSection] {
-        var order: [String] = []
-        var byOrigin: [String: [Book]] = [:]
-        for b in books {
-            if byOrigin[b.origin] == nil { order.append(b.origin) }
-            byOrigin[b.origin, default: []].append(b)
+    /// 一行结果 + 行下的「N 个源 · 最快 xx ms」；点开展开看各源的字数 / 耗时
+    private func foldedRow(_ b: Book, index i: Int) -> some View {
+        let key = SearchMerge.key(b)
+        let hits = hitsByKey[key] ?? [SearchMerge.hit(b, latency: latencyBySource)]
+        let expanded = expandedKeys.contains(key)
+        return VStack(alignment: .leading, spacing: 8) {
+            resultRow(b, index: i)
+            if SearchMerge.needsExpand(hits) {
+                Button {
+                    if expanded { expandedKeys.remove(key) } else { expandedKeys.insert(key) }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.stack.3d.up")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.sub)
+                        Text(SearchMerge.summary(hits))
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.sub)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Theme.sub)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 12)
+                if expanded {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(SearchMerge.sorted(hits)) { hit in
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(Theme.accent.opacity(0.6))
+                                    .frame(width: 5, height: 5)
+                                Text(SearchMerge.line(hit))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.ink.opacity(0.85))
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                    .padding(.leading, 22)
+                }
+            }
         }
-        return order.map { origin in
-            let list = byOrigin[origin] ?? []
-            let name = sources.source(id: origin)?.name
-                ?? list.first(where: { !$0.sourceName.isEmpty })?.sourceName
-                ?? "未知书源"
-            return ResultSection(id: origin, name: name, books: list)
-        }
-    }
-
-    private func sectionHeader(_ sec: ResultSection) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "dot.radiowaves.left.and.right")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.sub)
-            Text(sec.name)
-                .font(.system(size: 15, weight: .semibold, design: .serif))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-            Text("\(sec.books.count) 本")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.sub)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 4)
-        .padding(.top, 8)
     }
 
     // MARK: - 搜索历史（2026-12-16 用户拍板）
@@ -420,6 +431,9 @@ struct SearchView: View {
         //   ⭐ 结果**边搜边上屏** + 进度 x/y ⇒ 慢源排队时用户也看得到动静，不像死了 ⭐⭐⭐
         var collected: [Book] = []
         var firstError: String?
+        // ⭐ 每个源这次搜索花了多久（聚合搜索展开时显示）
+        var latency: [String: Int] = [:]
+        expandedKeys = []
         // 以当前书源列表顺序排列，结果稳定不跳
         // 不能用 Dictionary(uniqueKeysWithValues:) —— 遇到重复 key 会直接崩
         var order: [String: Int] = [:]
@@ -430,22 +444,26 @@ struct SearchView: View {
             results = BookDedup.merge(collected).sorted {
                 (order[$0.origin] ?? 999) < (order[$1.origin] ?? 999)
             }
+            latencyBySource = latency
+            hitsByKey = SearchMerge.group(collected, latency: latency)
         }
         searchDone = 0
         searchTotal = targets.count
         searched = true
         var pending = targets.makeIterator()
-        await withTaskGroup(of: (String, Result<[Book], Error>).self) { group in
+        // ⭐ build 1045（P1 收尾）：结果多带一个「这个源花了多少 ms」（聚合搜索展开时显示）
+        await withTaskGroup(of: (String, Result<[Book], Error>, Int).self) { group in
             func addNext() -> Bool {
                 guard let s = pending.next() else { return false }
                 group.addTask {
                     // Result{...} 的初始化器收的是**同步**闭包，里面不能 await。
                     // 所以先 await 拿到值，再包成 Result。
+                    let t0 = Date()
                     do {
                         let list = try await SourceService.shared.search(source: s, keyword: kw, page: 1)
-                        return (s.bookSourceUrl, .success(list))
+                        return (s.bookSourceUrl, .success(list), Int(Date().timeIntervalSince(t0) * 1000))
                     } catch {
-                        return (s.bookSourceUrl, .failure(error))
+                        return (s.bookSourceUrl, .failure(error), Int(Date().timeIntervalSince(t0) * 1000))
                     }
                 }
                 return true
@@ -455,7 +473,8 @@ struct SearchView: View {
             while let r = await group.next() {
                 _ = addNext()
                 // ⭐⭐⭐ 被动健康记录（2026-12-17 · 批6）：每搜完一个源记一笔 ⇒ 档案越用越准 ⭐⭐⭐
-                let (url, result) = r
+                let (url, result, ms) = r
+                latency[url] = ms
                 switch result {
                 case .success(let list):
                     collected.append(contentsOf: list)
