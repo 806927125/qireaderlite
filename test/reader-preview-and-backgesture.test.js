@@ -150,8 +150,22 @@ console.log('\n── ③ 阅读器「上滑返回」（★ 用户：「我说�
      '③ ⭐⭐⭐ 不用 `velocity`（iOS 17+ 才有的 API ⇒ 不许猜 SDK 名字）');
   ok(/\.offset\(y: active \? -dragUp \* 0\.35 : 0\)/.test(mod),
      '③ ⭐ 整页跟手往上挪（带 35% 阻尼）');
-  ok(/Text\("松手返回"\)/.test(mod) && /Image\(systemName: "chevron\.up"\)/.test(mod),
-     '③ ⭐ 有「松手返回」提示');
+  // ⭐ 2026-12-28（build 1056 用户：「改成我发你视频的样式，上滑出现一个圆圈的叉叉」）：
+  //   栖阅同款 = 砖红圆形 ✕（直径 56pt，中心在屏高 77%）；不再是「松手返回」胶囊
+  ok(/Image\(systemName: "xmark"\)/.test(mod)
+     && /\.frame\(width: 56, height: 56\)/.test(mod)
+     && /Color\(red: 0\.631, green: 0\.243, blue: 0\.196\), in: Circle\(\)/.test(mod),
+     '③ ⭐⭐⭐ 上滑提示 = 砖红圆形 ✕（56pt，栖阅同款）');
+  ok(/\.position\(x: geo\.size\.width \/ 2, y: geo\.size\.height \* 0\.77\)/.test(mod),
+     '③ ⭐⭐ 圆形 ✕ 在屏幕下方居中（屏高 77%，与参考视频同位置）');
+  ok(/\.transition\(\.scale\(scale: 0\.72\)\.combined\(with: \.opacity\)\)/.test(mod)
+     && /\.animation\(\.spring\(response: 0\.3, dampingFraction: 0\.78\), value: active\)/.test(mod),
+     '③ ⭐ 跟手弹出／松手收回（spring 缩放 + 淡入）');
+  ok(/private func finishExit\(\)/.test(mod) && /finishExit\(\)/.test(mod.slice(mod.indexOf('onEnded'))),
+     '③ ⭐⭐ 点 ✕ 与上滑够远走同一条退出路径（先收位移再 onBack）');
+  ok(!/松手返回/.test(mod) && !/chevron\.up/.test(mod), '③ 旧「松手返回」胶囊已移除（换成圆形 ✕）');
+  const mNoX = mod.replace('Image(systemName: "xmark")', 'Image(systemName: "chevron.up")');
+  ok(!/Image\(systemName: "xmark"\)/.test(mNoX), '③ 变异：把 ✕ 换回箭头 ⇒ 上面那条会红');
   // ⚠️⚠️⚠️ 第一版做的是【左缘】热区 ⇒ 会抢「仿真 / 水波 / 错位」的左缘翻页 ⇒ 不许复活
   ok(!/\.overlay\(alignment: \.leading\)[\s\S]{0,200}?\.frame\(width: width\)/.test(mod),
      '③ ⭐⭐⭐ 不许用左缘热区（左缘是仿真/水波/错位翻页的起点 ⇒ 抢了上一页就翻不了）');

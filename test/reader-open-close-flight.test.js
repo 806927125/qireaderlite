@@ -82,7 +82,9 @@ console.log('\n── ② 合书：上滑返回必须走柴阅自己的 close() 
   ok(!/host\.app\.reader = nil/.test(reader),
      '② ⭐⭐⭐ 不许再直接把 app.reader 置 nil（那样阅读器被硬撤掉，没有任何退出动画）');
   // 手势松手：要退出时不能把页面弹回原位
-  ok(/if up > 96 \|\| predictedUp > 180 \{[\s\S]{0,700}?withAnimation\(\.timingCurve\(0\.5, 0, 0\.2, 1, duration: 0\.72\)\)[\s\S]{0,260}?onBack\(\)/.test(reader),
+  // ⭐ 2026-12-28（build 1056）：退出路径收进 finishExit()（上滑够远 / 点圆形 ✕ 共用）
+  ok(/if up > 96 \|\| predictedUp > 180 \{\s*finishExit\(\)/.test(reader)
+     && /private func finishExit\(\) \{[\s\S]{0,260}?withAnimation\(\.timingCurve\(0\.5, 0, 0\.2, 1, duration: 0\.72\)\)[\s\S]{0,160}?onBack\(\)/.test(reader),
      '② ⭐⭐⭐ 判定通过时：位移跟着合书动画一起收（不许弹回原位）');
   ok(/\} else \{[\s\S]{0,300}?withAnimation\(\.spring\(response: 0\.28, dampingFraction: 0\.85\)\)/.test(reader),
      '② ⭐⭐ 没到阈值才弹回去（保留原来的手感）');

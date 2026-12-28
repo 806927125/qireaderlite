@@ -414,25 +414,44 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
     @State private var dragUp: CGFloat = 0
     @State private var active = false
 
+    /// 退出阅读器：跟手位移跟着合书动画一起收（同一条曲线）+ 交给柴阅 close()（缩回封面）；
+    /// 上滑够远 / 点圆圈的 ✕ 都走这一条路 ⭐⭐⭐
+    private func finishExit() {
+        guard active else { return }
+        withAnimation(.timingCurve(0.5, 0, 0.2, 1, duration: 0.72)) {
+            active = false
+            dragUp = 0
+        }
+        onBack()
+    }
+
     func body(content: Content) -> some View {
         content
             // ⭐ 跟手：整页往上挪 35%（阻尼）⇒ 不会把整页拖飞
             .offset(y: active ? -dragUp * 0.35 : 0)
-            .overlay(alignment: .bottom) {
-                // ⭐「松手返回」提示（跟手淡入）
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text("松手返回")
-                        .font(.system(size: 13, weight: .medium))
+            .overlay {
+                // ⭐⭐⭐ build 1056（2026-12-28 用户：「改成我发你视频的样式，上滑出现一个圆圈的叉叉」）：
+                //   栖阅同款：上滑跟手时屏幕下方出现一个**砖红圆形 ✕ 按钮**（直径 56pt，中心在屏幕高度 77%）
+                //   ⇒ 跟手全程都在；滑一半松手弹回 ⇒ 它跟着收回；点它直接退出阅读器 ⭐⭐⭐
+                GeometryReader { geo in
+                    if active {
+                        Button {
+                            finishExit()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 21, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 56, height: 56)
+                                .background(Color(red: 0.631, green: 0.243, blue: 0.196), in: Circle())
+                                .shadow(color: .black.opacity(0.18), radius: 10, x: 0, y: 4)
+                        }
+                        .buttonStyle(.plain)
+                        .position(x: geo.size.width / 2, y: geo.size.height * 0.77)
+                        .transition(.scale(scale: 0.72).combined(with: .opacity))
+                    }
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(Color.black.opacity(0.55), in: Capsule())
-                .padding(.bottom, 16)
-                .opacity(active ? min(1, max(0.2, dragUp / 50)) : 0)
-                .allowsHitTesting(false)
+                .allowsHitTesting(active)
+                .animation(.spring(response: 0.3, dampingFraction: 0.78), value: active)
             }
             .overlay(alignment: .bottom) {
                 // ⭐⭐⭐ **总开关 isEnabled = 菜单隐藏 且 朗读条不在场**（2026-12-06 用户两条要求）⭐⭐⭐
@@ -471,15 +490,7 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
                                 let up = -v.translation.height
                                 let predictedUp = -v.predictedEndTranslation.height
                                 if up > 96 || predictedUp > 180 {
-                                    // ⭐⭐⭐⭐⭐ **要退出了：别把页面弹回去**（2026-12-06 用户：「上滑返回退出动画也要有」·「缩小飞回封面」）⭐⭐⭐⭐⭐
-                                    //   ⚠️ 以前这里跟 onBack() 一起把页面**弹回原位** ⇒ 页面先弹回去、再被撤掉 ⇒ 很突兀
-                                    //   ⇒ 现在：跟手的那点位移**跟着合书动画一起收**（同一条曲线），
-                                    //     剩下的交给柴阅的 close()（页面缩回封面 + 封面翻回去）⭐⭐⭐
-                                    withAnimation(.timingCurve(0.5, 0, 0.2, 1, duration: 0.72)) {
-                                        active = false
-                                        dragUp = 0
-                                    }
-                                    onBack()
+                                    finishExit()
                                 } else {
                                     // 没滑够（取消退出）⇒ 解冻，把冻结期间排队的重排补上
                                     WebReaderFreeze.set(false)
