@@ -141,9 +141,23 @@ final class WebSelectionMenu: NSObject, UIEditMenuInteractionDelegate {
 ///   宿主 `ReaderSwipeUpBackModifier` 上滑跟手开始就 `set(true)`、松手没退出 `set(false)`；
 ///   合书 `ReaderContainer.close()` 一开始也 `set(true)` ⇒ 网页主题在退场途中**不再因字体/图片异步到位重排**（文字/页码不动）⭐⭐⭐
 public enum WebReaderFreeze {
-    /// 当前网页阅读页的冻结开关（WebReaderView.Coordinator attach 时注册、detach 时清掉）
+    /// 当前网页阅读页的冻结开关（WebReaderView.Coordinator 注册；detach 时清掉，只清自己那份）
     nonisolated(unsafe) public static var sink: ((Bool) -> Void)?
-    public static func set(_ on: Bool) { sink?(on) }
+    /// 谁注册的 sink（防止旧页面 detach 把新页面的 sink 清掉）
+    nonisolated(unsafe) public static weak var owner: AnyObject?
+    /// 冻结态（全局：即使 sink 还没接上，attach/ready 后也会回放这个状态）
+    nonisolated(unsafe) private static var frozen = false
+    public static var isFrozen: Bool { frozen }
+    public static func set(_ on: Bool) {
+        frozen = on
+        sink?(on)
+    }
+    /// 网页阅读页拆毁时调：恢复未冻结（下本书不要一开局就冻着）
+    public static func clear() {
+        frozen = false
+        sink = nil
+        owner = nil
+    }
 }
 
 /// 长按选字：在正文上盖一层与分页排版完全一致的透明 UITextView，选择手柄与编辑菜单都用系统的。

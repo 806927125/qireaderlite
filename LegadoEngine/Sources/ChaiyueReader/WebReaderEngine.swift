@@ -1271,6 +1271,7 @@ struct WebReaderView: UIViewControllerRepresentable {
         let coordinator = context.coordinator
         coordinator.host = host
         host.curl = coordinator.pageCurl
+        coordinator.ensureFreezeSink()
         coordinator.onCenterTap = onCenterTap
         coordinator.size = size
         coordinator.insets = insets
@@ -1320,14 +1321,23 @@ struct WebReaderView: UIViewControllerRepresentable {
             // ⭐ build 1054：划词菜单（与普通主题同一套选中）
             selectionMenu.attach(to: host.view)
             selectionMenu.onAction = { [weak self] action in self?.performWebSelection(action) }
+            WebReaderFreeze.owner = self
             WebReaderFreeze.sink = { [weak self] on in self?.engine.call("freeze", on) }
+        }
+
+        /// ⭐ build 1056：每次 update 都确认冻结入口还是接在自己身上（不会因为时序变 nil）
+        func ensureFreezeSink() {
+            if WebReaderFreeze.owner !== self {
+                WebReaderFreeze.owner = self
+                WebReaderFreeze.sink = { [weak self] on in self?.engine.call("freeze", on) }
+            }
         }
 
         func detach() {
             pageCurl.teardown()
             finishWave()
             selectionMenu.detach()
-            WebReaderFreeze.sink = nil
+            if WebReaderFreeze.owner === self { WebReaderFreeze.clear() }
             webPick = nil
             // 拆毁的网页不能再往模型里报位置：垂死的网页重排时会报「章首 0」，把刚存好的进度打回开头
             engine.onMessage = nil
@@ -1344,6 +1354,8 @@ struct WebReaderView: UIViewControllerRepresentable {
             guard let model, size.width > 0 else { return }
             // ⭐ build 1054：合书已封口 ⇒ 不再往网页推配置/章节（否则退场动画里会重排：文字/页码实时变）
             guard !model.isSealed else { return }
+            // ⭐ build 1056：上滑/合书冻结期间也不推任何配置/章节（双保险：不等 JS 的 freeze 回调）
+            guard !WebReaderFreeze.isFrozen else { return }
             let theme = model.theme
             let store = ReaderThemeStore.shared
             guard let id = theme.customID, let custom = store.theme(id) else { return }
@@ -1486,6 +1498,9 @@ struct WebReaderView: UIViewControllerRepresentable {
                 configKey = ""
                 windowKey = ""
                 forceFocus = true
+                // ⭐ build 1056：网页就绪时把当前冻结态回放给 JS（attach 早于 ready 也不会漏）
+                ensureFreezeSink()
+                if WebReaderFreeze.isFrozen { engine.call("freeze", true) }
                 sync()
                 pushSpoken()
             case "position":

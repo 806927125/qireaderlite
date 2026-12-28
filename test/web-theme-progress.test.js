@@ -117,7 +117,20 @@ console.log('\n── ④ 上滑返回 / 合书期间把网页正文冻住（bui
      '④ ⭐⭐⭐ 供应商侧 WebReaderFreeze（宿主→网页 的冻结入口）');
   ok(/WebReaderFreeze\.sink = \{ \[weak self\] on in self\?\.engine\.call\(\"freeze\", on\) \}/.test(engine),
      '④ ⭐⭐⭐ Coordinator attach 时接上冻结开关（engine.call("freeze", on)）');
-  ok(/WebReaderFreeze\.sink = nil/.test(engine), '④ ⭐ detach 时清掉（不留环）');
+  ok(/WebReaderFreeze\.owner = self/.test(engine) && /if WebReaderFreeze\.owner === self \{ WebReaderFreeze\.clear\(\) \}/.test(engine),
+     '④ ⭐⭐ sink 带 owner：detach 只清自己那份（旧页面拆毁不会把新页面冻结入口抹掉）');
+  ok(/public static var isFrozen: Bool \{ frozen \}/.test(selection) && /public static func clear\(\) \{/.test(selection),
+     '④ ⭐⭐ WebReaderFreeze 是全局状态机（isFrozen/clear），不依赖 sink 时序');
+  ok(/func ensureFreezeSink\(\) \{/.test(engine) && /coordinator\.ensureFreezeSink\(\)/.test(engine),
+     '④ ⭐⭐⭐ 每次 updateUIViewController 都重挂冻结入口（时序再乱也接得上）');
+  const syncBody = braceBlock(engine, 'func sync()');
+  ok(syncBody.includes('guard !WebReaderFreeze.isFrozen else { return }'),
+     '④ ⭐⭐⭐ 原生 sync() 也短路：冻结期间不往网页推任何配置/章节（不等 JS 回调）');
+  ok(/if WebReaderFreeze\.isFrozen \{ engine\.call\(\"freeze\", true\) \}/.test(engine),
+     '④ ⭐⭐ 网页 ready 时回放冻结态（attach 早于 ready 也不漏）');
+  const mSyncFrozen = syncBody.replace('guard !WebReaderFreeze.isFrozen else { return }', '');
+  ok(!mSyncFrozen.includes('guard !WebReaderFreeze.isFrozen else { return }'),
+     '④ 变异：摘掉 sync 冻结短路 ⇒ 上面那条会红');
   ok(/WebReaderFreeze\.set\(true\)/.test(container) && /WebReaderFreeze\.set\(true\)/.test(screen),
      '④ ⭐⭐⭐ 合书 close() 与宿主上滑跟手都调 set(true)');
   ok(/WebReaderFreeze\.set\(false\)/.test(screen), '④ ⭐⭐ 上滑没滑够（取消）⇒ set(false) 解冻补排队的重排');
@@ -125,7 +138,7 @@ console.log('\n── ④ 上滑返回 / 合书期间把网页正文冻住（bui
   const mNoFrozen = runtime.replace('if (frozen || busy() || quiet) { dirty = true; return; }', 'if (busy() || quiet) { dirty = true; return; }');
   ok(!/if \(frozen \|\| busy\(\) \|\| quiet\) \{ dirty = true; return; \}/.test(mNoFrozen),
      '④ 变异：relayout 不再看 frozen ⇒ 上面那条会红（冻结期间又会重排）');
-  const mNoSink = engine.replace('WebReaderFreeze.sink = { [weak self] on in self?.engine.call("freeze", on) }', '');
+  const mNoSink = engine.split('WebReaderFreeze.sink = { [weak self] on in self?.engine.call("freeze", on) }').join('');
   ok(!/WebReaderFreeze\.sink = \{ \[weak self\] on in self\?\.engine\.call\(\"freeze\", on\) \}/.test(mNoSink),
      '④ 变异：不接冻结入口 ⇒ 上面那条会红');
   const mNoDragFreeze = screen.replace('WebReaderFreeze.set(true)', '// mutated');
