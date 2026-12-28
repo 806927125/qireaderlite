@@ -208,10 +208,10 @@ public struct ReaderContainer: View {
     private func close() {
         guard let model, !closing else { return }
         closing = true
-        // ⭐ build 1055：合书一开始就把网页正文冻住（退场动画里不再因字体/图片异步到位重排）
-        WebReaderFreeze.set(true)
         // 【改造·新增】合书先停自动翻页（task 随 id 变化立刻取消）⭐⭐⭐
         model.autoTurnSeconds = nil
+        // ⭐ build 1055：合书一开始就把网页正文冻住（退场动画里不再因字体/图片异步到位重排）
+        WebReaderFreeze.set(true)
         // 【改造·新增】合书停掉音量键监听（隐藏 MPVolumeView 一并撤走）⭐⭐⭐
         volumeMonitor.stop()
         // 【改造·新增】合书回竖屏（书架/详情页不跟着横）；开关状态保留 ⇒ 下次开书直接又进横屏双页 ⭐⭐⭐
