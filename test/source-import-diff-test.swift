@@ -203,5 +203,58 @@ do {
     ok(plan.stats.updated == 1, "⑩ ⭐ 但「更新」是 1 ⇒ 提示不再是「导入 0 个书源」", plan.stats.summary)
 }
 
+// ---------- ⑫ ⭐⭐⭐⭐⭐ **用户场景：存档被别处提前污染 ⇒ 仍要能覆盖**（build 1059）----------
+// ⚠️⚠️⚠️ **用户原话**：「新的代码贴进去覆盖不了旧源，提示未变」⭐⭐⭐
+//   ⇒ 真因：**存档（判定基准）在解析阶段就被别处写成了新内容**
+//     （剪贴板自动导入 / 书源市场 / 模板库 / 备份迁移 走的都是 `parse(data)` 默认 archive: true）
+//     ⇒ ⇒ 后面再比「存档 vs 这次的内容」= 一样 ⇒ 判「未变」⇒ **旧源永远覆盖不了**⭐⭐⭐
+//   ⇒ 修法：① 导入路径统一 archive:false（解析不碰存档）
+//         ② 判定再比一份「App 里现在这个源的实际内容」⇒ 不一致 ⇒ 判「有变化」⇒ **覆盖**（自愈存量污染）⭐⭐⭐
+do {
+    let existing = [mkSource(url: "u1", name: "旧名", jsLib: "lib-v1")]
+    let newRaw = raw("u1", "新名", "lib-v2")
+    // ⚠️ 存档**已经被污染成新内容**（旧版本代码路径留下的坑）
+    let plan = SourceImportDiff.plan(
+        existing: existing,
+        incoming: [(source: mkSource(url: "u1", name: "新名", jsLib: "lib-v2"), raw: newRaw)],
+        oldRaw: { _ in newRaw }                  // ⚠️ 存档 = 新内容 ⇒ 旧逻辑必判「未变」
+    )
+    ok(plan.stats.updated == 1,
+       "⑫ ⭐⭐⭐ 存档被污染 + App 里是旧内容 ⇒ 仍判「更新」（覆盖得掉）",
+       "updated=\(plan.stats.updated) unchanged=\(plan.stats.unchanged)")
+    ok(plan.updated.first?.jsLib == "lib-v2" && plan.updated.first?.bookSourceName == "新名",
+       "⑫ ⭐⭐⭐ 覆盖后内容是新代码",
+       "jsLib=\(plan.updated.first?.jsLib ?? "nil")")
+}
+
+// ---------- ⑬ ⭐⭐⭐ **真「未变」仍然不动它**（用户的改动要保住）----------
+// ⚠️ App 里内容与这次导入**完全一致**（只差用户自己停用的开关）⇒ ⇒ 不该覆盖 ⭐⭐⭐
+do {
+    let existing = [mkSource(url: "u1", name: "源A", enabled: false, jsLib: "lib-v1")]
+    let same = raw("u1", "源A", "lib-v1")
+    let plan = SourceImportDiff.plan(
+        existing: existing,
+        incoming: [(source: mkSource(url: "u1", name: "源A", enabled: true, jsLib: "lib-v1"), raw: same)],
+        oldRaw: { _ in same }
+    )
+    ok(plan.stats.unchanged == 1 && plan.stats.updated == 0,
+       "⑬ ⭐ 内容真的一模一样 ⇒ 判「未变」（不覆盖）",
+       plan.stats.summary)
+    ok(plan.unchanged.first?.enabled == false,
+       "⑬ ⭐⭐ 未变 ⇒ 用户的「停用」保住",
+       "enabled=\(String(plan.unchanged.first?.enabled ?? true))")
+}
+
+// ---------- ⑭ ⭐⭐ **内容指纹稳定**（键序无关 + 忽略本地开关）----------
+do {
+    let a = mkSource(url: "u1", name: "源A", enabled: false, jsLib: "lib-v1")
+    let b = mkSource(url: "u1", name: "源A", enabled: true, jsLib: "lib-v1")
+    ok(SourceImportDiff.contentFingerprint(a) == SourceImportDiff.contentFingerprint(b),
+       "⑭ ⭐⭐ 指纹忽略 enabled（用户开关不算内容变化）")
+    let c = mkSource(url: "u1", name: "源A", enabled: false, jsLib: "lib-v2")
+    ok(SourceImportDiff.contentFingerprint(a) != SourceImportDiff.contentFingerprint(c),
+       "⑭ ⭐⭐ jsLib 变了 ⇒ 指纹不同（内容确实变了）")
+}
+
 print("\n通过 \(pass) / 失败 \(fail)")
 exit(fail == 0 ? 0 : 1)

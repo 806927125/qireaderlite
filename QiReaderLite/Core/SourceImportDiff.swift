@@ -44,6 +44,37 @@ enum SourceImportDiff {
         return a != b
     }
 
+    /// ⭐⭐⭐⭐⭐ **内容指纹**（纯 Foundation ⇒ 沙盒能真编真跑）⭐⭐⭐⭐⭐
+    ///
+    /// ⚠️ **为什么要有它**（2026-12-28 用户：「新的代码贴进去覆盖不了旧源，提示未变」）⭐⭐⭐：
+    ///   判定「有没有变化」的基准是「上次导入时存档的原始 JSON」⇒
+    ///   **只要那条存档被别处提前写成了新内容**（解析时就存档：剪贴板自动导入 / 书源市场 /
+    ///   模板库 / 备份迁移 走的都是 `parse(data)` 默认 `archive: true`）
+    ///   ⇒ 后面再比就是「一样」⇒ 判「未变」⇒ **旧源永远覆盖不了** ⭐⭐⭐
+    ///
+    /// ⇒ 修法：**再比一份「App 里现在这个源的实际内容」**
+    ///   · archive 说没变、**但** App 里的内容跟这次导入的不一样
+    ///     ⇒ 说明 App 里躺的是**别的版本**（老版本 / 之前没覆盖成功）
+    ///     ⇒ ⇒ 判「**有变化**」⇒ **覆盖**（顺带把被污染的存量状态自愈）⭐⭐⭐
+    ///   · 两边都一致 ⇒ 真「未变」⇒ 不动它（保留用户在 App 里的改动）⭐⭐⭐
+    ///
+    /// ⚠️ **本地偏好字段不算内容变化**（用户自己开的开关）
+    ///   ⇒ `enabled` / `enabledExplore` / `enabledCookieJar` 忽略
+    ///     （否则用户禁用一个源后再导入就被判「有变化」⇒ 白白重写一遍）⭐⭐⭐
+    static func contentFingerprint(_ source: BookSource) -> String {
+        var d: [String: Any] = [:]
+        if let data = try? JSONEncoder().encode(source),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            d = obj
+        }
+        for key in ["enabled", "enabledExplore", "enabledCookieJar"] { d.removeValue(forKey: key) }
+        if let data = try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys]),
+           let text = String(data: data, encoding: .utf8) {
+            return text
+        }
+        return "\(source.bookSourceUrl)|\(source.bookSourceName)|\(source.jsLib ?? "")"
+    }
+
     /// ⭐⭐⭐⭐⭐ **导入决策**（**纯逻辑 ⇒ 沙盒能真编真跑** ⇒ 门禁能真验**）⭐⭐⭐
     ///
     /// ⚠️⚠️ **为什么把编排也搬到这里**（2026-11-23）⭐⭐⭐：
@@ -83,7 +114,13 @@ enum SourceImportDiff {
             // ⚠️ 拿不到新原始 JSON ⇒ 保守判「有变化」⇒ 更新（宁可多更新，别漏更新）⭐⭐⭐
             let changed: Bool
             if let newRaw = item.raw {
-                changed = hasChanged(oldRaw: oldRaw(s.bookSourceUrl), newRaw: newRaw)
+                let rawChanged = hasChanged(oldRaw: oldRaw(s.bookSourceUrl), newRaw: newRaw)
+                // ⭐⭐⭐⭐⭐ build 1059（用户：「新的代码贴进去覆盖不了旧源，提示未变」）：
+                //   只比 archive 不够（archive 可能已被别处提前写成新内容 ⇒ 永远判「未变」⇒ 覆盖不了）
+                //   ⇒ 再比一份「App 里现在这个源的实际内容」：
+                //      archive 说没变、但 App 里的内容跟这次导入的不一样 ⇒ **判有变化 ⇒ 覆盖** ⭐⭐⭐
+                let contentChanged = contentFingerprint(index[s.bookSourceUrl] ?? s) != contentFingerprint(s)
+                changed = rawChanged || contentChanged
             } else {
                 changed = true
             }

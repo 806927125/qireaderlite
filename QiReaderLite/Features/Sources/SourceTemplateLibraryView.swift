@@ -167,7 +167,8 @@ struct SourceTemplateDetailSheet: View {
 
     private func importTemplate() {
         guard let data = template.json.data(using: .utf8),
-              let parsed = try? BookSourceParser.parse(data) else {
+              // ⭐⭐⭐ build 1059：导入流程必须 archive:false（解析时就存档 ⇒ 污染判定基准）⭐⭐⭐
+            let parsed = try? BookSourceParser.parse(data, archive: false) else {
             importedNote = "这个模板的 JSON 解析不了"
             return
         }

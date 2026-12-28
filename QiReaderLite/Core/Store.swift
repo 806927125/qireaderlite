@@ -100,7 +100,10 @@ final class SourceStore: ObservableObject {
         var index = Dictionary(sources.map { ($0.bookSourceUrl, $0) }, uniquingKeysWith: { _, last in last })
         for s in plan.added + plan.updated { index[s.bookSourceUrl] = s }
         // ⭐⭐⭐ **「先比后存」** ⇒ 判定完之后才更新存档 ⇒ ⇒ 下次导入才判得出「未变」⭐⭐⭐
-        for s in list {
+        // ⚠️⚠️⚠️ build 1059：只给**真正落库的源**（新增 + 更新）写存档 ⭐⭐⭐
+        //   ⇒ 「未变」的源**不写** ⇒ 存档始终对应「App 里这个源的内容」
+        //   ⇒ ⇒ 存档不会再被「没落库的新内容」污染（污染 ⇒ 后续永远判「未变」⇒ 覆盖不了）⭐⭐⭐
+        for s in plan.added + plan.updated {
             if let newRaw = raws[s.bookSourceUrl] {
                 SourceRawArchive.save(newRaw, for: s.bookSourceUrl)
             }

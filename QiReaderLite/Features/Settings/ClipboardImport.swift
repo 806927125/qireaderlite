@@ -20,7 +20,8 @@ enum ClipboardImport {
     static func handle(_ text: String, kind: ClipboardKind, store: SourceStore, library: LibraryStore) -> String {
         switch kind {
         case .sourceJSON:
-            guard let data = text.data(using: .utf8), let parsed = try? BookSourceParser.parse(data) else {
+            // ⭐⭐⭐ build 1059：导入流程必须 archive:false（解析时就存档 ⇒ 污染判定基准 ⇒ 永远「未变」）⭐⭐⭐
+            guard let data = text.data(using: .utf8), let parsed = try? BookSourceParser.parse(data, archive: false) else {
                 return "这份书源 JSON 解不开"
             }
             let raw = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])

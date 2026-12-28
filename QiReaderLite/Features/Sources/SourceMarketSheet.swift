@@ -117,7 +117,8 @@ struct SourceMarketSheet: View {
 
     private func importEntry(_ e: MarketEntry) {
         guard let data = try? JSONSerialization.data(withJSONObject: e.sources),
-              let parsed = try? BookSourceParser.parse(data) else {
+              // ⭐⭐⭐ build 1059：导入流程必须 archive:false（解析时就存档 ⇒ 污染判定基准）⭐⭐⭐
+              let parsed = try? BookSourceParser.parse(data, archive: false) else {
             note = "这一组解析不了"
             return
         }
