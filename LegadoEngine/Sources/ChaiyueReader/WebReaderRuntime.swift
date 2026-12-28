@@ -17,6 +17,8 @@
 //      · 菜单**不在页内画**：选区（text / chapter / offset / length / 矩形）`post('selection', …)` 给原生
 //        ⇒ 原生 `WebSelectionMenu`（UIEditMenuInteraction）+ `TextSelectionMenu` = **跟普通主题同一个 UIMenu**
 //      · 长按检测也在 JS（`lpTimer` 420ms）⇒ 不依赖原生卷页手势，**所有翻页模式**都能划词 ⭐⭐⭐
+//   ②b **上滑返回/合书冻结正文**（build 1055）：`R.freeze(true)` ⇒ relayout / flush / setChapters / configure 全排队
+//      ⇒ 退场途中字体/图片异步到位也不重排（文字/页码固定不动）⭐⭐⭐
 //   ③ **汉字注音**（2026-12-27 · build 1033）：基础样式里加 `.qr-py` 两条 ——
 //      span 相对定位 + `::before { content: attr(data-py) }` 把拼音画在字上方
 //      ⚠️ 拼音是**CSS 生成内容** ⇒ 不进 textContent ⇒ 偏移/划词/复制不受影响 ⭐（这里**不要**改成 <ruby>）
@@ -225,6 +227,8 @@ enum WebReaderRuntime {
       let W = 1, H = 1, padL = 0, padR = 0, textTop = 0, textBottom = 0, total = 1, shown = -1, shownCh = null;
       /// 手指按着或滚动没停时不动排版，新内容与重排排队到停稳后
       let touching = false, scrolling = false, scrollTimer = 0, queued = null, dirty = false;
+      /// ⭐ build 1055：上滑返回/合书期间冻结正文（重排 / 推章 / 配置 全排队，解冻后补上）
+      let frozen = false, frozenCfg = null;
       let reportTimer = 0;
       /// 定位目标那一章还是占位页时先记住偏移，等正文到了再定位过去
       let pendingFocus = null;
@@ -546,7 +550,7 @@ enum WebReaderRuntime {
       function relayout() {
         clearTimeout(relayoutTimer);
         relayoutTimer = setTimeout(() => {
-          if (busy() || quiet) { dirty = true; return; }
+          if (frozen || busy() || quiet) { dirty = true; return; }
           clearPick();               // 【改造·新增】重排后 Range 会失效 ⇒ 收掉划词（报 inactive ⇒ 原生收菜单）
           rebuild(anchor());
         }, 60);
@@ -555,6 +559,7 @@ enum WebReaderRuntime {
 
       /// 停稳后补上排队的内容与重排
       function flush() {
+        if (frozen) { dirty = true; return; }   // ⭐ build 1055：冻结期间排队（解冻再补）
         if (queued) {
           const q = queued;
           queued = null;
@@ -1446,6 +1451,7 @@ enum WebReaderRuntime {
       // MARK: 原生调用
 
       R.configure = function (c) {
+        if (frozen) { frozenCfg = c; return; }   // ⭐ build 1055：冻结期间先存着，解冻再配
         const a = anchor();
         quiet = false;
         cfg = Object.assign(cfg, c);
@@ -1454,9 +1460,21 @@ enum WebReaderRuntime {
         rebuild(a);
       };
 
+      /// ⭐ build 1055：上滑返回/合书期间冻结正文（用户：「你直接把正文固定住不动啊」）
+      ///   on=true ⇒ relayout / flush / setChapters / configure 全部排队（dirty/queued/frozenCfg）
+      ///   on=false（取消上滑）⇒ 把排队的补上并报一次位置
+      R.freeze = function (on) {
+        const next = !!on;
+        if (next === frozen) return;
+        frozen = next;
+        if (frozen) return;
+        if (frozenCfg) { const c = frozenCfg; frozenCfg = null; R.configure(c); return; }
+        if (queued || dirty) flush(); else report();
+      };
+
       R.setMenu = v => { cfg.menu = v; };
 
-      R.setFonts = css => { fontStyle.textContent = css; relayout(); };
+      R.setFonts = css => { if (frozen) { dirty = true; return; } fontStyle.textContent = css; relayout(); };
 
       function classify(el) {
         const fn = hook('paragraphClass');
@@ -1523,7 +1541,7 @@ enum WebReaderRuntime {
       }
 
       R.setChapters = function (list, focus) {
-        if ((busy() || quiet) && !(focus && focus.force)) { queued = [list, focus]; return; }
+        if (frozen || ((busy() || quiet) && !(focus && focus.force))) { queued = [list, focus]; return; }
         if (focus && focus.force) quiet = false;
         queued = null;
         apply(list, focus);

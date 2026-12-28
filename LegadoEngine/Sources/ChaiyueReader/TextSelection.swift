@@ -93,6 +93,9 @@ final class WebSelectionMenu: NSObject, UIEditMenuInteractionDelegate {
     }
     private let anchor = Anchor()
     private var interaction: UIEditMenuInteraction?
+    /// 当前选区矩形（锚点坐标）——⚠️ 必须交给 UIEditMenuInteractionDelegate.targetRectFor：
+    ///   返回 .zero 时系统会把菜单摆到屏幕顶部（build 1054 真机「弹出的框位置不对」）⚠️⚠️
+    private var anchorRect: CGRect = .zero
     /// 菜单点了哪一项（动作值 = 与普通主题同一个 TextAction）
     var onAction: ((TextAction) -> Void)?
 
@@ -112,11 +115,14 @@ final class WebSelectionMenu: NSObject, UIEditMenuInteractionDelegate {
         interaction = nil
     }
 
-    /// 在锚点坐标（= 宿主视图坐标）的 `point` 处弹系统同款菜单
-    func present(at point: CGPoint) {
+    /// 在锚点坐标（= 宿主视图坐标）的选区矩形 `rect` 处弹系统同款菜单
+    /// ⚠️ 矩形必须记住并交给 targetRectFor（只给 sourcePoint 不够：targetRect 是 .zero 时菜单跑到屏幕顶）
+    func present(at rect: CGRect) {
         guard anchor.window != nil else { return }
+        anchorRect = rect
         anchor.becomeFirstResponder()
-        interaction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+        interaction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil,
+                                                                    sourcePoint: CGPoint(x: rect.midX, y: rect.minY)))
     }
 
     func dismiss() { interaction?.dismissMenu() }
@@ -127,8 +133,17 @@ final class WebSelectionMenu: NSObject, UIEditMenuInteractionDelegate {
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
-        .zero
+        anchorRect
     }
+}
+
+/// ⭐⭐⭐ 【轻阅加的 · build 1055】阅读器「上滑返回」期间把网页正文冻住（2026-12-28 用户：「上滑正文还是会变，你直接把正文固定住不动啊」）：
+///   宿主 `ReaderSwipeUpBackModifier` 上滑跟手开始就 `set(true)`、松手没退出 `set(false)`；
+///   合书 `ReaderContainer.close()` 一开始也 `set(true)` ⇒ 网页主题在退场途中**不再因字体/图片异步到位重排**（文字/页码不动）⭐⭐⭐
+public enum WebReaderFreeze {
+    /// 当前网页阅读页的冻结开关（WebReaderView.Coordinator attach 时注册、detach 时清掉）
+    nonisolated(unsafe) public static var sink: ((Bool) -> Void)?
+    public static func set(_ on: Bool) { sink?(on) }
 }
 
 /// 长按选字：在正文上盖一层与分页排版完全一致的透明 UITextView，选择手柄与编辑菜单都用系统的。

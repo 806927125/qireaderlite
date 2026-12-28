@@ -36,6 +36,8 @@ const modelCode = strip(model);
 const engine = read('LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift');
 const container = read('LegadoEngine/Sources/ChaiyueReader/ReaderContainer.swift');
 const runtime = read('LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift');
+const selection = read('LegadoEngine/Sources/ChaiyueReader/TextSelection.swift');
+const screen = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderScreen.swift');
 
 function braceBlock(src, anchor) {
   const i = src.indexOf(anchor);
@@ -96,6 +98,38 @@ console.log('\n── ③ 分页抗异步重排（行内小图固定 1em）─�
   const m1 = runtime.replace('width: 1em; object-fit: contain;', 'width: auto;');
   ok(!/:where\(\.chapter img\.inline\) \{ height: 1em; width: 1em; object-fit: contain;/.test(m1),
      '③ 变异：退回 width:auto ⇒ 上面那条会红');
+}
+
+console.log('\n── ④ 上滑返回 / 合书期间把网页正文冻住（build 1055）──');
+{
+  ok(/let frozen = false, frozenCfg = null;/.test(runtime), '④ ⭐⭐⭐ JS 有冻结开关 frozen（+ 冻结期间排队的配置 frozenCfg）');
+  ok(/R\.freeze = function \(on\) \{/.test(runtime), '④ ⭐⭐⭐ R.freeze(on)：宿主上滑/合书时调，解冻时把排队项补上');
+  ok(/if \(frozen \|\| busy\(\) \|\| quiet\) \{ dirty = true; return; \}/.test(runtime),
+     '④ ⭐⭐⭐ 冻结期间 relayout（字体/图片到位触发）只排队不重排');
+  ok(/function flush\(\) \{\s*if \(frozen\) \{ dirty = true; return; \}/.test(runtime), '④ ⭐⭐ 冻结期间 flush 也排队');
+  ok(/R\.configure = function \(c\) \{\s*if \(frozen\) \{ frozenCfg = c; return; \}/.test(runtime), '④ ⭐⭐ 冻结期间 configure 先存着');
+  ok(/if \(frozen \|\| \(\(busy\(\) \|\| quiet\) && !\(focus && focus\.force\)\)\) \{ queued = \[list, focus\]; return; \}/.test(runtime),
+     '④ ⭐⭐⭐ 冻结期间 setChapters（推章）排队，不替换正文');
+  ok(/R\.setFonts = css => \{ if \(frozen\) \{ dirty = true; return; \} fontStyle\.textContent = css; relayout\(\); \};/.test(runtime),
+     '④ ⭐⭐ 冻结期间换字体也只排队');
+
+  ok(/public enum WebReaderFreeze \{/.test(selection) && /nonisolated\(unsafe\) public static var sink: \(\(Bool\) -> Void\)\?/.test(selection),
+     '④ ⭐⭐⭐ 供应商侧 WebReaderFreeze（宿主→网页 的冻结入口）');
+  ok(/WebReaderFreeze\.sink = \{ \[weak self\] on in self\?\.engine\.call\(\"freeze\", on\) \}/.test(engine),
+     '④ ⭐⭐⭐ Coordinator attach 时接上冻结开关（engine.call("freeze", on)）');
+  ok(/WebReaderFreeze\.sink = nil/.test(engine), '④ ⭐ detach 时清掉（不留环）');
+  ok(/WebReaderFreeze\.set\(true\)/.test(container) && /WebReaderFreeze\.set\(true\)/.test(screen),
+     '④ ⭐⭐⭐ 合书 close() 与宿主上滑跟手都调 set(true)');
+  ok(/WebReaderFreeze\.set\(false\)/.test(screen), '④ ⭐⭐ 上滑没滑够（取消）⇒ set(false) 解冻补排队的重排');
+
+  const mNoFrozen = runtime.replace('if (frozen || busy() || quiet) { dirty = true; return; }', 'if (busy() || quiet) { dirty = true; return; }');
+  ok(!/if \(frozen \|\| busy\(\) \|\| quiet\) \{ dirty = true; return; \}/.test(mNoFrozen),
+     '④ 变异：relayout 不再看 frozen ⇒ 上面那条会红（冻结期间又会重排）');
+  const mNoSink = engine.replace('WebReaderFreeze.sink = { [weak self] on in self?.engine.call("freeze", on) }', '');
+  ok(!/WebReaderFreeze\.sink = \{ \[weak self\] on in self\?\.engine\.call\(\"freeze\", on\) \}/.test(mNoSink),
+     '④ 变异：不接冻结入口 ⇒ 上面那条会红');
+  const mNoDragFreeze = screen.replace('WebReaderFreeze.set(true)', '// mutated');
+  ok(!/WebReaderFreeze\.set\(true\)/.test(mNoDragFreeze), '④ 变异：上滑不冻 ⇒ 上面那条会红');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

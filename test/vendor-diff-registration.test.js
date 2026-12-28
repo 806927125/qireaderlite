@@ -31,9 +31,9 @@ const MANIFEST = [
   // ⭐ 2026-12-28 build 1054：网页主题划词改成「普通主题同款选中」（原生 WebSelectionMenu + 同款 UIMenu），
   //   合书封口后不再推章（isSealed）
   { file: 'LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift',
-    must: ['onMessage = nil', 'WebSelectionMenu', 'isSealed', 'rubyHTML', 'ReaderRuby'] },
+    must: ['onMessage = nil', 'WebSelectionMenu', 'isSealed', 'WebReaderFreeze', 'rubyHTML', 'ReaderRuby'] },
   { file: 'LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift',
-    must: ['pinSpot', 'pickhl', 'selection', 'qr-py'] },
+    must: ['pinSpot', 'pickhl', 'selection', 'qr-py', 'freeze'] },
   // ⭐ 2026-12-27 汉字注音（build 1033）：分页层画拼音小字
   { file: 'LegadoEngine/Sources/ChaiyueReaderKit/ChapterPaginator.swift',
     must: ['与上游的 diff', 'drawRuby', 'ReaderRuby'] },

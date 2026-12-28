@@ -12,6 +12,8 @@
 //        弹 `TextSelectionMenu`（与普通主题同一个 UIMenu）⇒ 菜单动作直接 model.onTextAction（同一套 TextAction）⭐⭐⭐
 //   ④ **合书封口后不再推章**（build 1054）：`model.isSealed` ⇒ sync/pushWindow 直接 return
 //      ⇒ 上滑返回时 session.close() 清空章节不会再往网页推占位章（否则退场动画里正文会重排/页码乱跳）⭐⭐⭐
+//   ⑤ **上滑返回/合书期间冻结正文**（build 1055）：`WebReaderFreeze` ⇒ JS `R.freeze(true)`（重排/推章/配置全排队）
+//      ⇒ 退场途中字体/图片异步到位也不会重排（用户：「你直接把正文固定住不动啊」）⭐⭐⭐
 //   ③ **汉字注音**（2026-12-27 · build 1033）：`WebReaderDocument.chapter` 里的文字改走 `rubyHTML`
 //      ⇒ 每个汉字包 `<span class="qr-py" data-py="hàn">汉</span>`（拼音是 CSS `::before` 画的**生成内容**
 //      ⇒ **不进 textContent** ⇒ 稳定偏移 / 划词 / 复制一个字都不变）⭐
@@ -1318,12 +1320,14 @@ struct WebReaderView: UIViewControllerRepresentable {
             // ⭐ build 1054：划词菜单（与普通主题同一套选中）
             selectionMenu.attach(to: host.view)
             selectionMenu.onAction = { [weak self] action in self?.performWebSelection(action) }
+            WebReaderFreeze.sink = { [weak self] on in self?.engine.call("freeze", on) }
         }
 
         func detach() {
             pageCurl.teardown()
             finishWave()
             selectionMenu.detach()
+            WebReaderFreeze.sink = nil
             webPick = nil
             // 拆毁的网页不能再往模型里报位置：垂死的网页重排时会报「章首 0」，把刚存好的进度打回开头
             engine.onMessage = nil
@@ -1534,7 +1538,7 @@ struct WebReaderView: UIViewControllerRepresentable {
                         let box = CGRect(x: Self.number(body["x"]) ?? 0, y: Self.number(body["y"]) ?? 0,
                                          width: Self.number(body["w"]) ?? 0, height: Self.number(body["h"]) ?? 0)
                         let rect = engine.webView.convert(box, to: host.view)
-                        selectionMenu.present(at: CGPoint(x: rect.midX, y: rect.minY))
+                        selectionMenu.present(at: rect)
                     }
                 } else {
                     webPick = nil

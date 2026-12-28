@@ -457,7 +457,12 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
                                 // ⭐ 只认【往上】⇒ 往下拖不触发（也不会误弹提示）
                                 let up = -v.translation.height
                                 guard up > 0 else { return }
-                                if !active { active = true }
+                                if !active {
+                                    active = true
+                                    // ⭐ build 1055（用户：「上滑正文还是会变，你直接把正文固定住不动啊」）：
+                                    //   上滑跟手一开始就把网页正文冻住 ⇒ 退场途中不再重排（文字/页码不动）⭐⭐⭐
+                                    WebReaderFreeze.set(true)
+                                }
                                 dragUp = up
                             }
                             .onEnded { v in
@@ -476,6 +481,8 @@ struct ReaderSwipeUpBackModifier: ViewModifier {
                                     }
                                     onBack()
                                 } else {
+                                    // 没滑够（取消退出）⇒ 解冻，把冻结期间排队的重排补上
+                                    WebReaderFreeze.set(false)
                                     withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                                         active = false
                                         dragUp = 0

@@ -108,8 +108,14 @@ console.log('\n── ③ 原生菜单 = 普通主题同款（TextSelectionMenu 
   ok(/private func makeMenu\(\) -> UIMenu \{\s*TextSelectionMenu\.make \{ \[weak self\] action in self\?\.perform\(action\) \}\s*\}/.test(selection),
      '③ ⭐⭐⭐ 普通主题 makeMenu 委托 TextSelectionMenu（同一份菜单）');
   ok(/final class WebSelectionMenu: NSObject, UIEditMenuInteractionDelegate \{/.test(selection), '③ ⭐⭐⭐ WebSelectionMenu 用系统 UIEditMenuInteraction');
-  ok(/interaction\?\.presentEditMenu\(with: UIEditMenuConfiguration\(identifier: nil, sourcePoint: point\)\)/.test(selection),
-     '③ ⭐⭐⭐ 弹出系统同款玻璃菜单（presentEditMenu）');
+  ok(/func present\(at rect: CGRect\)/.test(selection) && /anchorRect = rect/.test(selection)
+     && /presentEditMenu\(with: UIEditMenuConfiguration\(identifier: nil,\s*sourcePoint: CGPoint\(x: rect\.midX, y: rect\.minY\)\)\)/.test(selection),
+     '③ ⭐⭐⭐ 弹出系统同款玻璃菜单（presentEditMenu + sourcePoint 取选区上缘中点）');
+  ok(/func editMenuInteraction\(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration\) -> CGRect \{\s*anchorRect\s*\}/.test(selection),
+     '③ ⭐⭐⭐ targetRectFor 返回真实选区矩形（build 1054 真机：返回 .zero ⇒ 菜单跑到屏幕顶部）');
+  const mZero = selection.replace('-> CGRect {\n        anchorRect', '-> CGRect {\n        .zero');
+  ok(!/func editMenuInteraction\(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration\) -> CGRect \{\s*anchorRect\s*\}/.test(mZero),
+     '③ 变异：targetRectFor 退回 .zero ⇒ 上面那条会红（菜单位置又不对）');
   ok(/TextSelectionMenu\.make \{ \[weak self\] action in self\?\.onAction\?\(action\) \}/.test(selection),
      '③ ⭐⭐⭐ 网页菜单也用同一个 TextSelectionMenu（项目/顺序/图标一致）');
   ok(/func editMenuInteraction\(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,\s*suggestedActions: \[UIMenuElement\]\) -> UIMenu\?/.test(selection),
@@ -143,8 +149,8 @@ console.log('\n── ⑤ Swift：selection ⇒ 原生菜单动作走 model.onTe
      '⑤ ⭐⭐⭐ Coordinator 挂上原生划词菜单');
   ok(/selectionMenu\.onAction = \{ \[weak self\] action in self\?\.performWebSelection\(action\) \}/.test(engine), '⑤ ⭐⭐ 菜单动作接 performWebSelection');
   ok(/let rect = engine\.webView\.convert\(box, to: host\.view\)/.test(engine)
-     && /selectionMenu\.present\(at: CGPoint\(x: rect\.midX, y: rect\.minY\)\)/.test(engine),
-     '⑤ ⭐⭐⭐ 按选区矩形弹菜单（屏幕坐标换算到宿主）');
+     && /selectionMenu\.present\(at: rect\)/.test(engine),
+     '⑤ ⭐⭐⭐ 按选区矩形弹菜单（屏幕坐标换算到宿主，整块矩形交给 WebSelectionMenu）');
   ok(/private func performWebSelection\(_ action: TextAction\) \{/.test(engine)
      && /engine\.call\("clearSelection"\)/.test(engine) && /model\.onTextAction\?\(action, pick\)/.test(engine),
      '⑤ ⭐⭐⭐ 动作走 model.onTextAction（复制/划线/AI/书摘/生词本/书签/朗读/查词/分享 与普通主题同一套）');
