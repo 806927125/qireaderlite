@@ -39,7 +39,10 @@ ok(/guard !filtered\.isEmpty else \{ continue \}/.test(mk), '没书源的分组�
 ok(/static func isMarketURL\(_ s: String\) -> Bool/.test(mk) && /static let urlKey = "market\.url"/.test(mk), '市场地址校验 + 存在 market.url');
 const mkv = read('QiReaderLite/Features/Sources/SourceMarketSheet.swift');
 ok(/struct SourceMarketSheet: View/.test(mkv) && /SourceMarket\.parse\(data\)/.test(mkv), '市场页解析走 Core');
-ok(/store\.importSources\(parsed, raws: BookSourceParser\.rawDicts\(from: raw\)\)/.test(mkv) && /Toast\.show\(note\)/.test(mkv), '导入走同一套新增/更新口径');
+// ⭐⭐⭐ 2026-12-28（build 1059）：市场导入解析不碰存档 + 元组解包
+ok(/store\.importSources\(parsed\.list, raws: parsed\.raws\)/.test(mkv)
+   && /BookSourceParser\.parse\(data, archive: false\)/.test(mkv)
+   && /Toast\.show\(note\)/.test(mkv), '导入走同一套新增/更新口径');
 
 console.log('── ③ 深链路由 ──');
 const dl = read('QiReaderLite/Core/DeepLinkRoute.swift');

@@ -86,7 +86,9 @@ ok(tpls.every((t) => t.json.indexOf('Legado') === -1) && tpls.every((t) => t.tip
 const stv = read('QiReaderLite/Features/Sources/SourceTemplateLibraryView.swift');
 ok(/struct SourceTemplateLibraryView: View/.test(stv) && /SourceTemplates\.matching\(keyword\)/.test(stv), '模板列表页（能搜）');
 ok(/struct SourceTemplateDetailSheet: View/.test(stv) && /SourceTemplates\.validate\(template\)/.test(stv), '模板详情页（自检 + 提示）');
-ok(/store\.importSources\(parsed, raws: BookSourceParser\.rawDicts\(from: raw\)\)/.test(stv), '能导入为书源');
+// ⭐⭐⭐ 2026-12-28（build 1059）：导入解析不许写存档（archive:false）+ 元组解包
+ok(/store\.importSources\(parsed\.list, raws: parsed\.raws\)/.test(stv)
+   && /BookSourceParser\.parse\(data, archive: false\)/.test(stv), '能导入为书源（解析不碰存档 + 元组解包）');
 
 console.log('── ⑤ 广告模式学习 ──');
 const ad = read('QiReaderLite/Core/AdPatternLearner.swift');

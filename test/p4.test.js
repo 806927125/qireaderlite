@@ -28,7 +28,10 @@ ok(/static func summary\(sources: Int, shelf: Int\) -> String/.test(mig), '摘�
 const extra = read('QiReaderLite/Features/Settings/BackupExtrasCard.swift');
 ok(/struct BackupExtrasCard: View/.test(extra) && /@EnvironmentObject private var store: SourceStore/.test(extra) && /@EnvironmentObject private var library: LibraryStore/.test(extra), '备份扩展卡（源仓 + 书架都拿到）');
 ok(extra.includes('title: "从「阅读」备份迁移"') && /FilePicker\.present\(types: \[\.json\]/.test(extra), '入口 + 文件选择器');
-ok(/guard let plan = MigrationImport\.parse\(data\)/.test(extra) && /store\.importSources\(parsed, raws: BookSourceParser\.rawDicts\(from: raw\)\)/.test(extra), '书源走 store.importSources（新增/更新/未变口径）');
+// ⭐⭐⭐ 2026-12-28（build 1059）：解析不许写存档 + 元组解包
+ok(/guard let plan = MigrationImport\.parse\(data\)/.test(extra)
+   && /store\.importSources\(parsed\.list, raws: parsed\.raws\)/.test(extra)
+   && /BookSourceParser\.parse\(sData, archive: false\)/.test(extra), '书源走 store.importSources（新增/更新/未变口径，解析不碰存档）');
 ok(/library\.add\(b\)/.test(extra) && /library\.saveProgress\(bookID: item\.book\.id, chapterIndex: mb\.chapterIndex, ratio: 0,/.test(extra), '书架加书 + 章号进度写进去');
 
 console.log('── ② 配置分享码 ──');
@@ -67,7 +70,10 @@ ok(/if t\.hasPrefix\(ShareCode\.prefix\) \{ return \.shareCode \}/.test(cd) && /
 ok(/static func prompt\(_ kind: ClipboardKind\) -> String\?/.test(cd) && /case \.bookLink, \.none: return nil/.test(cd), '普通链接 / 普通文本不弹窗');
 const ci = read('QiReaderLite/Features/Settings/ClipboardImport.swift');
 ok(/static func readText\(\) -> String\?/.test(ci) && /guard pb\.hasStrings else \{ return nil \}/.test(ci), '读剪贴板先 hasStrings（少弹粘贴授权）');
-ok(/case \.sourceJSON:/.test(ci) && /BookSourceParser\.parse\(data\)/.test(ci) && /store\.importSources\(parsed/.test(ci), '书源 JSON => 源仓');
+// ⭐⭐⭐ 2026-12-28（build 1059）：剪贴板导入同样解析不碰存档 + 元组解包
+ok(/case \.sourceJSON:/.test(ci)
+   && /BookSourceParser\.parse\(data, archive: false\)/.test(ci)
+   && /store\.importSources\(parsed\.list, raws: parsed\.raws\)/.test(ci), '书源 JSON => 源仓');
 ok(/case \.shareCode:/.test(ci) && /ShareCodeSupport\.apply\(dict\)/.test(ci), '分享码 => 写设置');
 ok(/case \.progressCode:/.test(ci) && /library\.saveProgress\(bookID: item\.book\.id/.test(ci), '进度码 => 改书架进度');
 const cb = read('QiReaderLite/Features/Settings/ClipboardBanner.swift');
