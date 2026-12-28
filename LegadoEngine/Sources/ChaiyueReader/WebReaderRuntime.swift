@@ -19,6 +19,8 @@
 //      · 长按检测也在 JS（`lpTimer` 420ms）⇒ 不依赖原生卷页手势，**所有翻页模式**都能划词 ⭐⭐⭐
 //   ②b **上滑返回/合书冻结正文**（build 1055）：`R.freeze(true)` ⇒ relayout / flush / setChapters / configure 全排队
 //      ⇒ 退场途中字体/图片异步到位也不重排（文字/页码固定不动）⭐⭐⭐
+//   ②c **页首偏移校正**（build 1057）：可见页首若量到上一页（半行空隙吸附）⇒ 用 firstOffsetOfPage 二分校正
+//      （本页第一个字的稳定偏移）⇒ 退出第 N 页重进还是第 N 页 ⭐⭐⭐
 //   ③ **汉字注音**（2026-12-27 · build 1033）：基础样式里加 `.qr-py` 两条 ——
 //      span 相对定位 + `::before { content: attr(data-py) }` 把拼音画在字上方
 //      ⚠️ 拼音是**CSS 生成内容** ⇒ 不进 textContent ⇒ 偏移/划词/复制不受影响 ⭐（这里**不要**改成 <ruby>）
@@ -424,12 +426,47 @@ enum WebReaderRuntime {
         }
         if (!first) return null;
         const fr = first.r;
-        let start = caret(ch, Math.max(fr.left, v.left) + 2, Math.max(fr.top, v.top) + 6);
+        // ⭐ build 1057（2026-12-28 用户：「退出明明是第五页，重进就变成第 4 页了」）：
+        //   页首取字用行高的一半（以前 +6 可能落在半行空隙里 ⇒ caretRangeFromPoint 吸到上一栏行尾
+        //   ⇒ 存下来的页首偏移其实是上一页的最后一个字 ⇒ 重进 pageOf 把它算回上一页）
+        const lhRaw = parseFloat(getComputedStyle(first.el).lineHeight);
+        const dy = (lhRaw > 8 && lhRaw < 90) ? Math.round(lhRaw * 0.55) : 6;
+        let start = caret(ch, Math.max(fr.left, v.left) + 2, Math.max(fr.top, v.top) + dy);
         if (start == null || start < +first.el.dataset.o) start = +first.el.dataset.o;
         const lr = lastEl.r;
         let end = caret(ch, Math.min(lr.right, v.right) - 2, Math.min(lr.bottom, v.bottom) - 6);
         if (end == null || end < start) end = +lastEl.el.dataset.o + +lastEl.el.dataset.len;
+        // ⭐ 双保险：量出来的页首如果不在当前页（落回上一页）⇒ 用「本页第一个字的稳定偏移」校正
+        if (paged() && !ch.meta.placeholder) {
+          const local = pageNow() - ch.start;
+          const pg = pageOf(ch, start);
+          if (pg == null || pg !== local) {
+            const exact = firstOffsetOfPage(ch, local);
+            if (exact != null) start = Math.min(exact, Math.max(0, end - 1));
+          }
+        }
         return [start, Math.max(start + 1, end)];
+      }
+
+      /// 某一页（本章第 local 页）的**第一个字的稳定偏移**：按「char 落在哪一栏」二分找第一个落在本页的偏移。
+      /// ⚠️ 存进度 / 恢复页用它 ⇒ 退出第 N 页重进就是第 N 页（不再差一页）⭐⭐⭐
+      function firstOffsetOfPage(ch, local) {
+        if (!paged() || !ch || ch.meta.placeholder) return null;
+        const len = ch.meta.length || 0;
+        if (len <= 0) return null;
+        const colOf = function (o) {
+          const r = rectOf(ch, o);
+          if (!r || (!r.width && !r.height)) return null;
+          return Math.floor((r.left + viewport.scrollLeft - padL + 1) / W) - ch.start;
+        };
+        let lo = 0, hi = len - 1, ans = null;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const c = colOf(mid);
+          if (c == null) { hi = mid - 1; continue; }
+          if (c >= local) { ans = mid; hi = mid - 1; } else lo = mid + 1;
+        }
+        return ans;
       }
 
       /// 翻页模式：偏移在本章第几页；滚动模式：偏移离顶部的距离。这一帧量不到字时返回 null，调用方不许当成第 0 页

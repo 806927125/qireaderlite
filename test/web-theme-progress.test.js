@@ -145,5 +145,22 @@ console.log('\n── ④ 上滑返回 / 合书期间把网页正文冻住（bui
   ok(!/WebReaderFreeze\.set\(true\)/.test(mNoDragFreeze), '④ 变异：上滑不冻 ⇒ 上面那条会红');
 }
 
+console.log('\n── ⑤ 退出第 N 页重进还是第 N 页（页首偏移校正，build 1057）──');
+{
+  ok(/function firstOffsetOfPage\(ch, local\) \{/.test(runtime), '⑤ ⭐⭐⭐ firstOffsetOfPage：本页第一个字的稳定偏移（按栏位二分）');
+  ok(/let lo = 0, hi = len - 1, ans = null;/.test(runtime) && /if \(c >= local\) \{ ans = mid; hi = mid - 1; \} else lo = mid \+ 1;/.test(runtime),
+     '⑤ ⭐⭐ 二分：找第一个落在本页（栏位 >= local）的偏移');
+  ok(/const lhRaw = parseFloat\(getComputedStyle\(first\.el\)\.lineHeight\);/.test(runtime)
+     && /const dy = \(lhRaw > 8 && lhRaw < 90\) \? Math\.round\(lhRaw \* 0\.55\) : 6;/.test(runtime),
+     '⑤ ⭐⭐ 页首取字按行高一半取样（不再落在半行空隙里吸到上一栏）');
+  ok(/const pg = pageOf\(ch, start\);\s*if \(pg == null \|\| pg !== local\) \{\s*const exact = firstOffsetOfPage\(ch, local\);/.test(runtime),
+     '⑤ ⭐⭐⭐ 量出来的页首不属于当前页 ⇒ 用 firstOffsetOfPage 校正（段落跨页 data-o 在上一页也不怕）');
+  ok(/if \(exact != null\) start = Math\.min\(exact, Math\.max\(0, end - 1\)\);/.test(runtime), '⑤ ⭐ 校正后不越过 end');
+  const mNoFix = runtime.replace('if (pg == null || pg !== local) {', 'if (false) {');
+  ok(!/if \(pg == null \|\| pg !== local\) \{/.test(mNoFix), '⑤ 变异：摘掉校正 ⇒ 上面那条会红（又会差一页）');
+  const mNoBin = runtime.replace('function firstOffsetOfPage(ch, local) {', 'function firstOffsetOfPageX(ch, local) {');
+  ok(!/function firstOffsetOfPage\(ch, local\) \{/.test(mNoBin), '⑤ 变异：去掉 firstOffsetOfPage ⇒ 上面那条会红');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

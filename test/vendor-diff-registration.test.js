@@ -33,7 +33,7 @@ const MANIFEST = [
   { file: 'LegadoEngine/Sources/ChaiyueReader/WebReaderEngine.swift',
     must: ['onMessage = nil', 'WebSelectionMenu', 'isSealed', 'WebReaderFreeze', 'rubyHTML', 'ReaderRuby'] },
   { file: 'LegadoEngine/Sources/ChaiyueReader/WebReaderRuntime.swift',
-    must: ['pinSpot', 'pickhl', 'selection', 'qr-py', 'freeze'] },
+    must: ['pinSpot', 'pickhl', 'selection', 'qr-py', 'freeze', 'firstOffsetOfPage'] },
   // ⭐ 2026-12-27 汉字注音（build 1033）：分页层画拼音小字
   { file: 'LegadoEngine/Sources/ChaiyueReaderKit/ChapterPaginator.swift',
     must: ['与上游的 diff', 'drawRuby', 'ReaderRuby'] },
