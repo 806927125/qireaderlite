@@ -85,6 +85,20 @@ console.log('\n── ④ 真「未变」仍不许覆盖（用户的改动要保
      '④ ⭐⭐ 更新时保留用户的「启用/停用」偏好');
 }
 
+console.log('\n── ④b ⚠️ parse(_:archive:) 返回 (list:raws:) ⇒ 调用点必须解包（build 1059 CI 实锤）──');
+{
+  // ⚠️ 2026-12-28 CI 实锤：把 `parse(data)` 改成 `parse(data, archive: false)` 后
+  //   返回值从 [BookSource] 变成 (list:raws:) ⇒ 不解包就编译不过（CI 打包失败）⭐⭐⭐
+  for (const [name, src] of [['剪贴板自动导入', clipboard], ['书源市场', market], ['模板库', template], ['备份迁移', backup]]) {
+    ok(/importSources\(parsed\.list, raws: parsed\.raws\)/.test(src),
+       '④b ⭐⭐⭐ ' + name + ' 用 parsed.list / parsed.raws（解包元组）');
+    ok(!/importSources\(parsed, raws:/.test(src),
+       '④b ⭐⭐ ' + name + ' 不许把元组直接当 [BookSource] 传');
+  }
+  const m5 = clipboard.replace('store.importSources(parsed.list, raws: parsed.raws)', 'store.importSources(parsed, raws: parsed.raws)');
+  ok(!/importSources\(parsed\.list, raws: parsed\.raws\)/.test(m5), '④b 变异：不解包元组 ⇒ 上面那条会红');
+}
+
 console.log('\n── ⑤ 变异：把修法拆掉 ⇒ 对应断言必须红 ──');
 {
   const m1 = diff.replace('changed = rawChanged || contentChanged', 'changed = rawChanged');

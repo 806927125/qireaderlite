@@ -101,8 +101,8 @@ struct BackupExtrasCard: View {
            let sData = try? JSONSerialization.data(withJSONObject: plan.sourcesJSON),
            // ⭐⭐⭐ build 1059：迁移导入必须 archive:false（解析时就存档 ⇒ 污染判定基准）⭐⭐⭐
            let parsed = try? BookSourceParser.parse(sData, archive: false) {
-            let raw = (try? JSONSerialization.jsonObject(with: sData, options: [.fragmentsAllowed]))
-            let stats = store.importSources(parsed, raws: BookSourceParser.rawDicts(from: raw))
+            //   ⚠️ parse(_:archive:) 返回 (list:raws:) ⇒ 用 parsed.list / parsed.raws ⭐⭐
+            let stats = store.importSources(parsed.list, raws: parsed.raws)
             importedSources = stats.added + stats.updated
         }
         var importedShelf = 0

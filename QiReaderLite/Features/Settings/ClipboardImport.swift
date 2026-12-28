@@ -21,11 +21,12 @@ enum ClipboardImport {
         switch kind {
         case .sourceJSON:
             // ⭐⭐⭐ build 1059：导入流程必须 archive:false（解析时就存档 ⇒ 污染判定基准 ⇒ 永远「未变」）⭐⭐⭐
-            guard let data = text.data(using: .utf8), let parsed = try? BookSourceParser.parse(data, archive: false) else {
+            //   ⚠️ parse(_:archive:) 返回 (list:raws:) ⇒ 用 parsed.list / parsed.raws（不再另算 raw）⭐⭐
+            guard let data = text.data(using: .utf8),
+                  let parsed = try? BookSourceParser.parse(data, archive: false) else {
                 return "这份书源 JSON 解不开"
             }
-            let raw = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
-            let stats = store.importSources(parsed, raws: BookSourceParser.rawDicts(from: raw))
+            let stats = store.importSources(parsed.list, raws: parsed.raws)
             return "已导入书源：\(stats.summary)"
         case .shareCode:
             guard let dict = ShareCode.decode(text) else { return "这条分享码不对（格式或校验没过）" }

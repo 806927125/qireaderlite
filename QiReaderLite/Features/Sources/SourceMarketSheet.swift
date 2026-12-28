@@ -122,8 +122,8 @@ struct SourceMarketSheet: View {
             note = "这一组解析不了"
             return
         }
-        let raw = (try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]))
-        let stats = store.importSources(parsed, raws: BookSourceParser.rawDicts(from: raw))
+        //   ⚠️ parse(_:archive:) 返回 (list:raws:) ⇒ 用 parsed.list / parsed.raws ⭐⭐
+        let stats = store.importSources(parsed.list, raws: parsed.raws)
         note = "已导入「\(e.name)」：\(stats.summary)"
         Toast.show(note)
     }

@@ -172,8 +172,8 @@ struct SourceTemplateDetailSheet: View {
             importedNote = "这个模板的 JSON 解析不了"
             return
         }
-        let raw = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
-        let diff = store.importSources(parsed, raws: BookSourceParser.rawDicts(from: raw))
+        //   ⚠️ parse(_:archive:) 返回 (list:raws:) ⇒ 用 parsed.list / parsed.raws ⭐⭐
+        let diff = store.importSources(parsed.list, raws: parsed.raws)
         importedNote = "已导入：新增 \(diff.added) · 更新 \(diff.updated) · 未变 \(diff.unchanged)"
     }
 }
