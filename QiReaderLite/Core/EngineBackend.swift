@@ -36,6 +36,11 @@ public enum EngineBackend {
         LegadoEngineBackend.shared.dropAllSessions()
     }
 
+    /// ⭐ build 1064（搬 Leaflow 的诊断）：「清除配置变量」⇒ 换掉这个源的温会话（内存态重置）
+    public static func dropSession(for key: String) {
+        LegadoEngineBackend.shared.dropSession(for: key)
+    }
+
     /// **③ 最后一次失败原因**（没有它 ⇒ 用户只看到「引擎在服务」⇒ 不知道出了什么事）
     public static var lastError: String? {
         get { ErrorBox.shared.value }

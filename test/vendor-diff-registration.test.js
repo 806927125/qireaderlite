@@ -45,6 +45,13 @@ const MANIFEST = [
     must: ['durChapterPage'] },
   { file: 'LegadoEngine/Sources/ChaiyueModels/Book.swift',
     must: ['durChapterPage'] },
+  // ⭐ 2026-12-30 build 1064（搬 Leaflow 的诊断）：页源码 `__源文` + JS 控制台 `jsLogger`
+  { file: 'LegadoEngine/Sources/ChaiyueEngine/Compat/LegadoPublicAPI.swift',
+    must: ['与上游的 diff', '__源文'] },
+  { file: 'LegadoEngine/Sources/ChaiyueEngine/Engine/SourceEnvironment.swift',
+    must: ['与上游的 diff', 'setJSLogger', 'jsLogger', 'jsLog'] },
+  { file: 'LegadoEngine/Sources/ChaiyueEngine/JS/JavaBridge.swift',
+    must: ['与上游的 diff', 'jsLog'] },
   // ⭐ 2026-12-27 汉字注音（build 1033）：分页层画拼音小字
   { file: 'LegadoEngine/Sources/ChaiyueReaderKit/ChapterPaginator.swift',
     must: ['与上游的 diff', 'drawRuby', 'ReaderRuby'] },

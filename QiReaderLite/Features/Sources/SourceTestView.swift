@@ -39,6 +39,12 @@ struct SourceTestView: View {
     @State private var testLogs: [String] = []
     /// ⭐ 静态检测结果（规则缺失 / jsLib 语法 / @js 语法）—— 2026-12-25 用户：「书源检测…jsLib 里也要算进去」
     @State private var staticIssues: [SourceStaticIssue] = []
+    // ⭐⭐⭐⭐⭐ **诊断（build 1064 · 2026-12-30 · 搬 Leaflow 的诊断）**：页源码 / JS 控制台 / 系统日志 / 诊断时间线
+    @State private var pageSheet: DiagPageSource.Item?
+    @State private var showSystemLog = false
+    @State private var showJSConsole = false
+    @State private var showTimeline = false
+    @State private var clearVarsConfirm = false
 
     private var logs: [String] { EngineLogPanel.shared.recentLogs }
     private var groups: [EngineLogTimeline.Group] { EngineLogTimeline.groups(logs) }
@@ -89,6 +95,39 @@ struct SourceTestView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        // ── 五份**页源码**（原始响应）── 对齐 Leaflow 诊断菜单（没采到的阶段置灰）
+                        ForEach(DiagPageSource.all) { item in
+                            Button { pageSheet = item } label: {
+                                Label(item.title, systemImage: "doc.text.magnifyingglass")
+                            }
+                            .disabled(SourcePageCapture.page(item.kind) == nil)
+                        }
+                        Divider()
+                        Button { showJSConsole = true } label: {
+                            Label("JS控制台 (\(JSConsoleLog.count()))", systemImage: "terminal")
+                        }
+                        Button { showSystemLog = true } label: {
+                            Label("系统日志 (\(logs.count))", systemImage: "list.bullet.rectangle")
+                        }
+                        Button { showTimeline = true } label: {
+                            Label("诊断时间线 (\(groups.count) 步 / \(logs.count) 条)", systemImage: "chart.bar.doc.horizontal")
+                        }
+                        Divider()
+                        Button {
+                            UIPasteboard.general.string = report?.reportText()
+                                ?? EngineLogPanel.shared.fullLogText()
+                            copied = true
+                        } label: {
+                            Label("复制测试报告", systemImage: "doc.on.doc")
+                        }
+                        .disabled(report == nil)
+                        Button { resetTest() } label: {
+                            Label("重置测试", systemImage: "arrow.counterclockwise")
+                        }
+                        Button(role: .destructive) { clearVarsConfirm = true } label: {
+                            Label("清除配置变量", systemImage: "xmark.circle")
+                        }
+                        Divider()
                         Button { showCases = true } label: {
                             Label("固定用例回归", systemImage: "checklist")
                         }
@@ -123,6 +162,29 @@ struct SourceTestView: View {
             }
             .sheet(isPresented: $showDiagBundle) {
                 DiagBundleView(source: current, report: report, logs: testLogs, issues: staticIssues)
+            }
+            // ⭐ build 1064（搬 Leaflow 的诊断）：页源码 / 系统日志 / JS 控制台 / 诊断时间线
+            .sheet(item: $pageSheet) { item in
+                PageSourceSheet(kind: item.kind, title: item.title)
+            }
+            .sheet(isPresented: $showSystemLog) {
+                SystemLogSheet(lines: logs)
+            }
+            .sheet(isPresented: $showJSConsole) {
+                JSConsoleSheet(lines: JSConsoleLog.all())
+            }
+            .sheet(isPresented: $showTimeline) {
+                DiagTimelineSheet(logs: logs)
+            }
+            .alert("清除配置变量", isPresented: $clearVarsConfirm) {
+                Button("清除", role: .destructive) {
+                    SourceVariables.clear(for: current.bookSourceUrl)
+                    EngineBackend.dropSession(for: current.bookSourceUrl)
+                    resetTest()
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("清掉这个书源的变量（书源变量 / 站方变量 / 登录信息）？清完要重新登录或解锁就得重来。")
             }
             .task { staticIssues = SourceStaticCheck.check(current) }
         }
@@ -527,6 +589,20 @@ struct SourceTestView: View {
         return s
     }
 
+    // MARK: - 诊断动作（build 1064 · 搬 Leaflow 的诊断菜单）
+
+    /// 「重置测试」：清掉本轮测试结果 + 日志 + 页源码 + JS 控制台，回到初始态
+    @MainActor
+    private func resetTest() {
+        report = nil
+        testLogs = []
+        copied = false
+        staticIssues = SourceStaticCheck.check(current)
+        SourcePageCapture.clear()
+        JSConsoleLog.clear()
+        EngineLogPanel.shared.clearLogs()
+    }
+
     // MARK: - 跑
 
     /// ⚠️ 标 `@MainActor`：`SourceService` 是 `@MainActor` class，
@@ -540,6 +616,9 @@ struct SourceTestView: View {
         //    不会混着上一次跑剩下的（用户要「测试完日志要清空」）
         staticIssues = SourceStaticCheck.check(current)
         EngineLogPanel.shared.clearLogs()
+        // ⭐ build 1064：页源码 / JS 控制台也只留**本轮**的（对齐 Leaflow 诊断：每次测试重来）
+        SourcePageCapture.clear()
+        JSConsoleLog.clear()
         let r = await SourceTestRunner.run(current)
         // 等一下把日志缓冲刷进 recentLogs，然后**只拍这一轮**（=本源的诊断记录）
         try? await Task.sleep(nanoseconds: 150_000_000)

@@ -1,4 +1,6 @@
 #if canImport(JavaScriptCore) && !os(Linux)
+// ⭐⭐⭐⭐⭐ **与上游的 diff**（build 1064 · 2026-12-30 · 搬 Leaflow 的诊断）⭐⭐⭐
+//   ① `java.log` / `logType` 改走 `env.jsLog` ⇒ 宿主「JS 控制台」只收脚本 console.* 输出（仍照旧进引擎日志）
 import Foundation
 import JavaScriptCore
 import SwiftSoup
@@ -192,7 +194,7 @@ final class JavaBridge {
         }
         d("log") { [unowned self] args in
             let message = s(args, 0) ?? "null"
-            session.env.log(session.source.key, message)
+            session.env.jsLog(session.source.key, message)   // ⭐ build 1064：JS 控制台
             return message
         }
         d("logType") { [unowned self] args in
@@ -201,7 +203,7 @@ final class JavaBridge {
             if v == nil { type = "null" } else if v!.isArray { type = "Array" } else if v!.isString { type = "String" }
             else if v!.isNumber { type = "Number" } else if v!.isBoolean { type = "Boolean" }
             else { type = (v!.toObject().map { String(describing: Swift.type(of: $0)) }) ?? "Object" }
-            session.env.log(session.source.key, type)
+            session.env.jsLog(session.source.key, type)   // ⭐ build 1064：JS 控制台
             return nil
         }
         d("refreshExplore") { [unowned self] _ in

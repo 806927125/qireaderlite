@@ -116,7 +116,7 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
       ok(api.includes('"' + k + '"'), '引擎：诊断含「' + k + '」');
     }
     ok(/web\.searchBookWithDiagnostics\(key, page: page\)/.test(host) && /web\.getChapterListWithDiagnostics\(b\)/.test(host) && /web\.getContentWithDiagnostics\(book\(from: payload\), chapter: ch\)/.test(host), '宿主：search / toc / content 三个 op 都走诊断版');
-    ok(/out\["__diag"\] = r\.1/.test(host) && /"__diag": result\.diag\]/.test(host), '宿主：把 __diag 带回给 SourceService（toc/content/search）');
+    ok(/var diag = r\.1/.test(host) && /out\["__diag"\] = diag/.test(host) && /"__diag": diag\]/.test(host), '宿主：把 __diag 带回给 SourceService（toc/content/search；build 1064 起先抽走 __源文）');
     ok(/func searchWithDiag\(source: BookSource, keyword: String, page: Int = 1\)/.test(svc) && /dto\.diag \?\? \[:\]/.test(svc), 'SourceService：searchWithDiag 带回 diag');
     ok(/case "content":/.test(svc) && /SourceDiag\.text\(dict\["__diag"\] as\? \[String: String\], fallback: "目录 0 章"\)/.test(svc) && /fallback: "正文是空的"\)/.test(svc), 'SourceService：toc / content 的「不可信」原因改用 SourceDiag.text（带引擎诊断）');
     ok(/searchWithDiag\(source: source, keyword: keyword, page: 1\)/.test(runner) && /SourceDiag\.text\(sr\.diag, fallback: "搜索 0 本/.test(runner), '测书源：搜索 0 本时也带引擎诊断');
@@ -126,7 +126,7 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
     ok(/public func getBookInfoWithDiagnostics\(_ book: Book, canReName: Bool = true\)/.test(api) && /web\.getBookInfoWithDiagnostics\(book\(from: payload\)\)/.test(host), '详情页也有诊断出口（用户：「还有详情页」）：getBookInfoWithDiagnostics + 宿主走诊断版');
     ok(/var diag: \[String: String\]\? = nil/.test(svc) && /SourceDiag\.text\(dto\.diag, fallback: "详情页没解析出书名"\)/.test(svc), 'SourceService：详情没解析出书名时带上引擎诊断');
     ok(/let base = missing\.isEmpty \?/.test(svc) && /return SourceDiag\.text\(dict\["__diag"\] as\? \[String: String\], fallback: base\)/.test(svc), 'SourceService：详情不可信原因拼上 SourceDiag.text');
-    ok(/"__diag": info\.diag\]/.test(host), '宿主：bookInfo 也回传 __diag');
+    ok(/var diag = info\.diag/.test(host) && /"__diag": diag\]/.test(host), '宿主：bookInfo 也回传 __diag（build 1064 起先抽走 __源文）');
     // JS 端口（与 Swift 同构）真值表
     function diagText(d, fallback) {
       if (!d || Object.keys(d).length === 0) return fallback;

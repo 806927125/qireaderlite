@@ -202,9 +202,11 @@ final class LegadoEngineBackend {
             let r = try await web.searchBookWithDiagnostics(key, page: page)
             let items: [[String: Any]] = r.0.map { bookListItem($0) }
             var out: [String: Any] = ["books": items, "total": r.0.count, "nextUrl": ""]
-            out["__diag"] = r.1
+            var diag = r.1
+            takeSource(&diag, kind: "search")   // ⭐ build 1064：原始响应 → 「搜索页源码」
+            out["__diag"] = diag
             if r.0.isEmpty {
-                let summary = r.1.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
+                let summary = diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
                 engineLog("[search] 0 本 ⇒ \(summary)")
             }
             return out
@@ -296,6 +298,7 @@ final class LegadoEngineBackend {
             }
             let items: [[String: Any]] = books.map { bookListItem($0) }
             var out: [String: Any] = ["books": items, "total": books.count, "nextUrl": ""]
+            takeSource(&diag, kind: "discover")   // ⭐ build 1064：原始响应 → 「发现页源码」
             out["__diag"] = diag
             // ⭐⭐⭐ **诊断也进引擎日志**（用户能直接看到「谁的问题」）⭐⭐⭐
             if books.isEmpty {
@@ -307,11 +310,13 @@ final class LegadoEngineBackend {
         case "bookInfo":
             // ⭐ 诊断版（2026-12-25 用户：「还有详情页」）：解析不出东西时把状态码/字节/规则首段/判定一起带回去
             let info = try await web.getBookInfoWithDiagnostics(book(from: payload))
+            var diag = info.diag
+            takeSource(&diag, kind: "detail")   // ⭐ build 1064：原始响应 → 「详情页源码」
             if info.book.name.isEmpty {
-                let summary = info.diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
+                let summary = diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
                 engineLog("[bookInfo] 书名空 ⇒ \(summary)")
             }
-            return ["book": bookPayload(info.book), "__diag": info.diag]
+            return ["book": bookPayload(info.book), "__diag": diag]
 
         case "toc":
             let b = book(from: payload)
@@ -336,24 +341,28 @@ final class LegadoEngineBackend {
             //   ⇒ **形态还有第二路**：聚合站方在**目录脚本**里按设备写 `book.type`（iOS 2=图片）⭐⭐⭐
             //   ⇒ 之前这个值在引擎→宿主这一层**被丢了** ⇒ 宿主判不出漫画 ⇒ 打不开 ⭐⭐⭐
             //   ⇒ 这里把它带出来（`result.book.type` 在目录解析后就是最终值）⭐⭐⭐
+            var diag = result.diag
+            takeSource(&diag, kind: "toc")   // ⭐ build 1064：原始响应 → 「目录页源码」
             if result.chapters.isEmpty {
-                let summary = result.diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
+                let summary = diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
                 engineLog("[toc] 0 章 ⇒ \(summary)")
             }
             return ["chapters": list, "rawCount": result.chapters.count,
                     "bookName": result.book.name, "bookType": result.book.type,
-                    "__diag": result.diag]
+                    "__diag": diag]
 
         case "content":
             let ch = chapter(from: payload)
             // ⭐ 诊断版（2026-12-25）：正文为空时把状态码 / 响应字节 / 规则是否命中 / 判定 带回去
             let result = try await web.getContentWithDiagnostics(book(from: payload), chapter: ch)
+            var diag = result.diag
+            takeSource(&diag, kind: "content")   // ⭐ build 1064：原始响应 → 「正文页源码」
             if result.content.isEmpty {
-                let summary = result.diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
+                let summary = diag.map { "\($0.key)=\($0.value)" }.joined(separator: " · ")
                 engineLog("[content] 0 字 ⇒ \(summary)")
             }
             return ["title": result.chapter.title, "content": result.content, "nextUrl": "",
-                    "__diag": result.diag]
+                    "__diag": diag]
 
         case "filterAction":
             // ⭐⭐⭐ **筛选栏动作**（站方 `source.put(...)` 写回变量 ⇒ 柴阅自己落盘）⭐⭐⭐
@@ -710,6 +719,15 @@ final class LegadoEngineBackend {
     }
 
     // MARK: - 形状对齐（App 侧的契约 —— **UI 不改 ⇒ 键名一字不改**）
+
+    /// ⭐ build 1064（搬 Leaflow 的诊断）：把诊断里的 `__源文`（原始响应正文）抽到「页源码」面板
+    ///   ⇒ diag 文本里不留正文（日志/报告不被大 HTML 淹），原始响应只在诊断菜单「xx页源码」里看
+    private static func takeSource(_ diag: inout [String: String], kind: String) {
+        guard let body = diag.removeValue(forKey: "__源文"), !body.isEmpty else { return }
+        SourcePageCapture.store(kind: kind, url: diag["请求URL"] ?? "",
+                                finalURL: diag["最终URL"] ?? diag["请求URL"] ?? "",
+                                status: diag["状态码"] ?? "", body: body)
+    }
 
     private static func bookListItem(_ b: LegadoEngineHost.SearchResult) -> [String: Any] {
         [

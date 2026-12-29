@@ -9,6 +9,8 @@
 //     ② **登录信息的加解密**（柴阅存 AES 密文、轻阅 UI 要明文 ⇒ 必须能互转）⭐⭐⭐
 //
 // ⚠️⚠️ **与上游的 diff**：本文件是**新增**的 ⇒ 同步柴阅上游时保留即可（不冲突）⭐⭐⭐
+//   ⭐ build 1064（2026-12-30 · 搬 Leaflow 的诊断）：5 个诊断出口把**原始响应**放进 `__源文`
+//      （宿主抽走存「页源码」面板，不进日志 / 不进 diag 文本）⭐⭐⭐
 import Foundation
 import ChaiyueModels
 
@@ -81,6 +83,7 @@ extension WebBook {
             diag["最终URL"] = res.url()
             diag["状态码"] = String(res.statusCode())
             diag["响应字节"] = String(body.utf8.count)
+            diag["__源文"] = body   // ⭐ build 1064：原始响应（宿主抽走 ⇒「发现页源码」）
             let rule = self.source.exploreRule.bookList ?? ""
             diag["规则长度"] = String(rule.count)
             diag["规则是不是JS"] = (rule.hasPrefix("@js:") || rule.hasPrefix("<js>")) ? "是" : "否"
@@ -166,6 +169,7 @@ extension WebBook {
             diag["最终URL"] = res.url()
             diag["状态码"] = String(res.statusCode())
             diag["响应字节"] = String(body.utf8.count)
+            diag["__源文"] = body   // ⭐ build 1064：原始响应（宿主抽走 ⇒「搜索页源码」）
             let rule = self.source.searchRule.bookList ?? ""
             diag["规则长度"] = String(rule.count)
             diag["规则是不是JS"] = (rule.hasPrefix("@js:") || rule.hasPrefix("<js>")) ? "是" : "否"
@@ -208,6 +212,7 @@ extension WebBook {
                                                          redirectUrl: res.url(), body: body)
             }
             diag["响应字节"] = String(body.utf8.count)
+            diag["__源文"] = body   // ⭐ build 1064：原始响应（宿主抽走 ⇒「目录页源码」）
             diag["解析出"] = "\(chapters.count) 章"
             WebBook.fillVerdict(&diag, body: body, empty: chapters.isEmpty, what: "目录")
             ref.book.tocHtml = nil
@@ -254,6 +259,7 @@ extension WebBook {
                                                     redirectUrl: res.url(), body: body, nextChapterUrl: nil)
             }
             diag["响应字节"] = String(body.utf8.count)
+            diag["__源文"] = body   // ⭐ build 1064：原始响应（宿主抽走 ⇒「正文页源码」）
             diag["正文字数"] = String(content.count)
             WebBook.fillVerdict(&diag, body: body, empty: content.isEmpty, what: "正文")
             return (content, chapterRef.chapter, diag)
@@ -288,6 +294,7 @@ extension WebBook {
                                            redirectUrl: res.url(), canReName: canReName)
             }
             diag["响应字节"] = String(body.utf8.count)
+            diag["__源文"] = body   // ⭐ build 1064：原始响应（宿主抽走 ⇒「详情页源码」）
             diag["解析出"] = "书名=\(ref.book.name.prefix(20)) 作者=\(ref.book.author.prefix(12)) tocUrl=\(ref.book.tocUrl.isEmpty ? "（空）" : String(ref.book.tocUrl.prefix(60)))"
             WebBook.fillVerdict(&diag, body: body, empty: ref.book.name.isEmpty, what: "详情")
             return (ref.book, diag)

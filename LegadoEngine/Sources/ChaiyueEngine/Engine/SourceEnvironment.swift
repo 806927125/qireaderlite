@@ -1,3 +1,6 @@
+// ⭐⭐⭐⭐⭐ **与上游的 diff**（build 1064 · 2026-12-30 · 搬 Leaflow 的诊断）⭐⭐⭐
+//   ① `jsLogger` / `setJSLogger` / `jsLog`：JS 控制台（console.* / java.log）输出单独回调
+//      ⇒ 宿主「JS 控制台」面板只收脚本输出（引擎内部日志仍走 `logger`）
 import Foundation
 #if canImport(CoreFoundation)
 import CoreFoundation
@@ -58,6 +61,8 @@ public final class SourceEnvironment: @unchecked Sendable {
     private weak var uiDelegate: SourceUIDelegate?
     private let headless = HeadlessSourceUI()
     private var logger: (@Sendable (String, String) -> Void)?
+    /// ⭐ build 1064：JS 控制台（console.* / java.log）输出（与引擎内部日志分开送）
+    private var jsLogger: (@Sendable (String, String) -> Void)?
     private var eventHandler: (@Sendable (SourceEvent) -> Void)?
     private var loginHandler: (@Sendable (String) -> Void)?
 
@@ -216,6 +221,17 @@ public final class SourceEnvironment: @unchecked Sendable {
 
     func log(_ sourceKey: String, _ message: String) {
         lock.withLock { logger }?(sourceKey, message)
+    }
+
+    /// ⭐ build 1064：JS 控制台输出回调（`console.*` / `java.log`）
+    public func setJSLogger(_ logger: (@Sendable (_ sourceKey: String, _ message: String) -> Void)?) {
+        lock.withLock { self.jsLogger = logger }
+    }
+
+    /// ⭐ build 1064：`console.log` / `java.log` 走这里 —— 既进 JS 控制台，也照旧进引擎日志
+    func jsLog(_ sourceKey: String, _ message: String) {
+        lock.withLock { jsLogger }?(sourceKey, message)
+        log(sourceKey, message)
     }
 
     func notify(_ event: SourceEvent) {
