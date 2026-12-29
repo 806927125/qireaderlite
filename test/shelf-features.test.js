@@ -142,7 +142,7 @@ console.log('\n── ② 一键换源（进度不清零）──');
   ok(/SourceSwitchSheet\(book: book, chapters: chapters, autoPick: autoPickSwitch\)/.test(detail)
      && /\.accessibilityLabel\("一键换源"\)/.test(detail),
      '② 详情页真的挂了换源面板 + 入口按钮（含自动换源 autoPick）');
-  const applyRe = /item\.book = newBook\s*item\.lastChapterIndex = plainIndex\s*item\.readChapters = \[:\]\s*item\.knownChapterCount = plainCount\s*item\.seenChapterCount = plainCount/;
+  const applyRe = /item\.book = newBook\s*item\.lastChapterIndex = plainIndex\s*item\.readChapters = \[:\]\s*(?:item\.readPages = nil[^\n]*\n\s*)?item\.knownChapterCount = plainCount\s*item\.seenChapterCount = plainCount/;
   ok(applyRe.test(detail), '② ⭐⭐⭐ 落库：原地换书 + 迁章号 + 清章内偏移 + 追更基线重置');
   ok(!applyRe.test(detail.replace('item.lastChapterIndex = plainIndex', 'item.lastChapterIndex = 0')),
      '② 变异：进度清零 ⇒ 会红（换源丢进度 = 这功能白做）');
