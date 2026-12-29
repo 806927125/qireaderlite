@@ -155,6 +155,9 @@ struct LibraryItem: Codable, Identifiable, Hashable {
     /// 上次读到第几章（全局下标，不是卷序号）
     var lastChapterIndex: Int = 0
     var readChapters: [String: Int] = [:]   // chapter.url -> 读完的行位置，用于滚动续读
+    /// ⭐ build 1061：网页主题「章内页码」（chapter.url -> 页号，1 起，页脚 page / pages 的 page）
+    ///   ⚠️ 必须 Optional：LibraryItem 是合成 Codable ⇒ 非可选新字段会让旧 library.json 整库解码失败
+    var readPages: [String: Int]? = nil
     var finished: Bool = false
     /// ⭐⭐⭐ **追更：最近一次检查拉到的正章节总数**（2026-12-16 书架追更通知）
     /// ⚠️ 必须是 **Optional**：`LibraryItem` 是合成 Codable ⇒ 非可选新字段会让

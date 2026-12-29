@@ -44,8 +44,8 @@ console.log('── ① 保存的位置要准（0 也要写）──');
   const body = store.slice(iFn, iFn + 1600);
   ok(/if chapterIndex >= 0 \{ item\.lastChapterIndex = chapterIndex \}/.test(body),
      '① ⭐⭐⭐ 章号 ≥ 0 就写（退回第 1 章退出也要存）');
-  ok(/if !chapterURL\.isEmpty \{\s*item\.readChapters\[chapterURL\] = chapterPos\s*\}/.test(body),
-     '① ⭐⭐⭐⭐⭐ 有章 URL 就写位置（**不带 chapterPos > 0 的条件** ⇒ 章首 0 也覆盖旧值）');
+  ok(/if !chapterURL\.isEmpty \{\s*item\.readChapters\[chapterURL\] = chapterPos/.test(body),
+     '① ⭐⭐⭐⭐⭐ 有章 URL 就写位置（**不带 chapterPos > 0 的条件** ⇒ 章首 0 也覆盖旧值；build 1061 起后面还跟 readPages）');
   // 唯一调用方核实：值来自会话实时位置，恒 ≥ 0（不存在「0=没读到」的调用方）
   ok(/guard whole >= 0 else \{ return whole \}/.test(host),
      '① 退出回写先夹紧 whole ≥ 0 ⇒ saveProgress 收到的章号必为真实位置');

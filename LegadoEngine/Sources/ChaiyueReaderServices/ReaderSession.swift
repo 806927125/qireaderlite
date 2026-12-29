@@ -1,3 +1,8 @@
+// ⭐⭐⭐⭐⭐ **与上游的 diff**（build 1061 · 2026-12-29 用户：「退出记住第几章第几页」）⭐⭐⭐
+//   ① `ReadingPosition.page`（网页主题章内页码，1 起）跟着会话位置走：
+//      · init 从书架记录 `Book.durChapterPage` 恢复（0 = 没有 ⇒ nil）
+//      · updatePosition 原样传递（普通主题传 nil ⇒ 自动清掉）
+//      · saveProgress / addToShelf / remember 写回 `Book.durChapterPage` 与 `shelf.saveProgress(chapterPage:)`
 import Foundation
 import Observation
 import ChaiyueModels
@@ -52,7 +57,9 @@ public final class ReaderSession {
         self.service = service
         self.processor = processor
         self.preloadCount = preloadCount
-        position = ReadingPosition(chapterIndex: max(0, book.durChapterIndex), offset: max(0, book.durChapterPos))
+        // ⭐ build 1061：网页主题的章内页码也从书架记录里恢复（0 = 没有）
+        position = ReadingPosition(chapterIndex: max(0, book.durChapterIndex), offset: max(0, book.durChapterPos),
+                                   page: book.durChapterPage > 0 ? book.durChapterPage : nil)
     }
 
     public var isOnShelf: Bool { shelf.contains(book.bookUrl) }
@@ -114,7 +121,8 @@ public final class ReaderSession {
             index = min(max(0, index), chapters.count - 1)
             if index != position.chapterIndex {
                 let sameChapter = oldTitle != nil && chapters[index].title == oldTitle
-                position = ReadingPosition(chapterIndex: index, offset: sameChapter ? position.offset : 0)
+                position = ReadingPosition(chapterIndex: index, offset: sameChapter ? position.offset : 0,
+                                           page: sameChapter ? position.page : nil)
             }
             resetLoadedChapters()
             tocState = .ready
@@ -133,7 +141,9 @@ public final class ReaderSession {
     public func updatePosition(_ newPosition: ReadingPosition) {
         guard chapters.indices.contains(newPosition.chapterIndex) else { return }
         let chapterChanged = newPosition.chapterIndex != position.chapterIndex
-        position = ReadingPosition(chapterIndex: newPosition.chapterIndex, offset: max(0, newPosition.offset))
+        // ⭐ build 1061：page 跟着走（网页主题的页码锚；普通主题传 nil ⇒ 自动清掉）
+        position = ReadingPosition(chapterIndex: newPosition.chapterIndex, offset: max(0, newPosition.offset),
+                                   page: newPosition.page)
         saveProgress()
         if chapterChanged { activate() }
     }
@@ -372,6 +382,7 @@ public final class ReaderSession {
         var book = book
         book.durChapterIndex = position.chapterIndex
         book.durChapterPos = position.offset
+        book.durChapterPage = position.page ?? 0
         book.durChapterTitle = currentChapter?.title
         book.totalChapterNum = max(book.totalChapterNum, chapters.count)
         if let replacing { shelf.replace(replacing, with: book) } else { shelf.add(book) }
@@ -402,6 +413,7 @@ public final class ReaderSession {
         let length = text(of: position.chapterIndex)?.length
         book.durChapterIndex = position.chapterIndex
         book.durChapterPos = position.offset
+        book.durChapterPage = position.page ?? 0      // ⭐ build 1061：网页主题页码（普通主题 nil ⇒ 0）
         book.durChapterTitle = currentChapter?.title ?? book.durChapterTitle
         if let length { book.durChapterLength = length }
         if !isOnShelf {
@@ -410,7 +422,7 @@ public final class ReaderSession {
             return
         }
         shelf.saveProgress(bookUrl: book.bookUrl, chapterIndex: position.chapterIndex, chapterPos: position.offset,
-                           chapterTitle: currentChapter?.title, chapterLength: length)
+                           chapterTitle: currentChapter?.title, chapterLength: length, chapterPage: position.page ?? 0)
     }
 
     /// 读过但不在书架上的书记下进度。自动加入书架打开、且没有同名同作者的其它来源时，再放进书架
@@ -420,6 +432,7 @@ public final class ReaderSession {
         guard read else { return }
         book.durChapterIndex = position.chapterIndex
         book.durChapterPos = position.offset
+        book.durChapterPage = position.page ?? 0
         book.durChapterTitle = currentChapter?.title ?? book.durChapterTitle
         book.totalChapterNum = max(book.totalChapterNum, chapters.count)
         readingRecords?.save(book)

@@ -21,6 +21,10 @@
 //      ⇒ 退场途中字体/图片异步到位也不重排（文字/页码固定不动）⭐⭐⭐
 //   ②c **页首偏移校正**（build 1057）：可见页首若量到上一页（半行空隙吸附）⇒ 用 firstOffsetOfPage 二分校正
 //      （本页第一个字的稳定偏移）⇒ 退出第 N 页重进还是第 N 页 ⭐⭐⭐
+//   ②d **页码锚**（build 1061 · 2026-12-29 用户：「参照物可以改成左下角的页码啊，退出记住第几章第几页」）：
+//      · report 把左下角页码（与页脚 context() 同口径）随 position 报给原生
+//      · 宿主的 focus.page ⇒ apply/pendingFocus → rebuild → goTo(…, page) 直接翻到第 page 页（不再靠偏移反推）
+//      · spot.page 钉住 ⇒ 字体 / 图片到位重排（rebuild(anchor)）仍回这一页；用户自己翻页后 remember() 释放 ⭐⭐⭐
 //   ③ **汉字注音**（2026-12-27 · build 1033）：基础样式里加 `.qr-py` 两条 ——
 //      span 相对定位 + `::before { content: attr(data-py) }` 把拼音画在字上方
 //      ⚠️ 拼音是**CSS 生成内容** ⇒ 不进 textContent ⇒ 偏移/划词/复制不受影响 ⭐（这里**不要**改成 <ruby>）
@@ -479,19 +483,21 @@ enum WebReaderRuntime {
       }
 
       /// 字体还没排出来时晚一帧再定位。截图进行中先等它结束，不把这次定位丢掉，也不许滚掉正在截的那一页
-      function laterGo(token, ch, offset, localHint, tries, waits) {
+      function laterGo(token, ch, offset, localHint, tries, waits, page) {
         requestAnimationFrame(() => {
           if (token !== pin || cur !== ch) return;
           if (quiet) {
             if (waits > 90) { dirty = true; return; }
-            laterGo(token, ch, offset, localHint, tries, waits + 1);
+            laterGo(token, ch, offset, localHint, tries, waits + 1, page);
             return;
           }
-          goTo(ch, offset, localHint, tries + 1);
+          goTo(ch, offset, localHint, tries + 1, page);
         });
       }
 
-      function goTo(ch, offset, localHint, tries) {
+      /// `page`（1 起）= 宿主记下的**左下角页码**（网页主题退出时记的「第几页」）⇒ 直接翻到这一页；
+      /// 不再靠偏移反推页号（量出来的页首可能偏早一页 ⇒ 差一页）⭐⭐⭐ build 1061
+      function goTo(ch, offset, localHint, tries, page) {
         if (!ch || quiet) return;
         tries = tries || 0;
         const token = ++pin;
@@ -503,7 +509,7 @@ enum WebReaderRuntime {
           else {
             const y = pageOf(ch, offset);
             if (y == null) {
-              if (tries < 8) laterGo(token, ch, offset, localHint, tries, 0);
+              if (tries < 8) laterGo(token, ch, offset, localHint, tries, 0, page);
               return;
             }
             viewport.scrollTop = Math.max(0, y - 4);
@@ -512,12 +518,14 @@ enum WebReaderRuntime {
           return;
         }
         let local = 0;
-        if (atEnd) local = ch.count - 1;
+        // ⭐ build 1061：有页码 ⇒ 直接翻到第 page 页（local = page - 1）；不知道页码才退回偏移 / 提示
+        if (page > 0 && !ch.meta.placeholder) local = clamp(page - 1, 0, Math.max(0, ch.count - 1));
+        else if (atEnd) local = ch.count - 1;
         else if (!ch.meta.placeholder && offset > 0) {
           const measured = pageOf(ch, offset);
           if (measured == null) {
             const hint = localHint != null ? localHint : (spot && spot.chapter === ch.index ? spot.local : null);
-            if (hint == null && tries < 8) { laterGo(token, ch, offset, localHint, tries, 0); return; }
+            if (hint == null && tries < 8) { laterGo(token, ch, offset, localHint, tries, 0, page); return; }
             local = hint == null ? 0 : clamp(hint, 0, ch.count - 1);
           } else local = measured;
         }
@@ -525,6 +533,9 @@ enum WebReaderRuntime {
         // ⭐⭐⭐ 命令去处的精确偏移是真相：开书时字体还没到，pageOf 用替身字体量会偏早一页，
         //   若按量出来的页首记进度 ⇒ 重进倒退。钉住命令偏移，字体到达重排后 anchor 仍回到这里 ⭐⭐⭐
         if (!ch.meta.placeholder) pinSpot(offset);
+        // ⭐ build 1061：命令页码也钉进 spot ⇒ 字体 / 图片到位重排（rebuild(anchor)）仍回到这一页
+        //   ⚠️ 存 1 起的 page（不是 0 起的 local）⇒ 与 goTo 的「page > 0 ⇒ local = page - 1」同一口径
+        if (page > 0 && spot && !ch.meta.placeholder) spot.page = local + 1;
       }
 
       /// 把「命令去处的精确偏移」钉成真相（goTo 用）。视图摆好后即使量出来的页首偏早，也不许盖掉它
@@ -576,7 +587,7 @@ enum WebReaderRuntime {
         cur = ch;
         if (ch) ch.el.id = 'chapter';
         layout();
-        if (ch) goTo(ch, a && a.chapter === ch.index ? a.offset : 0, a && a.chapter === ch.index ? a.local : null);
+        if (ch) goTo(ch, a && a.chapter === ch.index ? a.offset : 0, a && a.chapter === ch.index ? a.local : null, 0, a && a.chapter === ch.index ? a.page : 0);
         shown = -1;
         report();
         // 版式或图片变了，通知原生把盖住的那一页重新截一次。页号没变时 pages 不会再发
@@ -896,7 +907,7 @@ enum WebReaderRuntime {
           if (cur.meta.placeholder) {
             remember();
             const o = cur.fromEnd ? END : 0;
-            post('position', { chapter: cur.index, start: o, end: o + 1 });
+            post('position', { chapter: cur.index, start: o, end: o + 1, page: 1, pages: 1 });
             return;
           }
           const r = visibleRange(cur);
@@ -905,7 +916,9 @@ enum WebReaderRuntime {
           // ⭐⭐⭐ 起点用记下的真相（goTo 钉的命令偏移 / 用户停稳后量的位置），别直接用此刻量的页首：
           //   开书字体未到时视图可能偏早一页，量的页首比命令偏移早 ⇒ 报上去就把进度往前棘轮 ⭐⭐⭐
           const start = (spot && spot.chapter === cur.index) ? spot.offset : r[0];
-          post('position', { chapter: cur.index, start: start, end: Math.max(start + 1, r[1]) });
+          // ⭐ build 1061：左下角页码（与页脚 context() 同口径）随 position 报给原生（滚动模式没有页号 ⇒ 0）
+          const pg = paged() ? clamp(pageNow() - cur.start + 1, 1, Math.max(1, cur.count)) : 0;
+          post('position', { chapter: cur.index, start: start, end: Math.max(start + 1, r[1]), page: pg, pages: cur.count });
         }, 30);
         publishPages();
       }
@@ -1548,8 +1561,9 @@ enum WebReaderRuntime {
       /// 换上新的章节窗口（上一章、本章、下一章）。未变的章原样保留，排版后回到原来看到的位置；
       /// `focus.force` 时（打开、目录跳转）改为定位到 focus 指定的偏移
       function apply(list, focus) {
-        if (focus.force) pendingFocus = { chapter: focus.chapter, offset: focus.offset };
-        let a = focus.force ? pendingFocus : (anchor() || { chapter: focus.chapter, offset: focus.offset });
+        // ⭐ build 1061：宿主 focus 带的左下角页码（1 起）随 pendingFocus 一起传下去（重进直接翻到这一页）
+        if (focus.force) pendingFocus = { chapter: focus.chapter, offset: focus.offset, page: focus.page || 0 };
+        let a = focus.force ? pendingFocus : (anchor() || { chapter: focus.chapter, offset: focus.offset, page: focus.page || 0 });
         if (!focus.force && pendingFocus && cur && cur.index === pendingFocus.chapter) a = pendingFocus;
         const old = new Map(chapters.map(c => [c.index, c]));
         const next = [];

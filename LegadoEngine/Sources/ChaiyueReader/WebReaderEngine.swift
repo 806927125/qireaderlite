@@ -14,6 +14,8 @@
 //      ⇒ 上滑返回时 session.close() 清空章节不会再往网页推占位章（否则退场动画里正文会重排/页码乱跳）⭐⭐⭐
 //   ⑤ **上滑返回/合书期间冻结正文**（build 1055）：`WebReaderFreeze` ⇒ JS `R.freeze(true)`（重排/推章/配置全排队）
 //      ⇒ 退场途中字体/图片异步到位也不会重排（用户：「你直接把正文固定住不动啊」）⭐⭐⭐
+//   ⑥ **网页主题页码锚**（build 1061 · 2026-12-29 用户：「退出记住第几章第几页」）：
+//      handle("position") 读 `page`（左下角页码）⇒ noteWeb(page:)；pushWindow 的 focus 带 `page` ⇒ 重进直接翻到这一页 ⭐⭐⭐
 //   ③ **汉字注音**（2026-12-27 · build 1033）：`WebReaderDocument.chapter` 里的文字改走 `rubyHTML`
 //      ⇒ 每个汉字包 `<span class="qr-py" data-py="hàn">汉</span>`（拼音是 CSS `::before` 画的**生成内容**
 //      ⇒ **不进 textContent** ⇒ 稳定偏移 / 划词 / 复制一个字都不变）⭐
@@ -1455,7 +1457,8 @@ struct WebReaderView: UIViewControllerRepresentable {
                     if failed == nil { session.ensureLoaded(index) }
                 }
             }
-            let focus: [String: Any] = ["chapter": current, "offset": min(session.position.offset, Int(Int32.max)), "force": forceFocus]
+            // ⭐ build 1061：focus 带上左下角页码 ⇒ 重进直接翻到那一页（JS goTo 认页码，不再靠偏移反推）
+            let focus: [String: Any] = ["chapter": current, "offset": min(session.position.offset, Int(Int32.max)), "page": session.position.page ?? 0, "force": forceFocus]
             forceFocus = false
             pageCurl.contentWillChange { [weak self] in
                 guard let self else { return }
@@ -1510,7 +1513,9 @@ struct WebReaderView: UIViewControllerRepresentable {
                 // 翻一页最多跨到相邻章。差出两章以上是截图或重排把进度报错了
                 if abs(chapter - model.pointer.chapter) > 1 { return }
                 let moved = chapter != model.pointer.chapter
-                model.noteWeb(chapter: chapter, range: start..<max(start + 1, end))
+                // ⭐ build 1061：左下角页码（1 起；0 / 缺 = 不知道，比如滚动模式）
+                let page = Self.int(body["page"])
+                model.noteWeb(chapter: chapter, range: start..<max(start + 1, end), page: (page ?? 0) > 0 ? page : nil)
                 // 滑进了相邻章：窗口跟着挪一章（网页里已有的章原样保留，不会闪）
                 if moved { pushWindow() }
             case "curl":

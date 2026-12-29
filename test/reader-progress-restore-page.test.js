@@ -202,8 +202,8 @@ console.log('\n── ⑦ 网页范围包含精确偏移则保留（18→16→12
   const iWeb = model.indexOf('func noteWeb(');
   const webBody = model.slice(iWeb, iWeb + 700);
   ok(/let offset = webOffset\(chapter: chapter, range: range\)/.test(webBody) &&
-     /session\.updatePosition\(ReadingPosition\(chapterIndex: chapter, offset: offset\)\)/.test(webBody),
-     '⑦ ⭐⭐⭐ noteWeb 用 webOffset 写会话（网页回报不再盖掉精确偏移）');
+     /session\.updatePosition\(ReadingPosition\(chapterIndex: chapter, offset: offset, page: webPage\?\.page\)\)/.test(webBody),
+     '⑦ ⭐⭐⭐ noteWeb 用 webOffset 写会话（网页回报不再盖掉精确偏移；build 1061 起带左下角页码 page）');
   ok(!/session\.updatePosition\(ReadingPosition\(chapterIndex: chapter, offset: range\.lowerBound\)\)/.test(webBody),
      '⑦ noteWeb 不再无条件写 range.lowerBound');
 
@@ -285,8 +285,8 @@ console.log('\n── ⑨ goTo 钉命令偏移（量的页首不许盖掉真相�
   const repBody = runtime.slice(iRep, iRep + 900);
   ok(/const start = \(spot && spot\.chapter === cur\.index\) \? spot\.offset : r\[0\];/.test(repBody),
      '⑨ ⭐⭐⭐⭐⭐ report 起点用记下的真相 spot.offset（不是此刻量的页首 r[0]）');
-  ok(/post\('position', \{ chapter: cur\.index, start: start, end: Math\.max\(start \+ 1, r\[1\]\) \}\);/.test(repBody),
-     '⑨ report 用 truth 起点上报');
+  ok(/post\('position', \{ chapter: cur\.index, start: start, end: Math\.max\(start \+ 1, r\[1\]\), page: pg, pages: cur\.count \}\);/.test(repBody),
+     '⑨ report 用 truth 起点上报（build 1061 起带上左下角页码 page / pages）');
 
   const mutated = goBody.replace(/if \(!ch\.meta\.placeholder\) pinSpot\(offset\);/, '');
   ok(!/if \(!ch\.meta\.placeholder\) pinSpot\(offset\);/.test(mutated),

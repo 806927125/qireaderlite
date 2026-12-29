@@ -219,7 +219,7 @@ final class LibraryStore: ObservableObject {
 
     /// 存阅读进度（章索引 + 章内比例）。WebView 阅读界面每次滚动都会调。
     func saveProgress(bookID: String, chapterIndex: Int, ratio: Double,
-                      chapterTitle: String, chapterPos: Int = 0, chapterURL: String = "") {
+                      chapterTitle: String, chapterPos: Int = 0, chapterURL: String = "", chapterPage: Int = 0) {
         guard items.contains(where: { $0.book.id == bookID }) else { return }
         update(bookID) { item in
             // ⚠️⚠️ **不要 max()**（2026-12-12 真机：「上次退出来是哪里，下次就要在哪里」）⭐⭐⭐
@@ -237,6 +237,15 @@ final class LibraryStore: ObservableObject {
             //   ⇒ **0（章首）也要写**：不写的话旧偏移留在表里 ⇒ 重进恢复到旧页而不是章首 ⭐⭐⭐
             if !chapterURL.isEmpty {
                 item.readChapters[chapterURL] = chapterPos
+                // ⭐ build 1061：网页主题页码（1 起）也存 —— 退出记住第几章第几页、重进直接翻到那一页
+                //   chapterPage = 0（普通主题 / 不知道）⇒ 清掉旧页号，别拿上一轮的页去锚
+                if chapterPage > 0 {
+                    var pages = item.readPages ?? [:]
+                    pages[chapterURL] = chapterPage
+                    item.readPages = pages
+                } else if item.readPages != nil {
+                    item.readPages?[chapterURL] = nil
+                }
             }
         }
     }

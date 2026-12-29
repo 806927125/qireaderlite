@@ -612,6 +612,8 @@ declare -a GATES=(
   "web-theme-pick:test/web-theme-pick.test.js"
   # ⭐⭐⭐⭐⭐ 网页主题合书不重排 + 进度必落盘（build 1054 · 2026-12-28 用户上滑返回报告）
   "web-theme-progress:test/web-theme-progress.test.js"
+  # ⭐⭐⭐⭐⭐ 网页主题「退出记住第几章第几页，重进直接翻到那一页」（build 1061 · 2026-12-29）
+  "web-theme-page-anchor:test/web-theme-page-anchor.test.js"
   # ⭐⭐⭐⭐⭐ 粘贴/导入新代码必须能覆盖旧源（build 1059 · 用户「覆盖不了旧源，提示未变」）
   "source-import-overwrite:test/source-import-overwrite.test.js"
 )

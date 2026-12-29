@@ -80,8 +80,8 @@ console.log('\n── ② 合书前网页进度必落盘（commitVisiblePosition
 {
   const commit = braceBlock(modelCode, 'func commitVisiblePosition()');
   ok(commit.includes('if theme.web {'), '② ⭐⭐⭐ commitVisiblePosition 有网页分支（不再走空闭包）');
-  ok(commit.includes('session.updatePosition(ReadingPosition(chapterIndex: webRange.chapter, offset: offset))'),
-     '② ⭐⭐⭐ 网页分支把最新 webRange 用 webOffset 算出的偏移写进会话');
+  ok(commit.includes('session.updatePosition(ReadingPosition(chapterIndex: webRange.chapter, offset: offset, page: page))'),
+     '② ⭐⭐⭐ 网页分支把最新 webRange 用 webOffset 算出的偏移 + 左下角页码写进会话（build 1061 起带 page）');
   ok(commit.indexOf('if theme.web {') < commit.indexOf('if let commitVisible {'),
      '② ⭐ 网页分支在 commitVisible 之前（网页的 commitVisible 是空闭包）');
   const m1 = commit.replace('if theme.web {', 'if false {');

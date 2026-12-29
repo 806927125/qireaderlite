@@ -1,3 +1,5 @@
+// ⭐⭐⭐⭐⭐ **与上游的 diff**（build 1061 · 2026-12-29 用户：「退出记住第几章第几页」）⭐⭐⭐
+//   ① `saveProgress(…, chapterPage:)`：把网页主题章内页码写进 `Book.durChapterPage`（默认 0 ⇒ 老调用点不变）
 import Foundation
 import Observation
 import ChaiyueModels
@@ -140,6 +142,7 @@ public final class BookshelfRepository {
             if newBook.durChapterIndex == 0 && newBook.durChapterPos == 0 {
                 newBook.durChapterIndex = old.durChapterIndex
                 newBook.durChapterPos = old.durChapterPos
+                newBook.durChapterPage = old.durChapterPage   // ⭐ build 1061：网页主题页码一起保留
                 newBook.durChapterTitle = old.durChapterTitle
             }
         }
@@ -191,7 +194,7 @@ public final class BookshelfRepository {
 
     /// `chapterLength` 为当前章正文长度，未加载完时传 nil；换章时清零，避免沿用上一章的长度
     public func saveProgress(bookUrl: String, chapterIndex: Int, chapterPos: Int, chapterTitle: String?,
-                             chapterLength: Int? = nil) {
+                             chapterLength: Int? = nil, chapterPage: Int = 0) {
         guard let index = books.firstIndex(where: { $0.bookUrl == bookUrl }) else { return }
         if let chapterLength {
             books[index].durChapterLength = chapterLength
@@ -200,6 +203,7 @@ public final class BookshelfRepository {
         }
         books[index].durChapterIndex = chapterIndex
         books[index].durChapterPos = chapterPos
+        books[index].durChapterPage = chapterPage   // ⭐ build 1061：网页主题章内页码（0 = 没有）
         if let chapterTitle { books[index].durChapterTitle = chapterTitle }
         books[index].durChapterTime = Self.now()
         persist()

@@ -1,3 +1,7 @@
+// ⭐⭐⭐⭐⭐ **与上游的 diff**（build 1061 · 2026-12-29 用户：「参照物改成左下角的页码，退出记住第几章第几页」）⭐⭐⭐
+//   ① `ReadingPosition.page`：网页主题的**章内页码**（1 起，就是页脚显示的 page / pages 的 page）
+//      · 普通主题 / 滚动模式 / 旧记录 ⇒ nil ⇒ 仍按 offset 恢复（原行为不变）
+//      · 网页主题退出记页码、重进直接翻到那一页（不再靠 offset 反推页码 ⇒ 不再差一页）⭐⭐⭐
 import Foundation
 import ChaiyueModels
 
@@ -7,10 +11,13 @@ import ChaiyueModels
 public struct ReadingPosition: Codable, Hashable, Sendable {
     public var chapterIndex: Int
     public var offset: Int
+    /// ⭐ build 1061：网页主题章内页码（1 起；nil = 不知道 / 非网页翻页模式）
+    public var page: Int?
 
-    public init(chapterIndex: Int, offset: Int = 0) {
+    public init(chapterIndex: Int, offset: Int = 0, page: Int? = nil) {
         self.chapterIndex = chapterIndex
         self.offset = offset
+        self.page = page
     }
 }
 

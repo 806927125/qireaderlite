@@ -281,6 +281,7 @@ final class ChaiyueReaderHost {
                 // ⚠️ 保留书架仓里的进度（可能是上次没写回 App 的新进度）⭐⭐⭐
                 mirrored.durChapterIndex = stored.durChapterIndex
                 mirrored.durChapterPos = stored.durChapterPos
+                mirrored.durChapterPage = stored.durChapterPage
                 mirrored.durChapterTitle = stored.durChapterTitle
             }
             library.shelf.add(mirrored)
@@ -357,6 +358,23 @@ final class ChaiyueReaderHost {
         }
         if restoredPos > 0 { chaiyueBook.durChapterPos = restoredPos }
         engineLog("[流光阅读器] 恢复位置 · 起始章=\(startIndex) · 章内偏移=\(restoredPos) · 有自己的记录=\(haveOwnPos)")
+        // ⭐⭐⭐⭐⭐ **网页主题页码：退出记住「第几章第几页」⇒ 重进直接翻到那一页**（build 1061）⭐⭐⭐
+        //   · 和章内偏移一样：**优先用我们自己书库**的 readPages（chapter.url -> 页号，1 起）
+        //   · 没有记录才退回柴阅书架仓的 durChapterPage（且章号要一致）
+        var restoredPage = 0
+        if startIndex >= 0 {
+            let pageURL = qiChapters[safe: startIndex]?.url ?? ""
+            if !pageURL.isEmpty,
+               let page = libraryItems.first(where: { $0.book.id == book.id })?.readPages?[pageURL], page > 0 {
+                restoredPage = page
+            }
+        }
+        if restoredPage <= 0, let stored = library.shelf.book(chaiyueBook.bookUrl),
+           stored.durChapterIndex == startIndex, stored.durChapterPage > 0 {
+            restoredPage = stored.durChapterPage
+        }
+        if restoredPage > 0 { chaiyueBook.durChapterPage = restoredPage }
+        engineLog("[流光阅读器] 恢复页码 · 首页码=\(restoredPage)")
         // ⚠️ 这一本要**盖掉**镜像值（它带着刚算出来的起始章号）⭐⭐⭐
         library.shelf.add(chaiyueBook)
 
@@ -474,10 +492,16 @@ final class ChaiyueReaderHost {
         case .text: pos = session?.position.offset ?? stored?.durChapterPos ?? 0
         case .comic: pos = stored?.durChapterPos ?? 0
         }
+        // ⭐ build 1061：网页主题的「左下角页码」（普通主题 nil ⇒ 0 ⇒ 清掉旧页号）
+        let page: Int
+        switch mode {
+        case .text: page = session?.position.page ?? 0
+        case .comic: page = 0
+        }
         let url = qiChapters[safe: whole]?.url ?? ""
-        engineLog("[流光阅读器] 回写进度 · 章=\(plain)(整表\(whole)) · 章内偏移=\(pos) · 模式=\(mode)")
+        engineLog("[流光阅读器] 回写进度 · 章=\(plain)(整表\(whole)) · 章内偏移=\(pos) · 页码=\(page) · 模式=\(mode)")
         libraryStore.saveProgress(bookID: qiBook.id, chapterIndex: plain, ratio: 0, chapterTitle: title,
-                                  chapterPos: pos, chapterURL: url)
+                                  chapterPos: pos, chapterURL: url, chapterPage: page)
         return plain
     }
 }

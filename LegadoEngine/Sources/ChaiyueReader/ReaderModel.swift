@@ -10,6 +10,8 @@
 //      ⇒ 现在：恢复过的那一章，迟到的第 0 页回报一律忽略 ⭐⭐⭐
 //   ② **手写批注（2026-12-27 · build 1034）**：`pageStableStart(chapter:page:)` —— 这一页的章内稳定起点偏移
 //      （宿主的手写批注按「书|章|本页起点」当键）⭐
+//   ③ **网页主题页码锚（build 1061 · 2026-12-29 用户：「退出记住第几章第几页」）**：`webPage`（左下角页码）
+//      + noteWeb / commitVisiblePosition / savePosition 都把 page 写进 `ReadingPosition.page` ⭐⭐⭐
 import Observation
 import ChaiyueReaderKit
 import ChaiyueModels
@@ -93,6 +95,8 @@ final class ReaderModel {
     @ObservationIgnored private(set) var spoken: (chapter: Int, range: NSRange)?
     /// 网页模式：屏幕上看到的稳定偏移范围（由网页回报）
     @ObservationIgnored private(set) var webRange: (chapter: Int, range: Range<Int>)?
+    /// ⭐ build 1061：网页主题「左下角页码」（1 起，章内）—— noteWeb 记下；退出记进进度、重进当定位锚
+    @ObservationIgnored private(set) var webPage: (chapter: Int, page: Int)?
     /// 目录、书签、滑块跳转时递增，网页模式据此重新定位（同一章内跳转也要生效）
     @ObservationIgnored private(set) var jumpToken = 0
     /// 网页模式下朗读需要翻到某个位置
@@ -539,11 +543,13 @@ final class ReaderModel {
         // ⭐ build 1054：网页主题的 commitVisible 是空闭包 ⇒ 合书前必须把最新可见范围落盘
         //   （原来走空闭包 = 什么都没存；最后一条 JS 回报若还没到就会存成上一页）⭐
         if theme.web {
+            // ⭐ build 1061：连同「左下角页码」一起写进会话（重进直接翻到那一页，不再靠偏移反推）
+            let page = webPage?.chapter == pointer.chapter ? webPage?.page : nil
             if let webRange, webRange.chapter == pointer.chapter {
                 let offset = webOffset(chapter: webRange.chapter, range: webRange.range)
-                session.updatePosition(ReadingPosition(chapterIndex: webRange.chapter, offset: offset))
+                session.updatePosition(ReadingPosition(chapterIndex: webRange.chapter, offset: offset, page: page))
             } else if let pending = pendingOffset {
-                session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: pending))
+                session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: pending, page: page))
             }
             return
         }
@@ -656,8 +662,11 @@ final class ReaderModel {
     private func savePosition() {
         guard !positionSealed, session.chapters.indices.contains(pointer.chapter) else { return }
         let offset: Int
+        // ⭐ build 1061：网页主题的「左下角页码」也带上（普通主题没有 ⇒ nil）
+        var page: Int? = nil
         if theme.web, let webRange, webRange.chapter == pointer.chapter {
             offset = webOffset(chapter: pointer.chapter, range: webRange.range)
+            page = webPage?.chapter == pointer.chapter ? webPage?.page : nil
         } else if let pending = pendingOffset, pending > 0, pointer.page <= 0 {
             offset = pending
         } else if let layout = layouts[pointer.chapter], pointer.page >= 0 {
@@ -667,8 +676,8 @@ final class ReaderModel {
         } else {
             offset = pendingOffset ?? 0
         }
-        ChaiyueLogBridge.log("⑩ 存位置 主题=\(theme.customID ?? theme.id) · 章=\(pointer.chapter) 页=\(pointer.page) · 偏移=\(offset)")
-        session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: offset))
+        ChaiyueLogBridge.log("⑩ 存位置 主题=\(theme.customID ?? theme.id) · 章=\(pointer.chapter) 页=\(pointer.page) · 偏移=\(offset) · 页码=\(page ?? 0)")
+        session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: offset, page: page))
     }
 
     /// 跳到某章的指定位置（目录、书签、滑块）
@@ -678,6 +687,7 @@ final class ReaderModel {
         pendingOffset = offset
         restoredPointer = nil
         webRange = nil
+        webPage = nil
         jumpToken += 1
         session.updatePosition(ReadingPosition(chapterIndex: chapter, offset: offset))
         resolvePending()
@@ -698,22 +708,25 @@ final class ReaderModel {
         return range.lowerBound
     }
 
-    /// 网页翻页或滚动停住后回报看到的范围
-    func noteWeb(chapter: Int, range: Range<Int>) {
+    /// 网页翻页或滚动停住后回报看到的范围。`page` = 左下角页码（1 起；nil / 0 = 不知道，例如滚动模式）
+    func noteWeb(chapter: Int, range: Range<Int>, page: Int? = nil) {
         guard !positionSealed, session.chapters.indices.contains(chapter) else { return }
         let offset = webOffset(chapter: chapter, range: range)
         webRange = (chapter, range)
+        // ⭐ build 1061：用户「参照物改成左下角的页码，退出记住第几章第几页」⇒ 页码也记下来（0 / nil = 清掉）
+        webPage = (page ?? 0) > 0 ? (chapter, page ?? 0) : nil
         pendingOffset = nil
         // 只在换章时动 pointer：每页都改会让阅读页整体重新求值，拖慢网页的系统滚动
         if chapter != pointer.chapter { pointer = PagePointer(chapter: chapter, page: 0) }
-        ChaiyueLogBridge.log("⑪ 网页回报 · 章=\(chapter) · 范围=\(range.lowerBound)..<\(range.upperBound) · 存=\(offset)")
-        session.updatePosition(ReadingPosition(chapterIndex: chapter, offset: offset))
+        ChaiyueLogBridge.log("⑪ 网页回报 · 章=\(chapter) · 范围=\(range.lowerBound)..<\(range.upperBound) · 存=\(offset) · 页码=\(webPage?.page ?? 0)")
+        session.updatePosition(ReadingPosition(chapterIndex: chapter, offset: offset, page: webPage?.page))
     }
 
     /// 网页翻过章首章尾：换到相邻章，`offset` 为 `Int.max` 时停在章末
     func webMove(to chapter: Int, offset: Int) {
         guard !positionSealed, session.chapters.indices.contains(chapter) else { return }
         webRange = nil
+        webPage = nil
         pointer = PagePointer(chapter: chapter, page: 0)
         pendingOffset = offset
         session.updatePosition(ReadingPosition(chapterIndex: chapter, offset: offset))

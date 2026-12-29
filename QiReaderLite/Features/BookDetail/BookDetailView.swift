@@ -820,6 +820,7 @@ struct BookDetailView: View {
                 item.book = newBook
                 item.lastChapterIndex = plainIndex
                 item.readChapters = [:]
+                item.readPages = nil   // ⭐ build 1061：换源 ⇒ 旧源的网页页码也不能跟过来
                 item.knownChapterCount = plainCount
                 item.seenChapterCount = plainCount
             }

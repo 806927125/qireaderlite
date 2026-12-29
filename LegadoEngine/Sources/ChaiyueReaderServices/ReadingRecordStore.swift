@@ -1,3 +1,5 @@
+// ⭐⭐⭐⭐⭐ **与上游的 diff**（build 1061 · 2026-12-29 用户：「退出记住第几章第几页」）⭐⭐⭐
+//   ① `restored` 也恢复 `durChapterPage`（网页主题章内页码）
 import Foundation
 import Observation
 import ChaiyueModels
@@ -37,6 +39,7 @@ public final class ReadingRecordStore {
         var book = book
         book.durChapterIndex = saved.durChapterIndex
         book.durChapterPos = saved.durChapterPos
+        book.durChapterPage = saved.durChapterPage
         book.durChapterTitle = saved.durChapterTitle ?? book.durChapterTitle
         book.durChapterLength = saved.durChapterLength
         book.durChapterTime = saved.durChapterTime

@@ -1,3 +1,5 @@
+// ⭐⭐⭐⭐⭐ **与上游的 diff**（build 1061 · 2026-12-29 用户：「退出记住第几章第几页」）⭐⭐⭐
+//   ① `durChapterPage`：网页主题章内页码（1 起；0 = 没有）。Codable 只在 > 0 时写 ⇒ 老书架 JSON 照样能解
 import Foundation
 
 /// 书籍。字段与 Legado 书架导出格式兼容。
@@ -31,6 +33,8 @@ public struct Book: Hashable, Sendable, Identifiable {
     public var durChapterIndex: Int = 0
     /// 当前章节内的字符偏移
     public var durChapterPos: Int = 0
+    /// ⭐ 轻阅加的（build 1061）：网页主题章内页码（1 起，页脚 page / pages 的 page；0 = 没有）
+    public var durChapterPage: Int = 0
     /// 当前章节的正文长度（与 durChapterPos 同一计量），书架据此算章内进度；Legado 无此字段
     public var durChapterLength: Int = 0
     public var durChapterTime: Int64 = 0
@@ -104,7 +108,7 @@ extension Book: Codable {
         "bookUrl", "tocUrl", "origin", "originName", "name", "author", "kind", "customTag", "coverUrl",
         "customCoverUrl", "intro", "customIntro", "charset", "type", "group", "latestChapterTitle",
         "latestChapterTime", "lastCheckTime", "lastCheckCount", "totalChapterNum", "durChapterTitle",
-        "durChapterIndex", "durChapterPos", "durChapterLength", "durChapterTime", "wordCount", "canUpdate", "order",
+        "durChapterIndex", "durChapterPos", "durChapterPage", "durChapterLength", "durChapterTime", "wordCount", "canUpdate", "order",
         "originOrder", "variable", "readConfig", "syncTime",
     ]
 
@@ -133,6 +137,7 @@ extension Book: Codable {
         durChapterTitle = c.string("durChapterTitle")
         durChapterIndex = c.int("durChapterIndex") ?? 0
         durChapterPos = c.int("durChapterPos") ?? 0
+        durChapterPage = c.int("durChapterPage") ?? 0
         durChapterLength = c.int("durChapterLength") ?? 0
         durChapterTime = c.int64("durChapterTime") ?? 0
         wordCount = c.string("wordCount")
@@ -171,6 +176,7 @@ extension Book: Codable {
         try c.encodeIfPresent(durChapterTitle, "durChapterTitle")
         try c.encode(durChapterIndex, "durChapterIndex")
         try c.encode(durChapterPos, "durChapterPos")
+        if durChapterPage > 0 { try c.encode(durChapterPage, "durChapterPage") }
         if durChapterLength > 0 { try c.encode(durChapterLength, "durChapterLength") }
         try c.encode(durChapterTime, "durChapterTime")
         try c.encodeIfPresent(wordCount, "wordCount")
