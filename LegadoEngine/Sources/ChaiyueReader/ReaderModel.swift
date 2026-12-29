@@ -12,6 +12,8 @@
 //      （宿主的手写批注按「书|章|本页起点」当键）⭐
 //   ③ **网页主题页码锚（build 1061 · 2026-12-29 用户：「退出记住第几章第几页」）**：`webPage`（左下角页码）
 //      + noteWeb / commitVisiblePosition / savePosition 都把 page 写进 `ReadingPosition.page` ⭐⭐⭐
+//   ④ **页码锚不许被原生分页路径冲掉（build 1063）**：`webAnchorPage` —— resolvePending / savePosition 的
+//      `session.updatePosition` 也带 page（它们不带 ⇒ 会把刚恢复的页码清成 nil ⇒ 重进又退回「按偏移反推」⇒ 差一页）⭐⭐⭐
 import Observation
 import ChaiyueReaderKit
 import ChaiyueModels
@@ -145,6 +147,11 @@ final class ReaderModel {
         let anchor = currentAnchor()
         ChaiyueLogBridge.log("⑧ 换主题 \(theme.customID ?? theme.id) → \(newTheme.customID ?? newTheme.id) · 锚点=\(anchor.map(String.init) ?? "nil") · 指针章=\(pointer.chapter) 页=\(pointer.page) · 会话偏移=\(session.position.offset)")
         theme = newTheme
+        // ⭐ build 1063：从网页主题换成普通主题 ⇒ 页码锚作废（普通主题的进度只认 offset，别把旧页号带下去）
+        if !newTheme.web, session.position.page != nil {
+            webPage = nil
+            session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: session.position.offset))
+        }
         invalidate(anchor: anchor)
     }
 
@@ -480,6 +487,16 @@ final class ReaderModel {
         text.addAttributes([.font: font, .kern: size * skin.titleKern, .paragraphStyle: style], range: range)
     }
 
+    /// ⭐ build 1063：网页主题「左下角页码」锚 —— JS noteWeb 记下的那份优先；还没回报时用会话里恢复的 `position.page`
+    /// ★ 为什么必须过这一层：原生分页路径（resolvePending / savePosition）也会 `session.updatePosition(...)`，
+    ///   它们不带 page ⇒ 会把刚恢复的页码清成 nil ⇒ 重进又退回「按偏移反推」⇒ 差一页 ⭐⭐⭐
+    private var webAnchorPage: Int? {
+        guard theme.web else { return nil }
+        if let webPage, webPage.chapter == pointer.chapter { return webPage.page }
+        if session.position.chapterIndex == pointer.chapter { return session.position.page }
+        return nil
+    }
+
     private func resolvePending() {
         guard let layout = layout(pointer.chapter) else { return }
         if pointer.page == -1 {
@@ -498,8 +515,9 @@ final class ReaderModel {
             restoredPointer = page > 0 ? PagePointer(chapter: pointer.chapter, page: page) : nil
             let range = layout.stableRange(ofPage: page)
             let kept = range.isEmpty ? offset : min(max(offset, range.lowerBound), max(range.lowerBound, range.upperBound - 1))
-            ChaiyueLogBridge.log("⑨ 定位 主题=\(theme.customID ?? theme.id) · 章=\(pointer.chapter) · 偏移\(offset)→第\(page)页(共\(layout.pageCount)) · 保留=\(kept)")
-            if !positionSealed { session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: kept)) }
+            ChaiyueLogBridge.log("⑨ 定位 主题=\(theme.customID ?? theme.id) · 章=\(pointer.chapter) · 偏移\(offset)→第\(page)页(共\(layout.pageCount)) · 保留=\(kept) · 页码锚=\(webAnchorPage ?? 0)")
+            // ⭐ build 1063：网页主题把页码锚一起带上（不带 ⇒ 刚恢复的页码被清成 nil ⇒ 重进差一页）
+            if !positionSealed { session.updatePosition(ReadingPosition(chapterIndex: pointer.chapter, offset: kept, page: webAnchorPage)) }
             return
         }
         pointer.page = min(pointer.page, max(0, layout.pageCount - 1))
@@ -543,8 +561,8 @@ final class ReaderModel {
         // ⭐ build 1054：网页主题的 commitVisible 是空闭包 ⇒ 合书前必须把最新可见范围落盘
         //   （原来走空闭包 = 什么都没存；最后一条 JS 回报若还没到就会存成上一页）⭐
         if theme.web {
-            // ⭐ build 1061：连同「左下角页码」一起写进会话（重进直接翻到那一页，不再靠偏移反推）
-            let page = webPage?.chapter == pointer.chapter ? webPage?.page : nil
+            // ⭐ build 1061/1063：连同「左下角页码」一起写进会话（重进直接翻到那一页，不再靠偏移反推）
+            let page = webAnchorPage
             if let webRange, webRange.chapter == pointer.chapter {
                 let offset = webOffset(chapter: webRange.chapter, range: webRange.range)
                 session.updatePosition(ReadingPosition(chapterIndex: webRange.chapter, offset: offset, page: page))
@@ -662,11 +680,11 @@ final class ReaderModel {
     private func savePosition() {
         guard !positionSealed, session.chapters.indices.contains(pointer.chapter) else { return }
         let offset: Int
-        // ⭐ build 1061：网页主题的「左下角页码」也带上（普通主题没有 ⇒ nil）
-        var page: Int? = nil
+        // ⭐ build 1061/1063：网页主题的「左下角页码」→ webAnchorPage（含恢复出来还没被 JS 回报覆盖的那份）
+        //   普通主题没有 ⇒ nil（updatePosition 收到 nil 会把会话页码清掉）
+        let page: Int? = webAnchorPage
         if theme.web, let webRange, webRange.chapter == pointer.chapter {
             offset = webOffset(chapter: pointer.chapter, range: webRange.range)
-            page = webPage?.chapter == pointer.chapter ? webPage?.page : nil
         } else if let pending = pendingOffset, pending > 0, pointer.page <= 0 {
             offset = pending
         } else if let layout = layouts[pointer.chapter], pointer.page >= 0 {

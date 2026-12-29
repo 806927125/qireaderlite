@@ -1459,6 +1459,7 @@ struct WebReaderView: UIViewControllerRepresentable {
             }
             // ⭐ build 1061：focus 带上左下角页码 ⇒ 重进直接翻到那一页（JS goTo 认页码，不再靠偏移反推）
             let focus: [String: Any] = ["chapter": current, "offset": min(session.position.offset, Int(Int32.max)), "page": session.position.page ?? 0, "force": forceFocus]
+            ChaiyueLogBridge.log("⑥ 推章窗口 · 章=\(current) · 页码=\(session.position.page ?? 0) · 偏移=\(session.position.offset) · force=\(forceFocus)")
             forceFocus = false
             pageCurl.contentWillChange { [weak self] in
                 guard let self else { return }

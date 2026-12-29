@@ -102,13 +102,21 @@ console.log('\n── ④ 原生：position 读 page ⇒ noteWeb ⇒ 退出落�
   ok(/webPage = \(page \?\? 0\) > 0 \? \(chapter, page \?\? 0\) : nil/.test(model), '④ ⭐⭐ noteWeb 记页码');
   ok(/session\.updatePosition\(ReadingPosition\(chapterIndex: chapter, offset: offset, page: webPage\?\.page\)\)/.test(model),
      '④ ⭐⭐⭐ noteWeb 把页码写进会话位置');
-  ok(/let page = webPage\?\.chapter == pointer\.chapter \? webPage\?\.page : nil/.test(model),
-     '④ ⭐⭐ commitVisiblePosition 的网页分支带上页码');
+  ok(/let page = webAnchorPage/.test(model),
+     '④ ⭐⭐ commitVisiblePosition 的网页分支带上页码（webAnchorPage）');
   ok(/session\.updatePosition\(ReadingPosition\(chapterIndex: webRange\.chapter, offset: offset, page: page\)\)/.test(model),
      '④ ⭐⭐⭐ 退出前最后一份进度带页码');
-  ok(/page = webPage\?\.chapter == pointer\.chapter \? webPage\?\.page : nil/.test(model)
+  ok(/let page: Int\? = webAnchorPage/.test(model)
      && /session\.updatePosition\(ReadingPosition\(chapterIndex: pointer\.chapter, offset: offset, page: page\)\)/.test(model),
      '④ ⭐⭐ savePosition 网页分支也带页码');
+  ok(/private var webAnchorPage: Int\? \{/.test(model)
+     && /if let webPage, webPage\.chapter == pointer\.chapter \{ return webPage\.page \}/.test(model)
+     && /if session\.position\.chapterIndex == pointer\.chapter \{ return session\.position\.page \}/.test(model),
+     '④ ⭐⭐⭐ webAnchorPage：JS 回报的页码优先，还没回报时用会话里恢复的 position.page');
+  ok(/if !positionSealed \{ session\.updatePosition\(ReadingPosition\(chapterIndex: pointer\.chapter, offset: kept, page: webAnchorPage\)\) \}/.test(model),
+     '④ ⭐⭐⭐⭐ resolvePending 的 updatePosition 也带 page（不带 ⇒ 恢复的页码被清成 nil ⇒ 重进又差一页）');
+  ok(/if !newTheme\.web, session\.position\.page != nil \{/.test(model),
+     '④ ⭐⭐ 换到普通主题 ⇒ 页码锚作废（普通主题只认 offset）');
   ok((model.match(/webPage = nil/g) || []).length >= 2, '④ ⭐ 目录跳转 / 跨章移动清掉旧页码');
   const m1 = engine.replace(', page: (page ?? 0) > 0 ? page : nil', '');
   ok(!/page: \(page \?\? 0\) > 0 \? page : nil/.test(m1), '④ 变异：position 不传 page ⇒ 上面那条会红');
@@ -116,6 +124,8 @@ console.log('\n── ④ 原生：position 读 page ⇒ noteWeb ⇒ 退出落�
   ok(!/webPage = \(page \?\? 0\) > 0 \?/.test(m2), '④ 变异：noteWeb 不记页码 ⇒ 上面那条会红');
   const m3 = model.replace('page: webPage?.page))', '))');
   ok(!/page: webPage\?\.page\)\)/.test(m3), '④ 变异：noteWeb 写会话不带 page ⇒ 上面那条会红');
+  const m4 = model.replace(', page: webAnchorPage)) }', ')) }');
+  ok(!/offset: kept, page: webAnchorPage\)\) \}/.test(m4), '④ 变异：resolvePending 不带 page ⇒ 上面那条会红（build 1062 真机「还是一样」的根因）');
 }
 
 console.log('\n── ⑤ 持久化：ReadingPosition.page → Book.durChapterPage / LibraryItem.readPages ──');

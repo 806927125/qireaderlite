@@ -156,8 +156,8 @@ console.log('\n── ⑥ 合书封口（退出途中不许再写位置）──
     ok(iFn > 0 && /guard !positionSealed/.test(body),
        '⑥ ⭐⭐⭐ ' + fn.replace('private ', '').replace('()', '') + ' 封口后拒收（退出途中的迟到回报作废）');
   }
-  ok(/if !positionSealed \{ session\.updatePosition\(ReadingPosition\(chapterIndex: pointer\.chapter, offset: kept\)\) \}/.test(model),
-     '⑥ resolvePending 的会话写入也受封口保护');
+  ok(/if !positionSealed \{ session\.updatePosition\(ReadingPosition\(chapterIndex: pointer\.chapter, offset: kept, page: webAnchorPage\)\) \}/.test(model),
+     '⑥ resolvePending 的会话写入也受封口保护（build 1063 起带 page: webAnchorPage，不许把恢复的页码清掉）');
 
   const iDetach = webEngine.indexOf('func detach()');
   const detachBody = webEngine.slice(iDetach, iDetach + 500);
