@@ -40,7 +40,8 @@ const summarySheet = read('QiReaderLite/Features/Reader/Chaiyue/AISummarySheet.s
 const fixSheet = read('QiReaderLite/Features/Sources/AIFixSheet.swift');
 const logSheet = read('QiReaderLite/Features/Sources/EngineLogSheet.swift');
 const hostFile = read('QiReaderLite/Features/Reader/Chaiyue/ChaiyueReaderHost.swift');
-const testView = read('QiReaderLite/Features/Sources/SourceTestView.swift');
+const testView = read('QiReaderLite/Features/Sources/AIFixInput.swift') + '\n' + read('QiReaderLite/Features/Sources/SourceDebugView.swift');
+const debugModel = read('QiReaderLite/Core/SourceDebugModel.swift');
 const runner = read('QiReaderLite/Core/SourceTestRunner.swift');
 const fixCore = read('QiReaderLite/Core/AISourceFix.swift');
 const guide = read('QiReaderLite/Core/AISourceGuide.swift');
@@ -387,7 +388,7 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(/只修这一环/.test(testView) && /全部（整个书源都能修）/.test(testView), '⑨ ⭐⭐ 输入里写明「只修这一环」/「全部」');
   ok(/@State private var scope: AIFixScope\?/.test(fixSheet) && /ForEach\(AIFixScope\.allCases\)/.test(fixSheet) && /scopeChip\(nil, "全部"\)/.test(fixSheet), '⑨ ⭐⭐⭐ 面板顶部 chips：全部 + 搜索/发现/详情/目录/正文');
   ok(/static func failedScope\(_ report: SourceTestReport\?\) -> AIFixScope\?/.test(fixSheet) && /case \.discover: return \.explore/.test(fixSheet) && /_scope = State\(initialValue: AIFixSheet\.failedScope\(report\)\)/.test(fixSheet), '⑨ ⭐⭐⭐ 默认选中本次测试失败的那一环（没有 ⇒ 全部）');
-  ok(/inputText = SourceTestView\.aiFixInput\(source: source, report: report, scope: scope, logs: logs\)/.test(fixSheet) && /scope = s[\s\S]{0,160}?started = false/.test(fixSheet), '⑨ ⭐⭐⭐ 切换环节 ⇒ 回到待开始（需再点「开始分析」）');
+  ok(/inputText = AIFixInput\.aiFixInput\(source: source, report: report, scope: scope, logs: logs\)/.test(fixSheet) && /scope = s[\s\S]{0,160}?started = false/.test(fixSheet), '⑨ ⭐⭐⭐ 切换环节 ⇒ 回到待开始（需再点「开始分析」）');
   ok(/@State private var started = false/.test(fixSheet) && /@State private var loading = false/.test(fixSheet) && /Label\("开始分析", systemImage: "play\.circle"\)/.test(fixSheet), '⑨ ⭐⭐⭐ 修源面板有「开始分析」按钮，loading 初值 false（不自动开跑）');
   ok(!/\.task \{ await run\(\) \}/.test(fixSheet) && /\.task \{[\s\S]{0,240}?SourceFixHistory\.records\(for: source\.bookSourceUrl\)/.test(fixSheet) && !/\.task \{[^}]*await run/.test(fixSheet), '⑨ ⭐⭐⭐ 进来不自动请求（.task 只读修改记录/历史轮数）');
   ok(/if !started \{/.test(fixSheet) && /started = true/.test(fixSheet), '⑨ ⭐⭐ 点开始才 started = true');
@@ -401,16 +402,16 @@ console.log('\n── ⑨ 场景三：AI 修源（测书源页 → 完整诊断 
   ok(/report\.stageText\(\)/.test(testView) && /这个源还没跑过测试/.test(testView), '⑨ ⭐⭐ 输入带本源测试结果（stageText：只有环节报告；没测过也说明）');
   const fixInputBody = testView.slice(testView.indexOf('static func aiFixInput'), testView.indexOf('private static func scopeJSON'));
   ok(/logs\.joined\(separator: "\\n"\)/.test(fixInputBody) && !/fullLogText\(\)/.test(fixInputBody) && !/reportText\(\)/.test(fixInputBody), '⑨ ⭐⭐⭐ 只给当前书源的诊断：stageText + 本轮日志快照（不碰全局 fullLogText / reportText）');
-  ok(/@State private var testLogs: \[String\] = \[\]/.test(testView) && /testLogs = EngineLogPanel\.shared\.recentLogs/.test(testView), '⑨ ⭐⭐⭐ 本源日志快照：clearLogs 后跑完拍 recentLogs（只有这个源这一轮）');
-  ok(/logs: testLogs/.test(testView) && /logs: logs/.test(fixSheet) && /let logs: \[String\]/.test(fixSheet), '⑨ ⭐⭐ 日志快照一路传进 AIFixSheet → aiFixInput');
+  ok(/logs: viewModel\.logs\.map/.test(testView) && /let logs: \[String\]/.test(fixSheet), '⑨ ⭐⭐⭐ 本源日志快照：调试页把这一轮日志带进 AIFixSheet');
+  ok(/logs: viewModel\.logs\.map/.test(testView) && /logs: logs/.test(fixSheet) && /let logs: \[String\]/.test(fixSheet), '⑨ ⭐⭐ 日志快照一路传进 AIFixSheet → aiFixInput');
   ok(/func stageText\(\) -> String/.test(runner), '⑨ ⭐⭐ SourceTestReport.stageText()：只有环节报告（不含日志）');
   const stageBody = runner.slice(runner.indexOf('func stageText()'), runner.indexOf('/// **复制测试报告**'));
   ok(!/fullLogText/.test(stageBody), '⑨ ⭐ stageText 里不拼全局日志');
   ok(!/suffix\(2500\)/.test(testView) && !/clip\(text, 900\)/.test(testView) && /logs\.isEmpty/.test(fixInputBody), '⑨ ⭐⭐ 不截断 + 没测过时说明「还没有本源日志」');
   ok(/@EnvironmentObject private var store: SourceStore/.test(testView) && /private var current: BookSource/.test(testView), '⑨ ⭐⭐ 测书源页认 store 的实时书源（写回后页面跟着变）');
   ok(/@State private var aiFix = false/.test(testView) && /aiFix = true/.test(testView) && /Label\("AI 修源", systemImage: "wand\.and\.stars"\)/.test(testView), '⑨ ⭐⭐⭐ 测书源工具栏有「AI 修源」按钮（打开面板现拍本源的完整诊断）');
-  ok(/\.sheet\(isPresented: \$aiFix\)/.test(testView) && /AIFixSheet\(source: current, report: report, logs: testLogs, onApplied: \{/.test(testView) && /onApplied: \{[\s\S]{0,200}?report = nil/.test(testView) && /\.environmentObject\(store\)/.test(testView), '⑨ ⭐⭐⭐ 弹 AIFixSheet：带本源 + 本次报告 + 本源日志 + 写回后清旧报告 + 注入 store');
-  ok(/SourceTestRunner\.run\(current\)/.test(testView) && /Self\.ruleJSON\(current, key\)/.test(testView), '⑨ ⭐⭐ 测试与规则展示都用写回后的那份');
+  ok(/\.sheet\(isPresented: \$aiFix\)/.test(testView) && /AIFixSheet\(source: current, report: nil, logs: viewModel\.logs\.map/.test(testView) && /onApplied: \{[\s\S]{0,200}?clearLogs\(\)/.test(testView) && /\.environmentObject\(store\)/.test(testView), '⑨ ⭐⭐⭐ 弹 AIFixSheet：带本源 + 本源日志 + 写回后清旧日志 + 注入 store');
+  ok(/viewModel\.startDebug\(\)/.test(testView) && /SourceDebugRunner\.run\(source: capturedSource, key: effectiveKey, onEvent: onEvent\)/.test(debugModel), '⑨ ⭐⭐ 调试页用 SourceDebugRunner 真跑（写回后页面跟着变）');
   ok(!/AI 修源/.test(logSheet) && !/AIFixSheet/.test(logSheet), '⑨ ⭐⭐⭐ 全局「引擎自检」页不再挂修源（挪回对应书源）');
   ok(!/AIConfig\.apiKey/.test(testView) && !/AIConfig\.apiKey/.test(fixSheet), '⑨ ⭐⭐⭐ 修源输入/面板里绝不带 API Key');
 

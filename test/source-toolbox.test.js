@@ -198,8 +198,8 @@ console.log('\n=== ⑦ P0 三件套：固定用例回归 / 自动快照 / Lint 2
   ok(/SourceSnapshotStore\.push\(for: source\.bookSourceUrl, raw: base/.test(fix), 'AI 修源写回前自动存快照');
   const pc = read('QiReaderLite/Features/Sources/SourcePatchCenter.swift');
   ok(/SourceSnapshotStore\.push\(for: src\.bookSourceUrl, raw: raw, reason: "补丁/.test(pc), '补丁写入前自动存快照');
-  const tv = read('QiReaderLite/Features/Sources/SourceTestView.swift');
-  ok(/SourceTestCaseSheet\(source: current\)/.test(tv) && /SourceSnapshotSheet\(source: current\)/.test(tv), '测书源页添加固定用例 / 历史快照入口');
+  ok(fs.existsSync(path.join(root, 'QiReaderLite/Features/Sources/SourceTestCaseSheet.swift'))
+     && fs.existsSync(path.join(root, 'QiReaderLite/Features/Sources/SourceSnapshotSheet.swift')), '固定用例 / 历史快照界面仍在（测书源页已换成 Leaflow 调试页）');
   const sc = read('QiReaderLite/Core/SourceStaticCheck.swift');
   ok(/static func lint\(_ whereKey: String, rule: String\)/.test(sc) && /{{ }} 模板没闭合/.test(sc) && /@js: 脚本是空的/.test(sc) && /## 替换正则不合法/.test(sc) && /规则里有空段/.test(sc) && /header 不是合法 JSON/.test(sc), 'Lint 2.0：模板闭合 / 空 @js / ## 正则 / 空段 / header JSON');
   ok(/static func replaceRegex\(in rule: String\)/.test(sc) && /lintFields/.test(sc), 'Lint 2.0：replaceRegex 解析 + 规则字段清单');
@@ -233,8 +233,8 @@ console.log('\n=== ⑧ P0 第二批：对拍 / 影响面 / 抓包回放 / 响应
   ok(/struct DiagBundleView/.test(diagUI) && /ShareLink/.test(diagUI) && /UIPasteboard/.test(diagUI), '诊断包界面：复制 + 分享');
   const list = read('QiReaderLite/Features/Sources/SourcesView.swift');
   ok(/RuleCompareView\(\)/.test(list) && /ImpactPreviewView\(\)/.test(list) && /CaptureSheet\(\)/.test(list) && /ResponseCache\.clear\(\)/.test(list), '书源页挂：对拍/影响面/抓包/清缓存');
-  const tv = read('QiReaderLite/Features/Sources/SourceTestView.swift');
-  ok(/DiagBundleView\(source: current/.test(tv) && /导出诊断包/.test(tv), '测书源页挂导出诊断包');
+  const dv = read('QiReaderLite/Features/Sources/SourceDebugView.swift');
+  ok(/struct SourceDebugView/.test(dv) && /AIFixSheet\(source: current/.test(dv), '调试页（Leaflow 原版）挂 AI 修源入口');
 }
 
 console.log('\n=== ⑨ P1 第一批：目录体检 / 正文完整性 / 搜索容错 / 智能换源排序（2026-12-26）===');

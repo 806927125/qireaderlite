@@ -41,9 +41,9 @@ enum ChaiyueRuntime {
             Task { @MainActor in EngineLogPanel.shared.appendLog("[\(key)] \(message)") }
         }
         // ⭐⭐⭐⭐⭐ **JS 控制台**（build 1064 · 搬 Leaflow 的诊断）：console.* / java.log 单独收一份
-        //   ⇒ 「JS 控制台」面板只显示脚本输出（与系统日志分开）；回调来自后台线程 ⇒ JSConsoleLog 自带锁
+        //   ⇒ 「JS 控制台」面板只显示脚本输出（与系统日志分开）；回调来自后台线程 ⇒ DebugCapture.appendJsLog 自带锁
         env.setJSLogger { key, message in
-            JSConsoleLog.add(sourceKey: key, message: message)
+            DebugCapture.shared.appendJsLog(message)
         }
         return env
     }()

@@ -93,7 +93,7 @@ struct SourcesView: View {
         // ⭐ 测书源：长按书源行 → 测书源…
         //    单独挑一个源跑完整链路（发现→详情→目录→正文），每步计时。
         .sheet(item: $testTarget) { src in
-            SourceTestView(source: src).environmentObject(store)
+            SourceDebugView(source: src).environmentObject(store)
         }
         // ⭐⭐⭐ 书源编辑器（2026-12-18）：app 内改 JSON + 校验 + 保存并测试 ⭐⭐⭐
         .sheet(item: $editTarget) { src in
@@ -479,7 +479,7 @@ struct SourcesView: View {
             //    对齐栖阅的「测书源」测试器。
             Button {
                 testTarget = s
-            } label: { Label("测书源…", systemImage: "testtube.2") }
+            } label: { Label("调试…", systemImage: "ladybug") }
             // ⭐⭐⭐ 编辑书源（2026-12-18 书源编辑器）：app 内改 JSON，不用再导出→电脑改→再导入 ⭐⭐⭐
             Button {
                 editTarget = s

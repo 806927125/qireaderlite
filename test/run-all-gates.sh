@@ -228,7 +228,6 @@ declare -a GATES=(
   #   ⇒ 旧引擎已换成柴阅 ⇒ **对拍对象不存在了** ⇒ 前提消失 ⇒ 删 ⭐⭐⭐
   #   ⇒ 覆盖改由：① 柴阅自带的权威测试（CI 上跑）② `chaiyue-port-contract` 钉契约 ⭐⭐⭐
   "explore-paging-glass:test/explore-paging-glass.test.js"
-  "source-test:test/source-test.test.js"
   # ⭐⭐⭐⭐ **适配规则库（热更新）**（2026-12-25 用户：「为什么不能热更新 app 规则，建个临时规则库更新进去不行吗」）
   #   ⇒ 远端 sources/qireaderlite-compat.json 的 pre/post 脚本，引擎在 JSPrelude 之后 / jsLib 之后执行
   #   ⇒ 真跑 prelude + pre + 假 jsLib + post：Build / okhttp 覆盖 / java.* 默认值必须生效；接线与指纹也钉住 ⭐⭐⭐⭐
@@ -616,8 +615,8 @@ declare -a GATES=(
   "web-theme-page-anchor:test/web-theme-page-anchor.test.js"
   # ⭐⭐⭐⭐⭐ 粘贴/导入新代码必须能覆盖旧源（build 1059 · 用户「覆盖不了旧源，提示未变」）
   "source-import-overwrite:test/source-import-overwrite.test.js"
-  # ⭐⭐⭐⭐⭐ 搬 Leaflow 的诊断（build 1064 · 用户：「把人家的诊断搬过来」）⇒ 页源码 / 系统日志 / JS 控制台 / 时间线
-  "diag-console:test/diag-console.test.js"
+  # ⭐⭐⭐⭐⭐ 搬 Leaflow 的调试页（build 1065 · 用户：「把你自己的这套去掉，检测全操它的」）⇒ SourceDebugView/ViewModel/Logger/DebugCapture
+  "source-debug:test/source-debug.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

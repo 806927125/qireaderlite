@@ -5,7 +5,7 @@ import SwiftUI
 //  链路：**对应书源的「测书源」页**（SourceTestView）工具栏「AI 修源」按钮 → 弹本面板
 //        → 顶部 chips 选**环节**：全部 / 搜索 / 发现 / 详情 / 目录 / 正文（默认选中本次测试失败的那一环）
 //        → ⚠️ 进来**不自动跑**：点「开始分析」才发请求（2026-12-25 用户：「修源应该加个开始按钮，别一进去就开始」）
-//        → 输入由 `SourceTestView.aiFixInput(source:report:scope:)` 生成（**不截断**）：
+//        → 输入由 `AIFixInput.aiFixInput(source:report:scope:)` 生成（**不截断**）：
 //            · 分环节：该环节的规则原文 + header（搜索再带 searchUrl、发现带 exploreUrl）+ 完整测试报告 + 全部日志
 //            · 全部：完整书源 JSON + 完整测试报告 + 全部日志
 //        → `AIClient.ask(messages: AIClient.fixMessages(log: input), timeout: 180)`（DeepSeek，OpenAI 兼容）
@@ -535,7 +535,7 @@ struct AIFixSheet: View {
         applied = false
         applyError = nil
         // 输入现拍：按当前选的环节（全部 / 搜索 / 发现 / 详情 / 目录 / 正文）
-        inputText = SourceTestView.aiFixInput(source: source, report: report, scope: scope, logs: logs)
+        inputText = AIFixInput.aiFixInput(source: source, report: report, scope: scope, logs: logs)
         if inputText.isEmpty {
             loading = false
             errorText = "没有可分析的诊断内容"

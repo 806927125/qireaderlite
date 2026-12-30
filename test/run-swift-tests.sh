@@ -1019,25 +1019,28 @@ rcBD=${PIPESTATUS[0]}
 [ $rcBD -ne 0 ] && rc=$rcBD
 _sum "$TMP/out_backdrop.txt"
 
-# ── 第四组之十三：**诊断中心**（Core/DiagLog.swift，build 1064 · 搬 Leaflow 的诊断）────
-# ⭐⭐⭐ 系统日志分级（🔍/ℹ️/⚠️/❌）+ 筛选/搜索 + JS 控制台缓冲 + 页源码捕获 —— 纯逻辑 ⇒ swiftc 真编真跑
+# ── 第四组之十三：**L e a f l o w 诊断移植**（Core/DiagLogger.swift + DebugCapture.swift，build 1065）────
+# ⭐⭐⭐ 系统日志分级/捕获（Leaflow Logger 移植）+ DebugCapture（原始响应 / JS console / 解析诊断）
 echo
-echo "=== 编译 Core/DiagLog.swift（诊断中心，swiftc 真编）==="
-mkdir -p "$TMP/diaglog"
-cp test/diag-log-test.swift "$TMP/diaglog/main.swift"
-if ! "$SWIFTC" -O "$TMP/diaglog/main.swift" \
-      QiReaderLite/Core/DiagLog.swift \
-      -o "$TMP/diaglog-test" 2>"$TMP/err_diaglog.txt"; then
+echo "=== 编译 Core/DiagLogger.swift + DebugCapture.swift（Leaflow 诊断移植，swiftc 真编）==="
+mkdir -p "$TMP/dcapt"
+cp test/debug-capture-test.swift "$TMP/dcapt/main.swift"
+if ! "$SWIFTC" -O "$TMP/dcapt/main.swift" \
+      QiReaderLite/Core/LeaflowLockedState.swift \
+      QiReaderLite/Core/DiagLogger.swift \
+      QiReaderLite/Core/DebugCapture.swift \
+      QiReaderLite/Core/SourceDebugTypes.swift \
+      -o "$TMP/dcapt-test" 2>"$TMP/err_dcapt.txt"; then
   echo "❌ 编译失败："
-  cat "$TMP/err_diaglog.txt" | head -30
+  cat "$TMP/err_dcapt.txt" | head -30
   exit 1
 fi
 echo "✓ 编译通过"
 echo
-"$TMP/diaglog-test" | tee "$TMP/out_diaglog.txt"
-rcDG=${PIPESTATUS[0]}
-[ $rcDG -ne 0 ] && rc=$rcDG
-_sum "$TMP/out_diaglog.txt"
+"$TMP/dcapt-test" | tee "$TMP/out_dcapt.txt"
+rcDC=${PIPESTATUS[0]}
+[ $rcDC -ne 0 ] && rc=$rcDC
+_sum "$TMP/out_dcapt.txt"
 
 # ⚠️ 汇总行必须**只有一行**、且是**合并后的总数** ——
 #    跑器的汇总解析取「最后一行」⇒ 三组各打一行会把总数算错。

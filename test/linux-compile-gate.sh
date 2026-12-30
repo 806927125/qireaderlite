@@ -151,8 +151,12 @@ FILES=(
   "QiReaderLite/Core/AISourceTools.swift"
   # ⭐⭐⭐⭐ 深空背景运动学（build 1052）：CA 直驱的幅度/周期/相位（纯 Foundation）
   "QiReaderLite/Core/BackdropMotion.swift"
-  # ⭐⭐⭐⭐ 诊断中心（build 1064 · 搬 Leaflow 的诊断）：系统日志分级 / JS 控制台 / 页源码捕获（纯 Foundation）
-  "QiReaderLite/Core/DiagLog.swift"
+  # ⭐⭐⭐⭐ 搬 Leaflow 的诊断（build 1065）：Logger / DebugCapture / 事件类型 / 页源码捕获（纯 Foundation）
+  "QiReaderLite/Core/LeaflowLockedState.swift"
+  "QiReaderLite/Core/DiagLogger.swift"
+  "QiReaderLite/Core/DebugCapture.swift"
+  "QiReaderLite/Core/SourceDebugTypes.swift"
+  "QiReaderLite/Core/SourcePageCapture.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"
   # ⭐⭐⭐ 影视来源登录（build 1041）：cookie 拆并存 + 登录页地址（纯 Foundation）
