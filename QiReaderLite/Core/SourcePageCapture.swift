@@ -2,7 +2,8 @@ import Foundation
 
 /// 页源码捕获（五阶段原始响应）—— 引擎诊断出口 `__源文` ⇒ `LegadoEngineBackend.takeSource` ⇒ 存这里
 enum SourcePageCapture {
-    struct Page: Equatable, Sendable {
+    struct Page: Identifiable, Equatable, Sendable {
+        var id: String { kind }
         /// search / discover / detail / toc / content
         let kind: String
         let url: String

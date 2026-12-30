@@ -122,6 +122,23 @@ nonisolated enum DiagLogger {
         }
     }
 
+    /// ⭐ build 1066：只写捕获缓冲（不打印）—— 宿主把已有引擎日志（engineLog）接进「系统日志」面板用
+    nonisolated static func capture(level: Level, module: Module, message: String) {
+        captureState.withValue { state in
+            guard state.isEnabled else { return }
+            state.logs.append(CapturedLogEntry(timestamp: Date(), level: level, module: module, message: message))
+            state.totalChars += message.count
+            while state.logs.count > maxCapturedLogEntries || state.totalChars > maxCapturedLogChars {
+                guard !state.logs.isEmpty else {
+                    state.totalChars = 0
+                    break
+                }
+                let removed = state.logs.removeFirst()
+                state.totalChars = max(0, state.totalChars - removed.message.count)
+            }
+        }
+    }
+
     /// 预缓存的 DateFormatter（避免每条日志重复创建）
     private static let timestampFormatter = LockedState<DateFormatter>({
         let formatter = DateFormatter()

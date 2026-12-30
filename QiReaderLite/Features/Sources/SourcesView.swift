@@ -47,6 +47,8 @@ struct SourcesView: View {
     /// 要检测登录状态的书源（长按书源行）
     @State private var probeTarget: BookSource?
     @State private var testTarget: BookSource?
+    /// ⭐ build 1066：Leaflow 调试页（SourceDebugView）
+    @State private var debugTarget: BookSource?
     /// ⭐⭐⭐ **书源编辑器**（2026-12-18 用户拍板）：长按「编辑书源…」/ 菜单「新建书源」⭐⭐⭐
     @State private var editTarget: BookSource?
     @State private var creatingSource = false
@@ -92,7 +94,12 @@ struct SourcesView: View {
         }
         // ⭐ 测书源：长按书源行 → 测书源…
         //    单独挑一个源跑完整链路（发现→详情→目录→正文），每步计时。
+        // ⭐ build 1066：Leaflow 的「配置测试」页（开始测试 / 测试结果 / 搜索结果 / 页源码 / 系统日志 / 诊断时间线）
         .sheet(item: $testTarget) { src in
+            SourceFullTestView(source: src)
+        }
+        // ⭐ build 1066：Leaflow 调试页（实时日志流 + 阶段源码 + 发现分类）
+        .sheet(item: $debugTarget) { src in
             SourceDebugView(source: src).environmentObject(store)
         }
         // ⭐⭐⭐ 书源编辑器（2026-12-18）：app 内改 JSON + 校验 + 保存并测试 ⭐⭐⭐
@@ -479,6 +486,9 @@ struct SourcesView: View {
             //    对齐栖阅的「测书源」测试器。
             Button {
                 testTarget = s
+            } label: { Label("测书源…", systemImage: "play.circle") }
+            Button {
+                debugTarget = s
             } label: { Label("调试…", systemImage: "ladybug") }
             // ⭐⭐⭐ 编辑书源（2026-12-18 书源编辑器）：app 内改 JSON，不用再导出→电脑改→再导入 ⭐⭐⭐
             Button {

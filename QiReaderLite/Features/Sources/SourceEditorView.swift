@@ -153,7 +153,7 @@ struct SourceEditorView: View {
             }
             // ⭐⭐⭐ 规则调试闭环：存完直接测（复用测书源面板：分步计时 + 规则原文 + 诊断时间线）
             .sheet(item: $testTarget) { src in
-                SourceDebugView(source: src).environmentObject(store)
+                SourceFullTestView(source: src).environmentObject(store)
             }
         }
     }

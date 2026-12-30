@@ -617,6 +617,8 @@ declare -a GATES=(
   "source-import-overwrite:test/source-import-overwrite.test.js"
   # ⭐⭐⭐⭐⭐ 搬 Leaflow 的调试页（build 1065 · 用户：「把你自己的这套去掉，检测全操它的」）⇒ SourceDebugView/ViewModel/Logger/DebugCapture
   "source-debug:test/source-debug.test.js"
+  # ⭐⭐⭐⭐⭐ Leaflow 的「配置测试」页（build 1066 · 用户：「这个怎么没移植过来」）⇒ 开始测试/测试结果/搜索结果/页源码/系统日志/JS控制台/时间线
+  "source-fulltest:test/source-fulltest.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

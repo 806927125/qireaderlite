@@ -83,6 +83,8 @@ final class EngineLogPanel: NSObject, ObservableObject {
     ///   现在：脱敏/时间戳/步骤都在 logIOQueue 上算；
     ///   UI 侧按 50ms 窗口合并成**一批**再发布（`recentLogs` 每次窗口只动一次）。
     func appendLog(_ line: String) {
+        // ⭐ build 1066：同步喂给 Leaflow 的 DiagLogger 捕获（「系统日志」页：时间 + 级别 + 模块）
+        DiagLogger.capture(level: Self.diagLevel(line), module: Self.diagModule(line), message: line)
         // ⭐⭐⭐⭐⭐ **先脱敏再落盘**（2026-12-11 · 照抄 Leaflow）
         //   ⇒ 引擎日志 / 宿主日志 / 站方 `java.log` 全走这一条 ⇒ 凭据永远不进内存日志、NSLog、磁盘 ⭐⭐⭐
         //   ⚠️ 只抹**值**、不改**结构** ⇒ 日志仍然可读（「有个 token」看得见，原文看不见）⭐⭐⭐
@@ -107,6 +109,23 @@ final class EngineLogPanel: NSObject, ObservableObject {
             NSLog("%@", stamped)
             Self.persistToDisk(stamped)
         }
+    }
+
+    /// 日志级别（给 DiagLogger 捕获用）：❌/失败/超时/错误 ⇒ error；⚠️/警告/不可信 ⇒ warning；ℹ️/✅ ⇒ info；其余 debug
+    nonisolated static func diagLevel(_ line: String) -> DiagLogger.Level {
+        if line.contains("❌") || line.contains("失败") || line.contains("超时") || line.contains("错误") || line.contains("异常") { return .error }
+        if line.contains("⚠️") || line.contains("⚠") || line.contains("警告") || line.contains("不可信") { return .warning }
+        if line.contains("ℹ️") || line.contains("✅") { return .info }
+        return .debug
+    }
+
+    /// 日志模块（给 DiagLogger 捕获用）：日志行里的 [步骤] ⇒ Leaflow 的模块名
+    nonisolated static func diagModule(_ line: String) -> DiagLogger.Module {
+        if line.contains("[搜索]") || line.contains("[search") { return .search }
+        if line.contains("[目录]") || line.contains("[详情]") || line.contains("[正文]") || line.contains("[发现]") { return .sourceParser }
+        if line.contains("[ajax") || line.contains("[网络]") { return .network }
+        if line.contains("[登录]") || line.contains("[书源]") { return .bookService }
+        return .general
     }
 
     /// 把缓冲里的日志一次性并进 `recentLogs`（每个 50ms 窗口最多一次）

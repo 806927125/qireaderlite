@@ -120,7 +120,7 @@ console.log('\n── ④ 我自己的那套已删掉 + 入口改好 + AI 修源
      '④ ⭐⭐ 删掉旧门禁（source-test / diag-console）');
   ok(/SourceDebugView\(source: src\)\.environmentObject\(store\)/.test(sourcesView) && /Label\("调试…", systemImage: "ladybug"\)/.test(sourcesView),
      '④ ⭐⭐⭐ 书源长按菜单：「调试…」⇒ SourceDebugView');
-  ok(/SourceDebugView\(source: src\)\.environmentObject\(store\)/.test(editor), '④ ⭐⭐ 编辑器「调试规则」⇒ SourceDebugView');
+  ok(/SourceDebugView\(source: src\)\.environmentObject\(store\)/.test(sourcesView) && /Label\("调试…", systemImage: "ladybug"\)/.test(sourcesView), '④ ⭐⭐ 调试页入口仍在（长按「调试…」⇒ SourceDebugView）');
   ok(!/SourceTestView/.test(sourcesView) && !/SourceTestView\(/.test(editor), '④ ⭐ 入口里不再有 SourceTestView');
 
   // AI 修源保留
