@@ -1905,10 +1905,19 @@ final class SourceService {
         // ⭐⭐⭐⭐⭐ **响应缓存层**（2026-12-26「全做」P0）：先查缓存（同源+同章+同规则指纹，24h）
         //   ⇒ 重复打开/翻回上一章秒开；规则改了 ⇒ 指纹变 ⇒ 自然失效
         let cacheKey = ResponseCache.contentKey(source: source, chapterURL: chapter.url)
-        if let cached = ResponseCache.getContent(key: cacheKey) { return cached }
+        // ⭐⭐⭐ build 1076：**视频/音频直链不读也不写缓存** —— 短剧 content 是带站方签名/时效的地址
+        //   （大灰狼：`https://dj.langge.uk/video/cached/<集>/720p?key=…&url=<带 dy_q 时效的番茄链接>`）
+        //   ⇒ 24h 后复用缓存 = 过期地址 ⇒ AVPlayer 加载不了（用户：「短剧模式的播放器有时候加载不了」）⭐⭐⭐
+        //   ⚠️ 站方「提示语」也不缓存（限额 3 次/未登录/SVIP/SVIP专享/这次取失败 —— 随后会变）
+        if let cached = ResponseCache.getContent(key: cacheKey),
+           !ResponseCache.isVideoContent(cached.content), !ResponseCache.looksLikeNotice(cached.content) {
+            return cached
+        }
         let dto = try await call("content", p, as: ContentDTO.self, source: source)
         if let e = dto.error, !e.isEmpty { throw ServiceError.engineFailed(e) }
-        ResponseCache.putContent(key: cacheKey, dto: dto)
+        if !ResponseCache.isVideoContent(dto.content), !ResponseCache.looksLikeNotice(dto.content) {
+            ResponseCache.putContent(key: cacheKey, dto: dto)
+        }
         // ⭐ build 1069：[配置调试] 正文字段
         let contentCount = dto.content.count
         EngineLogPanel.shared.appendLog(contentCount == 0 ? "[配置调试] ⚠️ 正文内容过短" : "[配置调试] ✅ 正文页解析完成，\(contentCount) 字")

@@ -80,5 +80,33 @@ console.log('\n── ⑦ 解析器：站方自定义分隔符 + 头 ──');
   ok(resolver.includes('"headers"'), '⑦ 认站方常用的 {"headers":{…}} 形态');
 }
 
+console.log('\n── ⑧ 短剧「有时候加载不了」三根因（build 1076）──');
+{
+  // ① 响应缓存：视频直链 / 站方提示语不进缓存（24h 复用过期的签名地址 ⇒ AVPlayer 加载不了）
+  const rc = read('QiReaderLite/Core/ResponseCache.swift');
+  const svc2 = read('QiReaderLite/Core/SourceService.swift');
+  ok(rc.includes('static func isVideoContent') && rc.includes('static func looksLikeNotice'), '⑧ ⭐⭐⭐ ResponseCache：视频直链 / 站方提示语 两个判据在');
+  ok(rc.includes('/video/') && rc.includes('次数已达上限') && rc.includes('SVIP'), '⑧ ⭐⭐ 判据：/video/ 与 限额/SVIP 提示语');
+  ok(svc2.includes('!ResponseCache.isVideoContent(cached.content)') && svc2.includes('!ResponseCache.looksLikeNotice(cached.content)'), '⑧ ⭐⭐⭐ 读缓存：视频/提示语一律不用缓存');
+  ok(/if !ResponseCache\.isVideoContent\(dto\.content\), !ResponseCache\.looksLikeNotice\(dto\.content\) \{/.test(svc2), '⑧ ⭐⭐⭐ 写缓存：视频/提示语不写');
+  // ② 播放页：抓取重试 + 站方提示语 + item 状态监听 + 自动重取一次
+  ok(screen.includes('VideoURLResolver.stationMessage') && resolver.includes('static func stationMessage'), '⑧ ⭐⭐⭐ 站方提示语（免登录 3 次上限 / 获取短视频内容失败）摆给用户');
+  ok(screen.includes('let attempts = 3') && screen.includes('for attempt in 0..<attempts') && screen.includes('Task.sleep(for: .milliseconds(600))'), '⑧ ⭐⭐⭐ 短剧接口偶发「获取短视频内容失败」⇒ 自动重取（3 次 / 0.6s）');
+  ok(screen.includes('item.observe(\\.status') && screen.includes('.readyToPlay') && screen.includes('case .failed'), '⑧ ⭐⭐⭐ 监听 AVPlayerItem.status（播不了要能看见原因，不再只有黑屏）');
+  ok(screen.includes('AVPlayerItem.failedToPlayToEndTimeNotification'), '⑧ ⭐⭐ 接 failedToPlayToEndTime 通知');
+  ok(screen.includes('autoRetryLeft') && screen.includes('handlePlaybackFailed') && screen.includes('play(index, fresh: true, allowAutoRetry: false)'), '⑧ ⭐⭐⭐ 播失败 ⇒ 自动重取一次换新地址；再失败报错');
+  ok(screen.includes('play(index, fresh: true)') && screen.includes('if !fresh, let cached = prefetched[i]'), '⑧ ⭐⭐ 重试按钮 fresh=true（不吃旧预取）');
+  ok(/VideoURLResolver\.parse\(dto\.content\) != nil/.test(screen), '⑧ ⭐ 预取只存能解析出可播地址的');
+  // 变异
+  const m1 = svc2.replace('!ResponseCache.isVideoContent(dto.content), ', '');
+  ok(!/if !ResponseCache\.isVideoContent\(dto\.content\), !ResponseCache\.looksLikeNotice\(dto\.content\) \{/.test(m1), '⑧ 变异：视频也写缓存 ⇒ 上面那条会红');
+  const m2 = screen.replace('let attempts = 3', 'let attempts = 1');
+  ok(!m2.includes('let attempts = 3'), '⑧ 变异：不重试 ⇒ 上面那条会红');
+  const m3 = screen.replace('item.observe(\\.status', 'item.observeREMOVED(');
+  ok(!m3.includes('item.observe(\\.status'), '⑧ 变异：不监听 item 状态 ⇒ 上面那条会红');
+  const m4 = rc.replace('static func looksLikeNotice', 'static func looksLikeNoticeX');
+  ok(!m4.includes('static func looksLikeNotice('), '⑧ 变异：提示语判据没了 ⇒ 上面那条会红');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

@@ -29,6 +29,10 @@ struct SourceVideoScreen: View {
     @State private var didStart = false
     /// 提前解析好的下一集正文（下标 → 正文原文）
     @State private var prefetched: [Int: String] = [:]
+    /// ⭐ build 1076：播失败自动**重取一次**（短剧链接带时效 ⇒ 重取换新地址）
+    @State private var autoRetryLeft = 1
+    /// ⭐ build 1076：AVPlayerItem.status 的监听（播不了要能看见原因，别只有黑屏）
+    @State private var itemObserver: NSKeyValueObservation?
 
     /// 正章（卷 / 分组不算一集）
     private var episodes: [Chapter] { chapters.filter { !$0.isVolume } }
@@ -60,19 +64,31 @@ struct SourceVideoScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)) { _ in
             Task { await play(index + 1) }
         }
-        .onDisappear { player.pause() }
+        // ⭐ build 1076：**播失败要接住**（地址过期 403 / 线路不稳）⇒ 自动重取一次；再失败给原因 + 重试
+        .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.failedToPlayToEndTimeNotification)) { note in
+            guard let it = note.object as? AVPlayerItem, it === player.currentItem else { return }
+            Task { @MainActor in handlePlaybackFailed(it.error?.localizedDescription ?? "线路不稳") }
+        }
+        .onDisappear {
+            itemObserver?.invalidate()
+            itemObserver = nil
+            player.pause()
+        }
     }
 
     // MARK: - 播放
 
     @MainActor
-    private func play(_ i: Int) async {
+    private func play(_ i: Int, fresh: Bool = false, allowAutoRetry: Bool = true) async {
         guard episodes.indices.contains(i) else { return }
         let ep = episodes[i]
         index = i
         loading = true
         errorText = ""
+        if allowAutoRetry { autoRetryLeft = 1 }
         player.pause()
+        itemObserver?.invalidate()
+        itemObserver = nil
 
         guard let source = sources.source(id: book.origin) else {
             loading = false
@@ -81,19 +97,35 @@ struct SourceVideoScreen: View {
         }
 
         do {
-            let raw: String
-            if let cached = prefetched[i] {
-                raw = cached
+            // ⭐ build 1076：站方短剧接口「有时候」回「获取内容失败: 获取短视频内容失败」（空/提示语）
+            //   ⇒ 拿不到可播地址就**自动重取**（最多 3 次，隔 0.6s）；站方提示语（限额/未登录/SVIP）直接摆给用户
+            var parsed: VideoURLResolver.Parsed?
+            var lastNotice = ""
+            if !fresh, let cached = prefetched[i] {
                 prefetched[i] = nil
-            } else {
-                let dto = try await SourceService.shared.content(source: source, chapter: ep, book: book)
-                raw = dto.content
-                titleText = dto.title.isEmpty ? ep.title : dto.title
+                parsed = VideoURLResolver.parse(cached)
+            }
+            if parsed == nil {
+                let attempts = 3
+                for attempt in 0..<attempts {
+                    let dto = try await SourceService.shared.content(source: source, chapter: ep, book: book)
+                    titleText = dto.title.isEmpty ? ep.title : dto.title
+                    if let p = VideoURLResolver.parse(dto.content) {
+                        parsed = p
+                        break
+                    }
+                    if let notice = VideoURLResolver.stationMessage(dto.content) { lastNotice = notice }
+                    if attempt + 1 < attempts {
+                        try? await Task.sleep(for: .milliseconds(600))
+                    }
+                }
             }
 
-            guard let parsed = VideoURLResolver.parse(raw) else {
+            guard let parsed = parsed else {
                 loading = false
-                errorText = "这一集没解析出可播放的视频地址（站方给的不是 URL / JSON）"
+                errorText = lastNotice.isEmpty
+                    ? "这一集没拿到可播放的视频地址（站方这次没给，点「重试」再来一次）"
+                    : lastNotice
                 return
             }
             if !parsed.title.isEmpty { titleText = parsed.title }
@@ -111,9 +143,28 @@ struct SourceVideoScreen: View {
                 //   `AVURLAssetHTTPHeaderFieldsKey` **已被移除** ⇒ 直接写常量编译不过 ⭐⭐⭐
                 options["AVURLAssetHTTPHeaderFieldsKey"] = parsed.headers
             }
-            player.replaceCurrentItem(with: AVPlayerItem(asset: AVURLAsset(url: url, options: options)))
+            let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+            // ⭐ build 1076：**听一下 item 的状态** —— readyToPlay 才撤转圈；failed 走「自动重取 / 报原因」
+            //   （以前 replaceCurrentItem 后立刻 loading=false ⇒ 地址过期/403 时只有黑屏，看不出发生了什么）
+            itemObserver = item.observe(\.status, options: [.new]) { it, _ in
+                switch it.status {
+                case .readyToPlay:
+                    Task { @MainActor in
+                        guard player.currentItem === it else { return }
+                        loading = false
+                    }
+                case .failed:
+                    let why = it.error?.localizedDescription ?? "线路不稳"
+                    Task { @MainActor in
+                        guard player.currentItem === it else { return }
+                        handlePlaybackFailed(why)
+                    }
+                default:
+                    break
+                }
+            }
+            player.replaceCurrentItem(with: item)
             player.play()
-            loading = false
 
             library.saveProgress(bookID: book.id, chapterIndex: i, ratio: 0,
                                  chapterTitle: ep.title, chapterPos: 0, chapterURL: ep.url)
@@ -124,6 +175,18 @@ struct SourceVideoScreen: View {
         }
     }
 
+    /// ⭐ build 1076：播放失败 ⇒ **自动重取一次**（短剧链接带时效 / 站方这次没给）；再失败才报错
+    @MainActor
+    private func handlePlaybackFailed(_ reason: String) {
+        if autoRetryLeft > 0 {
+            autoRetryLeft -= 1
+            Task { await play(index, fresh: true, allowAutoRetry: false) }
+            return
+        }
+        loading = false
+        errorText = "视频加载失败（\(reason)）—— 地址可能过期或线路不稳，点「重试」再来一次"
+    }
+
     /// 提前解析下一集的正文（红果那边是整集下载；书源视频流播 ⇒ 只需提前拿地址）
     @MainActor
     private func prefetch(_ i: Int) {
@@ -131,7 +194,9 @@ struct SourceVideoScreen: View {
         let ep = episodes[i]
         guard let source = sources.source(id: book.origin) else { return }
         Task { @MainActor in
-            if let dto = try? await SourceService.shared.content(source: source, chapter: ep, book: book) {
+            // ⭐ build 1076：只预取「能解析出可播地址」的（站方这次没给/提示语 ⇒ 不占坑，播的时候再取）
+            if let dto = try? await SourceService.shared.content(source: source, chapter: ep, book: book),
+               VideoURLResolver.parse(dto.content) != nil {
                 prefetched[i] = dto.content
             }
         }
@@ -196,7 +261,7 @@ struct SourceVideoScreen: View {
                 .font(.system(size: 14))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
-            Button("重试") { Task { await play(index) } }
+            Button("重试") { Task { await play(index, fresh: true) } }
                 .buttonStyle(.borderedProminent)
         }
         .padding(24)

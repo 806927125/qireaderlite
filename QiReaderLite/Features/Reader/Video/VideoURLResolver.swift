@@ -126,6 +126,23 @@ enum VideoURLResolver {
         return nil
     }
 
+    /// ⭐ build 1076：站方把「提示语」当正文返回（不是 URL / JSON）⇒ 抽出来给 UI 当错误文案
+    ///   例（🍅大灰狼短剧）：
+    ///     ·「获取内容失败: 获取短视频内容失败」（这次没拿到 —— 重试常能好）
+    ///     ·「您今日免登录访问次数已达上限(3次)！继续阅读请登录后刷新页面。」
+    ///     ·「当前来源 [svip_极速影视] 为SVIP专享内容，如需观看，请在用户中心打赏解锁！」
+    ///   ⇒ 以前 UI 只说「站方给的不是 URL / JSON」⇒ 用户根本不知道要去登录 / 打赏 ⭐⭐⭐
+    static func stationMessage(_ raw: String) -> String? {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        if t.hasPrefix("{") || t.hasPrefix("[") { return nil }
+        let lower = t.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("data:") { return nil }
+        if lower.contains(".mp4") || lower.contains(".m3u8") { return nil }
+        let one = t.replacingOccurrences(of: "\n", with: " ")
+        return String(one.prefix(160))
+    }
+
     private static func isPlayable(_ s: String) -> Bool {
         guard let u = URL(string: s), let scheme = u.scheme?.lowercased() else { return false }
         return scheme == "http" || scheme == "https" || scheme == "file"
