@@ -619,6 +619,8 @@ declare -a GATES=(
   "source-debug:test/source-debug.test.js"
   # ⭐⭐⭐⭐⭐ Leaflow 测试模块原样移植（build 1071 · 用户：「测试模块包括它的 ui」）⇒ SourceFullTestView.swift
   "source-fulltest:test/source-fulltest.test.js"
+  # ⭐⭐⭐⭐⭐ 缓存好的书离线也能开（build 1073 · 用户：「缓存好的书籍，没有网络的情况下会跳转到详情页…」）
+  "offline-open-cache:test/offline-open-cache.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

@@ -90,6 +90,14 @@ final class ShelfReaderLauncher: ObservableObject {
                 self.fail(book, "找不到这本书对应的书源了（可能导入时覆盖过）")
                 return
             }
+            // ⭐⭐⭐ build 1073：**整本缓存好的书 ⇒ 直接用缓存目录开书**（没网/飞行模式也不联网取目录，不跳详情页）
+            //   · 目录缓存 = `ChapterStore.loadChapters`（整本离线下载 / 读过的书都有）
+            //   · 只有「每章正文全在盘上」才走这条快路 ⇒ 在线时还能省一次取目录
+            if let cached = OfflineCenter.shared.cachedChapters(bookUrl: book.cleanBookUrl),
+               OfflineCenter.shared.isFullyCached(bookUrl: book.cleanBookUrl, chapters: cached) {
+                await self.openFromCache(cached, book: book, source: source, origin: origin, library: library)
+                return
+            }
             do {
                 let res = try await Self.withTimeout(seconds: 60) {
                     try await SourceService.shared.tocDetailed(
@@ -131,9 +139,41 @@ final class ShelfReaderLauncher: ObservableObject {
                                    start: start, isComic: isComic, isVideo: isVideo, origin: origin)
             } catch {
                 if Task.isCancelled { return }
+                // ⭐⭐⭐ build 1073：没网/取目录失败 ⇒ 盘上有目录缓存就用它开书（绝不退回详情页报「目录加载失败」）
+                if let cached = OfflineCenter.shared.cachedChapters(bookUrl: book.cleanBookUrl) {
+                    Toast.show("没网：已用缓存的目录打开《\(book.name)》")
+                    await self.openFromCache(cached, book: book, source: source, origin: origin, library: library)
+                    return
+                }
                 self.fail(book, "打开失败：\(error.localizedDescription)")
             }
         }
+    }
+
+    /// ⭐⭐⭐ build 1073：**缓存目录开书**（离线兜底）
+    ///   目录整理 / 合并章 / 续读章 / 形态分流 与正常开书同一套口径，只是目录来自盘上缓存、不联网。
+    private func openFromCache(_ raw: [Chapter], book: Book, source: BookSource,
+                               origin: CGRect?, library: LibraryStore) async {
+        let savedLayout = ChapterLayoutStore.load(bookId: book.id)
+        let layoutChapters = ChapterLayoutStore.apply(saved: savedLayout, to: raw)
+        if ChapterMergeBuilder.hasMerged(layoutChapters) {
+            _ = await ChapterMergeBuilder.materialize(chapters: layoutChapters, book: book, source: source)
+        }
+        let plain = layoutChapters.filter { !$0.isVolume }
+        guard let first = plain.first else {
+            self.fail(book, "缓存里的目录是空的（联网后重新拉一次目录）")
+            return
+        }
+        let last = library.item(for: book.id)?.lastChapterIndex ?? 0
+        let start = (last > 0 && last < plain.count) ? plain[last] : first
+        let contentType = OfflineCenter.shared.cachedBookType(bookUrl: book.cleanBookUrl)
+        let model = ChaiyueReaderAdapter.book(
+            book, sourceName: source.name,
+            sourceType: source.bookSourceType, contentType: contentType)
+        let isComic = model.mediaKind(sourceType: source.bookSourceType) == .comic
+        let isVideo = ChaiyueReaderAdapter.isVideo(book, sourceType: source.bookSourceType, contentType: contentType)
+        self.ready = Ready(id: book.id, book: book, chapters: layoutChapters,
+                           start: start, isComic: isComic, isVideo: isVideo, origin: origin)
     }
 
     /// HUD 上的「取消」：停掉取目录，留在书架

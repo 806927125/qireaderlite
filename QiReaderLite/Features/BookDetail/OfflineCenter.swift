@@ -99,6 +99,26 @@ final class OfflineCenter {
         chapterStore.clearAll()
     }
 
+    // MARK: - 离线开书兜底（build 1073 · 用户：「缓存好的书籍，没有网络的情况下会跳转到详情页提示详情页目录获取失败」）
+
+    /// 盘上的目录缓存（`chapters.json`）⇒ 宿主目录表；nil = 这本书没缓存过目录
+    func cachedChapters(bookUrl: String) -> [QiChapter]? {
+        guard !bookUrl.isEmpty, let cached = chapterStore.loadChapters(bookUrl: bookUrl), !cached.isEmpty else { return nil }
+        let host = ChaiyueReaderAdapter.qiChapters(cached)
+        return host.isEmpty ? nil : host
+    }
+
+    /// 整本都已缓存好（每一章正文都在盘上）⇒ 没网也能从头看到尾，开书不用联网
+    func isFullyCached(bookUrl: String, chapters: [QiChapter]) -> Bool {
+        let stats = cachedStats(chapters: chapters, bookUrl: bookUrl)
+        return stats.total > 0 && stats.cached >= stats.total
+    }
+
+    /// 目录脚本写的书级形态（缓存里存着 bookType）⇒ 没联网也能分流漫画 / 视频
+    func cachedBookType(bookUrl: String) -> Int {
+        chapterStore.bookType(bookUrl: bookUrl) ?? 0
+    }
+
     // MARK: - 离线镜像快照（2026-12-26「全做」P2）
 
     /// 导出这本书的离线镜像（已缓存的章 → JSON 文件）；nil = 一章都还没缓存

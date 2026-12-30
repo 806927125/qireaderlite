@@ -141,6 +141,21 @@ enum ChaiyueReaderAdapter {
         s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : s
     }
 
+    /// ⭐⭐⭐ **柴阅的目录 → 我们的目录**（build 1073 · 离线开书兜底）⭐⭐⭐
+    ///
+    /// 盘上的目录缓存（`ChapterStore.loadChapters`）存的是柴阅的 `BookChapter` ⇒ 转回宿主 `Chapter`。
+    /// 下标口径：缓存里的 `index` 就是整表下标（含卷）⇒ 原样搬回。
+    static func qiChapters(_ list: [LegadoEngineHost.ChapterModel]) -> [Chapter] {
+        list.map { c in
+            var chapter = Chapter(url: c.url, title: c.title, index: c.index)
+            chapter.isVolume = c.isVolume
+            chapter.isVip = c.isVip
+            chapter.isPay = c.isPay
+            chapter.tag = c.tag ?? ""
+            return chapter
+        }
+    }
+
     /// ⭐⭐⭐ **我们的整张目录 → 柴阅的目录** ⭐⭐⭐
     ///
     /// ⚠️⚠️ **章号必须连续且从 0 开始**（含卷章）⭐⭐⭐：

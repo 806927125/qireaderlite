@@ -801,7 +801,21 @@ struct BookDetailView: View {
             // ⭐⭐⭐ 2026-12-16：书架直开正文已移到 ShelfReaderLauncher（不经过本页）⇒
             //   这里不再自动开书；本页只服务搜索/发现/失败回退的入口 ⭐⭐⭐
         } catch {
-            errs.append("目录加载失败：\(error.localizedDescription)")
+            // ⭐⭐⭐ build 1073：没网 / 取目录失败 ⇒ 盘上有目录缓存就用缓存目录（不显示「目录加载失败」+ 换源提示）
+            if let cached = OfflineCenter.shared.cachedChapters(bookUrl: book.cleanBookUrl) {
+                rawChapters = cached
+                let savedLayout = ChapterLayoutStore.load(bookId: book.id)
+                let applied = ChapterLayoutStore.apply(saved: savedLayout, to: cached)
+                chapters = applied
+                layoutReversed = savedLayout?.reversed ?? false
+                if contentType == 0 {
+                    contentType = OfflineCenter.shared.cachedBookType(bookUrl: book.cleanBookUrl)
+                }
+                let plainCount = cached.filter { !$0.isVolume }.count
+                errs.append("没网：用的是已缓存的目录（\(plainCount) 章）")
+            } else {
+                errs.append("目录加载失败：\(error.localizedDescription)")
+            }
         }
         if !errs.isEmpty {
             statusText = (statusText.isEmpty ? "" : statusText + "\n") + errs.joined(separator: "\n")
