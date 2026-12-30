@@ -112,19 +112,4 @@ private static func scopeJSON(source: BookSource, scope: AIFixScope) -> String {
           let s = String(data: d, encoding: .utf8) else { return "（拼不出这一环的 JSON）" }
     return s
 }
-
-// MARK: - 诊断动作（build 1064 · 搬 Leaflow 的诊断菜单）
-
-/// 「重置测试」：清掉本轮测试结果 + 日志 + 页源码 + JS 控制台，回到初始态
-@MainActor
-private func resetTest() {
-    report = nil
-    testLogs = []
-    copied = false
-    staticIssues = SourceStaticCheck.check(current)
-    SourcePageCapture.clear()
-    JSConsoleLog.clear()
-    EngineLogPanel.shared.clearLogs()
-}
-
 }
