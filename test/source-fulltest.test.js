@@ -154,5 +154,16 @@ ok(!H(m5, 'SourceFullTestView(source: src).environmentObject(store)'), '⑨ 变�
 const m6 = view.replace('SystemLogFilterBar(totalCount: totalCount, options: filterOptions, filterLevel: $filterLevel)', '');
 ok(!H(m6, 'SystemLogFilterBar(totalCount: totalCount, options: filterOptions, filterLevel: $filterLevel)'), '⑨ 变异：摘掉级别筛选条 ⇒ 上面那条会红');
 
+console.log('\n── ⑩ 系统日志不设上限（build 1072 · 用户「要全部内容，不要上限 300 条」）──');
+const captureSrc = read('QiReaderLite/Core/DebugCapture.swift');
+ok(!H(logger, 'maxCapturedLogEntries') && !H(logger, 'maxCapturedLogChars'), '⑩ ⭐⭐⭐ DiagLogger：300 条 / 256K 字符两个上限都去掉（来多少留多少）');
+ok(!H(logPanel, 'recentLogs.count > 300') && !H(logPanel, 'removeFirst(panel.recentLogs.count - 300)'), '⑩ ⭐⭐ 诊断时间线 / 引擎日志 recentLogs 不再裁 300 条');
+ok(!H(captureSrc, 'maxJsConsoleLogs') && !H(captureSrc, 'maxDiagnostics'), '⑩ ⭐⭐ JS 控制台 / 解析诊断不再设 200 / 300 上限');
+ok(H(view, 'Label("系统日志 (\\(systemLogs.count))", systemImage: "list.bullet.rectangle")'), '⑩ ⭐ 系统日志标题显示全部条数（systemLogs.count）');
+const mCap = logger + '\n    private static let maxCapturedLogEntries = 300\n';
+ok(H(mCap, 'maxCapturedLogEntries'), '⑩ 变异：把 300 条上限加回去 ⇒ 上面那条会红');
+const mCap2 = logPanel.replace('panel.recentLogs.append(contentsOf: batch)', 'panel.recentLogs.append(contentsOf: batch)\n        if panel.recentLogs.count > 300 { panel.recentLogs.removeFirst(panel.recentLogs.count - 300) }');
+ok(H(mCap2, 'recentLogs.count > 300'), '⑩ 变异：recentLogs 裁回 300 ⇒ 上面那条会红');
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

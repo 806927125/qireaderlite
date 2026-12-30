@@ -2,9 +2,10 @@ import Foundation
 
 // ⭐⭐⭐⭐⭐ 移植自 Leaflow（github.com/xekleey/Leaflow）`ReadMain/Core/Logger.swift`（build 1065）
 //   ⚠️ 只去掉 `import os`（没用 os.Logger）＋ 类型名改 `DiagLogger`（免得和系统 Logger 撞名）⇒ 其余逐行同源
+//   ⚠️ build 1072：去掉捕获的 300 条 / 256K 字符上限（用户「要全部内容，不要上限 300 条」）
 //   · 级别：debug 🔍 / info ℹ️ / warning ⚠️ / error ❌（Leaflow 原版 emoji 一模一样）
 //   · 模块：URL解析 / 规则解析 / 网络 / 书架 / 章节缓存 / 配置 / 搜索 / 阅读器 / JS执行 / 通用
-//   · 捕获：setCaptureEnabled(true) ⇒ 全部级别（无视 logLevel 过滤）进 300 条 / 256K 字符缓冲（系统日志页用）
+//   · 捕获：setCaptureEnabled(true) ⇒ 全部级别（无视 logLevel 过滤）全部进缓冲，**不设上限**（build 1072 · 用户「要全部内容，不要上限 300 条」；系统日志页用）
 nonisolated enum DiagLogger {
 
     /// 日志级别
@@ -80,9 +81,6 @@ nonisolated enum DiagLogger {
         var totalChars = 0
     }
 
-    private static let maxCapturedLogEntries = 300
-    private static let maxCapturedLogChars = 256_000
-
     // MARK: - 线程安全配置（使用锁保护可变状态）
 
     private static let configuration = LockedState(Configuration())
@@ -123,19 +121,12 @@ nonisolated enum DiagLogger {
     }
 
     /// ⭐ build 1066：只写捕获缓冲（不打印）—— 宿主把已有引擎日志（engineLog）接进「系统日志」面板用
+    /// ⭐ build 1072：**不设上限**（用户「要全部内容，不要上限 300 条」）⇒ 来多少留多少
     nonisolated static func capture(level: Level, module: Module, message: String) {
         captureState.withValue { state in
             guard state.isEnabled else { return }
             state.logs.append(CapturedLogEntry(timestamp: Date(), level: level, module: module, message: message))
             state.totalChars += message.count
-            while state.logs.count > maxCapturedLogEntries || state.totalChars > maxCapturedLogChars {
-                guard !state.logs.isEmpty else {
-                    state.totalChars = 0
-                    break
-                }
-                let removed = state.logs.removeFirst()
-                state.totalChars = max(0, state.totalChars - removed.message.count)
-            }
         }
     }
 
@@ -204,19 +195,11 @@ nonisolated enum DiagLogger {
     // MARK: - 核心方法
 
     nonisolated private static func log(_ message: String, level: Level, module: Module, file: String, line: Int) {
-        // 捕获模式：无视级别过滤，存入缓冲区
+        // 捕获模式：无视级别过滤，存入缓冲区（build 1072：不设上限，全部保留）
         captureState.withValue { state in
             if state.isEnabled {
                 state.logs.append(CapturedLogEntry(timestamp: Date(), level: level, module: module, message: message))
                 state.totalChars += message.count
-                while state.logs.count > maxCapturedLogEntries || state.totalChars > maxCapturedLogChars {
-                    guard !state.logs.isEmpty else {
-                        state.totalChars = 0
-                        break
-                    }
-                    let removed = state.logs.removeFirst()
-                    state.totalChars = max(0, state.totalChars - removed.message.count)
-                }
             }
         }
 

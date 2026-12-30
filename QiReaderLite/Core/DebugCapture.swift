@@ -4,6 +4,7 @@ import Foundation
 //   · ParseStep / ParseStepResult / ParseDiagnostic / DebugCapture（原始响应 / 未渲染正文 / JS console / 诊断）
 //   ⚠️ 唯一改动：原版 `LegadoWebBookClient.setDebugRecordingEnabled(enabled)` 是 JVM 引擎的开关
 //      ⇒ 这里换成 `DebugCapture.onRecordingChanged` 钩子（宿主想同步给引擎就挂上；不挂也不影响捕获）
+//   ⚠️ build 1072：去掉 JS 控制台 200 条 / 解析诊断 300 条上限（用户「要全部内容，不要上限 300 条」）
 
 // MARK: - Parse Diagnostic Types
 
@@ -71,11 +72,6 @@ nonisolated final class DebugCapture: @unchecked Sendable {
         var diagnostics: [ParseDiagnostic] = []
         var diagnosticChars = 0
     }
-
-    private let maxJsConsoleLogs = 200
-    private let maxJsConsoleLogChars = 128_000
-    private let maxDiagnostics = 300
-    private let maxDiagnosticChars = 128_000
 
     struct Snapshot: Sendable {
         let enabled: Bool
@@ -160,20 +156,12 @@ nonisolated final class DebugCapture: @unchecked Sendable {
         }
     }
 
-    /// 追加一条 JS 控制台日志
+    /// 追加一条 JS 控制台日志（build 1072：**不设上限**，全部保留）
     func appendJsLog(_ message: String) {
         state.withValue { state in
             if state.enabled {
                 state.jsConsoleLogs.append(message)
                 state.jsConsoleLogChars += message.count
-                while state.jsConsoleLogs.count > maxJsConsoleLogs || state.jsConsoleLogChars > maxJsConsoleLogChars {
-                    guard !state.jsConsoleLogs.isEmpty else {
-                        state.jsConsoleLogChars = 0
-                        break
-                    }
-                    let removed = state.jsConsoleLogs.removeFirst()
-                    state.jsConsoleLogChars = max(0, state.jsConsoleLogChars - removed.count)
-                }
             }
         }
     }
@@ -208,20 +196,12 @@ nonisolated final class DebugCapture: @unchecked Sendable {
 
     // MARK: - Diagnostics
 
-    /// 记录一条解析诊断（仅 debug 模式下记录）
+    /// 记录一条解析诊断（仅 debug 模式下记录；build 1072：**不设上限**，全部保留）
     func recordDiagnostic(_ diagnostic: ParseDiagnostic) {
         state.withValue { state in
             if state.enabled {
                 state.diagnostics.append(diagnostic)
                 state.diagnosticChars += diagnostic.estimatedCharacterCount
-                while state.diagnostics.count > maxDiagnostics || state.diagnosticChars > maxDiagnosticChars {
-                    guard !state.diagnostics.isEmpty else {
-                        state.diagnosticChars = 0
-                        break
-                    }
-                    let removed = state.diagnostics.removeFirst()
-                    state.diagnosticChars = max(0, state.diagnosticChars - removed.estimatedCharacterCount)
-                }
             }
         }
     }

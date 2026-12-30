@@ -69,8 +69,8 @@ final class EngineLogPanel: NSObject, ObservableObject {
 
     // MARK: - 日志
 
-    /// 最近 300 条引擎日志 —— 站方 JS 的报错以前只进 NSLog，用户**根本看不见**，
-    /// 排查只能靠猜。自检面板里能看到。
+    /// 引擎日志（**不设上限** · build 1072 用户「要全部内容，不要上限 300 条」）—— 站方 JS 的报错
+    /// 以前只进 NSLog，用户**根本看不见**，排查只能靠猜。自检面板里能看到。
     @Published private(set) var recentLogs: [String] = []
 
     /// 往引擎日志里追加一条（宿主侧用，比如自动选线的结果）
@@ -134,9 +134,6 @@ final class EngineLogPanel: NSObject, ObservableObject {
         guard !batch.isEmpty else { return }
         let panel = shared
         panel.recentLogs.append(contentsOf: batch)
-        if panel.recentLogs.count > 300 {
-            panel.recentLogs.removeFirst(panel.recentLogs.count - 300)
-        }
     }
 
     /// 日志 I/O 队列（NSLog + 落盘都在这，不占主线程）

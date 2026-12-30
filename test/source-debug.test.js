@@ -47,12 +47,12 @@ console.log('\n── ① Leaflow 原版文件都移植进来了 ──');
   ok(/case debug = 0/.test(logger) && /case info = 1/.test(logger) && /case warning = 2/.test(logger) && /case error = 3/.test(logger),
      '① ⭐⭐ 四级：debug/info/warning/error（同 Leaflow Logger.Level）');
   ok(/"🔍"/.test(logger) && /"ℹ️"/.test(logger) && /"⚠️"/.test(logger) && /"❌"/.test(logger), '① ⭐ 级别 emoji 一致');
-  ok(/func setCaptureEnabled/.test(logger) && /func consumeCapturedLogs/.test(logger) && /maxCapturedLogEntries = 300/.test(logger),
-     '① ⭐⭐ 日志捕获：setCaptureEnabled / consumeCapturedLogs / 300 条上限');
+  ok(/func setCaptureEnabled/.test(logger) && /func consumeCapturedLogs/.test(logger) && !/maxCapturedLogEntries/.test(logger) && !/maxCapturedLogChars/.test(logger),
+     '① ⭐⭐ 日志捕获：setCaptureEnabled / consumeCapturedLogs / 不设上限（build 1072 用户「要全部内容，不要上限 300 条」）');
   ok(/移植自 Leaflow/.test(capture) && /final class DebugCapture/.test(capture) && /func storeResponse/.test(capture)
      && /func appendJsLog/.test(capture) && /func recordDiagnostic/.test(capture) && /func consumeJsConsoleLogs/.test(capture),
      '① ⭐⭐⭐ DebugCapture（原始响应 / JS console / 解析诊断）');
-  ok(/maxJsConsoleLogs = 200/.test(capture) && /maxDiagnostics = 300/.test(capture), '① ⭐⭐ 上限同 Leaflow（200 / 300）');
+  ok(!/maxJsConsoleLogs/.test(capture) && !/maxDiagnostics/.test(capture), '① ⭐⭐ JS 控制台 / 解析诊断不设上限（200 / 300 去掉 · build 1072）');
   ok(/final class LockedState/.test(lock) && /NSLock/.test(lock), '① ⭐⭐ LockedState（Leaflow 同款；换 NSLock 以便沙盒能编）');
   ok(/enum DebugStageSource/.test(types) && /case list = 10/.test(types) && /case info = 20/.test(types)
      && /case toc = 30/.test(types) && /case content = 40/.test(types), '① ⭐⭐⭐ DebugStageSource：10/20/30/40（同 Leaflow）');

@@ -26,11 +26,15 @@ DiagLogger.setCaptureEnabled(false)
 DiagLogger.error("off", module: .general)
 ok(DiagLogger.captureSnapshot().count == 0, "① 关掉捕获 ⇒ 不再记录")
 ok(DiagLogger.captureSnapshot().extraParts().contains("logCaptureEnabled=0"), "① snapshot.extraParts")
-// 上限 300
+// ⭐ build 1072：不设上限（用户「要全部内容，不要上限 300 条」）⇒ 305 条全保留 + 超 256K 字符也不丢
 DiagLogger.setCaptureEnabled(true)
 for i in 0..<305 { DiagLogger.warning("w\(i)") }
 let capped = DiagLogger.consumeCapturedLogs()
-ok(capped.count == 300 && capped.first?.message == "w5", "① 最多 300 条（丢最旧）")
+ok(capped.count == 305 && capped.first?.message == "w0" && capped.last?.message == "w304", "① 不设 300 条上限（305 条全保留、不丢最旧）")
+let big = String(repeating: "x", count: 1000)
+for i in 0..<400 { DiagLogger.warning("big\(i)-\(big)") }
+let bigCap = DiagLogger.consumeCapturedLogs()
+ok(bigCap.count == 400 && bigCap.first?.message.hasPrefix("big0-") == true, "① 不设 256K 字符上限（400×1000 字全保留）")
 DiagLogger.setCaptureEnabled(false)
 
 // ② DebugCapture（Leaflow DebugCapture 移植）
@@ -49,12 +53,14 @@ dc.storeRawContent("content")
 ok(dc.consumeLastRawContent() == "content", "② 存/取未渲染正文")
 for i in 0..<205 { dc.appendJsLog("log\(i)") }
 let js = dc.consumeJsConsoleLogs()
-ok(js.count == 200 && js.first == "log5", "② JS 控制台 200 条上限（丢最旧）")
+ok(js.count == 205 && js.first == "log0", "② JS 控制台不设上限（205 条全保留）")
 ok(dc.consumeJsConsoleLogs().isEmpty, "② consume 后清空")
 dc.recordDiagnostic(ParseDiagnostic(step: .httpRequest, rule: nil, result: .success(count: 10), duration: 0.01))
 dc.recordDiagnostic(ParseDiagnostic(step: .ruleExecution, rule: "x", result: .empty, duration: 0.02))
 let diags = dc.consumeDiagnostics()
 ok(diags.count == 2 && diags.first?.step == .httpRequest, "② 解析诊断记录")
+for i in 0..<305 { dc.recordDiagnostic(ParseDiagnostic(step: .ruleExecution, rule: "r\(i)", result: .empty, duration: 0.001)) }
+ok(dc.consumeDiagnostics().count == 305, "② 解析诊断不设 300 条上限（305 条全保留）")
 ok(dc.snapshot().enabled, "② snapshot.enabled")
 dc.setEnabled(false)
 ok(!dc.isEnabled && hookValues == [true, false], "② setEnabled(false) + 钩子收到 false")
