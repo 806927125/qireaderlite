@@ -52,6 +52,9 @@ const MANIFEST = [
     must: ['与上游的 diff', 'setJSLogger', 'jsLogger', 'jsLog'] },
   { file: 'LegadoEngine/Sources/ChaiyueEngine/JS/JavaBridge.swift',
     must: ['与上游的 diff', 'jsLog'] },
+  // ⭐ 2026-12-30 build 1069：[source.getVariable] 字段日志
+  { file: 'LegadoEngine/Sources/ChaiyueEngine/JS/JSObjects.swift',
+    must: ['与上游的 diff', 'source.getVariable'] },
   // ⭐ 2026-12-27 汉字注音（build 1033）：分页层画拼音小字
   { file: 'LegadoEngine/Sources/ChaiyueReaderKit/ChapterPaginator.swift',
     must: ['与上游的 diff', 'drawRuby', 'ReaderRuby'] },

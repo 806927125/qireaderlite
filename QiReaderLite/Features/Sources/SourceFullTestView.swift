@@ -13,8 +13,11 @@ import UIKit
 //                 + 复制测试报告 / 重置测试 / 清除配置变量
 
 struct SourceFullTestView: View {
+    @EnvironmentObject private var store: SourceStore
     @Environment(\.dismiss) private var dismiss
     @State private var model: SourceFullTestModel
+    /// ⭐ 轻阅保留的「AI 修源」入口（build 1069）：带本源这一轮调试日志
+    @State private var aiFix = false
     @State private var pageSheet: SourcePageCapture.Page?
     @State private var pageKind = ""
     @State private var pageTitle = ""
@@ -29,6 +32,8 @@ struct SourceFullTestView: View {
     init(source: BookSource) {
         _model = State(initialValue: SourceFullTestModel(source: source))
     }
+
+    private var current: BookSource { store.source(id: model.source.bookSourceUrl) ?? model.source }
 
     var body: some View {
         NavigationStack {
@@ -48,6 +53,13 @@ struct SourceFullTestView: View {
                     Button("关闭") {
                         model.cancel()
                         dismiss()
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        aiFix = true
+                    } label: {
+                        Label("AI 修源", systemImage: "wand.and.stars")
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -112,6 +124,13 @@ struct SourceFullTestView: View {
                 Button("取消", role: .cancel) {}
             } message: {
                 Text("已清除配置变量 (原值会被清掉：书源变量 / 站方变量 / 登录信息)")
+            }
+            // ⭐ 轻阅保留：AI 修源（Leaflow 没有）—— 输入 = 书源 + 本轮系统日志
+            .sheet(isPresented: $aiFix) {
+                AIFixSheet(source: current, report: nil, logs: model.timelineLogs, onApplied: {
+                    model.reset()
+                })
+                .environmentObject(store)
             }
             .onDisappear { model.cancel() }
         }
@@ -509,6 +528,8 @@ struct FullTestSystemLogSheet: View {
     let model: SourceFullTestModel
     @State private var filter: DiagLogger.Level?
     @State private var keyword = ""
+    @State private var showSearch = false
+    @State private var copied = false
 
     private var entries: [DiagLogger.CapturedLogEntry] { model.systemLogs }
     private var counts: [DiagLogger.Level: Int] {
@@ -528,36 +549,43 @@ struct FullTestSystemLogSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.sub).font(.footnote)
-                    TextField("搜索日志", text: $keyword)
-                        .font(.subheadline)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                if showSearch {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.footnote)
+                        TextField("搜索日志", text: $keyword)
+                            .font(.subheadline)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        if !keyword.isEmpty {
+                            Button { keyword = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal, 12).padding(.top, 8)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(Terminal.glass2, in: RoundedRectangle(cornerRadius: 10))
-                .padding(.horizontal, 12).padding(.top, 8)
 
+                // 级别胶囊（同 Leaflow 截图：全部 (N) / 放大镜 N / ℹ️ N / ⚠️ N / ❌ N）
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        chip("全部", entries.count, nil, tint: Theme.accent)
+                        chip("全部", entries.count, nil, tint: .blue)
                         ForEach([DiagLogger.Level.debug, .info, .warning, .error], id: \.self) { lv in
                             if (counts[lv] ?? 0) > 0 || filter == lv {
                                 chip(lv.emoji, counts[lv] ?? 0, lv, tint: color(lv))
                             }
                         }
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
                 }
                 Divider()
                 if entries.isEmpty {
                     Text("系统内部日志将显示在此处")
                         .font(.caption)
-                        .foregroundStyle(Theme.sub)
+                        .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 4) {
+                        LazyVStack(alignment: .leading, spacing: 5) {
                             ForEach(shown.indices, id: \.self) { i in
                                 let e = shown[i]
                                 Text(model.systemLogLine(e))
@@ -575,7 +603,31 @@ struct FullTestSystemLogSheet: View {
             .navigationTitle("系统日志 (\(entries.count))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        UIPasteboard.general.string = entries.map { model.systemLogLine($0) }.joined(separator: "\n")
+                        copied = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(1.5))
+                            copied = false
+                        }
+                    } label: {
+                        Image(systemName: copied ? "checkmark" : "doc.on.copy")
+                    }
+                    .accessibilityLabel("复制系统日志")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showSearch.toggle()
+                        if !showSearch { keyword = "" }
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel("搜索日志")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("关闭") { dismiss() }
+                }
             }
         }
     }
@@ -584,11 +636,11 @@ struct FullTestSystemLogSheet: View {
         Button {
             filter = lv
         } label: {
-            Text("\(title) \(count)")
+            Text("\(title) (\(count))")
                 .font(.caption.weight(filter == lv ? .semibold : .regular))
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(filter == lv ? tint.opacity(0.18) : Terminal.glass2, in: Capsule())
-                .foregroundStyle(filter == lv ? tint : Theme.ink)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(filter == lv ? tint.opacity(0.16) : Color(.secondarySystemBackground), in: Capsule())
+                .foregroundStyle(filter == lv ? tint : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -597,9 +649,9 @@ struct FullTestSystemLogSheet: View {
         switch lv {
         case .error: return .red
         case .warning: return .orange
-        case .info: return Theme.accent
-        case .debug: return Theme.sub
-        case .none: return Theme.sub
+        case .info: return .green
+        case .debug: return .primary
+        case .none: return .primary
         }
     }
 }

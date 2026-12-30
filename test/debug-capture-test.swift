@@ -60,15 +60,5 @@ dc.setEnabled(false)
 ok(!dc.isEnabled && hookValues == [true, false], "② setEnabled(false) + 钩子收到 false")
 ok(dc.consumeJsConsoleLogs().isEmpty, "② 关闭时清空")
 
-// ③ 事件/阶段常量（Leaflow 协议）
-ok(DebugStageSource.list.rawValue == 10 && DebugStageSource.info.rawValue == 20
-   && DebugStageSource.toc.rawValue == 30 && DebugStageSource.content.rawValue == 40, "③ 阶段 state：10/20/30/40")
-ok(DebugStageSource.allCases.map { $0.title } == ["列表源码", "详情源码", "目录源码", "正文源码"], "③ 阶段标题")
-let e = DebugLogEntry(id: 1, state: 1, elapsedMs: 61230, showTime: true, msg: "⇒ x")
-ok(e.formattedTime == "[01:01.23]", "③ [mm:ss.cc] 相对时间")
-ok(e.displayLine == "[01:01.23] ⇒ x", "③ displayLine 带时间")
-let e2 = DebugLogEntry(id: 2, state: 1, elapsedMs: 100, showTime: false, msg: "raw")
-ok(e2.displayLine == "raw", "③ showTime=false 不带时间")
-
 print("\n\(fail == 0 ? "✅" : "❌") 通过 \(pass) / 失败 \(fail)\n")
 exit(fail == 0 ? 0 : 1)

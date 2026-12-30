@@ -1,3 +1,5 @@
+// ⭐⭐⭐⭐⭐ **与上游的 diff**（build 1069 · 2026-12-30 · 搬 Leaflow 的解析日志字段）⭐⭐⭐
+//   ① `JSSource.get(_:)` 打 `[source.getVariable] key=… len=… preview=…`（系统日志页同款字段）
 #if canImport(JavaScriptCore) && !os(Linux)
 import Foundation
 import JavaScriptCore
@@ -240,7 +242,13 @@ final class JSSource: NSObject, JSSourceExports {
         return v
     }
 
-    func get(_ key: String) -> String { session.sourceGet(key) }
+    func get(_ key: String) -> String {
+        let v = session.sourceGet(key)
+        // ⭐ build 1069：[source.getVariable] 字段日志（key / len / preview，同 Leaflow 系统日志）
+        let preview = v.count > 120 ? String(v.prefix(120)) + "…" : v
+        session.env.log(source.key, "[source.getVariable] key=\(key) len=\(v.count) preview=\(preview)")
+        return v
+    }
 
     func getLoginInfo() -> JSValue {
         let ctx = JSContext.current()!

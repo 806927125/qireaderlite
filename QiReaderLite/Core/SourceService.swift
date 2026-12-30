@@ -1232,6 +1232,9 @@ final class SourceService {
 
     /// ⭐ 搜索 + 引擎诊断（2026-12-25）：0 本时把「为啥 0 本」一起带回来（测书源用）
     func searchWithDiag(source: BookSource, keyword: String, page: Int = 1) async throws -> (books: [Book], diag: [String: String]) {
+        // ⭐ build 1069（搬 Leaflow 的「解析结果字段」日志，用户：系统日志截图）：searchBook 参数
+        let searchRule = source.searchUrl ?? (source.ruleSearch.searchUrl.raw ?? "")
+        EngineLogPanel.shared.appendLog("[searchBook] source=\(source.name) keyword=\(keyword) searchUrl=\(Self.fieldPreview(searchRule))")
         var dto: BookListDTO = try await call("search",
             json(["keyword": keyword, "page": page]), as: BookListDTO.self, source: source)
         if let e = dto.error, !e.isEmpty { throw ServiceError.engineFailed(e) }
@@ -1248,7 +1251,15 @@ final class SourceService {
                 }
             }
         }
+        // ⭐ build 1069：[配置调试] 搜索结果字段
+        EngineLogPanel.shared.appendLog(books.isEmpty ? "[配置调试] ⚠️ 搜索结果为空" : "[配置调试] ✅ 搜索完成，找到 \(books.count) 本")
         return (books, dto.diag ?? [:])
+    }
+
+    /// 日志里的字段预览：折成一行、太长只留前 limit 字（Leaflow 日志同款）
+    static func fieldPreview(_ s: String, limit: Int = 160) -> String {
+        let one = s.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return one.count > limit ? String(one.prefix(limit)) + "…" : one
     }
 
     // MARK: - 自动选线
@@ -1802,6 +1813,7 @@ final class SourceService {
         // 👁️ 观测（2026-10-21 真机 0 章排查）：Swift 侧看到的 URL 是什么形状
         logURL("详情入参", bookUrl: bookUrl,
                tocUrl: fallback?.tocUrl ?? "", bookUrlOfBook: fallback?.cleanBookUrl ?? "")
+        EngineLogPanel.shared.appendLog("[配置调试] 开始解析详情页 " + Self.fieldPreview(bookUrl, limit: 120))
         let dto: BookInfoDTO = try await call("bookInfo", p, as: BookInfoDTO.self, source: source)
         guard var b = dto.book?.toBook(origin: source.bookSourceUrl, sourceName: source.name) else {
             throw ServiceError.engineFailed(SourceDiag.text(dto.diag, fallback: "详情页没解析出书名"))
@@ -1812,6 +1824,10 @@ final class SourceService {
         b.detailLoaded = true
         if b.tocUrl.isEmpty { b.tocUrl = bookUrl }
         logURL("详情出参", bookUrl: bookUrl, tocUrl: b.tocUrl, bookUrlOfBook: b.cleanBookUrl)
+        // ⭐ build 1069（搬 Leaflow 的「解析结果字段」）：详情解析完成 / 作者 / 最新章节
+        EngineLogPanel.shared.appendLog("[配置调试] ✅ 详情页解析完成")
+        EngineLogPanel.shared.appendLog("[配置调试] 作者：\(b.author.isEmpty ? "未知" : b.author)")
+        EngineLogPanel.shared.appendLog("[配置调试] 最新章节：\(b.lastChapter.isEmpty ? "（无）" : b.lastChapter)")
         return b
     }
 
@@ -1842,6 +1858,8 @@ final class SourceService {
         let dto: TocDTO = try await call("toc", p, as: TocDTO.self, source: source)
         if let e = dto.error, !e.isEmpty { throw ServiceError.engineFailed(e) }
         EngineLogPanel.shared.appendLog("[目录出参] 章节数=\(dto.chapters.count)")
+        // ⭐ build 1069：[配置调试] 目录字段
+        EngineLogPanel.shared.appendLog(dto.chapters.isEmpty ? "[配置调试] ⚠️ 目录解析完成但为空" : "[配置调试] ✅ 目录页解析完成，共 \(dto.chapters.count) 章")
         return TocResult(
             chapters: dto.chapters.map {
                 Chapter(url: $0.url, title: $0.title, index: $0.index, isVolume: $0.isVolume, tag: $0.tag)
@@ -1868,6 +1886,9 @@ final class SourceService {
         let dto = try await call("content", p, as: ContentDTO.self, source: source)
         if let e = dto.error, !e.isEmpty { throw ServiceError.engineFailed(e) }
         ResponseCache.putContent(key: cacheKey, dto: dto)
+        // ⭐ build 1069：[配置调试] 正文字段
+        let contentCount = dto.content.count
+        EngineLogPanel.shared.appendLog(contentCount == 0 ? "[配置调试] ⚠️ 正文内容过短" : "[配置调试] ✅ 正文页解析完成，\(contentCount) 字")
         return dto
     }
 }

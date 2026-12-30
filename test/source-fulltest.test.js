@@ -70,11 +70,28 @@ ok(!H(m2, 'if t.hasPrefix("++") { return .toc }'), '③ 变异：++目录 模式
 
 console.log('\n── ④ 入口 + 系统日志数据源 ──');
 ok(H(sources, 'SourceFullTestView(source: src)') && H(sources, 'Label("测书源…", systemImage: "play.circle")') && H(sources, 'testTarget = s'), '④ ⭐⭐⭐ 长按「测书源…」⇒ SourceFullTestView（配置测试页）');
-ok(H(sources, 'SourceDebugView(source: src).environmentObject(store)') && H(sources, 'Label("调试…", systemImage: "ladybug")'), '④ ⭐⭐ 长按「调试…」⇒ SourceDebugView（调试页也还在）');
+ok(!H(sources, 'SourceDebugView') && !H(sources, '调试…') && H(sources, 'SourceFullTestView(source: src).environmentObject(store)'), '④ ⭐⭐ 只剩一个测书源入口（没有两个测试功能）');
 ok(H(editor, 'SourceFullTestView(source: src).environmentObject(store)'), '④ ⭐⭐ 编辑器「调试规则」⇒ SourceFullTestView');
 ok(H(logger, 'static func capture(level: Level, module: Module, message: String)'), '④ ⭐⭐⭐ DiagLogger.capture（只写捕获缓冲，不打印）');
 ok(H(logPanel, 'DiagLogger.capture(level: Self.diagLevel(line), module: Self.diagModule(line), message: line)') && H(logPanel, 'static func diagLevel') && H(logPanel, 'static func diagModule'), '④ ⭐⭐⭐ EngineLogPanel.appendLog 同步喂 DiagLogger 捕获');
 ok(H(runtime, 'DebugCapture.shared.appendJsLog(message)'), '④ ⭐ JS console 输出接 DebugCapture.appendJsLog');
+ok(H(view, 'Label("AI 修源", systemImage: "wand.and.stars")') && H(view, 'AIFixSheet(source: current, report: nil, logs: model.timelineLogs') && H(view, '.sheet(isPresented: $aiFix)'), '④ ⭐⭐⭐ AI 修源保留（测书源页工具栏 → AIFixSheet）');
+ok(H(view, '@EnvironmentObject private var store: SourceStore') && H(view, 'private var current: BookSource'), '④ ⭐⭐ 测书源页认 store 的实时书源');
+
+console.log('\n── ⑤ 解析结果字段（Leaflow 系统日志同款）──');
+const svc = read('QiReaderLite/Core/SourceService.swift');
+const jsObj = read('LegadoEngine/Sources/ChaiyueEngine/JS/JSObjects.swift');
+ok(H(svc, '[searchBook] source=') && H(svc, 'keyword=') && H(svc, 'searchUrl='), '⑤ ⭐⭐⭐ [searchBook] source= keyword= searchUrl=（搜索参数）');
+ok(H(svc, '[配置调试] ✅ 详情页解析完成') && H(svc, '[配置调试] 作者：') && H(svc, '[配置调试] 最新章节：'), '⑤ ⭐⭐⭐ 详情解析结果：详情页解析完成 / 作者 / 最新章节');
+ok(H(svc, '[配置调试] ✅ 搜索完成，找到 ') && H(svc, '[配置调试] ⚠️ 搜索结果为空'), '⑤ ⭐⭐ 搜索完成 / 搜索结果为空');
+ok(H(svc, '[配置调试] ✅ 目录页解析完成，共 ') && H(svc, '[配置调试] ⚠️ 目录解析完成但为空'), '⑤ ⭐⭐ 目录解析字段');
+ok(H(svc, '[配置调试] ✅ 正文页解析完成，') && H(svc, '[配置调试] ⚠️ 正文内容过短'), '⑤ ⭐⭐ 正文解析字段');
+ok(H(jsObj, '[source.getVariable] key=') && H(jsObj, 'len=') && H(jsObj, 'preview='), '⑤ ⭐⭐⭐ 引擎：[source.getVariable] key= len= preview=（系统日志同款）');
+ok(H(svc, 'static func fieldPreview('), '⑤ ⭐ fieldPreview：折成一行、过长截断');
+ok(H(view, 'Image(systemName: copied ? "checkmark" : "doc.on.copy")') && H(view, 'Button("关闭") { dismiss() }'), '⑤ ⭐⭐ 系统日志页：左复制 / 右搜索+关闭（Leaflow 截图同款）');
+ok(H(view, 'showSearch.toggle()'), '⑤ ⭐ 系统日志页：放大镜开关搜索框');
+const m4 = svc.replace('[配置调试] ✅ 详情页解析完成', '');
+ok(!H(m4, '[配置调试] ✅ 详情页解析完成'), '⑤ 变异：摘掉详情字段日志 ⇒ 上面那条会红');
 const m3 = logPanel.replace('DiagLogger.capture(level: Self.diagLevel(line), module: Self.diagModule(line), message: line)', '');
 ok(!H(m3, 'DiagLogger.capture(level: Self.diagLevel'), '④ 变异：不喂 DiagLogger ⇒ 上面那条会红');
 
