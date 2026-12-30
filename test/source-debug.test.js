@@ -118,9 +118,10 @@ console.log('\n── ④ 我自己的那套已删掉 + 入口改好 + AI 修源
   ok(!fs.existsSync(path.join(ROOT, 'QiReaderLite/Core/DiagLog.swift')), '④ ⭐⭐ 删掉 DiagLog（1064 自定义日志解析）');
   ok(!fs.existsSync(path.join(ROOT, 'test/source-test.test.js')) && !fs.existsSync(path.join(ROOT, 'test/diag-console.test.js')),
      '④ ⭐⭐ 删掉旧门禁（source-test / diag-console）');
-  ok(/SourceDebugView\(source: src\)\.environmentObject\(store\)/.test(sourcesView) && /Label\("调试…", systemImage: "ladybug"\)/.test(sourcesView),
-     '④ ⭐⭐⭐ 书源长按菜单：「调试…」⇒ SourceDebugView');
-  ok(/SourceDebugView\(source: src\)\.environmentObject\(store\)/.test(sourcesView) && /Label\("调试…", systemImage: "ladybug"\)/.test(sourcesView), '④ ⭐⭐ 调试页入口仍在（长按「调试…」⇒ SourceDebugView）');
+  ok(/SourceFullTestView\(source: src\)\.environmentObject\(store\)/.test(sourcesView) && /Label\("测书源…", systemImage: "testtube\.2"\)/.test(sourcesView),
+     '④ ⭐⭐⭐ 书源长按菜单：「测书源…」⇒ SourceFullTestView（Leaflow 测试模块 · build 1071）');
+  ok(/SourceDebugView\(source: src\)\.environmentObject\(store\)/.test(editor) && /Label\("调试规则", systemImage: "ladybug"\)/.test(editor),
+     '④ ⭐⭐ 调试页挪到编辑器「调试规则」⇒ SourceDebugView');
   ok(!/SourceTestView/.test(sourcesView) && !/SourceTestView\(/.test(editor), '④ ⭐ 入口里不再有 SourceTestView');
 
   // AI 修源保留
