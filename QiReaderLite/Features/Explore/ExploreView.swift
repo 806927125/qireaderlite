@@ -244,6 +244,16 @@ struct ExploreView: View {
         }
     }
 
+    /// ⭐⭐⭐ build 1074：**动作型分类**（url 是 `{{java.startBrowser(...)}}` 这类 JS 模板）
+    ///   ⇒ 点它是开浏览器 / 执行脚本，**不是能请求的分类** ⇒ 不当默认选中、不拿它去请求
+    ///   （🍅大灰狼把「登录大灰狼书源」「登录番茄」塞成这种 kind；以前只判 `url.isEmpty`
+    ///    ⇒ 模板 url 非空照样被默认选中 ⇒ 一进发现页就拿它去 explore ⇒「URL 非法」/乱弹浏览器）
+    private static func isActionKind(_ k: SourceService.KindDTO) -> Bool {
+        let u = k.url
+        guard u.contains("{{") else { return false }
+        return u.contains("startBrowser") || u.contains("java.")
+    }
+
     /// ⭐⭐⭐ 站方筛选项里的「平台」（没有就 nil ⇒ 左上角不出按钮）⭐⭐⭐
     ///
     /// ⚠️ 用 contains 而不是 ==：不同源的标题有「平台」「平台：」这类写法
@@ -693,28 +703,36 @@ struct ExploreView: View {
             kinds = res.kinds
             filters = res.filters
             kindsLoaded = true
+            // ⭐ build 1074：**可请求的分类** = 有 url 且不是动作型模板（`{{java.startBrowser(...)}}`）
+            let realKinds = kinds.filter { !$0.url.isEmpty && !Self.isActionKind($0) }
             if kinds.isEmpty {
                 statusText = "这个书源没解析出分类"
                 selected = nil
+            } else if realKinds.isEmpty {
+                // ⭐ build 1074：站方回了筛选项/原话，但没有可请求的分类
+                //   （🍅大灰狼 5.11.14「漫画/漫画屋」「短剧/YY短剧」等 ⇒ 站方原话「当前来源暂发现页未开发，敬请期待」）
+                //   ⇒ **不自动选**（不触发登录/动作项）；把站方原话摆出来；筛选键照常可用（能切回别的平台）
+                selected = nil
+                let notice = (res.titles ?? [])
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty && $0 != "--" && !$0.hasPrefix("当前为") }
+                statusText = notice.isEmpty ? "这个来源没有可选分类（换个「平台」或「模式」试试）"
+                                            : notice.joined(separator: " · ")
             } else {
                 // 上次选的还在 → 保住；没了才退回第一个
-                // ⚠️ 默认**不要**选中「登录番茄」那种**没有 url 的纯动作项**：
-            //    站方把 `java.startBrowser(...)` 直接写在 url 模板里
-            //    （`"url": '{java.startBrowser("https://fanqienovel.com/","番茄登录");}'`）
-            //    ⇒ 轻阅解析后 url 为**空串** ⇒ 拿它去请求 ⇒「URL 非法」
+                // ⚠️ 默认**不要**选中「登录番茄」那种**动作项**（url 是 `{{java.startBrowser(...)}}` 模板）：
+            //    ⇒ 拿它去请求 ⇒「URL 非法」/乱弹浏览器
             //    ⇒ **整个发现页打不开**（2026-10-21 真机实测）
-            //    ⇒ 它仍然显示在列表里（用户可以点它去登录），但**默认选中第一个有 url 的**。
-            let withURL = kinds.filter { !$0.url.isEmpty }
+            //    ⇒ 它仍然显示在列表里（用户可以点它去登录），但**默认选中第一个能请求的分类**。
+            let withURL = realKinds
             // ⭐⭐ **优先选「带 `{{page}}`」的分类**（2026-10-22 真机「发现页没有翻页功能」）
             //   🍅大灰狼的分类列表**第一个是「大灰狼个人中心」**（站方塞进来的个人书架入口），
             //   它的 url = `get_book_shelf` —— **没有 `{{page}}`** ⇒ 每次都返回同一页
             //   ⇒ `addedNew == 0` ⇒ 判定「没有更多了」⇒ **看起来像没有翻页功能** ❗
             //   ⇒ 真正能翻页的分类（`get_discover` / `discovedata`）都带 `{{page}}` ⇒ 优先选它们 ✅
             let pageable = withURL.filter { $0.url.contains("{{page}}") }
-            selected = kinds.first { $0.url == prevUrl && !$0.url.isEmpty }
-                ?? (pageable.isEmpty
-                    ? (withURL.isEmpty ? kinds.first : withURL.first)
-                    : pageable.first)
+            selected = withURL.first { $0.url == prevUrl }
+                ?? (pageable.isEmpty ? withURL.first : pageable.first)
             }
             if let sel = selected, !sel.url.isEmpty {
                 Self.saveLastKind(sel, for: s.bookSourceUrl)
@@ -788,7 +806,7 @@ struct ExploreView: View {
     private static func lastKind(for url: String) -> SourceService.KindDTO? {
         guard let d = UserDefaults.standard.data(forKey: "explore.lastKind." + url),
               let k = try? JSONDecoder().decode(SourceService.KindDTO.self, from: d),
-              !k.url.isEmpty else { return nil }
+              !k.url.isEmpty, !isActionKind(k) else { return nil }
         return k
     }
 
@@ -810,9 +828,10 @@ struct ExploreView: View {
         kinds = dto.kinds
         filters = dto.filters
         if selected == nil {
-            let withURL = dto.kinds.filter { !$0.url.isEmpty }
+            // ⭐ build 1074：**动作型分类（`{{java.startBrowser(...)}}`）不当默认选中**（它不可请求）
+            let withURL = dto.kinds.filter { !$0.url.isEmpty && !Self.isActionKind($0) }
             let pageable = withURL.filter { $0.url.contains("{{page}}") }
-            selected = pageable.first ?? withURL.first ?? dto.kinds.first
+            selected = pageable.first ?? withURL.first
         }
     }
 

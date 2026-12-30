@@ -81,7 +81,7 @@ console.log('── ③ 切换时不 force、不清空 ──');
 
 console.log('── ④ 失败时要清空列表（否则错误提示被吞）──');
 {
-  const loadFn = (view.match(/private func loadKinds[\s\S]{0,4000}?\n    \}/) || [''])[0];
+  const loadFn = (view.match(/private func loadKinds[\s\S]{0,6000}?\n    \}/) || [''])[0];
   ok(loadFn.length > 0, '④ 能定位到 loadKinds');
   ok(/catch \{[\s\S]{0,400}?books = \[\]/.test(loadFn), '④ ⭐⭐⭐ 失败分支要清空 books（statusText 只在列表为空时显示）');
 }

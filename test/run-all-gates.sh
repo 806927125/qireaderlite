@@ -621,6 +621,8 @@ declare -a GATES=(
   "source-fulltest:test/source-fulltest.test.js"
   # ⭐⭐⭐⭐⭐ 缓存好的书离线也能开（build 1073 · 用户：「缓存好的书籍，没有网络的情况下会跳转到详情页…」）
   "offline-open-cache:test/offline-open-cache.test.js"
+  # ⭐⭐⭐⭐⭐ 少数分类 ≠ 结果坏（build 1074 · 用户：「类型切换完，小筛选键总是出不来，分类按钮也点不开」）
+  "explore-few-kinds:test/explore-few-kinds.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

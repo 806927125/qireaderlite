@@ -30,7 +30,7 @@ const ok = (c, m, extra) => {
 };
 
 const view = read('QiReaderLite/Features/Explore/ExploreView.swift');
-const loadFn = (view.match(/private func loadKinds[\s\S]{0,4000}?\n    \}/) || [''])[0];
+const loadFn = (view.match(/private func loadKinds[\s\S]{0,6000}?\n    \}/) || [''])[0];
 const booksFn = (view.match(/private func loadBooks[\s\S]{0,2600}?\n    \}/) || [''])[0];
 
 console.log('\n── ① 每源持久化上次选中分类 ──');
@@ -73,10 +73,10 @@ console.log('\n── ② 进页/换源：书单与分类并行 ──');
 
 console.log('\n── ③ loadKinds：保住上次选中 + 不重复拉书 ──');
 {
-  ok(loadFn.length > 0 && loadFn.length <= 4000, '③ loadKinds 在平台切换门禁的 4000 字窗口内', 'len=' + loadFn.length);
+  ok(loadFn.length > 0 && loadFn.length <= 6000, '③ loadKinds 在平台切换门禁的 6000 字窗口内', 'len=' + loadFn.length);
   ok(/let prevUrl = selected\?\.url/.test(loadFn), '③ ⭐⭐ 记住上次选中（kickoff 恢复的也算）');
-  ok(/selected = kinds\.first \{ \$0\.url == prevUrl && !\$0\.url\.isEmpty \}/.test(loadFn),
-     '③ ⭐⭐⭐ 分类出来后上次选中还在 ⇒ 保住（不跳回第一个）');
+  ok(/selected = withURL\.first \{ \$0\.url == prevUrl \}/.test(loadFn),
+     '③ ⭐⭐⭐ 分类出来后上次选中还在 ⇒ 保住（不跳回第一个；withURL 已排除动作型分类）');
   ok(/if force \|\| books\.isEmpty \|\| sel\.url != prevUrl \{ await loadBooks\(\) \}/.test(loadFn),
      '③ ⭐⭐⭐ 同分类书已出 ⇒ 不重复拉；force/空书/换分类才重载');
   const mAlways = loadFn.replace('if force || books.isEmpty || sel.url != prevUrl { await loadBooks() }',

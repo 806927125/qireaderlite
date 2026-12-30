@@ -60,8 +60,8 @@ console.log('\n── ② restoreCachedExplore：整套 UI 立刻摆出 ──')
      '② ⭐⭐ 只在空分类时摆（详情页返回/已有分类不覆盖）');
   ok(/kinds = dto\.kinds\s*\n\s*filters = dto\.filters/.test(restoreFn),
      '② ⭐⭐⭐ 分类胶囊 + 筛选键一起摆（用户要的「筛选键别等加载完」）');
-  ok(/let pageable = withURL\.filter \{ \$0\.url\.contains\("\{\{page\}\}"\) \}\s*\n\s*selected = pageable\.first \?\? withURL\.first \?\? dto\.kinds\.first/.test(restoreFn),
-     '② ⭐⭐ 选中可翻页优先（与 loadKinds 默认选中同一套语义）');
+  ok(/let withURL = dto\.kinds\.filter \{ !\$0\.url\.isEmpty && !Self\.isActionKind\(\$0\) \}\s*\n\s*let pageable = withURL\.filter \{ \$0\.url\.contains\("\{\{page\}\}"\) \}\s*\n\s*selected = pageable\.first \?\? withURL\.first/.test(restoreFn),
+     '② ⭐⭐ 选中可翻页优先 + 排除动作型分类（与 loadKinds 默认选中同一套语义）');
   ok(!/kindsLoaded = true/.test(restoreFn),
      '② ⭐⭐⭐ 不置 kindsLoaded ⇒ 后台 loadKinds 照常重跑补齐（缓存只是先摆出来）');
   const mLoaded = restoreFn.replace('filters = dto.filters', 'filters = dto.filters\n        kindsLoaded = true');

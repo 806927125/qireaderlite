@@ -693,7 +693,15 @@ final class SourceService {
         switch op {
         case "exploreKinds":
             let kinds = dict["kinds"] as? [[String: Any]] ?? []
-            return kinds.count >= 3
+            let filters = dict["filters"] as? [[String: Any]] ?? []
+            // ⭐⭐⭐ build 1074：**分类少 ≠ 结果坏** —— 站方某些「模式×平台」组合本来就只给 1 个分类
+            //   （🍅大灰狼 5.11.14：漫画/漫画屋、短剧/YY短剧 … ⇒ 只有「登录大灰狼书源」1 项
+            //    + 4 个筛选项 + 站方原话「当前来源暂发现页未开发，敬请期待」）
+            //   ⇒ 以前 kinds<3 整包判「不可信」抛错 ⇒ ExploreView catch 把 kinds 清空
+            //     ⇒ **筛选项也一起没了**（applyFilter 在重载前已把 filters 清空）⇒
+            //       用户看到的「切完类型，小筛选键总是出不来，分类按钮也点不开」⭐⭐⭐
+            //   ⇒ 现在：**站方回了筛选项 ⇒ 这是真结果** ⇒ 可信（筛选键/分类按钮照常显示）
+            return kinds.count >= 3 || !filters.isEmpty
         case "explore":
             let books = dict["books"] as? [[String: Any]] ?? []
             return !books.isEmpty
@@ -1152,6 +1160,14 @@ final class SourceService {
         ///    用户看到的「平台」那几项「没有 api」。
         var filters: [FilterDTO] = []
         var error: String? = nil
+        /// ⭐ build 1074：站方给的「只有标题的装饰/提示行」（后端 `__titles`）
+        ///   例：「当前来源暂发现页未开发，敬请期待」⇒ 分类少/没有时把站方原话摆给用户
+        var titles: [String]? = nil
+
+        private enum CodingKeys: String, CodingKey {
+            case kinds, filters, error
+            case titles = "__titles"
+        }
     }
 
     /// 发现页的一个筛选项（栖阅契约）

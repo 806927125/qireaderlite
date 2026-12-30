@@ -46,7 +46,7 @@ console.log('── ① refreshExplore ⇒ 发现页自动刷新 ──');
   // ⚠️ 2026-12-13：tick 里不再重复调 loadBooks（loadKinds 内部就会调 ⇒ 以前双份并发 ⇒ 切平台卡死）
   //   ⇒ 断言改为：tick 强制重跑分类 + loadKinds 内部说明书单 ⭐⭐⭐
   ok(/loadKinds\(force: true\)/.test(explore), '① ⭐⭐⭐ 分类重来（登录后分类可能变）');
-  ok(/private func loadKinds[\s\S]{0,4000}?await loadBooks\(\)/.test(explore),
+  ok(/private func loadKinds[\s\S]{0,6000}?await loadBooks\(\)/.test(explore),
      '① ⭐⭐⭐ 书也重来（loadKinds 内部调 loadBooks ⇒ tick 不再双份并发）');
 }
 
