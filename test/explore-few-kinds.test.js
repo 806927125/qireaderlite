@@ -33,7 +33,7 @@ const view = read('QiReaderLite/Features/Explore/ExploreView.swift');
 
 console.log('\n── ① 可信判据：有筛选项 / 分类 >=3 都算可信 ──');
 ok(/case "exploreKinds":\s*\n\s*let kinds = dict\["kinds"\] as\? \[\[String: Any\]\] \?\? \[\]\s*\n\s*let filters = dict\["filters"\] as\? \[\[String: Any\]\] \?\? \[\]/.test(svc), '① ⭐⭐⭐ exploreKinds 判据同时拿 kinds 与 filters');
-ok(/return kinds\.count >= 3 \|\| !filters\.isEmpty/.test(svc), '① ⭐⭐⭐ 可信 = kinds>=3 或 有筛选项（站方真回了东西）');
+ok(/if kinds\.count >= 3 \{ return true \}/.test(svc) && /let titles = dict\["__titles"\] as\? \[String\] \?\? \[\]/.test(svc) && /return !filters\.isEmpty && hasStationNotice/.test(svc), '① ⭐⭐⭐ 可信 = kinds>=3 或（有筛选项 + 有站方原话）；真挂了（无原话）仍报不可信');
 
 console.log('\n── ② KindsDTO 带站方原话（__titles）──');
 ok(/var titles: \[String\]\? = nil/.test(svc) && /case kinds, filters, error/.test(svc) && /case titles = "__titles"/.test(svc), '② ⭐⭐ KindsDTO.titles ⇔ __titles（站方原话，可空 ⇒ 老缓存不炸）');
@@ -50,8 +50,8 @@ ok(/let withURL = dto\.kinds\.filter \{ !\$0\.url\.isEmpty && !Self\.isActionKin
 ok(/!k\.url\.isEmpty, !isActionKind\(k\) else \{ return nil \}/.test(view), '③ ⭐ lastKind 读回也排除动作型');
 
 console.log('\n── ④ 变异（改坏 ⇒ 上面断言要红）──');
-const m1 = svc.replace('return kinds.count >= 3 || !filters.isEmpty', 'return kinds.count >= 3');
-ok(!/return kinds\.count >= 3 \|\| !filters\.isEmpty/.test(m1), '④ 变异：可信判据退回 kinds>=3 ⇒ 上面那条会红');
+const m1 = svc.replace('if kinds.count >= 3 { return true }', '');
+ok(!/if kinds\.count >= 3 \{ return true \}/.test(m1), '④ 变异：kinds>=3 那条快判没了 ⇒ 上面那条会红');
 const m2 = view.replace('let realKinds = kinds.filter { !$0.url.isEmpty && !Self.isActionKind($0) }', 'let realKinds = kinds.filter { !$0.url.isEmpty }');
 ok(!/let realKinds = kinds\.filter \{ !\$0\.url\.isEmpty && !Self\.isActionKind\(\$0\) \}/.test(m2), '④ 变异：不排除动作型分类 ⇒ 上面那条会红');
 const m3 = view.replace('let notice = (res.titles ?? [])', 'let notice: [String] = []');

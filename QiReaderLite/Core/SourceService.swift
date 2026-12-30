@@ -700,8 +700,15 @@ final class SourceService {
             //   ⇒ 以前 kinds<3 整包判「不可信」抛错 ⇒ ExploreView catch 把 kinds 清空
             //     ⇒ **筛选项也一起没了**（applyFilter 在重载前已把 filters 清空）⇒
             //       用户看到的「切完类型，小筛选键总是出不来，分类按钮也点不开」⭐⭐⭐
-            //   ⇒ 现在：**站方回了筛选项 ⇒ 这是真结果** ⇒ 可信（筛选键/分类按钮照常显示）
-            return kinds.count >= 3 || !filters.isEmpty
+            //   ⇒ 现在：kinds>=3 照旧可信；kinds<3 但**有筛选项 + 有站方原话**（真正的站方回话，不是挂了的空结果）
+            //     ⇒ 也算可信；没有原话的少数分类（真挂了）⇒ 仍按不可信报出来（诊断照旧）
+            if kinds.count >= 3 { return true }
+            let titles = dict["__titles"] as? [String] ?? []
+            let hasStationNotice = titles.contains { t in
+                let s = t.trimmingCharacters(in: .whitespacesAndNewlines)
+                return !s.isEmpty && s != "--" && !s.hasPrefix("当前为")
+            }
+            return !filters.isEmpty && hasStationNotice
         case "explore":
             let books = dict["books"] as? [[String: Any]] ?? []
             return !books.isEmpty
