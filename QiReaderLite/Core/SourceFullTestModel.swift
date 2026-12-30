@@ -250,7 +250,7 @@ final class SourceFullTestModel {
         stages = out
         totalMs = elapsed()
         systemLogs = DiagLogger.consumeCapturedLogs()
-        jsLogs = DebugCapture.consumeJsConsoleLogs()
+        jsLogs = DebugCapture.shared.consumeJsConsoleLogs()
         timelineLogs = EngineLogPanel.shared.recentLogs
         DiagLogger.setCaptureEnabled(false)
         DebugCapture.shared.setEnabled(false)

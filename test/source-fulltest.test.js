@@ -49,7 +49,7 @@ ok(H(model, 'svc.content(source: source, chapter: chapter, book: book)'), '② �
 ok(H(model, 'svc.exploreWithDiag(source: source, kindUrl: url, page: 1)'), '② ⭐⭐ 发现模式走 exploreWithDiag（标题::URL）');
 ok(H(model, 'if t.hasPrefix("++") { return .toc }') && H(model, 'if t.hasPrefix("--") { return .content }') && H(model, 'if t.contains("::") { return .discover }'), '② ⭐⭐ 输入语法：++目录 / --正文 / 分类::url');
 ok(H(model, 'SourcePageCapture.clear()') && H(model, 'DiagLogger.setCaptureEnabled(true)') && H(model, 'DebugCapture.shared.setEnabled(true)'), '② ⭐⭐ 开始测试先清并开启捕获（页源码 / 系统日志 / JS 控制台）');
-ok(H(model, 'systemLogs = DiagLogger.consumeCapturedLogs()') && H(model, 'jsLogs = DebugCapture.consumeJsConsoleLogs()'), '② ⭐⭐⭐ 跑完收走 系统日志（DiagLogger）/ JS 控制台（DebugCapture）');
+ok(H(model, 'systemLogs = DiagLogger.consumeCapturedLogs()') && H(model, 'jsLogs = DebugCapture.shared.consumeJsConsoleLogs()'), '② ⭐⭐⭐ 跑完收走 系统日志（DiagLogger）/ JS 控制台（DebugCapture）');
 ok(H(model, 'func reset()'), '② ⭐ 「重置测试」清空结果与行数据');
 
 console.log('\n── ③ 更多菜单（对齐 Leaflow 截图 11 项）──');
