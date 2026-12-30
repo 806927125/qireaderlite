@@ -201,8 +201,8 @@ console.log('\n── ⑥ 保存与导入同一条路 ──');
   ok(/Label\("调试规则", systemImage: "ladybug"\)/.test(editor) && /save\(andTest: true\)/.test(editor)
      && /save\(andTest: false\)/.test(editor),
      '⑥ ⭐⭐⭐ 「调试规则」⇒ 保存并测试（两个出口都接上）');
-  ok(/\.sheet\(item: \$testTarget\) \{ src in\s*\n\s*SourceFullTestView\(source: src\)/.test(editor),
-     '⑥ ⭐⭐⭐ 存完弹测书源页（Leaflow 配置测试页：开始测试 + 测试结果 + 页源码）');
+  ok(/\.sheet\(item: \$testTarget\) \{ src in\s*\n\s*SourceDebugView\(source: src\)/.test(editor),
+     '⑥ ⭐⭐⭐ 存完弹调试页（Leaflow 原版调试面板）');
   const mArch = save.replace('archive: false', 'archive: true');
   ok(!/BookSourceParser\.parse\(data, archive: false\)/.test(mArch),
      '⑥ 变异：archive:true（先存后比）⇒ 会被 archive:false 那条抓住');

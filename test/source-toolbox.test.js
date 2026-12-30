@@ -233,8 +233,8 @@ console.log('\n=== ⑧ P0 第二批：对拍 / 影响面 / 抓包回放 / 响应
   ok(/struct DiagBundleView/.test(diagUI) && /ShareLink/.test(diagUI) && /UIPasteboard/.test(diagUI), '诊断包界面：复制 + 分享');
   const list = read('QiReaderLite/Features/Sources/SourcesView.swift');
   ok(/RuleCompareView\(\)/.test(list) && /ImpactPreviewView\(\)/.test(list) && /CaptureSheet\(\)/.test(list) && /ResponseCache\.clear\(\)/.test(list), '书源页挂：对拍/影响面/抓包/清缓存');
-  const dv = read('QiReaderLite/Features/Sources/SourceFullTestView.swift');
-  ok(/struct SourceFullTestView/.test(dv) && /AIFixSheet\(source: current/.test(dv), '测书源页（Leaflow 配置测试页）挂 AI 修源入口');
+  const dv = read('QiReaderLite/Features/Sources/SourceDebugView.swift');
+  ok(/struct SourceDebugView/.test(dv) && /AIFixSheet\(source: current/.test(dv), '调试页（Leaflow 原版）挂 AI 修源入口');
 }
 
 console.log('\n=== ⑨ P1 第一批：目录体检 / 正文完整性 / 搜索容错 / 智能换源排序（2026-12-26）===');

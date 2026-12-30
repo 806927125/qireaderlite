@@ -615,8 +615,8 @@ declare -a GATES=(
   "web-theme-page-anchor:test/web-theme-page-anchor.test.js"
   # ⭐⭐⭐⭐⭐ 粘贴/导入新代码必须能覆盖旧源（build 1059 · 用户「覆盖不了旧源，提示未变」）
   "source-import-overwrite:test/source-import-overwrite.test.js"
-  # ⭐⭐⭐⭐⭐ Leaflow 的「配置测试」页（build 1066 · 用户：「这个怎么没移植过来」）⇒ 开始测试/测试结果/搜索结果/页源码/系统日志/JS控制台/时间线
-  "source-fulltest:test/source-fulltest.test.js"
+  # ⭐⭐⭐⭐⭐ 搬 Leaflow 的调试页（build 1065 · 用户：「把你自己的这套去掉，检测全操它的」）⇒ SourceDebugView/ViewModel/Logger/DebugCapture
+  "source-debug:test/source-debug.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

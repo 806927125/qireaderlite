@@ -155,6 +155,7 @@ FILES=(
   "QiReaderLite/Core/LeaflowLockedState.swift"
   "QiReaderLite/Core/DiagLogger.swift"
   "QiReaderLite/Core/DebugCapture.swift"
+  "QiReaderLite/Core/SourceDebugTypes.swift"
   "QiReaderLite/Core/SourcePageCapture.swift"
   "QiReaderLite/Core/PinyinTable.swift"
   "QiReaderLite/Core/PinyinRuby.swift"

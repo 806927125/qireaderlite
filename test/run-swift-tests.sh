@@ -1029,6 +1029,7 @@ if ! "$SWIFTC" -O "$TMP/dcapt/main.swift" \
       QiReaderLite/Core/LeaflowLockedState.swift \
       QiReaderLite/Core/DiagLogger.swift \
       QiReaderLite/Core/DebugCapture.swift \
+      QiReaderLite/Core/SourceDebugTypes.swift \
       -o "$TMP/dcapt-test" 2>"$TMP/err_dcapt.txt"; then
   echo "❌ 编译失败："
   cat "$TMP/err_dcapt.txt" | head -30
