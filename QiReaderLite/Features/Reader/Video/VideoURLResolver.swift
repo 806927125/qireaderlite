@@ -143,6 +143,64 @@ enum VideoURLResolver {
         return String(one.prefix(160))
     }
 
+    // MARK: - ⭐ build 1077：一次 /content 的处置（重试 / 停 / 能播）
+
+    /// 一次 `/content` 拿到之后该怎么办
+    enum FetchDecision: Equatable {
+        /// 已能解析出可播地址
+        case playable
+        /// 站方这次没给（「获取内容失败: 获取短视频内容失败」/ 空 / 非 URL 文本）⇒ **重试**
+        ///   实测（2026-12-30 沙盒直连站方 v2/v4/v7/v8/v9/v10）：短剧 /content 约**四成**失败率
+        case retry(reason: String)
+        /// 站方**明确拒绝**（免登录 3 次上限 / SVIP 专享 / 打赏解锁）⇒ **重试没意义** ⇒ 立刻停、原话摆给用户
+        case stop(reason: String)
+    }
+
+    /// ⭐ build 1077：一次 `/content` 返回的处置决定（纯函数 ⇒ 沙盒 swiftc 真跑）
+    ///
+    /// ⚠️⚠️ 1076 的教训：以前重试只包在「解析不出地址」那条路上 ——
+    ///   而短剧最常见的失败「获取内容失败: 获取短视频内容失败」回的是 **content 为空**
+    ///   ⇒ 引擎判「正文结果不可信」**直接抛错** ⇒ 落到 catch ⇒ **一次都不重试**（用户：「第一集总是失败」）
+    static func decide(_ raw: String) -> FetchDecision {
+        if parse(raw) != nil { return .playable }
+        let notice = stationMessage(raw) ?? ""
+        if isHardNotice(notice) { return .stop(reason: notice) }
+        return .retry(reason: notice)
+    }
+
+    /// 站方**明确拒绝**的提示语（再试也不会变）：免登录 3 次上限 / 未登录 / SVIP 专享 / 打赏解锁
+    ///   ⚠️「获取内容失败: 获取短视频内容失败」**不算** —— 那是这次没成，重试常能好
+    static func isHardNotice(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return false }
+        let keys = ["次数已达上限", "请登录", "登录后", "登录即可", "SVIP", "svip", "专享", "打赏", "解锁", "未登录"]
+        return keys.contains { t.contains($0) }
+    }
+
+    /// 播失败后探直链的结果（站方 415：`{"code":415,"message":"该短剧暂不支持播放（bytevc2 编码）"}`）
+    struct ProbeVerdict: Equatable {
+        let unsupported: Bool
+        let message: String
+    }
+
+    /// ⭐ build 1077：把「直链探测」结果翻译给用户（纯函数）
+    ///   · 415 / 报文里有 bytevc2 / 暂不支持播放 ⇒ 站方**明说这一集播不了** ⇒ 重试没用，原话摆出来
+    ///   · 其余（403/404/超时…）⇒ 当线路问题 ⇒ 交回「自动重取一次」那条路
+    static func interpretProbe(status: Int, body: String) -> ProbeVerdict {
+        let t = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = t.lowercased()
+        var msg = ""
+        if t.hasPrefix("{"), let d = t.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+            msg = (obj["message"] as? String) ?? (obj["msg"] as? String) ?? ""
+        }
+        let unsupported = status == 415 || lower.contains("bytevc2") || t.contains("暂不支持播放") || t.contains("暂不支持")
+        if unsupported {
+            return ProbeVerdict(unsupported: true, message: msg.isEmpty ? "站方说这一集暂不支持播放" : msg)
+        }
+        return ProbeVerdict(unsupported: false, message: "")
+    }
+
     private static func isPlayable(_ s: String) -> Bool {
         guard let u = URL(string: s), let scheme = u.scheme?.lowercased() else { return false }
         return scheme == "http" || scheme == "https" || scheme == "file"

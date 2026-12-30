@@ -90,8 +90,8 @@ console.log('\n── ⑧ 短剧「有时候加载不了」三根因（build 107
   ok(svc2.includes('!ResponseCache.isVideoContent(cached.content)') && svc2.includes('!ResponseCache.looksLikeNotice(cached.content)'), '⑧ ⭐⭐⭐ 读缓存：视频/提示语一律不用缓存');
   ok(/if !ResponseCache\.isVideoContent\(dto\.content\), !ResponseCache\.looksLikeNotice\(dto\.content\) \{/.test(svc2), '⑧ ⭐⭐⭐ 写缓存：视频/提示语不写');
   // ② 播放页：抓取重试 + 站方提示语 + item 状态监听 + 自动重取一次
-  ok(screen.includes('VideoURLResolver.stationMessage') && resolver.includes('static func stationMessage'), '⑧ ⭐⭐⭐ 站方提示语（免登录 3 次上限 / 获取短视频内容失败）摆给用户');
-  ok(screen.includes('let attempts = 3') && screen.includes('for attempt in 0..<attempts') && screen.includes('Task.sleep(for: .milliseconds(600))'), '⑧ ⭐⭐⭐ 短剧接口偶发「获取短视频内容失败」⇒ 自动重取（3 次 / 0.6s）');
+  ok(resolver.includes('static func stationMessage') && screen.includes('VideoURLResolver.decide(dto.content)'), '⑧ ⭐⭐⭐ 站方提示语（免登录 3 次上限 / SVIP / 获取内容失败）经 decide 分类后摆给用户');
+  ok(screen.includes('let attempts = 5') && screen.includes('for attempt in 0..<attempts') && screen.includes('Task.sleep(for: .milliseconds(800))'), '⑧ ⭐⭐⭐ 短剧接口偶发「获取短视频内容失败」⇒ 自动重取（5 次 / 0.8s）');
   ok(screen.includes('item.observe(\\.status') && screen.includes('.readyToPlay') && screen.includes('case .failed'), '⑧ ⭐⭐⭐ 监听 AVPlayerItem.status（播不了要能看见原因，不再只有黑屏）');
   ok(screen.includes('AVPlayerItem.failedToPlayToEndTimeNotification'), '⑧ ⭐⭐ 接 failedToPlayToEndTime 通知');
   ok(screen.includes('autoRetryLeft') && screen.includes('handlePlaybackFailed') && screen.includes('play(index, fresh: true, allowAutoRetry: false)'), '⑧ ⭐⭐⭐ 播失败 ⇒ 自动重取一次换新地址；再失败报错');
@@ -100,12 +100,39 @@ console.log('\n── ⑧ 短剧「有时候加载不了」三根因（build 107
   // 变异
   const m1 = svc2.replace('!ResponseCache.isVideoContent(dto.content), ', '');
   ok(!/if !ResponseCache\.isVideoContent\(dto\.content\), !ResponseCache\.looksLikeNotice\(dto\.content\) \{/.test(m1), '⑧ 变异：视频也写缓存 ⇒ 上面那条会红');
-  const m2 = screen.replace('let attempts = 3', 'let attempts = 1');
-  ok(!m2.includes('let attempts = 3'), '⑧ 变异：不重试 ⇒ 上面那条会红');
+  const m2 = screen.replace('let attempts = 5', 'let attempts = 1');
+  ok(!m2.includes('let attempts = 5'), '⑧ 变异：不重试 ⇒ 上面那条会红');
   const m3 = screen.replace('item.observe(\\.status', 'item.observeREMOVED(');
   ok(!m3.includes('item.observe(\\.status'), '⑧ 变异：不监听 item 状态 ⇒ 上面那条会红');
   const m4 = rc.replace('static func looksLikeNotice', 'static func looksLikeNoticeX');
   ok(!m4.includes('static func looksLikeNotice('), '⑧ 变异：提示语判据没了 ⇒ 上面那条会红');
+}
+
+console.log('\n── ⑨ 「第一集总是失败、第二集开始才正常」（build 1077）──');
+{
+  const fn = (screen.match(/private func fetchPlayable[\s\S]*?\n    \}\n/) || [''])[0];
+  ok(fn.length > 0, '⑨ fetchPlayable 存在（取可播地址 + 重试集中在一处）');
+  ok(/for attempt in 0\.\.<attempts/.test(fn) && /do \{/.test(fn) && /\} catch \{/.test(fn), '⑨ ⭐⭐⭐ 重试循环里带 do/catch ⇒ 抛错也算一次失败（1076 抛错直接跳 catch ⇒ 一次都没重试）');
+  ok(fn.includes('lastMessage') && fn.includes('retryHint'), '⑨ 失败记原因 + 转圈时显示「正在重试（n/5）」');
+  ok(fn.includes('VideoURLResolver.decide(dto.content)') && fn.includes('case .stop(let reason)'), '⑨ 站方明确拒绝立刻停（不浪费 5 次重试）');
+  ok(fn.includes('return (nil, reason)'), '⑨ stop ⇒ 直接把站方原话当错误文案');
+  ok(screen.includes('—— 已重试 \\(attempts) 次，点「重试」或「下一集」'), '⑨ 重试耗尽：告诉用户已重试几次 + 给出路');
+  ok(screen.includes('private func probeVideo') && screen.includes('URLSession.shared.data(for:'), '⑨ 播失败时 Range 探直链（URLSession）');
+  ok(screen.includes('VideoURLResolver.interpretProbe'), '⑨ 探测结果交给 interpretProbe（415 bytevc2 原话）');
+  ok(resolver.includes('static func interpretProbe') && resolver.includes('bytevc2') && resolver.includes('415'), '⑨ interpretProbe 认 415 / bytevc2');
+  ok(resolver.includes('static func decide') && resolver.includes('case stop(reason: String)'), '⑨ decide 三类：playable / retry / stop');
+  ok(resolver.includes('static func isHardNotice') && resolver.includes('次数已达上限') && resolver.includes('专享') && resolver.includes('打赏'), '⑨ isHardNotice：免登录上限 / SVIP / 打赏');
+  const hardBody = resolver.split('static func isHardNotice')[1].split('struct ProbeVerdict')[0];
+  ok(!hardBody.includes('获取内容失败'), '⑨ ⭐ 硬拒绝判据里【不含】获取内容失败（那要重试）');
+  ok(/VideoURLResolver\.decide\(dto\.content\)[\s\S]{0,500}case \.stop\(let reason\)[\s\S]{0,120}return \(nil, reason\)/.test(fn), '⑨ 断链：decide → stop → 原话');
+  ok(screen.includes('Button("下一集")') && screen.includes('play(index + 1)'), '⑨ 错误层有「下一集」按钮（第一集播不了不用返回）');
+  // 变异
+  const m5 = resolver.replace('static func isHardNotice', 'static func isHardNoticeX');
+  ok(!m5.includes('static func isHardNotice('), '⑨ 变异：硬拒绝判据没了 ⇒ 断言会红');
+  const m6 = screen.replace('for attempt in 0..<attempts', 'for attempt in 0..<1');
+  ok(!/for attempt in 0\.\.<attempts/.test(m6), '⑨ 变异：重试循环没了 ⇒ 上面那条会红');
+  const m7 = screen.replace('private func probeVideo(', 'private func probeVideoGone(');
+  ok(!m7.includes('private func probeVideo('), '⑨ 变异：没探针 ⇒ 415 原话出不来');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

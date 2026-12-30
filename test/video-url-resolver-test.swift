@@ -88,5 +88,20 @@ check(VideoURLResolver.parse("") == nil, "空串 → nil")
 check(VideoURLResolver.parse("javascript:alert(1)") == nil, "javascript: → nil")
 check(VideoURLResolver.parse("只是文字") == nil, "非 URL → nil")
 
+print("── ⑩ build 1077：一次 /content 的处置（能播 / 重试 / 站方明确拒绝）──")
+check(VideoURLResolver.decide("https://dj.langge.uk/video/cached/1/720p?key=x&url=y") == .playable, "⑩ 视频直链 ⇒ .playable")
+check(VideoURLResolver.decide("获取内容失败: 获取短视频内容失败") == .retry(reason: "获取内容失败: 获取短视频内容失败"), "⑩ 「获取内容失败」⇒ .retry（不是硬拒绝）")
+check(VideoURLResolver.decide("") == .retry(reason: ""), "⑩ 空正文 ⇒ .retry")
+let limitMsg = "您今日免登录访问次数已达上限(3次)！继续阅读请登录后刷新页面。"
+check(VideoURLResolver.decide(limitMsg) == .stop(reason: limitMsg), "⑩ 免登录 3 次上限 ⇒ .stop（重试没意义）")
+let svipMsg = "当前来源 [svip_极速影视] 为SVIP专享内容，如需观看，请在用户中心打赏解锁！"
+check(VideoURLResolver.decide(svipMsg) == .stop(reason: svipMsg), "⑩ SVIP 专享 ⇒ .stop")
+check(VideoURLResolver.isHardNotice("获取内容失败: 获取短视频内容失败") == false, "⑩ isHardNotice：获取内容失败不算硬拒绝")
+check(VideoURLResolver.isHardNotice("") == false, "⑩ isHardNotice：空串 false")
+check(VideoURLResolver.interpretProbe(status: 415, body: "{\"code\":415,\"message\":\"该短剧暂不支持播放（bytevc2 编码）\"}") == VideoURLResolver.ProbeVerdict(unsupported: true, message: "该短剧暂不支持播放（bytevc2 编码）"), "⑩ 415 ⇒ 站方明说播不了（原话带出）")
+check(VideoURLResolver.interpretProbe(status: 200, body: "").unsupported == false, "⑩ 206/200 ⇒ 不是「播不了」")
+check(VideoURLResolver.interpretProbe(status: 403, body: "").unsupported == false, "⑩ 403 ⇒ 交给自动重取（换新地址）")
+check(VideoURLResolver.interpretProbe(status: 415, body: "no json").message == "站方说这一集暂不支持播放", "⑩ 415 没报文 ⇒ 给兜底文案")
+
 print((__fails == 0 ? "✅ " : "❌ ") + "通过 " + String(__passes) + " / 失败 " + String(__fails))
 exit(__fails == 0 ? 0 : 1)
