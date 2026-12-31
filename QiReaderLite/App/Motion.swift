@@ -74,6 +74,9 @@ private struct CardAppear: ViewModifier {
     let rise: CGFloat
     let startScale: CGFloat
     let immediate: Bool
+    /// ⭐ build 1081：**哪怕掉帧降档（transformOnly）也吃错峰**（书源列表要「一个一个弹出来」）
+    ///   默认 false ⇒ 其它页面维持 build973 的「transformOnly 不吃错峰」（避免「先出现再弹」）⭐
+    let alwaysStagger: Bool
     @State private var shown = false
     @State private var born = Date()
     /// ⭐⭐⭐ 2B：探针实测掉帧 ⇒ transformOnly 档（去 opacity 少一层离屏合成组；
@@ -124,7 +127,9 @@ private struct CardAppear: ViewModifier {
         // ⭐⭐⭐ **2026-12-24：transformOnly 档不吃错峰延迟** ⭐⭐⭐
         //   那一档没有淡入遮罩 ⇒ 卡片在被 delay 的这段时间里「已经出现」（略小/偏下）
         //   ⇒ 看起来就是「先出现 → 卡一下 → 再弹」⇒ 这一档无延迟一步 pop
-        let playAnim = transformOnly ? Motion.spring() : anim
+        // ⭐ build 1081：alwaysStagger（书源列表）⇒ 降档也吃错峰，仍然一个一个弹；
+        //   其它页面维持默认（transformOnly 不吃错峰，避免「先出现再弹」）⭐
+        let playAnim = (transformOnly && !alwaysStagger) ? Motion.spring() : anim
         // ⚠️ 必须隔一帧再动：滚动布局同一事务里 withAnimation 会被吞（同 BlockAppear/tabBump）⭐⭐⭐
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
             guard !shown else { return }
@@ -143,8 +148,10 @@ extension View {
     ///   - rise: 从下面多少 pt 浮上来（默认 26；主角卡片给 40 更明显）
     ///   - startScale: 起始缩放（默认 0.94；主角卡片给 0.90）
     ///   - immediate: 不在滚动容器里（普通 VStack 等）时传 true ⇒ 走 onAppear 立即播
-    func cardAppear(_ index: Int = 0, rise: CGFloat = 26, startScale: CGFloat = 0.94, immediate: Bool = false) -> some View {
-        modifier(CardAppear(index: index, rise: rise, startScale: startScale, immediate: immediate))
+    func cardAppear(_ index: Int = 0, rise: CGFloat = 26, startScale: CGFloat = 0.94, immediate: Bool = false,
+                    alwaysStagger: Bool = false) -> some View {
+        modifier(CardAppear(index: index, rise: rise, startScale: startScale, immediate: immediate,
+                            alwaysStagger: alwaysStagger))
     }
 }
 

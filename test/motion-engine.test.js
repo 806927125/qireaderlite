@@ -67,7 +67,7 @@ function braceBlock(src, anchor) {
 console.log('\n── G1 8 单元签名在位 + 实现经过 MotionEngine + 两条踩坑修法 ──');
 {
   const sigs = [
-    'func cardAppear(_ index: Int = 0, rise: CGFloat = 26, startScale: CGFloat = 0.94, immediate: Bool = false) -> some View',
+    'func cardAppear(_ index: Int = 0, rise: CGFloat = 26, startScale: CGFloat = 0.94, immediate: Bool = false,',
     'func blockAppear(_ token: String) -> some View',
     'func tabBump(active: Bool) -> some View',
     'struct Pressable: ButtonStyle',
@@ -78,6 +78,7 @@ console.log('\n── G1 8 单元签名在位 + 实现经过 MotionEngine + 两�
     'func motionScrollGate() -> some View',
   ];
   for (const s of sigs) ok(motion.includes(s), 'G1 签名逐字在位：' + s.slice(0, 60));
+  ok(motion.includes('alwaysStagger: Bool = false) -> some View'), 'G1 cardAppear 签名带 alwaysStagger（build 1081）');
 
   ok(/enum MotionEngine/.test(engine)
      && /static func play\(kind: MotionKind, animation: Animation\?\) -> Decision/.test(engine),
@@ -242,9 +243,9 @@ console.log('\n── 2B cardEnter transform-only 变体（掉帧才降；full �
   ok(fullBranch.includes('.opacity(shown ? 1 : 0)') && fullBranch.includes('.scaleEffect(shown ? 1 : startScale)')
      && !/\.offset\(/.test(fullBranch),
      '2026-12-24 full 分支：淡入 + 原地 pop（不再上浮）');
-  ok(cardBlk2.includes('let playAnim = transformOnly ? Motion.spring() : anim')
+  ok(cardBlk2.includes('let playAnim = (transformOnly && !alwaysStagger) ? Motion.spring() : anim')
      && cardBlk2.includes('withAnimation(playAnim) { shown = true }'),
-     '2026-12-24 transformOnly 档不吃错峰延迟（无延迟一步 pop，不「卡一下」）');
+     'transformOnly 档默认不吃错峰延迟；alwaysStagger（书源列表）例外 —— 仍一个一个弹');
   // 两条触发通道两个档位共用（不许 transformOnly 绕开真进屏触发）
   ok((cardBlk2.match(/triggers\(content/g) || []).length === 2,
      '2B 两个档位走同一 triggers（onScrollVisibilityChange/onAppear 不丢）');

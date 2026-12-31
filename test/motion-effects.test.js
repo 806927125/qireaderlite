@@ -97,7 +97,10 @@ console.log('\n── ② 列表卡片入场（淡入 + 原地 pop + 轻微放�
     ['书源列表', sources], ['发现子页（书籍列表）', explore],
   ];
   for (const [name, src] of spots) {
-    ok(/\.cardAppear\(i/.test(src), '② ⭐ ' + name + ' 接了 cardAppear');
+    ok(name === '书源列表'
+       ? /\.cardAppear\(sec\.start \+ i, alwaysStagger: true\)/.test(src)
+       : /\.cardAppear\(i/.test(src),
+       '② ⭐ ' + name + ' 接了 cardAppear');
   }
   const m2 = discover.split('.cardAppear(i').join('');
   ok(!/\.cardAppear\(i/.test(m2), '② 变异：发现页摘掉 cardAppear ⇒ 会被上面那条抓住');

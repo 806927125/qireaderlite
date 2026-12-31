@@ -625,6 +625,8 @@ declare -a GATES=(
   "explore-few-kinds:test/explore-few-kinds.test.js"
   # ⭐⭐⭐⭐⭐ 详情页：类型加「视频」档 + 目录卡片移到简介下面 + 元数据补全改百度（build 1080）
   "detail-video-and-toc:test/detail-video-and-toc.test.js"
+  # ⭐⭐⭐⭐⭐ 书源页：+ 工具面板（替代 24 项系统 Menu）+ 书源卡片逐个弹（build 1081）
+  "source-tools-and-stagger:test/source-tools-and-stagger.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
