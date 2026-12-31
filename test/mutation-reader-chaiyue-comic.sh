@@ -51,9 +51,9 @@ fi
 cat > "$TMP/mA.py" <<'PY'
 p = "QiReaderLite/Core/ReadModeChoice.swift"
 s = open(p, encoding="utf-8").read()
-old = "case .auto: return detectedIsComic"
-assert old in s, "没找到 auto 档"
-open(p, "w", encoding="utf-8").write(s.replace(old, "case .auto: return false", 1))
+old = "if detectedVideo { return .video }"
+assert old in s, "没找到 auto 档（视频分支）"
+open(p, "w", encoding="utf-8").write(s.replace(old, "if detectedVideo { return .text }", 1))
 print("     （「自动」档不再跟站方判定走 ⇒ 手动选择形同虚设）")
 PY
 echo "▶ [②] 变异 A：「自动」档不再跟站方判定走"
@@ -62,9 +62,9 @@ run_mutation "变异 A" "「自动」＝跟站方判定走" "$TMP/mA.py"
 cat > "$TMP/mB.py" <<'PY'
 p = "QiReaderLite/Features/BookDetail/BookDetailView.swift"
 s = open(p, encoding="utf-8").read()
-old = "readMode.effective(detectedIsComic: detectedIsComic)"
+old = "readMode.effective(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic)"
 assert old in s, "没找到 effective 调用"
-open(p, "w", encoding="utf-8").write(s.replace(old, "detectedIsComic", 1))
+open(p, "w", encoding="utf-8").write(s.replace(old, "detectedIsComic ? ReadForm.comic : .text", 1))
 print("     （详情页不读手动选择 ⇒ 用户选了也没用）")
 PY
 echo "▶ [③] 变异 B：详情页不读手动选择"

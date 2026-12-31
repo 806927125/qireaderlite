@@ -260,7 +260,10 @@ console.log('\n=== ⑩ P1 第二批：自动换源 + 元数据补全（2026-12-2
   ok(/MetadataSheet\(book: book\)/.test(bd) && /showMetadata/.test(bd) && /元数据补全/.test(bd), '详情页挂元数据补全入口');
   const meta = read('QiReaderLite/Core/MetadataEnrich.swift');
   ok(/enum MetadataEnrich/.test(meta) && /static func search\(title: String, author: String\)/.test(meta), '元数据补全核心：search(title:author:)');
-  ok(/www\.googleapis\.com\/books\/v1\/volumes/.test(meta) && /openlibrary\.org\/search\.json/.test(meta), '元数据补全：Google Books + Open Library 双源');
+  ok(/baike\.baidu\.com\/search\/none\?word=/.test(meta), '元数据补全：候选来自百度百科搜索页（baike.baidu.com/search/none）');
+  ok(/static func parseSearchPage/.test(meta) && /searchList/.test(meta) && /splitTitle/.test(meta) && /extractAuthor/.test(meta), '元数据补全：搜索页纯函数解析（searchList / 标题清洗 / 作者抽取）');
+  ok(!/googleapis/.test(meta) && !/openlibrary/.test(meta), '元数据补全：换掉 Google Books / Open Library（中文网文查不到）');
+  ok(/百度百科/.test(read('QiReaderLite/Features/BookDetail/MetadataSheet.swift')), '元数据面板文案写明「百度百科」');
   ok(/coverUrl = c\.coverURL|item\.book\.coverUrl/.test(read('QiReaderLite/Features/BookDetail/MetadataSheet.swift')), '元数据补全：可写回作者/简介/封面');
 }
 

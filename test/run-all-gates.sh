@@ -623,6 +623,8 @@ declare -a GATES=(
   "offline-open-cache:test/offline-open-cache.test.js"
   # ⭐⭐⭐⭐⭐ 少数分类 ≠ 结果坏（build 1074 · 用户：「类型切换完，小筛选键总是出不来，分类按钮也点不开」）
   "explore-few-kinds:test/explore-few-kinds.test.js"
+  # ⭐⭐⭐⭐⭐ 详情页：类型加「视频」档 + 目录卡片移到简介下面 + 元数据补全改百度（build 1080）
+  "detail-video-and-toc:test/detail-video-and-toc.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

@@ -291,16 +291,18 @@ console.log('\n── ⑥ 之二 详情页「类型」= 小说/漫画 手动选�
   ok(detail.length > 0, '⑥ 之二 详情页在');
   ok(modeSrc.length > 0, '⑥ 之二 ReadModeChoice.swift 在（纯逻辑 ⇒ 沙盒能编能跑）');
   ok(/ReadModeChoice/.test(detail), '⑥ 之二 详情页用了 ReadModeChoice');
-  ok(/readMode\.effective\(detectedIsComic:/.test(detail),
-     '⑥ 之二 手动选择盖过站方判定（isComicBook 走 effective）');
-  ok(/case \.auto/.test(modeSrc) && /case \.text/.test(modeSrc) && /case \.comic/.test(modeSrc),
-     '⑥ 之二 三档都在（自动 / 小说 / 漫画）');
+  ok(/readMode\.effective\(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic\)/.test(detail),
+     '⑥ 之二 手动选择盖过站方判定（effectiveForm 走 effective）');
+  ok(/case \.auto/.test(modeSrc) && /case \.text/.test(modeSrc) && /case \.comic/.test(modeSrc) && /case \.video/.test(modeSrc),
+     '⑥ 之二 四档都在（自动 / 小说 / 漫画 / 视频）');
   // ⭐⭐⭐ **auto 档必须跟站方判定走**（沙盒无 swiftc 时真值表跳过 ⇒ 这里也得钉住，防变异 A 假绿）
-  ok(/case \.auto:\s*return detectedIsComic/.test(modeSrc),
-     '⑥ 之二 auto 档跟站方判定走（effective 里 return detectedIsComic）');
-  ok(/return "自动"/.test(modeSrc) && /return "小说"/.test(modeSrc) && /return "漫画"/.test(modeSrc),
-     '⑥ 之二 三档文案都在');
-  ok(/ReadModeChoice\.allCases/.test(detail), '⑥ 之二 三段控件在位（allCases 渲染三段）');
+  ok(/case \.auto:[\s\S]{0,140}if detectedVideo \{ return \.video \}/.test(modeSrc) && /return detectedComic \? \.comic : \.text/.test(modeSrc),
+     '⑥ 之二 auto 档跟站方判定走（视频 / 漫画 / 文字）');
+  ok(/return "自动"/.test(modeSrc) && /return "小说"/.test(modeSrc) && /return "漫画"/.test(modeSrc) && /return "视频"/.test(modeSrc),
+     '⑥ 之二 四档文案都在');
+  ok(/ReadModeChoice\.allCases/.test(detail), '⑥ 之二 四段控件在位（allCases 渲染四段）');
+  ok(/isVideoBook/.test(detail) && /if isVideoBook \{[\s\S]{0,140}SourceVideoScreen\(/.test(detail),
+     '⑥ 之二 选「视频」⇒ 进短剧影视播放页（SourceVideoScreen）');
   ok(/@State private var readMode: ReadModeChoice = \.auto/.test(detail),
      '⑥ 之二 选择是 @State（默认「自动」⇒ 行为与改动前一致）');
   // ⭐⭐⭐⭐⭐ **只本次**（用户选的）⇒ 不许落盘
@@ -316,7 +318,7 @@ console.log('\n── ⑥ 之二 详情页「类型」= 小说/漫画 手动选�
   } else {
     try {
       const out = runReadModeSwift(swiftc);
-      ok(/READMODE OK/.test(out), '⑥ 之二 ★ 真跑：手动选择盖过站方判定（6 格全对）');
+      ok(/READMODE OK/.test(out), '⑥ 之二 ★ 真跑：手动选择盖过站方判定（四档真值表全对）');
       if (!/READMODE OK/.test(out)) {
         console.log(out.split('\n').filter(x => x.includes('✗')).join('\n'));
       }

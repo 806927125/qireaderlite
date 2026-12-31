@@ -1042,6 +1042,26 @@ rcDC=${PIPESTATUS[0]}
 [ $rcDC -ne 0 ] && rc=$rcDC
 _sum "$TMP/out_dcapt.txt"
 
+# ── 第四组之十四：**元数据补全（百度百科候选解析）**（Core/MetadataEnrich.swift，build 1080）────
+# ⭐⭐⭐ 用户：「元数据补全应该去百度里找候选」⇒ 搜索页纯函数解析（searchList / 标题清洗 / 作者 / 年份）
+echo
+echo "=== 编译 Core/MetadataEnrich.swift（百度百科候选解析，swiftc 真编）==="
+mkdir -p "$TMP/meta"
+cp test/metadata-enrich-test.swift "$TMP/meta/main.swift"
+if ! "$SWIFTC" -O "$TMP/meta/main.swift" \
+      QiReaderLite/Core/MetadataEnrich.swift \
+      -o "$TMP/meta-test" 2>"$TMP/err_meta.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err_meta.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/meta-test" | tee "$TMP/out_meta.txt"
+rcME=${PIPESTATUS[0]}
+[ $rcME -ne 0 ] && rc=$rcME
+_sum "$TMP/out_meta.txt"
+
 # ⚠️ 汇总行必须**只有一行**、且是**合并后的总数** ——
 #    跑器的汇总解析取「最后一行」⇒ 三组各打一行会把总数算错。
 echo

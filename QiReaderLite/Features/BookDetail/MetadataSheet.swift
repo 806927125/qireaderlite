@@ -1,8 +1,8 @@
 import SwiftUI
 
-// ⭐⭐⭐⭐⭐ **元数据补全**（2026-12-26「全做」P1）⭐⭐⭐⭐⭐
-//   · 按书名+作者去 Google Books / Open Library 找候选
-//   · 点一个候选 ⇒ 写回书架 Book（作者 / 简介 / 封面）
+// ⭐⭐⭐⭐⭐ **元数据补全**（2026-12-26「全做」P1；2026-12-31 用户：「元数据补全应该去百度里找候选」）⭐⭐⭐⭐⭐
+//   · 按书名去**百度百科**搜索结果页找候选（标题 / 摘要 / 作者 / 年份）
+//   · 点一个候选 ⇒ 写回书架 Book（作者 / 简介；候选没封面 ⇒ 封面原样不动）
 struct MetadataSheet: View {
     let book: Book
     @EnvironmentObject private var library: LibraryStore
@@ -20,7 +20,7 @@ struct MetadataSheet: View {
                     Text("《\(book.name)》" + (book.author.isEmpty ? "" : " · 作者 \(book.author)"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.ink)
-                    Text("按书名/作者去 Google Books、Open Library 找候选；点「用这个」写回作者、简介、封面。")
+                    Text("按书名去百度百科找候选（标题 / 摘要 / 作者）；点「用这个」写回作者、简介（候选不带封面，封面保持原样）。")
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.sub)
                         .fixedSize(horizontal: false, vertical: true)
