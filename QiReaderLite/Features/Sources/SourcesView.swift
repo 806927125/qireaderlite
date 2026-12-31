@@ -51,10 +51,6 @@ struct SourcesView: View {
     /// ⭐⭐⭐ **书源编辑器**（2026-12-18 用户拍板）：长按「编辑书源…」/ 菜单「新建书源」⭐⭐⭐
     @State private var editTarget: BookSource?
     @State private var creatingSource = false
-    /// ⭐ build 1081：书源工具面板（替代原来那个 24 项的系统 Menu）
-    @State private var showTools = false
-    /// 面板里点了一项 ⇒ 先关面板，等 onDismiss 再执行（再开 sheet 不会丢）
-    @State private var pendingTool: (() -> Void)? = nil
 
     /// ⭐⭐⭐⭐⭐ **批量选择导出**（2026-12-05 用户：「书源设置里加个批量选中导出功能」）⭐⭐⭐⭐⭐
     ///   ⇒ 选择模式下：点行 = 勾选/取消（不再进详情面板）⇒ 底部出现「全选 / 取消 / 导出 N 个」
@@ -76,7 +72,7 @@ struct SourcesView: View {
         }.sorted { $0.key < $1.key }
     }
 
-    /// ⭐ build 1081：分组 + 每组在整张列表里的**起始序号**（跨分组连续错峰用）
+    /// ⭐ build 1081（保留）：分组 + 每组在整张列表里的**起始序号**（跨分组连续错峰用）
     struct GroupedSection: Identifiable {
         let name: String
         let list: [BookSource]
@@ -125,14 +121,119 @@ struct SourcesView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                // ⭐ build 1081（2026-12-31 用户视频：iOS 26 的玻璃气泡装不下 24 项的 Menu ⇒ 气泡被撑破、
-                //   条目画到了书源列表和底部 tab 栏上）⇒ 改成弹「书源工具」面板（分组列表，不再溢出）
-                Button { showTools = true } label: { Image(systemName: "plus.circle.fill") }
-                    .accessibilityLabel("书源工具")
+                Menu {
+                    // ⭐⭐⭐ 新建书源（2026-12-18 书源编辑器）：给模板，app 内写规则 ⭐⭐⭐
+                    Button { creatingSource = true } label: {
+                        Label("新建书源", systemImage: "doc.badge.plus")
+                    }
+                    Button { showPaste = true } label: {
+                        Label("粘贴 JSON 导入", systemImage: "doc.on.clipboard")
+                    }
+                    Button { pickSourceFiles() } label: {
+                        Label("从文件导入", systemImage: "folder")
+                    }
+                    Button { showURLImport = true } label: {
+                        Label("从链接导入", systemImage: "link")
+                    }
+                    // ⭐⭐⭐ 扫码导入（2026-12-16 · 批4）：相机扫码 + 相册识码兜底 ⭐⭐⭐
+                    Button { showScan = true } label: {
+                        Label("扫码导入", systemImage: "qrcode.viewfinder")
+                    }
+                    // ⭐⭐⭐ 书源订阅（2026-12-16）：与「从链接导入」的区别 = 记住这条链接，持续同步 ⭐⭐⭐
+                    Button { showSubscriptions = true } label: {
+                        Label("书源订阅", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                    Divider()
+                    // ⭐⭐⭐ 书源测速（2026-12-16）：哪个源快一目了然 ⭐⭐⭐
+                    Button { showSpeedTest = true } label: {
+                        Label("书源测速", systemImage: "speedometer")
+                    }
+                    // ⭐⭐⭐ 健康看板（2026-12-17 · 批6）：哪个源还活着（持续档案，与测速互补）⭐⭐⭐
+                    Button { showHealth = true } label: {
+                        Label("健康看板", systemImage: "heart.text.square")
+                    }
+                    // ⭐⭐⭐⭐⭐ 规则调试器：改规则时现场跑一条（2026-12-25）⭐⭐⭐⭐⭐
+                    Button { showRuleDebug = true } label: {
+                        Label("规则调试器", systemImage: "ladybug")
+                    }
+                    // ⭐⭐⭐⭐⭐ AI 书源生成器：给个网址生成一份书源（2026-12-25）⭐⭐⭐⭐⭐
+                    Button { showAIGen = true } label: {
+                        Label("AI 书源生成器", systemImage: "wand.and.stars")
+                    }
+                    Button { showJSConsole = true } label: {
+                        Label("JS Console", systemImage: "terminal")
+                    }
+                    Button { showRegexTool = true } label: {
+                        Label("正则生成器", systemImage: "text.magnifyingglass")
+                    }
+                    Button { showWebRecorder = true } label: {
+                        Label("浏览器录制", systemImage: "record.circle")
+                    }
+                    if labsWebDebugger {
+                        Button { showWebDebugger = true } label: {
+                            Label("网页调试器", systemImage: "ladybug")
+                        }
+                    }
+                    if labsTemplates {
+                        Button { showTemplates = true } label: {
+                            Label("书源模板库", systemImage: "square.stack.3d.up")
+                        }
+                    }
+                    if labsAdLearning {
+                        Button { showAdLearning = true } label: {
+                            Label("广告模式学习", systemImage: "scissors")
+                        }
+                    }
+                    // ⭐ P4（build 1047）：RSS 订阅 + 书源市场
+                    Button { showRSS = true } label: {
+                        Label("RSS 订阅", systemImage: "dot.radiowaves.left.and.right")
+                    }
+                    Button { showMarket = true } label: {
+                        Label("书源市场", systemImage: "storefront")
+                    }
+                    Button { showCompare = true } label: {
+                        Label("规则对拍", systemImage: "arrow.left.arrow.right")
+                    }
+                    Button { showImpact = true } label: {
+                        Label("影响面预览", systemImage: "scope")
+                    }
+                    Button { showCaptures = true } label: {
+                        Label("抓包快照", systemImage: "camera.viewfinder")
+                    }
+                    Button {
+                        let n = ResponseCache.clear()
+                        Toast.show("已清空响应缓存（" + String(n) + " 条）")
+                    } label: {
+                        Label("清空响应缓存", systemImage: "trash.slash")
+                    }
+                    Button { showDiag = true } label: {
+                        Label("引擎自检", systemImage: "stethoscope")
+                    }
+                    Button {
+                        netDiagBusy = true
+                        Task {
+                            netDiagText = await EngineLogPanel.shared.probePlainHTTP()
+                            netDiagBusy = false
+                        }
+                    } label: {
+                        Label(netDiagBusy ? "检测中…" : "网络自检（明文HTTP）", systemImage: "network")
+                    }
+                    if !store.sources.isEmpty {
+                        Divider()
+                        // ⭐⭐⭐ 批量选择导出（2026-12-05）
+                        Button {
+                            selecting = true
+                            selectedURLs = []
+                        } label: {
+                            Label("批量选择导出", systemImage: "checklist")
+                        }
+                        Button(role: .destructive) {
+                            store.remove(ids: Set(store.sources.map(\.bookSourceUrl)))
+                        } label: { Label("清空全部", systemImage: "trash") }
+                    }
+                } label: { Image(systemName: "plus.circle.fill") }
             }
         }
-        // ⭐ build 1081：工具面板（关掉后 onDismiss 再开对应 sheet —— 同一帧连开会丢）
-        .sheet(isPresented: $showTools, onDismiss: { runPendingTool() }) { toolsSheet }
         // ⭐⭐⭐ 选择模式的底栏（2026-12-05 批量选择导出）
         .safeAreaInset(edge: .bottom) {
             if selecting { selectionBar }
@@ -263,142 +364,6 @@ struct SourcesView: View {
         }
     }
 
-
-    // MARK: - ⭐ build 1081：书源工具面板（替代 24 项的系统 Menu）
-
-    /// 关掉面板后要执行的闭包（面板 dismiss 完才开下一个 sheet —— 同一帧连开会丢）
-    private func runAfterDismiss(_ action: @escaping () -> Void) {
-        pendingTool = action
-        showTools = false
-    }
-
-    /// sheet 的 onDismiss：把面板里点的那一项跑起来
-    private func runPendingTool() {
-        let a = pendingTool
-        pendingTool = nil
-        a?()
-    }
-
-    private func runNetDiag() {
-        netDiagBusy = true
-        Task {
-            netDiagText = await EngineLogPanel.shared.probePlainHTTP()
-            netDiagBusy = false
-        }
-    }
-
-    private func clearResponseCacheNow() {
-        let n = ResponseCache.clear()
-        Toast.show("已清空响应缓存（" + String(n) + " 条）")
-    }
-
-    /// ⭐⭐ **书源工具面板**：原来那 24 项全在这里（导入 / 工具 / 诊断与维护 / 管理 四组）
-    private var toolsSheet: some View {
-        NavigationStack {
-            List {
-                Section("导入") {
-                    Button { runAfterDismiss { creatingSource = true } } label: {
-                        Label("新建书源", systemImage: "doc.badge.plus")
-                    }
-                    Button { runAfterDismiss { showPaste = true } } label: {
-                        Label("粘贴 JSON 导入", systemImage: "doc.on.clipboard")
-                    }
-                    Button { runAfterDismiss { pickSourceFiles() } } label: {
-                        Label("从文件导入", systemImage: "folder")
-                    }
-                    Button { runAfterDismiss { showURLImport = true } } label: {
-                        Label("从链接导入", systemImage: "link")
-                    }
-                    Button { runAfterDismiss { showScan = true } } label: {
-                        Label("扫码导入", systemImage: "qrcode.viewfinder")
-                    }
-                    Button { runAfterDismiss { showSubscriptions = true } } label: {
-                        Label("书源订阅", systemImage: "antenna.radiowaves.left.and.right")
-                    }
-                }
-                Section("工具") {
-                    Button { runAfterDismiss { showSpeedTest = true } } label: {
-                        Label("书源测速", systemImage: "speedometer")
-                    }
-                    Button { runAfterDismiss { showHealth = true } } label: {
-                        Label("健康看板", systemImage: "heart.text.square")
-                    }
-                    Button { runAfterDismiss { showRuleDebug = true } } label: {
-                        Label("规则调试器", systemImage: "ladybug")
-                    }
-                    Button { runAfterDismiss { showAIGen = true } } label: {
-                        Label("AI 书源生成器", systemImage: "wand.and.stars")
-                    }
-                    Button { runAfterDismiss { showJSConsole = true } } label: {
-                        Label("JS Console", systemImage: "terminal")
-                    }
-                    Button { runAfterDismiss { showRegexTool = true } } label: {
-                        Label("正则生成器", systemImage: "text.magnifyingglass")
-                    }
-                    Button { runAfterDismiss { showWebRecorder = true } } label: {
-                        Label("浏览器录制", systemImage: "record.circle")
-                    }
-                    if labsWebDebugger {
-                        Button { runAfterDismiss { showWebDebugger = true } } label: {
-                            Label("网页调试器", systemImage: "ladybug")
-                        }
-                    }
-                    if labsTemplates {
-                        Button { runAfterDismiss { showTemplates = true } } label: {
-                            Label("书源模板库", systemImage: "square.stack.3d.up")
-                        }
-                    }
-                    if labsAdLearning {
-                        Button { runAfterDismiss { showAdLearning = true } } label: {
-                            Label("广告模式学习", systemImage: "scissors")
-                        }
-                    }
-                    Button { runAfterDismiss { showRSS = true } } label: {
-                        Label("RSS 订阅", systemImage: "dot.radiowaves.left.and.right")
-                    }
-                    Button { runAfterDismiss { showMarket = true } } label: {
-                        Label("书源市场", systemImage: "storefront")
-                    }
-                    Button { runAfterDismiss { showCompare = true } } label: {
-                        Label("规则对拍", systemImage: "arrow.left.arrow.right")
-                    }
-                    Button { runAfterDismiss { showImpact = true } } label: {
-                        Label("影响面预览", systemImage: "scope")
-                    }
-                    Button { runAfterDismiss { showCaptures = true } } label: {
-                        Label("抓包快照", systemImage: "camera.viewfinder")
-                    }
-                }
-                Section("诊断与维护") {
-                    Button { runAfterDismiss { showDiag = true } } label: {
-                        Label("引擎自检", systemImage: "stethoscope")
-                    }
-                    Button { runAfterDismiss { runNetDiag() } } label: {
-                        Label(netDiagBusy ? "检测中…" : "网络自检（明文HTTP）", systemImage: "network")
-                    }
-                    Button { runAfterDismiss { clearResponseCacheNow() } } label: {
-                        Label("清空响应缓存", systemImage: "trash.slash")
-                    }
-                }
-                if !store.sources.isEmpty {
-                    Section("管理") {
-                        Button { runAfterDismiss { selecting = true; selectedURLs = [] } } label: {
-                            Label("批量选择导出", systemImage: "checklist")
-                        }
-                        Button(role: .destructive) {
-                            runAfterDismiss { store.remove(ids: Set(store.sources.map(\.bookSourceUrl))) }
-                        } label: { Label("清空全部", systemImage: "trash") }
-                    }
-                }
-            }
-            .navigationTitle("书源工具")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("关闭") { showTools = false } }
-            }
-        }
-    }
-
     @ViewBuilder
     private var listBody: some View {
         if !store.isLoaded {
@@ -420,9 +385,8 @@ struct SourcesView: View {
                         ForEach(Array(sec.list.enumerated()), id: \.element.id) { i, s in
                             row(s)
                                 // ⭐⭐⭐ 卡片入场（淡入 + 原地 pop，错峰瀑布）⭐⭐⭐
-                                // ⚠️ build 1081（2026-12-31 用户：「书源里面的卡片加载动画也要一个一个弹出来」）：
-                                //   · 序号用【跨分组连续】的 sec.start + i（以前每组 i 从 0 重数 ⇒ 几个分组的卡片同一刻弹）
-                                //   · alwaysStagger: 掉帧降档（transformOnly）时也吃错峰 ⇒ 仍然一个一个弹 ⭐⭐⭐
+                                // ⚠️ build 1081（保留）：序号用【跨分组连续】的 sec.start + i（以前每组从 0 重数 ⇒ 几个分组同一刻弹）
+                                //   + alwaysStagger: 掉帧降档（transformOnly）也吃错峰 ⇒ 仍然一个一个弹 ⭐⭐⭐
                                 .cardAppear(sec.start + i, alwaysStagger: true)
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
