@@ -156,14 +156,9 @@ struct ExploreView: View {
         .navigationTitle(current?.bookSourceName ?? "发现")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // ⭐⭐⭐ 左上角「平台」按钮（2026-12-26 用户：「平台切换的在左上角加个按钮吧」）⭐⭐⭐
-            //   ⇒ 筛选栏那行胶囊**一个字不动**（用户 2026-12-04 明确要求「筛选我要原来的那样」）
-            //   ⇒ 左上角另开一个按钮 = 把「平台」这一项直接做成菜单（点开就是全部平台）
-            ToolbarItem(placement: .topBarLeading) {
-                if let f = platformFilter {
-                    platformButton(f)
-                }
-            }
+            // ⭐⭐⭐ build 1079（2026-12-31 用户：「上面返回键旁边这个平台切换按钮没必要啊，下面都有了」）：
+            //   顶栏左边的「平台」按钮**删掉** —— 筛选胶囊行里本来就有「平台」这一项（同一套 applyFilter）
+            //   ⇒ 返回键旁边干净了；**别再把平台按钮加回顶栏** ⭐⭐⭐
             ToolbarItem(placement: .topBarTrailing) {
                 navCapsule
             }
@@ -254,58 +249,12 @@ struct ExploreView: View {
         return u.contains("startBrowser") || u.contains("java.")
     }
 
-    /// ⭐⭐⭐ 站方筛选项里的「平台」（没有就 nil ⇒ 左上角不出按钮）⭐⭐⭐
-    ///
-    /// ⚠️ 用 contains 而不是 ==：不同源的标题有「平台」「平台：」这类写法
-    private var platformFilter: SourceService.FilterDTO? {
-        filters.first { $0.title.contains("平台") }
-    }
-
-    /// ⭐⭐⭐ 左上角的平台切换按钮（点开 = 站点给的平台清单）⭐⭐⭐
-    ///
-    /// ⚠️ 选中后走的是**同一套** applyFilter（站方 action 优先，兜底写源级变量）
-    ///   ⇒ 跟筛选栏里的「平台」胶囊行为完全一致，只是位置挪到了左上角 ⭐
-    private func platformButton(_ f: SourceService.FilterDTO) -> some View {
-        let cur = SourceService.FilterDTO.currentValue(f, sourceUrl: currentSourceUrl)
-        // ⚠️ 这里**不能**写成 `return Menu {`：
-        //   mutation-glass-single-layer.sh 的变异 B 就是拿「第一处 `return Menu {`」当锚点改 filterChip
-        //   ⇒ 上面再出现一处同款写法 ⇒ 变异改错地方 ⇒ 那条门禁假绿 ⭐
-        let menu = Menu {
-            if f.chars.isEmpty {
-                Text("（这个筛选项没有可选项）")
-            } else {
-                ForEach(f.chars, id: \.self) { c in
-                    Button {
-                        applyFilter(f, c)
-                    } label: {
-                        Text(c)
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "rectangle.3.group")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Terminal.cyan)
-                Text(cur.isEmpty ? "平台" : cur)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                    .frame(maxWidth: 96, alignment: .leading)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Theme.sub)
-            }
-            .contentShape(Rectangle())
-        }
-        return menu
-    }
-
     /// ⭐⭐ **发现页筛选栏**（栖阅同款：内容区顶部**一行横向滚动的胶囊**）
     ///
     /// 2026-10-22 用户反馈：「栖阅的筛选键，是在发现页上面弄一行胶囊的呀」
     /// 栖阅那行是：`5006` / `模式 小说` / `频道 男频` / `平台 番茄` / `字数 不限` ……
     /// ⇒ 每个筛选项一个胶囊，显示「标题 + 当前值」⇒ 点一下直接出选项（Menu）
+    /// ⭐⭐⭐ build 1079：**平台切换只走这一行**（顶栏左边那个「平台」按钮已按用户要求删掉）⭐⭐⭐
     ///
     /// ⚠️ 这些是站方 exploreUrl 返回的 `type:"select"` 项
     ///    （**没有 url 字段** ⇒ 以前混在分类列表里、点不动 ⇒ 用户看到「平台」没有 api）

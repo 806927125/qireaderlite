@@ -5,7 +5,7 @@
 #   ① 模块包去重去掉            ② 标题兜底断掉
 #   ③ 大整数不再加引号          ④ 媒体格式推断写死 mp4
 #   ⑤ HTML 树丢 attrs           ⑥ 不自动闭合 li
-#   ⑦ 宿主缺一个方法（node 门禁） ⑧ 平台按钮不在左上角（node 门禁）
+#   ⑦ 宿主缺一个方法（node 门禁） ⑧ 顶栏又冒出「平台」按钮（node 门禁）
 #
 # 每一种改坏都必须让探针/门禁变红 ⇒ 否则那条断言是摆设
 # ============================================================
@@ -102,8 +102,9 @@ mpatch QiReaderLite/Core/VideoJSRuntime.swift 'define("cacheGet") { a, ctx in' '
 if node_gate; then ok 1 "变异 G 后 node 门禁仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 G 后 node 门禁红了"; grep -E '✗' "$TMP/gate.txt" | head -2 | sed 's/^/     /'; fi
 restore
 
-echo "▶ [⑨] 变异 H：平台按钮不在左上角"
-mpatch QiReaderLite/Features/Explore/ExploreView.swift 'ToolbarItem(placement: .topBarLeading) {' 'ToolbarItem(placement: .topBarTrailing) { // mutated: 不在左上角' || { ok 1 "变异 H 找不到目标"; }
+echo "▶ [⑨] 变异 H：把顶栏「平台」按钮加回来（下面行里已经有了 ⇒ 顶栏不该再有）"
+mpatch QiReaderLite/Features/Explore/ExploreView.swift 'ToolbarItem(placement: .topBarTrailing) {' 'ToolbarItem(placement: .topBarLeading) { Text("平台") }
+            ToolbarItem(placement: .topBarTrailing) {' || { ok 1 "变异 H 找不到目标"; }
 if node_gate; then ok 1 "变异 H 后 node 门禁仍绿 ⇒ 假绿"; else ok 0 "⭐ 变异 H 后 node 门禁红了"; grep -E '✗' "$TMP/gate.txt" | head -2 | sed 's/^/     /'; fi
 restore
 

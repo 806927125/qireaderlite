@@ -8,7 +8,7 @@
  *        （少一个 ⇒ 那个源一到那一步就红 ⇒ 这条门禁就是防这个）
  *   ③ 宿主契约：同步网络（URLSession + 信号量）、Uint8Array 往返（prelude 两个小函数）、parseHtml 树
  *   ④ UI 接线：短剧页右上角「影视」→ VideoHomeView → VideoDetailView → DirectVideoPlayerView
- *   ⑤ 平台切换按钮：发现页左上角（topBarLeading）有按钮，走同一套 applyFilter，筛选胶囊行没动
+ *   ⑤ 平台切换：只保留在筛选胶囊行（顶栏左边那个按钮已删，用户 2026-12-31 要求），筛选胶囊行没动
  */
 const fs = require('fs');
 const path = require('path');
@@ -110,14 +110,13 @@ ok(/headers\["Referer"\]/.test(detail), '播放请求头带 Referer');
 const root = read('QiReaderLite/App/RootView.swift');
 ok((root.match(/\.tabItem/g) || []).length === 5, 'RootView 还是 5 个 tab（没新开 tab）');
 
-console.log('── ⑤ 平台切换按钮（发现页左上角）──');
+console.log('── ⑤ 平台切换只留在筛选胶囊行（顶栏那个已删）──');
 const explore = read('QiReaderLite/Features/Explore/ExploreView.swift');
-ok(/private var platformFilter: SourceService\.FilterDTO\?/.test(explore) && /\$0\.title\.contains\("平台"\)/.test(explore), '平台筛选项取的是站方 filters 里的「平台」');
-ok(/ToolbarItem\(placement: \.topBarLeading\)/.test(explore), '左上角 toolbar 项（topBarLeading）');
-ok(/platformButton\(f\)/.test(explore) && /private func platformButton\(_ f: SourceService\.FilterDTO\)/.test(explore), '按钮 = platformButton(平台筛选项)');
-ok(/applyFilter\(f, c\)/.test(explore), '选中后走同一套 applyFilter（站方 action 优先）');
-ok(/private func filterChip\(_ f: SourceService\.FilterDTO\)/.test(explore) && /filterBar/.test(explore), '筛选胶囊行原样保留（用户「筛选我要原来的那样」）');
-ok(/if let f = platformFilter \{/.test(explore), '没有「平台」筛选项的源 ⇒ 不出按钮');
+ok(/ForEach\(filters\) \{ f in/.test(explore) && /filterChip\(f\)/.test(explore), '筛选胶囊行按站方 filters 逐个渲染（平台/类型/频道/状态都在行里）');
+ok(/private var filterBar: some View/.test(explore) && /private func filterChip\(_ f: SourceService\.FilterDTO\)/.test(explore), '筛选胶囊行原样保留（用户「筛选我要原来的那样」）');
+ok(/applyFilter\(f, c\)/.test(explore), '平台切换走同一套 applyFilter（站方 action 优先）');
+ok(!/platformButton/.test(explore), '顶栏那个「平台」按钮已删（下面行里已经有了）');
+ok(!/ToolbarItem\(placement: \.topBarLeading\)/.test(explore), '发现页顶栏左边不再放自定义项（返回键旁边干净了）');
 
 console.log('── ⑥ 门禁登记 ──');
 const lcg = read('test/linux-compile-gate.sh');
