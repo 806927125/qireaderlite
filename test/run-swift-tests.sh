@@ -1082,6 +1082,26 @@ rcWN=${PIPESTATUS[0]}
 [ $rcWN -ne 0 ] && rc=$rcWN
 _sum "$TMP/out_whatsnew.txt"
 
+# ── 第四组之十六：**合并源（虚拟聚合源）纯逻辑**（Core/AggregateSource.swift，build 1087）────
+# ⭐⭐⭐ 用户：「有没有合并源的功能…参考 NovelHub 聚合源，在平台里切换」⇒ 平台下拉选子源
+echo
+echo "=== 编译 Core/AggregateSource.swift（合并源，swiftc 真编）==="
+mkdir -p "$TMP/agg"
+cp test/aggregate-source-test.swift "$TMP/agg/main.swift"
+if ! "$SWIFTC" -O "$TMP/agg/main.swift" \
+      QiReaderLite/Core/AggregateSource.swift \
+      -o "$TMP/agg-test" 2>"$TMP/err_agg.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err_agg.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/agg-test" | tee "$TMP/out_agg.txt"
+rcAG=${PIPESTATUS[0]}
+[ $rcAG -ne 0 ] && rc=$rcAG
+_sum "$TMP/out_agg.txt"
+
 # ⚠️ 汇总行必须**只有一行**、且是**合并后的总数** ——
 #    跑器的汇总解析取「最后一行」⇒ 三组各打一行会把总数算错。
 echo

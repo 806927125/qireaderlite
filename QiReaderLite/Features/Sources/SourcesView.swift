@@ -58,6 +58,9 @@ struct SourcesView: View {
     @State private var selecting = false
     @State private var selectedURLs: Set<String> = []
     @State private var exportURL: URL?
+    /// ⭐ build 1087：合并源（选中几个书源 ⇒ 合成一个「合并源」，发现页「平台」下拉切子源）
+    @State private var showMergePrompt = false
+    @State private var mergeDraftName = ""
 
     var shown: [BookSource] {
         filter.isEmpty ? store.sources : store.sources.filter {
@@ -340,6 +343,14 @@ struct SourcesView: View {
         } message: {
             Text(importError ?? "")
         }
+        // ⭐ build 1087：合并源起名（把选中的几个书源合成一个入口）
+        .alert("合并为合并源", isPresented: $showMergePrompt) {
+            TextField("合并源名字", text: $mergeDraftName)
+            Button("合并") { confirmMerge() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("把选中的书源合成一个入口：在「发现」页的「平台」下拉里选子源，搜索 / 详情 / 目录 / 正文都跟着走")
+        }
     }
 
     /// 引擎没就绪就把原因顶到最上面。
@@ -421,7 +432,12 @@ struct SourcesView: View {
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
-                    PillTag(text: "本地", color: Theme.tagOrange)
+                    if AggregateSource.isAggregate(s.bookSourceUrl) {
+                        // ⭐ build 1087：合并源（App 端虚拟聚合源）
+                        PillTag(text: "合并", color: Theme.tagPurple)
+                    } else {
+                        PillTag(text: "本地", color: Theme.tagOrange)
+                    }
                 }
                 HStack(spacing: 6) {
                     Image(systemName: "folder")
@@ -430,10 +446,17 @@ struct SourcesView: View {
                     Text(s.enabled ? "能用" : "已停用")
                         .font(.system(size: 11))
                         .foregroundStyle(s.enabled ? Theme.sub : Theme.sub.opacity(0.5))
-                    Text(hostOf(s))
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.sub.opacity(0.75))
-                        .lineLimit(1)
+                    if AggregateSource.isAggregate(s.bookSourceUrl) {
+                        Text("\((s.mergeChildren ?? []).count) 个子源 · 发现页选「平台」切换")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.sub.opacity(0.75))
+                            .lineLimit(1)
+                    } else {
+                        Text(hostOf(s))
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.sub.opacity(0.75))
+                            .lineLimit(1)
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -485,22 +508,25 @@ struct SourcesView: View {
         // ⚠️ 「登录到底成没成功」以前只能靠猜：站方只用 toast 报结果，弹一下就没了。
         //    这里给一个**能出结论**的入口（服务器说了算），不用去点钥匙再猜。
         .contextMenu {
-            if let lu = s.loginUrl, !lu.isEmpty {
-                // ⚠️ **「登录…」入口删了**（2026-12-01）⇒ 登录**只**从【书源详情面板】进⭐⭐⭐
-                //   ⇒ 柴阅层级：点源行 ⇒ 详情面板 ⇒ 点「登录」⭐⭐⭐
-                //   ⇒ 长按这里只留**诊断**（检测登录状态）—— 它不绕层级 ⭐⭐⭐
+            // ⭐ build 1087：合并源没有真规则/登录 ⇒ 隐藏 检测登录 / 测书源 / 编辑 三项（只留启停）
+            if !AggregateSource.isAggregate(s.bookSourceUrl) {
+                if let lu = s.loginUrl, !lu.isEmpty {
+                    // ⚠️ **「登录…」入口删了**（2026-12-01）⇒ 登录**只**从【书源详情面板】进⭐⭐⭐
+                    //   ⇒ 柴阅层级：点源行 ⇒ 详情面板 ⇒ 点「登录」⭐⭐⭐
+                    //   ⇒ 长按这里只留**诊断**（检测登录状态）—— 它不绕层级 ⭐⭐⭐
+                    Button {
+                        probeTarget = s
+                    } label: { Label("检测登录状态", systemImage: "checkmark.shield") }
+                }
+                // ⭐ build 1071：唯一的测书源入口 = Leaflow 测试模块（SourceFullTestView，原版 UI）
                 Button {
-                    probeTarget = s
-                } label: { Label("检测登录状态", systemImage: "checkmark.shield") }
+                    testTarget = s
+                } label: { Label("测书源…", systemImage: "testtube.2") }
+                // ⭐⭐⭐ 编辑书源（2026-12-18 书源编辑器）：app 内改 JSON，不用再导出→电脑改→再导入 ⭐⭐⭐
+                Button {
+                    editTarget = s
+                } label: { Label("编辑书源…", systemImage: "pencil") }
             }
-            // ⭐ build 1071：唯一的测书源入口 = Leaflow 测试模块（SourceFullTestView，原版 UI）
-            Button {
-                testTarget = s
-            } label: { Label("测书源…", systemImage: "testtube.2") }
-            // ⭐⭐⭐ 编辑书源（2026-12-18 书源编辑器）：app 内改 JSON，不用再导出→电脑改→再导入 ⭐⭐⭐
-            Button {
-                editTarget = s
-            } label: { Label("编辑书源…", systemImage: "pencil") }
             Button {
                 store.setEnabled(!s.enabled, for: s.bookSourceUrl)
             } label: {
@@ -546,6 +572,21 @@ struct SourcesView: View {
             .buttonStyle(.plain)
             .glassCapsule()
 
+            // ⭐ build 1087：合并为「合并源」（选 ≥2 个普通书源 ⇒ 发现页出现「平台」下拉切换子源）
+            Button {
+                mergeSelected()
+            } label: {
+                Text("合并")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+            }
+            .buttonStyle(.plain)
+            .glassCapsule()
+            .disabled(selectedURLs.count < 2)
+            .opacity(selectedURLs.count < 2 ? 0.45 : 1)
+
             Button {
                 exportSelected()
             } label: {
@@ -562,6 +603,32 @@ struct SourcesView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    /// ⭐ build 1087：把选中的普通书源合成为一个「合并源」（弹框起名）
+    private func mergeSelected() {
+        let picked = store.sources.filter {
+            selectedURLs.contains($0.bookSourceUrl) && !AggregateSource.isAggregate($0.bookSourceUrl)
+        }
+        guard picked.count >= 2 else {
+            Toast.show("至少选 2 个普通书源（合并源不能再当子源）")
+            return
+        }
+        mergeDraftName = AggregateSource.defaultName(picked.map { $0.name })
+        showMergePrompt = true
+    }
+
+    private func confirmMerge() {
+        let urls = store.sources.filter {
+            selectedURLs.contains($0.bookSourceUrl) && !AggregateSource.isAggregate($0.bookSourceUrl)
+        }.map { $0.bookSourceUrl }
+        guard let agg = store.addAggregate(name: mergeDraftName, childURLs: urls) else {
+            Toast.show("合并失败：至少需要 2 个可用的普通书源")
+            return
+        }
+        selecting = false
+        selectedURLs = []
+        Toast.show("已合并为「\(agg.bookSourceName)」—— 发现页选它，用「平台」切换子源")
     }
 
     /// ⭐⭐⭐ 把选中的书源导出成一个 JSON 数组文件 ⇒ 交给系统分享面板

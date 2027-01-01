@@ -427,7 +427,9 @@ struct SearchView: View {
         UserDefaults.standard.set(history, forKey: historyKey)
         busy = true
         statusText = ""
-        let all = sourceId.flatMap { id in sources.source(id: id).map { [$0] } } ?? sources.enabled
+        // ⭐ build 1087：全源搜索跳过「合并源」（它只是子源外壳 ⇒ 不跳过会把同一个子源搜两遍、结果重复）
+        let all = sourceId.flatMap { id in sources.source(id: id).map { [$0] } }
+            ?? sources.enabled.filter { !AggregateSource.isAggregate($0.bookSourceUrl) }
         // ⭐⭐⭐ 健康看板联动（2026-12-17 · 批6）：全源搜索跳过失效源（连败≥3 次）⭐⭐⭐
         //   只对「全部书源」生效 —— 用户手动点名一个源时照搜（跳过是省时间，不是剥夺选择）⭐⭐⭐
         let health = SourceHealthStore.shared

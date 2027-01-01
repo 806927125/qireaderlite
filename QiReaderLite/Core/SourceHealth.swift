@@ -82,7 +82,8 @@ final class SourceHealthStore: ObservableObject {
     /// 全量检测：滑动窗口 3 并发；force=false 时只在「过期」时跑
     func checkAll(_ store: SourceStore, force: Bool = false) {
         guard !checking else { return }
-        let targets = store.enabled
+        // ⭐ build 1087：合并源只是子源外壳 ⇒ 不参与体检（子源自己会被测）
+        let targets = store.enabled.filter { !AggregateSource.isAggregate($0.bookSourceUrl) }
         guard !targets.isEmpty, force || stale else { return }
         checking = true
         doneCount = 0

@@ -65,6 +65,18 @@ enum Toast {
     }
 }
 
+// MARK: - Stub：`SourceStore`（真身在 Store.swift，那个文件 import SwiftUI ⇒ Linux 编不到）
+//   ⭐ build 1087：合并源路由要用活的 store 找子源（`SourceStore.current?.source(id:)`）
+
+final class SourceStore {
+    /// ⭐ 真身：`static weak var current: SourceStore?`
+    static weak var current: SourceStore?
+    /// ⭐ 真身：`func source(id: String) -> BookSource?`
+    func source(id: String) -> BookSource? {
+        fatalError("stub：门禁只做编译检查，不许真跑")
+    }
+}
+
 // MARK: - Stub：`AppDecoder`（真身在 Store.swift，那个文件 import SwiftUI ⇒ Linux 编不到）
 
 enum AppDecoder {

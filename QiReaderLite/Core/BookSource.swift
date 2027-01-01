@@ -256,6 +256,12 @@ struct BookSource: Codable, Identifiable, Hashable {
     var searchUrl: String? = nil
     var exploreUrl: String? = nil
 
+    /// ⭐⭐⭐⭐⭐ build 1087：**合并源**（App 端虚拟聚合源）的子源 URL 列表
+    ///   · nil / 空 ⇒ 普通书源
+    ///   · 非空 ⇒ 这个源是合并源：所有 op 路由到「平台」选中的那个子源（见 AggregateSource / SourceService）
+    ///   ⚠️ Optional（旧 sources.json 没这个键 ⇒ 解码不炸；编码时 nil 不写）
+    var mergeChildren: [String]? = nil
+
     var ruleSearch: ListRule = ListRule()
     var ruleExplore: ListRule = ListRule()
     var ruleBookInfo: BookInfoRule = BookInfoRule()
@@ -290,6 +296,7 @@ struct BookSource: Codable, Identifiable, Hashable {
         lastUpdateTime = g(.lastUpdateTime, 0)
         searchUrl  = (try? c.decodeIfPresent(String.self, forKey: .searchUrl)) ?? nil
         exploreUrl = (try? c.decodeIfPresent(String.self, forKey: .exploreUrl)) ?? nil
+        mergeChildren = (try? c.decodeIfPresent([String].self, forKey: .mergeChildren)) ?? nil
 
         ruleSearch   = (try? c.decodeIfPresent(ListRule.self, forKey: .ruleSearch)) ?? ListRule()
         ruleExplore  = (try? c.decodeIfPresent(ListRule.self, forKey: .ruleExplore)) ?? ListRule()
@@ -305,6 +312,8 @@ struct BookSource: Codable, Identifiable, Hashable {
         case ruleSearch, ruleExplore, ruleBookInfo, ruleToc, ruleContent
         // searchUrl / exploreUrl 是顶层字段（实测都在顶层，不在 ruleSearch 里）
         case searchUrl, exploreUrl
+        // ⭐ build 1087：合并源的子源列表
+        case mergeChildren
     }
 
     var name: String { bookSourceName.isEmpty ? bookSourceUrl : bookSourceName }

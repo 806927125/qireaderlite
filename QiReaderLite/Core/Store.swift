@@ -9,12 +9,18 @@ final class SourceStore: ObservableObject {
     @Published private(set) var sources: [BookSource] = []
     /// 异步加载完成前为 false ⇒ 视图别把「还没读到盘」当成「一个源都没有」
     @Published private(set) var isLoaded = false
+    /// ⭐ build 1087：**当前活着的 store** —— 合并源路由要按 URL 找子源（SourceService 拿不到 EnvironmentObject）
+    static weak var current: SourceStore?
 
     private let queue = DispatchQueue(label: "qr.sources.io", qos: .utility)
     /// 加载完成前用户就改过（启动即 openURL 导入 / 删除等）⇒ 收尾时要合并，不能拿盘上旧值盖掉
     private var mutatedBeforeLoad = false
 
-    init() { loadAsync() }
+    init() {
+        // ⭐ build 1087：合并源路由要按 URL 找子源（注册自己）
+        SourceStore.current = self
+        loadAsync()
+    }
 
     var enabled: [BookSource] { sources.filter { $0.enabled } }
 
@@ -118,8 +124,42 @@ final class SourceStore: ObservableObject {
     func remove(ids: Set<String>) {
         noteMutation()
         sources.removeAll { ids.contains($0.bookSourceUrl) }
+        // ⭐ build 1087：删掉的源如果被某个合并源引用 ⇒ 从它的子源列表里摘掉（不然之后一直报「子源不见了」）
+        for i in sources.indices where sources[i].mergeChildren != nil {
+            sources[i].mergeChildren = sources[i].mergeChildren?.filter { !ids.contains($0) }
+        }
         SourceDictCache.invalidate()
         persist()
+    }
+
+    /// ⭐⭐⭐⭐⭐ build 1087：**新建合并源**（把选中的几个子源合成一个入口；发现页筛选里用「平台」切换）
+    ///   - 子源不能是合并源（禁止套娃）、不能重复、必须还在库里；去重后 ≥ 2 个才建
+    ///   - 返回新建的合并源（nil = 条件不满足）
+    @discardableResult
+    func addAggregate(name: String, childURLs: [String]) -> BookSource? {
+        var seen = Set<String>()
+        let kids = childURLs.filter { url in
+            guard !AggregateSource.isAggregate(url), !seen.contains(url) else { return false }
+            guard sources.contains(where: { $0.bookSourceUrl == url }) else { return false }
+            seen.insert(url)
+            return true
+        }
+        guard kids.count >= 2 else { return nil }
+        noteMutation()
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallback = AggregateSource.defaultName(kids.map { source(id: $0)?.name ?? $0 })
+        var agg = BookSource()
+        agg.bookSourceUrl = AggregateSource.makeURL()
+        agg.bookSourceName = clean.isEmpty ? fallback : clean
+        agg.bookSourceGroup = AggregateSource.defaultGroup
+        agg.enabled = true
+        agg.enabledExplore = true
+        agg.mergeChildren = kids
+        sources.append(agg)
+        sources.sort { $0.name < $1.name }
+        SourceDictCache.invalidate()
+        persist()
+        return agg
     }
 
     func setEnabled(_ on: Bool, for id: String) {

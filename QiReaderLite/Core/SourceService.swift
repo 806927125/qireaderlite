@@ -337,6 +337,12 @@ final class SourceService {
 
     private func callRaw<T: Decodable>(_ op: String, _ payload: [String: Any],
                                        as type: T.Type, source: BookSource) async throws -> T {
+        // ⭐⭐⭐⭐⭐ build 1087：**合并源（虚拟聚合源）路由** —— 合并源不是真规则源：
+        //   把 op 直接转给「平台」选中的那个子源（选中名字记在 filterChoice(合并源URL, "平台")）
+        if AggregateSource.isAggregate(source.bookSourceUrl) {
+            let child = try aggregateChild(of: source)
+            return try await callRaw(op, payload, as: type, source: child)
+        }
         var p = payload
         // 必须是**嵌套对象**。塞 JSON 字符串的话，引擎里 src.ruleSearch 全是 undefined，
         // 表现是「所有字段都空」这种很难查的问题。
@@ -504,6 +510,44 @@ final class SourceService {
             EngineBackend.lastError = "\(Self.opLabel(op))：\(detail)"
             throw error
         }
+    }
+
+    /// ⭐ build 1087：合并源 ⇒ 当前选中的子源（「平台」筛选选的名字；没选过 = 第一个子源）
+    ///   ⚠️ 子源从活的 SourceStore 取（SourceStore.current）⇒ 子源更新/改名立刻生效
+    ///   ⚠️ 错误文案写人话：找不到/子源被删 ⇒ 说清楚去哪儿处理
+    private func aggregateChild(of source: BookSource) throws -> BookSource {
+        let urls = source.mergeChildren ?? []
+        guard !urls.isEmpty else {
+            throw ServiceError.engineFailed("合并源「\(source.name)」还没有子源 —— 去书源页删掉重新合并")
+        }
+        let children = AggregateSource.children(urls: urls) { url in
+            SourceStore.current?.source(id: url)?.name ?? ""
+        }
+        let chosen = SourceVariables.filterChoice(for: source.bookSourceUrl, title: AggregateSource.platformTitle)
+        guard let url = AggregateSource.resolveURL(children: children, selected: chosen) else {
+            throw ServiceError.engineFailed("合并源「\(source.name)」没有可用的子源")
+        }
+        guard let child = SourceStore.current?.source(id: url) else {
+            throw ServiceError.engineFailed("合并源「\(source.name)」的子源不见了（可能被删除）—— 去书源页重新合并，或在发现页换一个「平台」")
+        }
+        return child
+    }
+
+    /// ⭐ build 1087：合并源的「平台」筛选（选项 = 子源显示名；当前值 = 已选子源）
+    ///   合成筛选项 action/paramKey 都留空 ⇒ 选中时 applyFilter 只记 filterChoice 然后重跑 ⇒ 路由自动换子源
+    private func aggregatePlatformFilter(for source: BookSource) -> FilterDTO {
+        let urls = source.mergeChildren ?? []
+        let children = AggregateSource.children(urls: urls) { url in
+            SourceStore.current?.source(id: url)?.name ?? ""
+        }
+        let chosen = SourceVariables.filterChoice(for: source.bookSourceUrl, title: AggregateSource.platformTitle)
+        let sel = AggregateSource.selectedChild(children: children, selected: chosen)
+        var f = FilterDTO()
+        f.title = AggregateSource.platformTitle
+        f.type = "select"
+        f.chars = children.map { $0.name }
+        f.default = sel?.name ?? children.first?.name ?? ""
+        return f
     }
 
     // MARK: - ⭐⭐⭐⭐⭐ WebView 引擎通路（阅读2.0 同款架构）
@@ -1200,6 +1244,9 @@ final class SourceService {
         var action: String = ""
         var id: String { title + "|" + paramKey }
 
+        /// ⭐ build 1087：宿主自造筛选项用（合并源的「平台」下拉）
+        init() {}
+
         /// ⚠️⚠️ **容错解码**（2026-10-23 真机踩到，同 KindDTO）
         ///   站方给的筛选项可能没有 `paramKey` / `action` / `default`
         ///   ⇒ 缺一个键就**整个发现页**报错 ⇒ 一律兜底
@@ -1631,8 +1678,13 @@ final class SourceService {
            Date().timeIntervalSince(at) < Self.kindsCacheTTL {
             return dto
         }
-        let dto: KindsDTO = try await call("exploreKinds", json([:]), as: KindsDTO.self, source: source)
+        var dto: KindsDTO = try await call("exploreKinds", json([:]), as: KindsDTO.self, source: source)
         if let e = dto.error, !e.isEmpty { throw ServiceError.engineFailed(e) }
+        // ⭐⭐⭐⭐⭐ build 1087：合并源的筛选栏**只摆「平台」一个**（= 子源列表；选谁就跟谁走）
+        //   ⚠️ 子源自己的筛选先不出：它们写的是子源变量，挂在合并源上会串（MVP 取舍）
+        if AggregateSource.isAggregate(source.bookSourceUrl) {
+            dto.filters = [aggregatePlatformFilter(for: source)]
+        }
         // ⚠️⚠️ **站方挂了的时候别把坏结果缓存住**（2026-10-22 实测）：
         //   `discovestyle` 接口会返 503（`DNS cache overflow` / Cloudflare 522）
         //   ⇒ 分类只剩「个人中心 / 登录番茄」**2 个**（正常是 365 个）

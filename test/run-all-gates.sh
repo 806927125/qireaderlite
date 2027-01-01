@@ -633,6 +633,8 @@ declare -a GATES=(
   "skeleton-audio:test/skeleton-audio.test.js"
   # ⭐⭐⭐⭐⭐ 书源体检落盘不占主线程（build 1085 · 滑动卡死根因）
   "health-save-perf:test/health-save-perf.test.js"
+  # ⭐⭐⭐⭐⭐ 合并源（App 端虚拟聚合源，发现页「平台」切子源）+ build 1087
+  "aggregate-source:test/aggregate-source.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

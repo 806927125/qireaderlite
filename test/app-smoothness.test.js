@@ -98,8 +98,11 @@ console.log(NL + '── ① 稳定哈希：缓存文件名不许用 hashValue�
 console.log(NL + '── ② 书库/书源启动加载：不许主线程同步读盘 ──');
 {
   const store = strip(read('QiReaderLite/Core/Store.swift'));
-  ok((store.match(/init\(\) \{ loadAsync\(\) \}/g) || []).length === 2,
-     '② SourceStore / LibraryStore 的 init 都走异步 loadAsync');
+  // ⭐ build 1087：SourceStore.init 多了「注册 SourceStore.current」一行 ⇒ 允许多行 init
+  //   （形状：init() { … loadAsync() }，中间不许出现右花括号）
+  const initLoadRe = /init\(\) \{[^}]*loadAsync\(\)/g;
+  ok((store.match(initLoadRe) || []).length === 2,
+     '② SourceStore / LibraryStore 的 init 都走异步 loadAsync', (store.match(initLoadRe) || []).length);
   ok(!/private func load\(\)/.test(store), '② 同步 load() 已删（免得有人改回去）');
   ok(/private func loadAsync\(\)[\s\S]{0,600}queue\.async/.test(store),
      '② 读盘 + 解码在 IO 队列上');
@@ -112,8 +115,8 @@ console.log(NL + '── ② 书库/书源启动加载：不许主线程同步�
   ok(/library\.isLoaded/.test(shelf), '② 书架空态等 isLoaded（不闪「书库还是空的」）');
   ok(/store\.isLoaded/.test(sourcesView), '② 书源空态等 isLoaded（不闪「还没有书源」）');
 
-  const mutated = store.replaceAll('init() { loadAsync() }', 'init() { load() }');
-  ok(!/init\(\) \{ loadAsync\(\) \}/.test(mutated), '② 变异：改回同步 load ⇒ 上面那条会红');
+  const mutated = store.replace(/init\(\) \{[^}]*?loadAsync\(\)/g, (m) => m.replace('loadAsync()', 'load()'));
+  ok(!/init\(\) \{[^}]*loadAsync\(\)/.test(mutated), '② 变异：改回同步 load ⇒ 上面那条会红');
 }
 
 console.log(NL + '── ③ 书架的排序：整个视图只排一次 ──');
