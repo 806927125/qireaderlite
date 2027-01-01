@@ -1,0 +1,52 @@
+import Foundation
+
+/// **探针：更新日志 + 新手引导的纯逻辑**（2027-01-01 · build 1083 第 4、5 条）
+///
+/// ⚠️ 入口文件必须叫 `main.swift`（swiftc 顶层代码限制）⇒ 门禁会把它拷成 main.swift
+var __passes = 0
+var __fails = 0
+func check(_ cond: Bool, _ msg: String) {
+    if cond { __passes += 1; print("  ✅ " + msg) }
+    else { __fails += 1; print("  ❌ " + msg) }
+}
+
+print("── ① 更新日志条目 ──")
+let all = WhatsNewStore.entries
+check(!all.isEmpty, "① 内置更新日志非空")
+let builds = all.map { $0.build }
+check(builds == builds.sorted(by: >), "① 条目按 build 新→旧排（\(builds.prefix(4))…）")
+check(all.contains { $0.build == 1083 }, "① 有当前 build 1083 的条目")
+check(all.allSatisfy { !$0.items.isEmpty && $0.items.allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }, "① 每条都有非空亮点")
+check(all.allSatisfy { !$0.date.isEmpty }, "① 每条都有日期")
+
+print("── ② 该不该弹（shouldPrompt）──")
+check(WhatsNewStore.shouldPrompt(current: 1083, lastSeen: 1082) == true, "② 升级（1082→1083）⇒ 弹")
+check(WhatsNewStore.shouldPrompt(current: 1083, lastSeen: 1083) == false, "② 同一版看过 ⇒ 不再弹")
+check(WhatsNewStore.shouldPrompt(current: 0, lastSeen: 0) == false, "② 没版本号 ⇒ 不弹")
+
+print("── ③ 这次展示哪些条（entriesToShow）──")
+let one = WhatsNewStore.entriesToShow(current: 1083, lastSeen: 1082)
+check(one.map { $0.build } == [1083], "③ 1082→1083 ⇒ 只给 1083 一条（\(one.map { $0.build })）")
+let span = WhatsNewStore.entriesToShow(current: 1083, lastSeen: 1079)
+check(span.map { $0.build } == [1083, 1082, 1081, 1080], "③ 1079→1083 ⇒ 1080~1083 四条、新→旧（\(span.map { $0.build })）")
+let fresh = WhatsNewStore.entriesToShow(current: 1083, lastSeen: 0)
+check(fresh.count == 1 && fresh.first?.build == 1083, "③ 新装（lastSeen=0）⇒ 只给最新一条（不抖历史）")
+let none = WhatsNewStore.entriesToShow(current: 1084, lastSeen: 1083)
+check(none.isEmpty, "③ 新 build 没有条目 ⇒ 空（不弹）")
+let newer = WhatsNewStore.entriesToShow(current: 1084, lastSeen: 0)
+check(newer.count == 1 && newer.first?.build == 1083, "③ 新装但 build 比最新条目新 ⇒ 仍给最新那条")
+let reinstall = WhatsNewStore.entriesToShow(current: 1080, lastSeen: 0)
+check(reinstall.map { $0.build } == [1083].filter { $0 <= 1080 } || reinstall.isEmpty || reinstall.first!.build <= 1080,
+      "③ 新装旧 build（1080）⇒ 不会给比它新的条目（\(reinstall.map { $0.build })）")
+
+print("── ④ 新手引导 3 步 ──")
+let steps = OnboardingStore.steps
+check(steps.count == 3, "④ 恰好 3 步（实际 \(steps.count)）")
+check(steps.map { $0.id } == [0, 1, 2], "④ 步骤 id 0/1/2")
+check(steps.allSatisfy { !$0.title.isEmpty && !$0.body.isEmpty && !$0.icon.isEmpty }, "④ 每步都有图标/标题/说明")
+check(steps[0].title.contains("书源"), "④ 第 1 步讲导入书源")
+check(steps[1].title.contains("发现"), "④ 第 2 步讲发现页")
+check(steps[2].title.contains("读"), "④ 第 3 步讲开始阅读")
+
+print((__fails == 0 ? "✅ " : "❌ ") + "通过 " + String(__passes) + " / 失败 " + String(__fails))
+exit(__fails == 0 ? 0 : 1)

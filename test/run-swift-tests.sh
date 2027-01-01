@@ -1062,6 +1062,26 @@ rcME=${PIPESTATUS[0]}
 [ $rcME -ne 0 ] && rc=$rcME
 _sum "$TMP/out_meta.txt"
 
+# ── 第四组之十五：**更新日志 + 新手引导的纯逻辑**（Core/WhatsNew.swift，build 1083）────
+# ⭐⭐⭐ 用户点单第 4、5 条：升级弹「新版本有什么」/ 首次启动 3 步引导
+echo
+echo "=== 编译 Core/WhatsNew.swift（更新日志 + 新手引导，swiftc 真编）==="
+mkdir -p "$TMP/whatsnew"
+cp test/whatsnew-store-test.swift "$TMP/whatsnew/main.swift"
+if ! "$SWIFTC" -O "$TMP/whatsnew/main.swift" \
+      QiReaderLite/Core/WhatsNew.swift \
+      -o "$TMP/whatsnew-test" 2>"$TMP/err_whatsnew.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err_whatsnew.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/whatsnew-test" | tee "$TMP/out_whatsnew.txt"
+rcWN=${PIPESTATUS[0]}
+[ $rcWN -ne 0 ] && rc=$rcWN
+_sum "$TMP/out_whatsnew.txt"
+
 # ⚠️ 汇总行必须**只有一行**、且是**合并后的总数** ——
 #    跑器的汇总解析取「最后一行」⇒ 三组各打一行会把总数算错。
 echo

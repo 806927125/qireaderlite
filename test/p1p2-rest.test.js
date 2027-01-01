@@ -113,7 +113,7 @@ ok(/ThemeFontStoreScreen\(\)/.test(sv) && /pageZoomDestination\("set-store", in:
 ok(/DictionaryScreen\(\)/.test(sv) && /pageZoomDestination\("set-dict", in: zoomNS\)/.test(sv) && /pageZoomSource\("set-dict", in: zoomNS\)/.test(sv), '设置页挂「离线词典」（set-dict）');
 ok(/rowLabel\("bag", "主题字体商店"/.test(sv) && /rowLabel\("character\.book\.closed", "离线词典"/.test(sv), '两个入口的名字在');
 const pz = read('test/page-zoom-transitions.test.js');
-ok(/set-store/.test(pz) && /set-dict/.test(pz) && /20 个子页/.test(pz), '页面转场门禁：20 个子页（+set-store / set-dict）');
+ok(/set-store/.test(pz) && /set-dict/.test(pz) && /21 个子页/.test(pz), '页面转场门禁：21 个子页（+set-store / set-dict / set-whatsnew）');
 const lcg = read('test/linux-compile-gate.sh');
 const cores = ['SearchMerge', 'OfflineDict', 'ThemeFontStore', 'SpeechEnhanced'];
 ok(cores.every((n) => new RegExp('QiReaderLite/Core/' + n + '\\.swift').test(lcg)), 'Linux 编译门禁清单含 4 个新 Core 文件');

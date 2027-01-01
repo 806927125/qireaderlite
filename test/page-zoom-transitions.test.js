@@ -94,13 +94,14 @@ console.log('\n── ③ 每个 push 点：来源 + 目的地必须成对 ─�
   // ⭐ 2026-12-27：新增「通知中心」（set-notice，build 1039）⇒ 15 个
   // ⭐ 2026-12-27：新增「限速与反爬」（set-rate）「定时巡检」（set-patrol）「实验室」（set-labs，build 1044）⇒ 18 个
   // ⭐ 2026-12-27：新增「主题字体商店」（set-store）「离线词典」（set-dict，build 1045 · P2 余项）⇒ 20 个
+  // ⭐ 2027-01-01：新增「更新日志」（set-whatsnew，build 1083）⇒ 21 个
   const wantSettings = ['set-sources', 'set-bookshelf', 'set-reading', 'set-themes', 'set-fonts',
                         'set-speech', 'set-ai', 'set-cache', 'set-backup', 'set-about', 'set-apptheme',
                         'set-teen', 'set-vocab', 'set-tasks', 'set-notice',
-                        'set-rate', 'set-patrol', 'set-labs', 'set-store', 'set-dict'];
+                        'set-rate', 'set-patrol', 'set-labs', 'set-store', 'set-dict', 'set-whatsnew'];
   const got = [...settings.matchAll(/\.pageZoomDestination\(\"(set-[a-z]+)\", in: zoomNS\)/g)].map(m => m[1]);
   ok(wantSettings.every(w => got.includes(w)) && got.length === wantSettings.length,
-     '③ ⭐⭐⭐ 设置页 20 个子页全挂上了', '实际 ' + got.join(','));
+     '③ ⭐⭐⭐ 设置页 21 个子页全挂上了', '实际 ' + got.join(','));
   const wantShelf = ['top-sources', 'quick-sources', 'quick-search', 'quick-settings'];
   const gotShelf = [...shelf.matchAll(/\.pageZoomDestination\(\"([a-z-]+)\", in: zoomNS\)/g)].map(m => m[1]);
   ok(wantShelf.every(w => gotShelf.includes(w)),

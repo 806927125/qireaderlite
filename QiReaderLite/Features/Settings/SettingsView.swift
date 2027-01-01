@@ -71,6 +71,8 @@ struct SettingsView: View {
     @AppStorage(SplashSettings.paletteKey) private var splashPaletteRaw: String = SplashPalette.celadon.rawValue
     /// ⭐⭐⭐ 页面进出的放大转场（2026-12-06 用户：「页面进出动画也要有」· 选了「全部 push 页面」）⭐⭐⭐
     @Namespace private var zoomNS
+    /// ⭐ build 1083：设置里的「重看新手引导」
+    @State private var showOnboarding = false
     /// ⭐⭐⭐ AI 设置『行尾的小字』（2026-12-24）：@AppStorage 盯两个键 ⇒ 改完返回设置页立即刷新
     @AppStorage(AIConfig.enabledKey) private var aiEnabled = false
     @AppStorage(AIConfig.modelKey) private var aiModel = ""
@@ -243,6 +245,24 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .pageZoomSource("set-about", in: zoomNS)
+
+                        // ⭐ build 1083：更新日志（全部历史）+ 重看新手引导
+                        NavigationLink {
+                            WhatsNewHistoryScreen()
+                                .pageZoomDestination("set-whatsnew", in: zoomNS)
+                        } label: {
+                            rowLabel("sparkles", "更新日志", "build \(AppBuildInfo.number)", Theme.tagOrange)
+                        }
+                        .buttonStyle(.plain)
+                        .pageZoomSource("set-whatsnew", in: zoomNS)
+
+                        Button {
+                            OnboardingStore.reset()
+                            showOnboarding = true
+                        } label: {
+                            rowLabel("hand.wave", "重看新手引导", "3 步上手", Theme.tagGreen)
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     // ⭐⭐⭐ **安全与提醒**（2026-12-16 用户拍板：「app 锁（Face ID）+ 书架追更通知」）⭐⭐⭐
@@ -415,6 +435,10 @@ struct SettingsView: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, 28)
             }
+        }
+        // ⭐ build 1083：设置里「重看新手引导」⇒ 全屏引导
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView { showOnboarding = false }
         }
     }
 

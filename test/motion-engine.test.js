@@ -126,6 +126,8 @@ console.log('\n── G2 withAnimation 白名单（Motion.swift 之外；Reader 
     'QiReaderLite/Features/Bookshelf/BookshelfView.swift': 5,
     'QiReaderLite/Features/BookDetail/BookDetailView.swift': 2,
     'QiReaderLite/Features/Hongguo/HongguoView.swift': 1,
+    // ⭐ build 1083：新手引导翻页（3 步卡片的步骤切换动画）⇒ 登记 1 处
+    'QiReaderLite/Features/Onboarding/OnboardingView.swift': 1,
   };
   const walk = (dir, out = []) => {
     for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
@@ -146,7 +148,7 @@ console.log('\n── G2 withAnimation 白名单（Motion.swift 之外；Reader 
     if (whitelist[f] === undefined || whitelist[f] !== n) offenders.push(f + '=' + n);
   }
   ok(offenders.length === 0,
-     'G2 白名单外零 withAnimation（登记：BookshelfView 5 / BookDetailView 2 / HongguoView 1）',
+     'G2 白名单外零 withAnimation（登记：BookshelfView 5 / BookDetailView 2 / HongguoView 1 / OnboardingView 1）',
      offenders.join(', '));
   for (const [f, n] of Object.entries(whitelist)) {
     ok(counts[f] === n, 'G2 白名单计数不变：' + path.basename(f) + ' = ' + n, '实际 ' + (counts[f] || 0));

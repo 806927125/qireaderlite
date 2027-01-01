@@ -23,6 +23,10 @@ struct QiReaderLiteApp: App {
     @State private var lastClipText = ""
     /// ⭐ 分享扩展（build 1050）：转交过来的文字 / 链接
     @ObservedObject private var router = AppRouter.shared
+    /// ⭐ build 1083：首次启动新手引导（3 步）
+    @State private var showOnboarding = false
+    /// ⭐ build 1083：升级后弹一次「新版本有什么」（空 = 不弹）
+    @State private var whatsNewEntries: [WhatsNewEntry] = []
 
     init() {
         // ⭐⭐⭐ **build252：老 JS 引擎（WKWebView）退役**（用户明确要求：「老引擎给我去掉先」）
@@ -174,6 +178,12 @@ struct QiReaderLiteApp: App {
                     await SourcePatchCenter.shared.refreshIfDue(store: sources)
                     // ⭐ P4（build 1047）：启动后索引进 Spotlight
                     SpotlightIndexer.reindex(library.items)
+                    // ⭐ build 1083：首次启动 ⇒ 新手引导；已看过引导 ⇒ 升级后弹「新版本有什么」
+                    if OnboardingStore.isDone() {
+                        checkWhatsNew()
+                    } else {
+                        showOnboarding = true
+                    }
                 }
                 // ⭐⭐⭐ **前后台切换**：退后台上锁（快照拍到的是锁屏）+ 预约追更后台刷新 ⭐⭐⭐
                 .onChange(of: scenePhase) { _, phase in
@@ -267,7 +277,35 @@ struct QiReaderLiteApp: App {
                     BrowserSheet(url: item.url, title: item.title, onFinish: item.onFinish,
                                       onCookieObserved: item.onCookieObserved, headers: item.headers)
                 }
+                // ⭐ build 1083：首次启动新手引导（3 步：导入书源 → 发现页 → 开始阅读）
+                .fullScreenCover(isPresented: $showOnboarding) {
+                    OnboardingView {
+                        showOnboarding = false
+                        checkWhatsNew()
+                    }
+                }
+                // ⭐ build 1083：升级后弹一次「新版本有什么」（设置 → 更新日志可看全部历史）
+                .sheet(isPresented: Binding(
+                    get: { !whatsNewEntries.isEmpty },
+                    set: { if !$0 { whatsNewEntries = [] } }
+                )) {
+                    WhatsNewSheet(entries: whatsNewEntries)
+                        .presentationDetents([.medium, .large])
+                }
         }
+    }
+
+    /// ⭐ build 1083：当前 build 有新东西就弹「新版本有什么」（每个 build 只弹一次）
+    private func checkWhatsNew() {
+        let cur = Int(AppBuildInfo.number) ?? 0
+        guard cur > 0 else { return }
+        let last = WhatsNewStore.lastSeen()
+        if WhatsNewStore.shouldPrompt(current: cur, lastSeen: last) {
+            let list = WhatsNewStore.entriesToShow(current: cur, lastSeen: last)
+            if !list.isEmpty { whatsNewEntries = list }
+        }
+        // 不管有没有弹，都把「看过的 build」记成当前 ⇒ 同一版不重复弹
+        if last != cur { WhatsNewStore.markSeen(cur) }
     }
 }
 

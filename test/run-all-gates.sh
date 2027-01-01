@@ -627,6 +627,8 @@ declare -a GATES=(
   "detail-video-and-toc:test/detail-video-and-toc.test.js"
   # ⭐⭐⭐⭐⭐ 书源页：+ 工具面板（替代 24 项系统 Menu）+ 书源卡片逐个弹（build 1081）
   "source-tools-and-stagger:test/source-tools-and-stagger.test.js"
+  # ⭐⭐⭐⭐⭐ 更新日志「新版本有什么」+ 首次启动新手引导 3 步（build 1083）
+  "whatsnew-onboarding:test/whatsnew-onboarding.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
