@@ -631,6 +631,8 @@ declare -a GATES=(
   "whatsnew-onboarding:test/whatsnew-onboarding.test.js"
   # ⭐⭐⭐⭐⭐ 统一骨架屏 + 听书源播放页（build 1084）
   "skeleton-audio:test/skeleton-audio.test.js"
+  # ⭐⭐⭐⭐⭐ 书源体检落盘不占主线程（build 1085 · 滑动卡死根因）
+  "health-save-perf:test/health-save-perf.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

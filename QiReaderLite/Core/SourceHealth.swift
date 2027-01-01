@@ -29,7 +29,11 @@ final class SourceHealthStore: ObservableObject {
 
     private let defaults = UserDefaults.standard
 
-    @Published private(set) var records: [String: SourceHealthRecord] = [:]
+    /// ⚠️ build 1085：**records 不再是 @Published** —— 1,355 条体检时每条都发 objectWillChange
+    ///   ⇒ 健康看板列表会重排 1,355 次（开着看板点「立即检测」一样卡）
+    ///   ⇒ 改成节拍 `revision`：只在落盘（flushIfDirty，≤2 次/秒）时 +1 ⇒ SwiftUI 跟着刷新 ⭐
+    @Published private(set) var revision = 0
+    private(set) var records: [String: SourceHealthRecord] = [:]
     /// 全源搜索跳过失效源（默认开）
     @Published var skipDead: Bool { didSet { defaults.set(skipDead, forKey: "sourceHealth.skipDead") } }
     /// 连续失败自动禁用（默认关）
@@ -58,7 +62,12 @@ final class SourceHealthStore: ObservableObject {
         if let latencyMs { r.latencyMs = latencyMs }
         r.failStreak = ok ? 0 : r.failStreak + 1
         records[url] = r
-        if let data = try? JSONEncoder().encode(records) { defaults.set(data, forKey: Self.recordsKey) }
+        // ⭐ build 1085（2027-01-01 录屏「书源页滑动卡死 ≈12 秒」根因）：
+        //   以前这里每来一条就把**整张 records 表** JSON 编码 + 写 UserDefaults（还在主线程！）
+        //   ⇒ 1355 个源体检 = 1355 次全量编码（O(n²)，沙盒实测 ~3s，真机更久）+ 1355 次 ~175KB 落盘
+        //   ⇒ 主线程被占满 ⇒ 进书源页一滑动就整个冻住（页面什么动效都没有）
+        //   ⇒ 现在：只改内存 + 标脏 + 0.5s 防抖，真正编码/落盘丢后台队列（主线程零编码）⭐⭐⭐
+        markDirty()
         if !ok, autoDisable, r.failStreak >= Self.deadStreak, let store {
             store.setEnabled(false, for: url)
         }
@@ -89,14 +98,21 @@ final class SourceHealthStore: ObservableObject {
                     return true
                 }
                 for _ in 0..<3 { if !addNext() { break } }
+                var finished = 0
                 while let (url, ok, ms) = await group.next() {
                     if Task.isCancelled { break }
                     _ = addNext()
                     self.record(url, ok: ok, latencyMs: ms, store: store)
-                    self.doneCount += 1
+                    finished += 1
+                    // ⭐ build 1085：进度每 16 条刷一次（以前每条都改 @Published ⇒ 1355 次 objectWillChange）
+                    if finished % 16 == 0 || finished >= targets.count { self.doneCount = finished }
+                    // 跑的过程里也定期落盘（每 64 条一次，后台编码）
+                    if finished % 64 == 0 { self.flushIfDirty() }
                 }
             }
             self.checking = false
+            self.doneCount = targets.count
+            self.flushIfDirty()
         }
     }
 
@@ -104,7 +120,47 @@ final class SourceHealthStore: ObservableObject {
         checkTask?.cancel()
         checkTask = nil
         checking = false
+        flushIfDirty()
     }
+
+    // MARK: - ⭐ build 1085：落盘合并 + 后台编码（主线程零编码）
+
+    private var dirty = false
+    private var saveScheduled = false
+
+    /// 标脏 + 排一次 0.5s 防抖落盘（同一批里再来多少条都只落一次）
+    private func markDirty() {
+        dirty = true
+        guard !saveScheduled else { return }
+        saveScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            self?.saveScheduled = false
+            self?.flushIfDirty()
+        }
+    }
+
+    /// 立刻把当前档案落盘：**后台队列编码 + 写 UserDefaults**（主线程不碰 JSON）
+    ///   ⚠️ 编码的是 records 的快照（值拷贝）⇒ 后台读它安全；UserDefaults 本身线程安全
+    func flushIfDirty() {
+        guard dirty else { return }
+        dirty = false
+        let snap = records
+        let d = defaults
+        Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(snap) else { return }
+            Self.writeRecords(data, defaults: d)
+        }
+        // ⭐ build 1085：节拍 +1 ⇒ 观察者（健康看板 / 巡检页）跟着刷新（≤2 次/秒，不再每条一次）
+        revision &+= 1
+    }
+
+    /// 后台写 UserDefaults（nonisolated ⇒ 可在 Task.detached 里安全调）
+    private nonisolated static func writeRecords(_ data: Data, defaults: UserDefaults) {
+        defaults.set(data, forKey: Self.recordsKey)
+    }
+
+    /// SwiftUI 刷新节拍：落盘时动一次（看板不再每条都重排）⭐ build 1085
 
     /// 单源探测：与测速同口径（发现分类优先，回落搜索「都市」）；20 秒 UI 超时
     private nonisolated static func probe(_ s: BookSource, service: SourceService) async -> (String, Bool, Int?) {
