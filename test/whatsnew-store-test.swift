@@ -1,6 +1,6 @@
 import Foundation
 
-/// **探针：更新日志 + 新手引导的纯逻辑**（2027-01-01 · build 1083 第 4、5 条）
+/// **探针：更新日志 + 新手引导的纯逻辑**（2027-01-01 · build 1083 第 4、5 条；build 1086 补 1084/1085 条目）
 ///
 /// ⚠️ 入口文件必须叫 `main.swift`（swiftc 顶层代码限制）⇒ 门禁会把它拷成 main.swift
 var __passes = 0
@@ -14,30 +14,33 @@ print("── ① 更新日志条目 ──")
 let all = WhatsNewStore.entries
 check(!all.isEmpty, "① 内置更新日志非空")
 let builds = all.map { $0.build }
-check(builds == builds.sorted(by: >), "① 条目按 build 新→旧排（\(builds.prefix(4))…）")
-check(all.contains { $0.build == 1083 }, "① 有当前 build 1083 的条目")
+check(builds == builds.sorted(by: >), "① 条目按 build 新→旧排（\(builds.prefix(5))…）")
+check(all.contains { $0.build == 1086 }, "① 有最新 build 1086 的条目")
+check(all.contains { $0.build == 1085 }, "① 补上了 1085 的条目（卡死修复）")
+check(all.contains { $0.build == 1084 }, "① 补上了 1084 的条目（骨架屏 + 听书）")
+check(all.contains { $0.build == 1083 }, "① 有 1083 的条目")
+check(builds.max() == 1086, "① 最新条目 = 1086（不是只写到 1083）")
 check(all.allSatisfy { !$0.items.isEmpty && $0.items.allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }, "① 每条都有非空亮点")
 check(all.allSatisfy { !$0.date.isEmpty }, "① 每条都有日期")
 
 print("── ② 该不该弹（shouldPrompt）──")
-check(WhatsNewStore.shouldPrompt(current: 1083, lastSeen: 1082) == true, "② 升级（1082→1083）⇒ 弹")
-check(WhatsNewStore.shouldPrompt(current: 1083, lastSeen: 1083) == false, "② 同一版看过 ⇒ 不再弹")
+check(WhatsNewStore.shouldPrompt(current: 1086, lastSeen: 1085) == true, "② 升级（1085→1086）⇒ 弹")
+check(WhatsNewStore.shouldPrompt(current: 1086, lastSeen: 1086) == false, "② 同一版看过 ⇒ 不再弹")
 check(WhatsNewStore.shouldPrompt(current: 0, lastSeen: 0) == false, "② 没版本号 ⇒ 不弹")
 
 print("── ③ 这次展示哪些条（entriesToShow）──")
-let one = WhatsNewStore.entriesToShow(current: 1083, lastSeen: 1082)
-check(one.map { $0.build } == [1083], "③ 1082→1083 ⇒ 只给 1083 一条（\(one.map { $0.build })）")
-let span = WhatsNewStore.entriesToShow(current: 1083, lastSeen: 1079)
-check(span.map { $0.build } == [1083, 1082, 1081, 1080], "③ 1079→1083 ⇒ 1080~1083 四条、新→旧（\(span.map { $0.build })）")
-let fresh = WhatsNewStore.entriesToShow(current: 1083, lastSeen: 0)
-check(fresh.count == 1 && fresh.first?.build == 1083, "③ 新装（lastSeen=0）⇒ 只给最新一条（不抖历史）")
-let none = WhatsNewStore.entriesToShow(current: 1084, lastSeen: 1083)
+let one = WhatsNewStore.entriesToShow(current: 1086, lastSeen: 1085)
+check(one.map { $0.build } == [1086], "③ 1085→1086 ⇒ 只给 1086 一条（\(one.map { $0.build })）")
+let span = WhatsNewStore.entriesToShow(current: 1086, lastSeen: 1083)
+check(span.map { $0.build } == [1086, 1085, 1084], "③ 1083→1086 ⇒ 1084~1086 三条、新→旧（\(span.map { $0.build })）")
+let fresh = WhatsNewStore.entriesToShow(current: 1086, lastSeen: 0)
+check(fresh.count == 1 && fresh.first?.build == 1086, "③ 新装（lastSeen=0）⇒ 只给最新一条（不抖历史）")
+let none = WhatsNewStore.entriesToShow(current: 1087, lastSeen: 1086)
 check(none.isEmpty, "③ 新 build 没有条目 ⇒ 空（不弹）")
-let newer = WhatsNewStore.entriesToShow(current: 1084, lastSeen: 0)
-check(newer.count == 1 && newer.first?.build == 1083, "③ 新装但 build 比最新条目新 ⇒ 仍给最新那条")
-let reinstall = WhatsNewStore.entriesToShow(current: 1080, lastSeen: 0)
-check(reinstall.map { $0.build } == [1083].filter { $0 <= 1080 } || reinstall.isEmpty || reinstall.first!.build <= 1080,
-      "③ 新装旧 build（1080）⇒ 不会给比它新的条目（\(reinstall.map { $0.build })）")
+let newer = WhatsNewStore.entriesToShow(current: 1087, lastSeen: 0)
+check(newer.count == 1 && newer.first?.build == 1086, "③ 新装但 build 比最新条目新 ⇒ 仍给最新那条")
+let old = WhatsNewStore.entriesToShow(current: 1080, lastSeen: 0)
+check(old.isEmpty, "③ 新装旧 build（1080）⇒ 不会给比它新的条目（\(old.map { $0.build })）")
 
 print("── ④ 新手引导 3 步 ──")
 let steps = OnboardingStore.steps
