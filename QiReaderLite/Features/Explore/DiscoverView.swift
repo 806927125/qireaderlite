@@ -248,7 +248,15 @@ struct DiscoverView: View {
         // ⭐⭐⭐ **置顶集合只算一次**（2026-12-15 滑动卡顿优化）：
         //   以前每张卡片 / 每个长按菜单都各自 `pinned`（拆字符串 + 建 Set）⇒ 滚动造行时反复白算 ⭐⭐⭐
         let pin = pinned
-        if usable.isEmpty {
+        if !store.isLoaded {
+            // ⭐ build 1084：统一骨架屏（书源还在读盘时给网格骨架，不再直接显示空态）
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                ForEach(0..<6, id: \.self) { _ in SkeletonSourceTile() }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 24)
+        } else if usable.isEmpty {
             EmptyHint(icon: "safari",
                       title: searchApplied.isEmpty ? "还没有可用的书源" : "没匹配到书源",
                       subtitle: searchApplied.isEmpty

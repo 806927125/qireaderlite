@@ -341,10 +341,9 @@ struct BookshelfView: View {
     private func cabin(_ item: LibraryItem?) -> some View {
         if !library.isLoaded {
             // 异步加载还没回来：给一张「正在读盘」的卡，不冒充「没有在读的书」
-            ProgressView()
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 46)
-                .terminalCard()
+            // ⭐ build 1084：统一骨架屏（卡骨架自带玻璃卡，不再叠 terminalCard）
+            SkeletonCard()
+                .padding(.vertical, 8)
         } else if let item = item {
             // ⭐⭐⭐ 继续阅读 = 原地开书（2026-12-16：不 push 任何页面，开书动画从这张封面原位开始）⭐⭐⭐
             Button {
@@ -499,6 +498,10 @@ struct BookshelfView: View {
                           title: search.isEmpty ? "书库还是空的" : "没有匹配的书",
                           subtitle: search.isEmpty ? "去「搜索」找本书，加进来就能离线读了" : "")
                     .padding(.top, 40)
+            } else {
+                // ⭐ build 1084：统一骨架屏（书库还在读盘）
+                SkeletonStack(count: 4, book: true)
+                    .padding(.top, 6)
             }
         } else {
             LazyVStack(spacing: 12) {

@@ -629,6 +629,8 @@ declare -a GATES=(
   "source-tools-and-stagger:test/source-tools-and-stagger.test.js"
   # ⭐⭐⭐⭐⭐ 更新日志「新版本有什么」+ 首次启动新手引导 3 步（build 1083）
   "whatsnew-onboarding:test/whatsnew-onboarding.test.js"
+  # ⭐⭐⭐⭐⭐ 统一骨架屏 + 听书源播放页（build 1084）
+  "skeleton-audio:test/skeleton-audio.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

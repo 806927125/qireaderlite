@@ -205,12 +205,16 @@ struct SearchView: View {
     @ViewBuilder
     private var content: some View {
         if busy && results.isEmpty {
-            VStack(spacing: 10) {
-                ProgressView()
-                Text(searchProgressText).font(.system(size: 13)).foregroundStyle(Theme.sub)
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.mini)
+                    Text(searchProgressText).font(.system(size: 13)).foregroundStyle(Theme.sub)
+                }
+                // ⭐ build 1084：统一骨架屏（书卡占位）
+                SkeletonStack(count: 4, book: true)
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 60)
+            .padding(.top, 14)
         } else if !statusText.isEmpty && results.isEmpty {
             ErrorHint(message: statusText)
                 .padding(.horizontal, 14)

@@ -368,8 +368,8 @@ struct SourcesView: View {
     private var listBody: some View {
         if !store.isLoaded {
             // 异步加载还没回来：别把「还没读到盘」显示成「还没有书源」
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // ⭐ build 1084：统一骨架屏（书源行样式）
+            ScrollView { SkeletonStack(count: 6).padding(.top, 10) }
         } else if store.sources.isEmpty {
             EmptyHint(icon: "slider.horizontal.3",
                       title: "还没有书源",

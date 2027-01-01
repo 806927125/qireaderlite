@@ -107,8 +107,19 @@ struct BookDetailView: View {
     private var isComicBook: Bool { effectiveForm == .comic }
     private var isVideoBook: Bool { effectiveForm == .video }
 
+    /// ⭐⭐⭐ build 1084：**听书（音频书源）判定** —— 站方目录脚本写 book.type = 1 / 书源类型 1
+    private var detectedIsAudio: Bool {
+        ChaiyueReaderAdapter.isAudio(book, sourceType: source?.bookSourceType, contentType: contentType)
+    }
+    /// 走听书播放页：站方判成音频且没被手动选成别的形态（小说/漫画/视频）
+    private var isAudioBook: Bool {
+        guard readMode == .auto else { return false }
+        return detectedIsAudio
+    }
+
     /// 按钮文案（漫画书写「开始看漫画 / 继续看漫画」⇒ 也取柴阅的 `actionTitle(for:)`；视频写「开始观看」）⭐⭐⭐
     private var comicActionTitle: String {
+        if isAudioBook { return "开始收听" }
         if isVideoBook { return "开始观看" }
         guard isComicBook else { return "开始阅读" }
         // ⭐ 手动选「漫画」但站方没标形态 ⇒ 站方那一份判不出「看漫画」⇒ 用固定文案
@@ -212,7 +223,12 @@ struct BookDetailView: View {
         .navigationTitle(book.name)
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
-            if loading { ProgressView().controlSize(.large) }
+            if loading {
+                // ⭐ build 1084：统一骨架屏（详情页占位：封面 + 操作条 + 简介）
+                SkeletonDetail()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background { PageBackdrop() }
+            }
         }
         .overlay {
             if preparingRead {
@@ -314,7 +330,9 @@ struct BookDetailView: View {
             //   ⇒ 正解：presentationBackground(.clear) ⇒ 详情页**留在下面**，柴阅那层压暗（0.42）盖在上面
             //     ⇒ 封面就在它原本的位置被翻开，合书时页面缩回封面、封面翻回去 ⇒ 才是「打开 / 关闭书本」⭐⭐⭐
             Group {
-                if isVideoBook {
+                if isAudioBook {
+                    SourceAudioScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
+                } else if isVideoBook {
                     SourceVideoScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
                 } else if isComicBook {
                     ChaiyueComicScreen(book: book, chapters: chapters, start: ch, origin: coverFrame)
@@ -393,7 +411,7 @@ struct BookDetailView: View {
                 startReading(resumeChapter)
             } label: {
                 // ⭐⭐⭐ 漫画书的按钮写「开始看漫画」（文案取柴阅的 `actionTitle(for:)`）⭐⭐⭐
-                Label(comicActionTitle, systemImage: isVideoBook ? "play.rectangle.fill" : (isComicBook ? "photo" : "book"))
+                Label(comicActionTitle, systemImage: isAudioBook ? "headphones" : (isVideoBook ? "play.rectangle.fill" : (isComicBook ? "photo" : "book")))
                     .font(.system(size: 17, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)

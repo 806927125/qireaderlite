@@ -63,7 +63,8 @@ console.log('\n── ① 书架追更通知 ──');
      '① ⭐⭐⭐ BG 任务 ID 与 plist PermittedIdentifiers 一致（不一致 register 直接抛异常）');
   ok(/<key>UIBackgroundModes<\/key>\s*<array>\s*<string>fetch<\/string>\s*<string>processing<\/string>/.test(plist),
      '① plist UIBackgroundModes 有 fetch+processing（缺了系统根本不唤醒）');
-  const mNoMode = plist.replace(/<key>UIBackgroundModes<\/key>\s*<array>\s*<string>fetch<\/string>\s*<string>processing<\/string>\s*<\/array>/, '');
+  // ⚠️ build 1084：后台模式里多了 audio（听书后台播放）⇒ 用「整段 array 移除」做变异，不再钉死字符串列表
+  const mNoMode = plist.replace(/<key>UIBackgroundModes<\/key>\s*<array>[\s\S]*?<\/array>/, '');
   ok(!/<key>UIBackgroundModes<\/key>/.test(mNoMode),
      '① 变异：删掉 UIBackgroundModes ⇒ 上面那条会红（后台追更永远不跑）');
 

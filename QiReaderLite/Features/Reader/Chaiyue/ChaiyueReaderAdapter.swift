@@ -53,6 +53,15 @@ enum ChaiyueReaderAdapter {
         return kind == .video
     }
 
+    /// ⭐⭐⭐ build 1084：**这本书是不是听书（音频书源）**（宿主侧判定）
+    ///   来源两路：① 站方目录脚本按设备写 `book.type = 1`（大灰狼「听书」tab：iOS ⇒ 1 音频）
+    ///            ② 书源类型 = 1（音频书源）
+    ///   ⇒ 只会走宿主自建的听书播放页（SourceAudioScreen）⭐⭐⭐
+    static func isAudio(_ book: Book, sourceType: Int?, contentType: Int = 0) -> Bool {
+        let model = Self.book(book, sourceName: "", sourceType: sourceType ?? 0, contentType: contentType)
+        return model.mediaKind(sourceType: sourceType) == .audio
+    }
+
     // MARK: - 书籍
 
     /// ⭐⭐⭐ **我们的书 → 柴阅的书** ⭐⭐⭐
