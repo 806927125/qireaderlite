@@ -29,14 +29,15 @@ console.log('\n── ④ 更新日志「新版本有什么」──');
   ok(/struct WhatsNewHistoryScreen: View/.test(sheet) && /WhatsNewStore\.entries/.test(sheet), '④ 设置里的「更新日志」页看全部历史');
   ok(/WhatsNewHistoryScreen\(\)/.test(settings) && /rowLabel\("sparkles", "更新日志"/.test(settings), '④ 设置页有「更新日志」入口');
   // ⭐ build 1086（用户：「更新日志怎么没有」）：1084/1085 当时漏加条目 ⇒ 升级不弹、设置里最新只到 1083
-  for (const b of [1083, 1084, 1085, 1086, 1087, 1088, 1089, 1090]) {
+  for (const b of [1083, 1084, 1085, 1086, 1087, 1088, 1089, 1090, 1091]) {
     ok(new RegExp('WhatsNewEntry\\(build: ' + b + ',').test(core), '④ 更新日志有 build ' + b + ' 这条（不能漏最近版本）');
   }
-  ok(/WhatsNewEntry\(build: 1090,/.test(core) && core.indexOf('WhatsNewEntry(build: 1090,') < core.indexOf('WhatsNewEntry(build: 1089,')
+  ok(/WhatsNewEntry\(build: 1091,/.test(core) && core.indexOf('WhatsNewEntry(build: 1091,') < core.indexOf('WhatsNewEntry(build: 1090,')
+     && core.indexOf('WhatsNewEntry(build: 1090,') < core.indexOf('WhatsNewEntry(build: 1089,')
      && core.indexOf('WhatsNewEntry(build: 1089,') < core.indexOf('WhatsNewEntry(build: 1088,')
      && core.indexOf('WhatsNewEntry(build: 1088,') < core.indexOf('WhatsNewEntry(build: 1087,')
      && core.indexOf('WhatsNewEntry(build: 1087,') < core.indexOf('WhatsNewEntry(build: 1083,'),
-     '④ 1090 / 1089 / 1088 / 1087 排在最前面（新→旧）');
+     '④ 1091 / 1090 / 1089 / 1088 / 1087 排在最前面（新→旧）');
   const mNo1085 = core.replace('WhatsNewEntry(build: 1085,', 'WhatsNewEntry(build: 1085 // 删掉,');
   ok(!/WhatsNewEntry\(build: 1085,/.test(mNo1085), '④ 变异：漏掉 1085 条目 ⇒ 上面那个循环会红');
   // 变异

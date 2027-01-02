@@ -54,5 +54,27 @@ console.log('\n── ② 体检不写分类缓存（主线程零编码零写盘
   ok(/health-check-jank:test\/health-check-jank\.test\.js/.test(reg), '② 全量门禁注册 health-check-jank');
 }
 
+console.log('\n── ③ 检测期滑不动的余因（build 1091 用户：「开启之后界面滑动还是掉帧」）──');
+{
+  ok(/static let probeConcurrency = 2/.test(health)
+     && /for _ in 0\.\.<Self\.probeConcurrency \{ if !addNext\(\) \{ break \} \}/.test(health),
+     '③ 体检并发 3 → 2（仍封顶窗口，不放全量并发）');
+  ok(/if finished < targets\.count \{\s*\n\s*try\? await Task\.sleep\(nanoseconds: 200_000_000\)\s*\n\s*\}\s*\n\s*if Task\.isCancelled \{ break \}\s*\n\s*_ = addNext\(\)/.test(health),
+     '③ 每完成一个先歇 200ms 再补下一格（给主线程/滚动留一口气）');
+  ok(/if !checking \{ revision &\+= 1 \}/.test(health), '③ 检测中不每 0.5s 发 UI 刷新（落盘照旧；进度靠 doneCount 每 16 条）');
+  ok(/self\.checking = false\s*\n\s*self\.doneCount = targets\.count\s*\n\s*self\.flushIfDirty\(\)\s*\n\s*(?:\/\/[^\n]*\n\s*)?self\.revision &\+= 1/.test(health),
+     '③ 检测收尾统一刷一次看板（结束一次到位）');
+  ok(/let key = cacheResult \? Self\.kindsCacheKey\(source: source\) : ""/.test(svc) && /if cacheResult, !force,/.test(svc),
+     '③ 体检不读不写缓存 ⇒ 连 kindsCacheKey（全键扫描）都不算');
+  // 变异
+  const m5 = health.replace('if !checking { revision &+= 1 }', 'revision &+= 1');
+  ok(!/if !checking \{ revision &\+= 1 \}/.test(m5), '③ 变异：检测中照旧 2 次/秒刷 UI ⇒ 上面 ③ 会红');
+  const m6 = health.replace('try? await Task.sleep(nanoseconds: 200_000_000)', '');
+  ok(!/Task\.sleep\(nanoseconds: 200_000_000\)/.test(m6), '③ 变异：去掉控制节拍 ⇒ 上面 ③ 会红');
+  const m7 = svc.replace('let key = cacheResult ? Self.kindsCacheKey(source: source) : ""', 'let key = Self.kindsCacheKey(source: source)');
+  ok(!/let key = cacheResult \? Self\.kindsCacheKey/.test(m7), '③ 变异：体检也算 kindsCacheKey ⇒ 上面 ③ 会红');
+  ok(/WhatsNewEntry\(build: 1091,/.test(whatsnew) && /掉帧|滑动/.test(whatsnew), '③ 更新日志有 1091（检测期滑动掉帧）这条');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

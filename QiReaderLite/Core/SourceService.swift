@@ -1675,8 +1675,11 @@ final class SourceService {
     ///   写缓存要把 KindsDTO 编码（部分源 74KB）再写 UserDefaults，而且全在**主线程**
     ///   ⇒ 1,355 个源体检 = 主线程做 1,355 次编码/写盘 ⇒ 用户「健康看板检测的时候 app 很卡」⭐⭐⭐
     func exploreKinds(source: BookSource, force: Bool = false, cacheResult: Bool = true) async throws -> KindsDTO {
-        let key = Self.kindsCacheKey(source: source)
-        if !force,
+        // ⭐ build 1091（用户：「开启之后界面滑动还是掉帧」）：体检（cacheResult=false）**不读也不写缓存**
+        //   ⇒ 连 kindsCacheKey 都不算 —— 它里面的 effectiveVars / filterChoiceSignature 每个源都要
+        //     扫一遍全部 UserDefaults 键（主线程）⇒ 1,355 个源体检 = 上千次全表扫描 ⭐⭐⭐
+        let key = cacheResult ? Self.kindsCacheKey(source: source) : ""
+        if cacheResult, !force,
            let dto = Self.kindsCache[key],
            let at = Self.kindsCacheAt[key],
            Date().timeIntervalSince(at) < Self.kindsCacheTTL {

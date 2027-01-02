@@ -25,6 +25,12 @@ final class SourceHealthStore: ObservableObject {
 
     /// 连续失败多少次算失效
     static let deadStreak = 3
+
+    /// ⭐⭐⭐⭐⭐ **build 1091（用户：「开启之后界面滑动还是掉帧」）：体检并发 3 → 2**
+    ///   探针本身是重活（每源新起一个 JSContext + 8MB 栈线程 + 求值 jsLib）
+    ///   ⇒ 3 线程满速跑时滚动帧被挤掉 ⇒ 滑动窗口收窄到 2，并配合「每完成一个歇 200ms」
+    ///   （引擎同步阻塞线程 ⇒ 并发必须封顶这条防线不变，只是给 UI 留余量）⭐⭐⭐
+    static let probeConcurrency = 2
     private static let recordsKey = "sourceHealth.records"
 
     private let defaults = UserDefaults.standard
@@ -98,22 +104,29 @@ final class SourceHealthStore: ObservableObject {
                     group.addTask { await Self.probe(s, service: service) }
                     return true
                 }
-                for _ in 0..<3 { if !addNext() { break } }
+                for _ in 0..<Self.probeConcurrency { if !addNext() { break } }
                 var finished = 0
                 while let (url, ok, ms) = await group.next() {
                     if Task.isCancelled { break }
-                    _ = addNext()
                     self.record(url, ok: ok, latencyMs: ms, store: store)
                     finished += 1
                     // ⭐ build 1085：进度每 16 条刷一次（以前每条都改 @Published ⇒ 1355 次 objectWillChange）
                     if finished % 16 == 0 || finished >= targets.count { self.doneCount = finished }
                     // 跑的过程里也定期落盘（每 64 条一次，后台编码）
                     if finished % 64 == 0 { self.flushIfDirty() }
+                    // ⭐ build 1091：**每完成一个先歇 200ms 再补下一格** —— 给主线程/滚动留一口气
+                    if finished < targets.count {
+                        try? await Task.sleep(nanoseconds: 200_000_000)
+                    }
+                    if Task.isCancelled { break }
+                    _ = addNext()
                 }
             }
             self.checking = false
             self.doneCount = targets.count
             self.flushIfDirty()
+            // ⭐ build 1091：检测收尾统一刷一次看板（检测中不刷行，结束一次到位）
+            self.revision &+= 1
         }
     }
 
@@ -152,8 +165,10 @@ final class SourceHealthStore: ObservableObject {
             guard let data = try? JSONEncoder().encode(snap) else { return }
             Self.writeRecords(data, defaults: d)
         }
-        // ⭐ build 1085：节拍 +1 ⇒ 观察者（健康看板 / 巡检页）跟着刷新（≤2 次/秒，不再每条一次）
-        revision &+= 1
+        // ⭐ build 1091：**检测中不每 0.5s 发一次 UI 刷新**（落盘照旧在后台）——
+        //   进度靠 doneCount（每 16 条一次）已够；检测中狂刷 revision 会反复唤醒 SwiftUI（滑动掉帧）
+        //   ⇒ 检测结束/停止由 checkAll/stop 收尾统一 +1 ⭐⭐⭐
+        if !checking { revision &+= 1 }
     }
 
     /// 后台写 UserDefaults（nonisolated ⇒ 可在 Task.detached 里安全调）

@@ -105,13 +105,14 @@ console.log('\n── ② 书源健康看板：档案 + 失效判定 + 3 并发 
   ok(!/autoDisable = defaults\.object\(forKey: "sourceHealth\.autoDisable"\) as\? Bool \?\? false/.test(mAuto),
      '② 变异：自动禁用默认开 ⇒ 会被上面那条抓住（偷偷停用用户的源）');
   // 检测并发：与全源搜索同一条防线
-  ok(/for _ in 0\.\.<3 \{ if !addNext\(\) \{ break \} \}/.test(health)
+  ok(/static let probeConcurrency = 2/.test(health)
+     && /for _ in 0\.\.<Self\.probeConcurrency \{ if !addNext\(\) \{ break \} \}/.test(health)
      && /while let \(url, ok, ms\) = await group\.next\(\) \{/.test(health),
-     '② ⭐⭐⭐⭐⭐ 全量检测 3 并发滑动窗口（引擎同步阻塞线程，不许全量并发 —— 898 的教训）');
+     '② ⭐⭐⭐⭐⭐ 全量检测滑动窗口（build 1091 收窄到 2 并发 —— 引擎同步阻塞线程，不许全量并发；给滑动留余量）');
   const mHealthUnbounded = health
-    .split('for _ in 0..<3 { if !addNext() { break } }')
+    .split('for _ in 0..<Self.probeConcurrency { if !addNext() { break } }')
     .join('for s in targets { group.addTask { await Self.probe(s, service: service) } }');
-  ok(!/for _ in 0\.\.<3 \{ if !addNext\(\) \{ break \} \}/.test(mHealthUnbounded),
+  ok(!/for _ in 0\.\.<Self\.probeConcurrency \{ if !addNext\(\) \{ break \} \}/.test(mHealthUnbounded),
      '② 变异：检测去掉窗口上限 ⇒ 会被上面那条抓住（几百条线程又把 App 拖死）');
   ok(/if Task\.isCancelled \{ break \}/.test(health) && /func stop\(\)/.test(health),
      '② ⭐⭐ 检测可停（stop 取消 Task，循环里认 isCancelled）');
