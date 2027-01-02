@@ -62,7 +62,7 @@ run_mutation "变异 A" "「自动」＝跟站方判定走" "$TMP/mA.py"
 cat > "$TMP/mB.py" <<'PY'
 p = "QiReaderLite/Features/BookDetail/BookDetailView.swift"
 s = open(p, encoding="utf-8").read()
-old = "readMode.effective(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic)"
+old = "readMode.effective(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic,\n                           detectedAudio: detectedIsAudio)"
 assert old in s, "没找到 effective 调用"
 open(p, "w", encoding="utf-8").write(s.replace(old, "detectedIsComic ? ReadForm.comic : .text", 1))
 print("     （详情页不读手动选择 ⇒ 用户选了也没用）")
