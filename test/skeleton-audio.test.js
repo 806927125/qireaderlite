@@ -46,7 +46,7 @@ console.log('\n── ② 听书源播放页 ──');
   ok(/static func isAudio\(_ book: Book, sourceType: Int\?, contentType: Int = 0\) -> Bool/.test(adapter)
      && /return model\.mediaKind\(sourceType: sourceType\) == \.audio/.test(adapter), '② 宿主音频判定 isAudio（mediaKind == .audio）');
   ok(/private var detectedIsAudio: Bool/.test(detail) && /ChaiyueReaderAdapter\.isAudio\(book, sourceType: source\?\.bookSourceType, contentType: contentType\)/.test(detail), '② 详情页取音频判定');
-  ok(/private var isAudioBook: Bool \{[\s\S]{0,140}return detectedIsAudio/.test(detail), '② isAudioBook（手动选别的形态就不走听书）');
+  ok(/private var isAudioBook: Bool \{[\s\S]{0,140}return effectiveForm == \.audio/.test(detail), '② isAudioBook（auto 判音频 or 手动选听书才走听书）');
   ok(/if isAudioBook \{[\s\S]{0,140}SourceAudioScreen\(book: book, chapters: chapters, start: ch, origin: coverFrame\)/.test(detail), '② 详情页分流：音频 ⇒ SourceAudioScreen');
   ok(/开始收听/.test(detail) && /"headphones"/.test(detail), '② 按钮文案「开始收听」+ 耳机图标');
   ok(/struct SourceAudioScreen: View/.test(audio) && /import AVFoundation/.test(audio) && /import MediaPlayer/.test(audio), '② SourceAudioScreen（AVFoundation + MediaPlayer）');
@@ -70,6 +70,24 @@ console.log('\n── ② 听书源播放页 ──');
   ok(!/<string>audio<\/string>/.test(m4), '② 变异：后台模式没 audio ⇒ 断言会红');
   const m5 = audio.replace('MPMediaItemPropertyTitle', 'X');
   ok(!/MPNowPlayingInfoCenter\.default\(\)\.nowPlayingInfo/.test(audio) || m5 !== audio, '② 变异：锁屏信息改了 ⇒ 断言会变');
+}
+
+console.log('\n── ② 之二 类型栏「听书」档（build 1089 用户：「类型这里的听书呢」）──');
+{
+  const mode = read('QiReaderLite/Core/ReadModeChoice.swift');
+  ok(/case auto, text, comic, video, audio/.test(mode), '②之二 ReadModeChoice 五档（加了 audio）');
+  ok(/case \.audio: return "听书"/.test(mode), '②之二 第五档文案 = 听书');
+  ok(/func effective\(detectedVideo: Bool, detectedComic: Bool, detectedAudio: Bool = false\) -> ReadForm/.test(mode), '②之二 effective 收 detectedAudio（默认 false ⇒ 老调用不破）');
+  ok(/case \.audio: return \.audio/.test(mode), '②之二 手动选听书 ⇒ 强制 .audio');
+  ok(/if detectedVideo \{ return \.video \}[\s\S]{0,160}return detectedAudio \? \.audio : \.text/.test(mode), '②之二 auto 档：站方判音频 ⇒ .audio');
+  ok(/readMode\.effective\(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic,\s*detectedAudio: detectedIsAudio\)/.test(detail), '②之二 详情页把 detectedIsAudio 传进 effective');
+  ok(/private var isAudioBook: Bool \{[\s\S]{0,140}return effectiveForm == \.audio/.test(detail), '②之二 isAudioBook 跟 effectiveForm 走（手动选听书 ⇒ 进 SourceAudioScreen）');
+  ok(/case \.audio: return "听书"/.test(mode) && /ReadModeChoice\.allCases/.test(detail), '②之二 类型栏五档由 allCases 渲染（自动/小说/漫画/视频/听书）');
+  // 变异
+  const m6 = mode.replace('case .audio: return .audio', 'case .audio: return .text');
+  ok(!/case \.audio: return \.audio/.test(m6), '②之二 变异：听书档退回小说 ⇒ 上面 ②之二 会红');
+  const m7 = detail.replace('detectedAudio: detectedIsAudio', 'detectedAudio: false');
+  ok(!/detectedAudio: detectedIsAudio/.test(m7), '②之二 变异：详情页不传 detectedIsAudio ⇒ auto 判不出音频 ⇒ 会红');
 }
 
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');

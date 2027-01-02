@@ -101,8 +101,10 @@ struct BookDetailView: View {
     /// ⭐⭐⭐⭐⭐ **生效形态**（手动选择盖过站方判定；只有「自动」才跟站方走）⭐⭐⭐
     ///   ⇒ 2026-12-03：站方没标形态时，用户可以在详情页自己选「小说 / 漫画」⭐⭐⭐
     ///   ⇒ 2026-12-31：加第四档「视频」⇒ 选它就进短剧影视播放页 ⭐⭐⭐
+    ///   ⇒ build 1089：加第五档「听书」（用户：「类型这里的听书呢」）⇒ 选它就进听书播放页 ⭐⭐⭐
     private var effectiveForm: ReadForm {
-        readMode.effective(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic)
+        readMode.effective(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic,
+                           detectedAudio: detectedIsAudio)
     }
     private var isComicBook: Bool { effectiveForm == .comic }
     private var isVideoBook: Bool { effectiveForm == .video }
@@ -111,10 +113,9 @@ struct BookDetailView: View {
     private var detectedIsAudio: Bool {
         ChaiyueReaderAdapter.isAudio(book, sourceType: source?.bookSourceType, contentType: contentType)
     }
-    /// 走听书播放页：站方判成音频且没被手动选成别的形态（小说/漫画/视频）
+    /// 走听书播放页：**手动选「听书」**，或「自动 + 站方判成音频」（build 1089）
     private var isAudioBook: Bool {
-        guard readMode == .auto else { return false }
-        return detectedIsAudio
+        return effectiveForm == .audio
     }
 
     /// 按钮文案（漫画书写「开始看漫画 / 继续看漫画」⇒ 也取柴阅的 `actionTitle(for:)`；视频写「开始观看」）⭐⭐⭐
@@ -582,9 +583,10 @@ struct BookDetailView: View {
         .glassCard(cornerRadius: 16)
     }
 
-    /// ⭐⭐⭐⭐⭐ **「类型」格 = 三段选择器**（2026-12-03 · 用户「把类型这里改成选择小说或者漫画」）⭐⭐⭐⭐⭐
+    /// ⭐⭐⭐⭐⭐ **「类型」格 = 五段选择器**（2026-12-03 · 用户「把类型这里改成选择小说或者漫画」；
+    ///   build 1089 · 用户「类型这里的听书呢」⇒ 加 `听书` 档）⭐⭐⭐⭐⭐
     ///   · `自动` = 跟站方判定走（柴阅 `mediaKind`）⇒ 默认档 ⇒ 行为与改动前完全一致 ⭐⭐⭐
-    ///   · `小说` / `漫画` = **手动盖过**站方判定 ⇒ 「开始阅读」进小说/漫画阅读器 ⭐⭐⭐
+    ///   · `小说` / `漫画` / `视频` / `听书` = **手动盖过**站方判定 ⇒ 各自进对应阅读器/播放页 ⭐⭐⭐
     ///   ⚠ 这一格原来的站方标签（`book.kind`）没了 ⇒ 但**顶部胶囊里本来就有同一份** ⇒ 不丢信息 ⭐⭐⭐
     ///   ⚠ **只本次**：选择是 `@State` ⇒ 退出详情页自动回「自动」（**不落盘**）⭐⭐⭐
     private var readModeCell: some View {

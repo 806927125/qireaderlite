@@ -291,16 +291,16 @@ console.log('\n── ⑥ 之二 详情页「类型」= 小说/漫画 手动选�
   ok(detail.length > 0, '⑥ 之二 详情页在');
   ok(modeSrc.length > 0, '⑥ 之二 ReadModeChoice.swift 在（纯逻辑 ⇒ 沙盒能编能跑）');
   ok(/ReadModeChoice/.test(detail), '⑥ 之二 详情页用了 ReadModeChoice');
-  ok(/readMode\.effective\(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic\)/.test(detail),
+  ok(/readMode\.effective\(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic,\s*detectedAudio: detectedIsAudio\)/.test(detail),
      '⑥ 之二 手动选择盖过站方判定（effectiveForm 走 effective）');
-  ok(/case \.auto/.test(modeSrc) && /case \.text/.test(modeSrc) && /case \.comic/.test(modeSrc) && /case \.video/.test(modeSrc),
-     '⑥ 之二 四档都在（自动 / 小说 / 漫画 / 视频）');
+  ok(/case \.auto/.test(modeSrc) && /case \.text/.test(modeSrc) && /case \.comic/.test(modeSrc) && /case \.video/.test(modeSrc) && /case \.audio/.test(modeSrc),
+     '⑥ 之二 五档都在（自动 / 小说 / 漫画 / 视频 / 听书）');
   // ⭐⭐⭐ **auto 档必须跟站方判定走**（沙盒无 swiftc 时真值表跳过 ⇒ 这里也得钉住，防变异 A 假绿）
-  ok(/case \.auto:[\s\S]{0,140}if detectedVideo \{ return \.video \}/.test(modeSrc) && /return detectedComic \? \.comic : \.text/.test(modeSrc),
-     '⑥ 之二 auto 档跟站方判定走（视频 / 漫画 / 文字）');
-  ok(/return "自动"/.test(modeSrc) && /return "小说"/.test(modeSrc) && /return "漫画"/.test(modeSrc) && /return "视频"/.test(modeSrc),
-     '⑥ 之二 四档文案都在');
-  ok(/ReadModeChoice\.allCases/.test(detail), '⑥ 之二 四段控件在位（allCases 渲染四段）');
+  ok(/case \.auto:[\s\S]{0,160}if detectedVideo \{ return \.video \}/.test(modeSrc) && /return detectedAudio \? \.audio : \.text/.test(modeSrc),
+     '⑥ 之二 auto 档跟站方判定走（视频 / 漫画 / 音频 / 文字）');
+  ok(/return "自动"/.test(modeSrc) && /return "小说"/.test(modeSrc) && /return "漫画"/.test(modeSrc) && /return "视频"/.test(modeSrc) && /return "听书"/.test(modeSrc),
+     '⑥ 之二 五档文案都在');
+  ok(/ReadModeChoice\.allCases/.test(detail), '⑥ 之二 五段控件在位（allCases 渲染五档）');
   ok(/isVideoBook/.test(detail) && /if isVideoBook \{[\s\S]{0,140}SourceVideoScreen\(/.test(detail),
      '⑥ 之二 选「视频」⇒ 进短剧影视播放页（SourceVideoScreen）');
   ok(/@State private var readMode: ReadModeChoice = \.auto/.test(detail),
@@ -318,7 +318,7 @@ console.log('\n── ⑥ 之二 详情页「类型」= 小说/漫画 手动选�
   } else {
     try {
       const out = runReadModeSwift(swiftc);
-      ok(/READMODE OK/.test(out), '⑥ 之二 ★ 真跑：手动选择盖过站方判定（四档真值表全对）');
+      ok(/READMODE OK/.test(out), '⑥ 之二 ★ 真跑：手动选择盖过站方判定（五档真值表全对）');
       if (!/READMODE OK/.test(out)) {
         console.log(out.split('\n').filter(x => x.includes('✗')).join('\n'));
       }

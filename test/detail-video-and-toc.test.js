@@ -21,12 +21,13 @@ console.log('\n── ① 详情页「类型」加「视频」选项 ──');
 {
   ok(/case auto, text, comic, video/.test(mode), '① ReadModeChoice 四档（auto / text / comic / video）');
   ok(/case \.video: return "视频"/.test(mode), '① 第四档文案 = 视频');
-  ok(/func effective\(detectedVideo: Bool, detectedComic: Bool\) -> ReadForm/.test(mode), '① effective 收 视频/漫画 两个站方判定，返回 ReadForm');
-  ok(detail.includes('readMode.effective(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic)'), '① 详情页按新 API 求生效形态');
+  ok(/case auto, text, comic, video, audio/.test(mode), '① build 1089 加了第五档 audio（听书）');
+  ok(/func effective\(detectedVideo: Bool, detectedComic: Bool, detectedAudio: Bool = false\) -> ReadForm/.test(mode), '① effective 收 视频/漫画/音频 站方判定，返回 ReadForm');
+  ok(detail.includes('readMode.effective(detectedVideo: detectedIsVideo, detectedComic: detectedIsComic,\n                           detectedAudio: detectedIsAudio)'), '① 详情页按新 API 求生效形态（含 detectedIsAudio）');
   ok(/if isVideoBook \{[\s\S]{0,160}SourceVideoScreen\(/.test(detail), '① 选「视频」⇒ 进短剧播放页');
   ok(/开始观看/.test(detail), '① 视频书按钮文案「开始观看」');
   // 变异
-  const m1 = mode.replace('case auto, text, comic, video', 'case auto, text, comic');
+  const m1 = mode.replace('case auto, text, comic, video, audio', 'case auto, text, comic, audio');
   ok(!/case auto, text, comic, video/.test(m1), '① 变异：没视频档 ⇒ 上面会红');
   const m2 = detail.split('if isVideoBook {').join('if false {');
   ok(!/if isVideoBook \{[\s\S]{0,160}SourceVideoScreen\(/.test(m2), '① 变异：视频分流没了 ⇒ 上面会红');
