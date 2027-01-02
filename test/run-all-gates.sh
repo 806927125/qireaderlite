@@ -637,6 +637,8 @@ declare -a GATES=(
   "aggregate-source:test/aggregate-source.test.js"
   # ⭐⭐⭐⭐⭐ 健康看板检测不卡（检测中不重排/不拷贝 + 体检不写分类缓存）+ build 1090
   "health-check-jank:test/health-check-jank.test.js"
+  # ⭐⭐⭐⭐⭐ 全局主题补全（预设强调色 / 壁纸遮罩可调 / 内置壁纸 10 套）+ build 1092
+  "app-theme-plus:test/app-theme-plus.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

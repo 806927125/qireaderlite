@@ -358,7 +358,7 @@ struct SettingsView: View {
                             AppThemeScreen()
                                 .pageZoomDestination("set-apptheme", in: zoomNS)
                         } label: {
-                            rowLabel("paintpalette", "全局主题", "壁纸 · 强调色", Theme.tagPurple)
+                            rowLabel("paintpalette", "全局主题", "壁纸 · 遮罩 · 强调色", Theme.tagPurple)
                         }
                         .buttonStyle(.plain)
                         .pageZoomSource("set-apptheme", in: zoomNS)

@@ -57,7 +57,8 @@ struct PageBackdrop: View {
                 .ignoresSafeArea()
 
                 // 壁纸上盖一层很淡的纸色 ⇒ 玻璃卡片上的字才看得清
-                Terminal.pageBottom.opacity(0.28)
+                // ⭐ build 1092：遮罩强度用户可调（AppThemeStore.wallpaperMask，默认 0.28 = 旧版写死值）
+                Terminal.pageBottom.opacity(appTheme.wallpaperMask)
                     .ignoresSafeArea()
             }
             .allowsHitTesting(false)

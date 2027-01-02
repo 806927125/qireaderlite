@@ -27,7 +27,7 @@ struct AppThemeScreen: View {
 
     var body: some View {
         SettingsScreenScaffold(title: "全局主题",
-                               subtitle: "壁纸与强调色，全 App 生效") {
+                               subtitle: "壁纸 · 遮罩 · 强调色，全 App 生效") {
             VStack(spacing: 14) {
                 preview
 
@@ -88,6 +88,34 @@ struct AppThemeScreen: View {
                 .padding(.vertical, 12)
                 .glassCard(cornerRadius: 16, strong: true)
 
+                // ── 壁纸遮罩（壁纸上的压暗/提亮层）──
+                // ⭐ build 1092：以前写死 0.28 ⇒ 壁纸花看不清 / 纯色又被压灰 ⇒ 现在滑块自己调（立刻生效）
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "circle.lefthalf.filled")
+                            .font(.system(size: 17))
+                            .foregroundStyle(Theme.tagBlue)
+                            .frame(width: 26)
+                        Text("壁纸遮罩")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Theme.ink)
+                        Spacer()
+                        Text("\(Int((theme.wallpaperMask * 100).rounded()))%")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Theme.accent)
+                    }
+                    Slider(value: Binding(get: { theme.wallpaperMask },
+                                          set: { theme.setWallpaperMask($0) }),
+                           in: AppThemeStore.maskRange, step: 0.02)
+                        .tint(Theme.accent)
+                    Text("壁纸太花、字看不清 ⇒ 往大调；想更透出壁纸 ⇒ 往小调（拖动立刻生效）")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.sub)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .glassCard(cornerRadius: 16, strong: true)
+
                 // ── 强调色 ──
                 VStack(spacing: 0) {
                     ColorPicker(selection: $accent, supportsOpacity: false) {
@@ -95,6 +123,23 @@ struct AppThemeScreen: View {
                                          subtitle: theme.accentHex == 0 ? "默认（青）" : "已自定义",
                                          tint: Theme.tagPurple)
                     }
+                    divider
+                    // ⭐ build 1092：**预设强调色**（一点就换，不用翻系统色盘）
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("预设强调色")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.sub)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(AppThemeStore.accentPresets) { p in
+                                    accentDot(p)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
                     divider
                     Button { theme.resetAccent() } label: {
                         SettingsRowLabel(icon: "arrow.counterclockwise", title: "恢复默认强调色",
@@ -157,11 +202,42 @@ struct AppThemeScreen: View {
         })
     }
 
-    /// 实时预览：壁纸 + 强调色（跟着 @Published 变）
+    /// ⭐ build 1092：预设强调色圆点（选中的描一圈白边 + 名字高亮）
+    private func accentDot(_ p: AppThemeStore.AccentPreset) -> some View {
+        let on = theme.currentAccentHex == p.hex
+        return Button {
+            theme.setAccentHex(p.hex)
+            accent = Color(uiColor: UIColor(appHex: p.hex))
+        } label: {
+            VStack(spacing: 5) {
+                ZStack {
+                    Circle()
+                        .fill(Color(uiColor: UIColor(appHex: p.hex)))
+                        .frame(width: 28, height: 28)
+                    if on {
+                        Circle()
+                            .stroke(Theme.ink.opacity(0.95), lineWidth: 2)
+                            .frame(width: 22, height: 22)
+                    }
+                }
+                .frame(width: 32, height: 32)
+                .overlay(Circle().stroke(Theme.line, lineWidth: on ? 0 : 1))
+                Text(p.name)
+                    .font(.system(size: 10))
+                    .foregroundStyle(on ? Theme.accent : Theme.sub)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 实时预览：壁纸 + 遮罩 + 强调色（跟着 @Published 变）
     private var preview: some View {
         ZStack {
             if let wp = theme.wallpaper {
                 Image(uiImage: wp).resizable().scaledToFill()
+                // ⭐ build 1092：预览也叠上壁纸遮罩 ⇒ 拖滑块立刻看得到
+                Terminal.pageBottom.opacity(theme.wallpaperMask)
             } else {
                 LinearGradient(colors: [Terminal.pageTop, Terminal.pageBottom],
                                startPoint: .top, endPoint: .bottom)
