@@ -457,7 +457,8 @@ struct ExploreView: View {
 
     @ViewBuilder
     private var list: some View {
-        if let s = current, s.exploreUrl.isNil {
+        if let s = current, !AggregateSource.hasExplore(url: s.bookSourceUrl, exploreUrl: s.exploreUrl) {
+            // ⭐ build 1088：合并源没有自己的 exploreUrl 但「有发现页」（路由到选中子源）⇒ 用 hasExplore 判
             EmptyHint(icon: "safari", title: "这个书源没有发现页", subtitle: "去「搜索」页直接搜书名")
         } else if busy && books.isEmpty {
             // ⭐⭐⭐ **说清在等什么**（2026-10-24 真机「app 死机」）

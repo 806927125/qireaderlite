@@ -17,6 +17,15 @@ enum AggregateSource {
     static func isAggregate(_ url: String) -> Bool { url.hasPrefix(urlPrefix) }
     static func makeURL() -> String { urlPrefix + UUID().uuidString }
 
+    /// ⭐ build 1088（用户：「发现里面没有合并的源啊」）：**发现页列表 / 发现页判空统一走这里**
+    ///   ⚠️ 合并源自己没有 exploreUrl（规则都在子源上）⇒ 以前「exploreUrl 非空才算有发现页」
+    ///      ⇒ 合并源被当成「没有发现页」⇒ 发现页书源列表里压根不出现 ⭐⭐⭐
+    static func hasExplore(url: String, exploreUrl: String?) -> Bool {
+        if isAggregate(url) { return true }
+        let u = (exploreUrl ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return !u.isEmpty
+    }
+
     /// 子源（URL + 去重后的显示名）
     struct Child: Equatable {
         let url: String

@@ -90,5 +90,25 @@ console.log('\n── ⑤ 其它接线：全源搜索 / 体检 / 更新日志 �
   ok(/QiReaderLite\/Core\/AggregateSource\.swift/.test(lcg), '⑤ linux 编译门禁清单含 AggregateSource.swift');
 }
 
+console.log('\n── ⑥ 发现页能看到合并源（build 1088：用户「发现里面没有合并的源啊」）──');
+{
+  const discover = read('QiReaderLite/Features/Explore/DiscoverView.swift');
+  const explore = read('QiReaderLite/Features/Explore/ExploreView.swift');
+  ok(/static func hasExplore\(url: String, exploreUrl: String\?\) -> Bool/.test(core) && /if isAggregate\(url\) \{ return true \}/.test(core), '⑥ AggregateSource.hasExplore：合并源算「有发现页」');
+  ok(/private var base: \[BookSource\] \{[\s\S]{0,260}AggregateSource\.hasExplore\(url: s\.bookSourceUrl, exploreUrl: s\.exploreUrl\)/.test(discover), '⑥ 发现页源列表不再按 exploreUrl 把合并源过滤掉');
+  ok(!/guard let u = s\.exploreUrl else \{ return false \}/.test(discover), '⑥ 旧的「exploreUrl 必须有」判据已删');
+  ok(/if let s = current, !AggregateSource\.hasExplore\(url: s\.bookSourceUrl, exploreUrl: s\.exploreUrl\) \{/.test(explore) && /这个书源没有发现页/.test(explore), '⑥ 点进合并源不再显示「这个书源没有发现页」');
+  ok(/private func subtitleOf\(_ s: BookSource\) -> String[\s\S]{0,220}个子源 · 选「平台」切换/.test(discover), '⑥ 合并源卡片副标题显示「N 个子源 · 选「平台」切换」');
+  ok(/Text\(subtitleOf\(s\)\)/.test(discover) && !/Text\(hostOf\(s\)\)/.test(discover), '⑥ 列表/网格卡片都走 subtitleOf（不显示 merge:// 的 uuid）');
+  // 变异
+  const mD = discover.replace('AggregateSource.hasExplore(url: s.bookSourceUrl, exploreUrl: s.exploreUrl)',
+    's.exploreUrl != nil && !(s.exploreUrl ?? "").isEmpty');
+  ok(!/AggregateSource\.hasExplore\(url: s\.bookSourceUrl, exploreUrl: s\.exploreUrl\)/.test(mD), '⑥ 变异：发现页列表改回只看 exploreUrl ⇒ 合并源又被过滤 ⇒ 上面 ⑥ 会红');
+  const mE = explore.replace('!AggregateSource.hasExplore(url: s.bookSourceUrl, exploreUrl: s.exploreUrl)', 's.exploreUrl.isNil');
+  ok(!/hasExplore\(url: s\.bookSourceUrl, exploreUrl: s\.exploreUrl\)/.test(mE), '⑥ 变异：发现页判空改回 exploreUrl.isNil ⇒ 合并源点进去仍报「没有发现页」⇒ 会红');
+  // 更新日志 1088 + 注册
+  ok(/WhatsNewEntry\(build: 1088,/.test(whatsnew) && /发现/.test(whatsnew), '⑥ 更新日志有 1088（发现页能看到合并源）这条');
+}
+
 console.log('\n' + (fail === 0 ? '✅' : '❌') + ' 通过 ' + pass + ' / 失败 ' + fail + '\n');
 process.exit(fail === 0 ? 0 : 1);

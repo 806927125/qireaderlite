@@ -39,5 +39,12 @@ check(AggregateSource.defaultName(["番茄", "七猫"]) == "番茄 + 七猫（�
 check(AggregateSource.defaultName(["A", "B", "C", "D"]) == "A + B + C 等 4 个（合并）", "④ 四个名字截断")
 check(AggregateSource.defaultName([]) == "合并源", "④ 空 ⇒ 合并源")
 
+print("── ⑤ hasExplore（build 1088：用户「发现里面没有合并的源啊」）──")
+check(AggregateSource.hasExplore(url: "qireaderlite-merge://abc", exploreUrl: nil), "⑤ 合并源没 exploreUrl 也算有发现页")
+check(AggregateSource.hasExplore(url: "qireaderlite-merge://abc", exploreUrl: ""), "⑤ 合并源 exploreUrl 空也算有发现页")
+check(!AggregateSource.hasExplore(url: "https://a.com", exploreUrl: "   "), "⑤ 普通源 exploreUrl 全空白 ⇒ 没有发现页")
+check(!AggregateSource.hasExplore(url: "https://a.com", exploreUrl: nil), "⑤ 普通源 nil ⇒ 没有发现页")
+check(AggregateSource.hasExplore(url: "https://a.com", exploreUrl: "http://a.com/explore"), "⑤ 普通源有 exploreUrl ⇒ 有发现页")
+
 print((__fails == 0 ? "✅ " : "❌ ") + "通过 " + String(__passes) + " / 失败 " + String(__fails))
 exit(__fails == 0 ? 0 : 1)

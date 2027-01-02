@@ -61,10 +61,10 @@ struct DiscoverView: View {
     }
 
     /// 只列「启用 + **真的有**发现页」的源（判据同旧版：去掉空白后还剩东西才算有）
+    /// ⭐ build 1088：合并源没有自己的 exploreUrl，但发现页路由到子源 ⇒ 也算「有发现页」
     private var base: [BookSource] {
         store.enabled.filter { s in
-            guard let u = s.exploreUrl else { return false }
-            return !u.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            AggregateSource.hasExplore(url: s.bookSourceUrl, exploreUrl: s.exploreUrl)
         }
     }
 
@@ -363,7 +363,7 @@ struct DiscoverView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.sub)
                         .lineLimit(1)
-                    Text(hostOf(s))
+                    Text(subtitleOf(s))
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.sub.opacity(0.8))
                         .lineLimit(1)
@@ -397,7 +397,7 @@ struct DiscoverView: View {
                         .foregroundStyle(Theme.accent)
                 }
             }
-            Text(hostOf(s))
+            Text(subtitleOf(s))
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.sub)
                 .lineLimit(1)
@@ -413,6 +413,15 @@ struct DiscoverView: View {
     private func groupOf(_ s: BookSource) -> String {
         let g = s.bookSourceGroup.trimmingCharacters(in: .whitespacesAndNewlines)
         return g.isEmpty ? Self.ungrouped : g
+    }
+
+    /// ⭐ build 1088：卡片副标题 —— 普通源显示域名；合并源显示「N 个子源 · 选「平台」切换」
+    ///   （合并源 URL 是 qireaderlite-merge://<uuid> ⇒ 显示域名会是一串没意义的 uuid）
+    private func subtitleOf(_ s: BookSource) -> String {
+        if AggregateSource.isAggregate(s.bookSourceUrl) {
+            return "\((s.mergeChildren ?? []).count) 个子源 · 选「平台」切换"
+        }
+        return hostOf(s)
     }
 
     private func hostOf(_ s: BookSource) -> String {
