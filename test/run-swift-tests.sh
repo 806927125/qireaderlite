@@ -1102,6 +1102,26 @@ rcAG=${PIPESTATUS[0]}
 [ $rcAG -ne 0 ] && rc=$rcAG
 _sum "$TMP/out_agg.txt"
 
+# ── 第四组之十七：**栖阅主题包（.qitheme）manifest 解析**（Core/QiThemeManifest.swift，build 1093）────
+# ⭐⭐⭐ 用户：「你看人家主题做的」⇒ 解析 .qitheme 清单 + 透明度⇒遮罩换算 + 路径后缀匹配
+echo
+echo "=== 编译 Core/QiThemeManifest.swift（.qitheme 解析，swiftc 真编）==="
+mkdir -p "$TMP/qi"
+cp test/qi-theme-manifest-test.swift "$TMP/qi/main.swift"
+if ! "$SWIFTC" -O "$TMP/qi/main.swift" \
+      QiReaderLite/Core/QiThemeManifest.swift \
+      -o "$TMP/qi-test" 2>"$TMP/err_qi.txt"; then
+  echo "❌ 编译失败："
+  cat "$TMP/err_qi.txt" | head -30
+  exit 1
+fi
+echo "✓ 编译通过"
+echo
+"$TMP/qi-test" | tee "$TMP/out_qi.txt"
+rcQI=${PIPESTATUS[0]}
+[ $rcQI -ne 0 ] && rc=$rcQI
+_sum "$TMP/out_qi.txt"
+
 # ⚠️ 汇总行必须**只有一行**、且是**合并后的总数** ——
 #    跑器的汇总解析取「最后一行」⇒ 三组各打一行会把总数算错。
 echo

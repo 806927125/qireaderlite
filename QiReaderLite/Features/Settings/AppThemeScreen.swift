@@ -24,12 +24,35 @@ struct AppThemeScreen: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var accent = Color.cyan
     @State private var loaded = false
+    /// ⭐ build 1093：正在导入栖阅 .qitheme 主题包
+    @State private var importingQiTheme = false
 
     var body: some View {
         SettingsScreenScaffold(title: "全局主题",
                                subtitle: "壁纸 · 遮罩 · 强调色，全 App 生效") {
             VStack(spacing: 14) {
                 preview
+
+                // ── 栖阅主题包（.qitheme）──
+                // ⭐ build 1093（用户：「你看人家主题做的」）：导入栖阅 .qitheme ⇒
+                //   自动应用 背景图 / 强调色 / 遮罩 / 字体 / Tab 图标 / 主题名
+                VStack(spacing: 0) {
+                    if !theme.importedThemeName.isEmpty {
+                        SettingsRowLabel(icon: "shippingbox", title: "当前主题包",
+                                         subtitle: theme.importedThemeName, tint: Theme.tagGreen)
+                        divider
+                    }
+                    Button { pickQiTheme() } label: {
+                        SettingsRowLabel(icon: "square.and.arrow.down",
+                                         title: importingQiTheme ? "正在应用主题包…" : "导入栖阅主题包",
+                                         subtitle: ".qitheme（背景 · 强调色 · 遮罩 · 字体 · Tab 图标）",
+                                         tint: Theme.tagBlue)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(importingQiTheme)
+                }
+                .padding(.horizontal, 14)
+                .glassCard(cornerRadius: 16, strong: true)
 
                 // ── 壁纸：自己的图片 ──
                 VStack(spacing: 0) {
@@ -229,6 +252,35 @@ struct AppThemeScreen: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    /// ⭐ build 1093：栖阅 .qitheme 主题包能选的文件类型
+    private static var qiThemeTypes: [UTType] {
+        [UTType(filenameExtension: "qitheme")].compactMap { $0 } + [.zip]
+    }
+
+    /// 选一个 .qitheme 主题包 ⇒ 解析并应用（背景/强调色/遮罩/字体/Tab 图标/主题名）
+    private func pickQiTheme() {
+        FilePicker.present(types: Self.qiThemeTypes, onPick: { urls in
+            guard let url = urls.first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else {
+                Toast.show("主题包读不出来：\(url.lastPathComponent)")
+                return
+            }
+            importingQiTheme = true
+            Task {
+                do {
+                    let sum = try await QiThemeImporter.apply(data: data, fileName: url.lastPathComponent)
+                    importingQiTheme = false
+                    Toast.show("已应用主题「\(sum.name)」：\(sum.appliedText)")
+                } catch {
+                    importingQiTheme = false
+                    Toast.show("主题包导入失败：\(error.localizedDescription)")
+                }
+            }
+        })
     }
 
     /// 实时预览：壁纸 + 遮罩 + 强调色（跟着 @Published 变）

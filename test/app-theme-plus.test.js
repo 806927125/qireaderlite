@@ -42,21 +42,21 @@ console.log('\n── ② 壁纸遮罩可调（默认 0.28 = 旧值）──');
 {
   ok(/static let wallpaperMask = "appTheme\.wallpaperMask"/.test(store), '② 遮罩存 UserDefaults（appTheme.wallpaperMask）');
   ok(/@Published private\(set\) var wallpaperMask: Double = 0\.28/.test(store), '② 默认 0.28（与旧版写死一致）');
-  ok(/static let maskRange: ClosedRange<Double> = 0\.\.\.0\.7/.test(store), '② 可调范围 0...0.7');
+  ok(/static let maskRange: ClosedRange<Double> = 0\.\.\.0\.9/.test(store), '② 可调范围 0...0.9（build 1093 从 0.7 放到 0.9：.qitheme 深色档要压到 0.9）');
   ok(/func setWallpaperMask\(_ v: Double\) \{[\s\S]{0,220}min\(Self\.maskRange\.upperBound, max\(Self\.maskRange\.lowerBound, v\)\)/.test(store),
      '② setWallpaperMask 夹在范围内再落盘');
   ok(/func resetAll\(\) \{[\s\S]{0,220}resetWallpaperMask\(\)/.test(store), '② 全部恢复默认也复位遮罩');
-  ok(/Terminal\.pageBottom\.opacity\(appTheme\.wallpaperMask\)/.test(components)
+  ok(/Terminal\.pageBottom\.opacity\(appTheme\.mask\(dark: scheme == \.dark\)\)/.test(components)
      && !/Terminal\.pageBottom\.opacity\(0\.28\)/.test(components),
-     '② PageBackdrop 用可调遮罩（旧写死 0.28 已删）');
+     '② PageBackdrop 用可调遮罩（build 1093：深浅各一档；旧写死 0.28 已删）');
   ok(/Slider\(value: Binding\(get: \{ theme\.wallpaperMask \},\s*\n\s*set: \{ theme\.setWallpaperMask\(\$0\) \}\),\s*\n\s*in: AppThemeStore\.maskRange/.test(screen),
      '② 主题页有遮罩滑块（绑定 store 的 maskRange）');
   ok(/Terminal\.pageBottom\.opacity\(theme\.wallpaperMask\)/.test(screen), '② 预览也叠遮罩（拖滑块立刻看得到）');
   // 变异
-  const m3 = components.replace('Terminal.pageBottom.opacity(appTheme.wallpaperMask)', 'Terminal.pageBottom.opacity(0.28)');
-  ok(!/Terminal\.pageBottom\.opacity\(appTheme\.wallpaperMask\)/.test(m3), '② 变异：PageBackdrop 退回写死 0.28 ⇒ 上面 ② 会红');
-  const m4 = store.replace('static let maskRange: ClosedRange<Double> = 0...0.7', 'static let maskRange: ClosedRange<Double> = 0...0.28');
-  ok(!/= 0\.\.\.0\.7/.test(m4), '② 变异：范围砍回 0.28 ⇒ 上面 ② 会红');
+  const m3 = components.replace('Terminal.pageBottom.opacity(appTheme.mask(dark: scheme == .dark))', 'Terminal.pageBottom.opacity(0.28)');
+  ok(!/Terminal\.pageBottom\.opacity\(appTheme\.mask\(dark: scheme == \.dark\)\)/.test(m3), '② 变异：PageBackdrop 退回写死 0.28 ⇒ 上面 ② 会红');
+  const m4 = store.replace('static let maskRange: ClosedRange<Double> = 0...0.9', 'static let maskRange: ClosedRange<Double> = 0...0.28');
+  ok(!/= 0\.\.\.0\.9/.test(m4), '② 变异：范围砍回 0.28 ⇒ 上面 ② 会红');
 }
 
 console.log('\n── ③ 内置壁纸 5 → 10 套 ──');

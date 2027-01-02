@@ -14,8 +14,12 @@ import UIKit
 enum AppThemeKeys {
     /// 强调色（Int = 0xRRGGBB；0 = 用默认的青）
     static let accent = "appTheme.accent"
-    /// ⭐ build 1092：壁纸遮罩强度（Double 0...0.7；没存过 ⇒ 0.28 = 旧版写死值）
+    /// ⭐ build 1092：壁纸遮罩强度（Double 0...0.9；没存过 ⇒ 0.28 = 旧版写死值）
     static let wallpaperMask = "appTheme.wallpaperMask"
+    /// ⭐ build 1093：深色档单独遮罩（真机主题包导入用；nil = 跟浅色同一档）
+    static let wallpaperMaskDark = "appTheme.wallpaperMaskDark"
+    /// ⭐ build 1093：导入的栖阅主题包名（.qitheme）
+    static let importedName = "appTheme.importedName"
 }
 
 extension UIColor {
@@ -40,8 +44,19 @@ final class AppThemeStore: ObservableObject {
     ///   以前写死 0.28 ⇒ 壁纸花一点字就看不清 / 纯色壁纸又被压得发灰 ⇒ 现在用户自己调
     @Published private(set) var wallpaperMask: Double = 0.28
 
-    /// 遮罩可调范围（再高壁纸就看不见了）
-    static let maskRange: ClosedRange<Double> = 0...0.7
+    /// ⭐ build 1093：深色档单独遮罩（.qitheme 里 darkBackgroundImageOpacity 0.095 ⇒ 遮罩 0.9）
+    ///   nil = 跟浅色用同一档（普通用户拖滑块就是同时改两档）
+    @Published private(set) var wallpaperMaskDark: Double?
+    /// ⭐ build 1093：导入的栖阅主题包名字（.qitheme 的 manifest.name；空 = 没用主题包）
+    @Published private(set) var importedThemeName: String = ""
+    /// ⭐ build 1093：主题包自带的底部 Tab 图标（键 = bookshelf/explore/search/settings；没有就用系统 SF Symbol）
+    @Published private(set) var tabIconKeys: Set<String> = []
+    /// 图标加载缓存（顺手放这里；不 @Published，改图标走 tabIconRevision 通知）
+    private var tabIconCache: [String: UIImage] = [:]
+    @Published private(set) var tabIconRevision = 0
+
+    /// 遮罩可调范围（build 1093：0.7 → 0.9 —— 栖阅主题包深色档要压到 0.9 才透出一点点图）
+    static let maskRange: ClosedRange<Double> = 0...0.9
 
     private static var wallpaperURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -55,7 +70,16 @@ final class AppThemeStore: ObservableObject {
                                 max(Self.maskRange.lowerBound,
                                     UserDefaults.standard.double(forKey: AppThemeKeys.wallpaperMask)))
         }
+        if UserDefaults.standard.object(forKey: AppThemeKeys.wallpaperMaskDark) != nil {
+            wallpaperMaskDark = min(Self.maskRange.upperBound,
+                                    max(Self.maskRange.lowerBound,
+                                        UserDefaults.standard.double(forKey: AppThemeKeys.wallpaperMaskDark)))
+        }
+        importedThemeName = UserDefaults.standard.string(forKey: AppThemeKeys.importedName) ?? ""
         wallpaper = Self.loadWallpaper()
+        let files = (try? FileManager.default.contentsOfDirectory(at: Self.tabIconDir,
+                                                                  includingPropertiesForKeys: nil)) ?? []
+        tabIconKeys = Set(files.map { $0.deletingPathExtension().lastPathComponent })
     }
 
     /// 当前生效的强调色 hex（没改过 ⇒ 默认青 0x7DD3FC；给预设色板做高亮用）
@@ -116,10 +140,33 @@ final class AppThemeStore: ObservableObject {
     // MARK: - ⭐ build 1092：壁纸遮罩强度
 
     /// 设遮罩（自动夹到 maskRange；立刻生效 —— PageBackdrop 盯着 @Published）
+    ///   ⚠️ 用户手动拖滑块 ⇒ 深浅共用这一档（清掉导入主题包给的深色单独档）
     func setWallpaperMask(_ v: Double) {
         let c = min(Self.maskRange.upperBound, max(Self.maskRange.lowerBound, v))
         wallpaperMask = c
+        wallpaperMaskDark = nil
         UserDefaults.standard.set(c, forKey: AppThemeKeys.wallpaperMask)
+        UserDefaults.standard.removeObject(forKey: AppThemeKeys.wallpaperMaskDark)
+    }
+
+    /// ⭐ build 1093：主题包分别给浅/深两档遮罩（.qitheme 的 backgroundImageOpacity / darkBackgroundImageOpacity）
+    func setThemedWallpaperMask(light: Double, dark: Double?) {
+        let l = min(Self.maskRange.upperBound, max(Self.maskRange.lowerBound, light))
+        wallpaperMask = l
+        UserDefaults.standard.set(l, forKey: AppThemeKeys.wallpaperMask)
+        if let dark {
+            let d = min(Self.maskRange.upperBound, max(Self.maskRange.lowerBound, dark))
+            wallpaperMaskDark = d
+            UserDefaults.standard.set(d, forKey: AppThemeKeys.wallpaperMaskDark)
+        } else {
+            wallpaperMaskDark = nil
+            UserDefaults.standard.removeObject(forKey: AppThemeKeys.wallpaperMaskDark)
+        }
+    }
+
+    /// 当前外观该用哪一档遮罩（深色优先用单独档，没有就跟浅色一样）
+    func mask(dark: Bool) -> Double {
+        dark ? (wallpaperMaskDark ?? wallpaperMask) : wallpaperMask
     }
 
     func resetWallpaperMask() {
@@ -127,12 +174,59 @@ final class AppThemeStore: ObservableObject {
         UserDefaults.standard.removeObject(forKey: AppThemeKeys.wallpaperMask)
     }
 
-    /// 全部恢复默认
+    // MARK: - ⭐ build 1093：栖阅 .qitheme 主题包
+
+    func setImportedThemeName(_ name: String) {
+        importedThemeName = name
+        if name.isEmpty {
+            UserDefaults.standard.removeObject(forKey: AppThemeKeys.importedName)
+        } else {
+            UserDefaults.standard.set(name, forKey: AppThemeKeys.importedName)
+        }
+    }
+
+    private static var tabIconDir: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appending(path: "app-theme-tabs", directoryHint: .isDirectory)
+    }
+
+    /// 拿主题包的 Tab 图标（没有 ⇒ nil ⇒ 界面退回系统 SF Symbol）
+    func tabIcon(for key: String) -> UIImage? {
+        if let hit = tabIconCache[key] { return hit }
+        let url = Self.tabIconDir.appending(path: key + ".png")
+        guard let data = try? Data(contentsOf: url), let img = UIImage(data: data) else { return nil }
+        tabIconCache[key] = img
+        return img
+    }
+
+    /// 存一张主题包 Tab 图标（png 数据）
+    @discardableResult
+    func setTabIcon(_ key: String, data: Data) -> Bool {
+        guard let img = UIImage(data: data) else { return false }
+        try? FileManager.default.createDirectory(at: Self.tabIconDir, withIntermediateDirectories: true)
+        try? data.write(to: Self.tabIconDir.appending(path: key + ".png"), options: .atomic)
+        tabIconCache[key] = img
+        tabIconKeys.insert(key)
+        tabIconRevision &+= 1
+        return true
+    }
+
+    /// 清掉主题包 Tab 图标（全部恢复默认 / 换主题时）
+    func clearTabIcons() {
+        try? FileManager.default.removeItem(at: Self.tabIconDir)
+        tabIconCache.removeAll()
+        tabIconKeys = []
+        tabIconRevision &+= 1
+    }
+
+    /// 全部恢复默认（壁纸/强调色/遮罩/导入的主题包/主题包 Tab 图标）
     func resetAll() {
         try? FileManager.default.removeItem(at: Self.wallpaperURL)
         wallpaper = nil
         resetAccent()
         resetWallpaperMask()
+        setImportedThemeName("")
+        clearTabIcons()
     }
 
     /// 让全 App 重画一次（离开设置页时调）⭐⭐⭐

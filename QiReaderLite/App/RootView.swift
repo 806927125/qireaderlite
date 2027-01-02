@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     @State private var tab = 0
@@ -21,7 +22,7 @@ struct RootView: View {
             //   ⇒ 原来的「书架」列表**完整保留在终端首页下方** ⇒ 不丢任何功能 ⭐⭐⭐
             NavigationStack { BookshelfView() }
                 .tabBump(active: tab == 0)
-                .tabItem { Label("终端", systemImage: "dot.radiowaves.left.and.right") }
+                .tabItem { tabLabel("终端", "bookshelf", systemImage: "dot.radiowaves.left.and.right") }
                 .tag(0)
 
             // 栖阅是「书源列表 → 点进去才是某个书源的榜单」两级，
@@ -29,12 +30,12 @@ struct RootView: View {
             // ⭐⭐⭐ **发现页的「筛选键」原样保留**（filterBar / filterChip 逻辑一字未动）⭐⭐⭐
             NavigationStack { DiscoverView() }
                 .tabBump(active: tab == 1)
-                .tabItem { Label("发现", systemImage: "safari") }
+                .tabItem { tabLabel("发现", "explore", systemImage: "safari") }
                 .tag(1)
 
             NavigationStack { SearchView() }
                 .tabBump(active: tab == 2)
-                .tabItem { Label("搜索", systemImage: "magnifyingglass") }
+                .tabItem { tabLabel("搜索", "search", systemImage: "magnifyingglass") }
                 .tag(2)
 
             // ⭐⭐⭐ **红果短剧**（2026-12-19 用户：「这个是红果的接口，你看下能接入吗，可以的话在导航栏再开一栏」）⭐⭐⭐
@@ -46,7 +47,7 @@ struct RootView: View {
 
             NavigationStack { SettingsView() }
                 .tabBump(active: tab == 4)
-                .tabItem { Label("设置", systemImage: "gearshape") }
+                .tabItem { tabLabel("设置", "settings", systemImage: "gearshape") }
                 .tag(4)
         }
         // ⭐⭐⭐ 切标签用弹簧曲线（2026-12-06 用户：「多加一些动画效果」· 强度「明显」）⭐⭐⭐
@@ -92,6 +93,21 @@ struct RootView: View {
         //   ⇒ 再叠 `.ultraThinMaterial` ⇒ **两个玻璃打架** ⇒ 出来是一坨灰糊（本仓库踩过）⭐⭐⭐
         //   ⇒ 只把配色切到深色，让系统玻璃自己在深空底上工作 ⭐⭐⭐
         .toolbarColorScheme(scheme, for: .tabBar)
+    }
+
+    /// ⭐ build 1093：Tab 图标 —— 栖阅主题包（.qitheme）带了就用它的图（原色），没有就用系统 SF Symbol
+    ///   （短剧在主题包里没有对应 ⇒ 永远系统图标）
+    @ViewBuilder
+    private func tabLabel(_ title: String, _ key: String, systemImage: String) -> some View {
+        if let icon = appTheme.tabIcon(for: key) {
+            Label {
+                Text(title)
+            } icon: {
+                Image(uiImage: icon).renderingMode(.original)
+            }
+        } else {
+            Label(title, systemImage: systemImage)
+        }
     }
 }
 

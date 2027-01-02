@@ -35,6 +35,8 @@ struct PageBackdrop: View {
     /// ⭐⭐⭐ **盯住全局主题**（2026-12-06）：壁纸换了**立刻**换底，不用等离开设置页 ⭐⭐⭐
     ///   （以前要靠 RootView 的 `.id(revision)` 整棵重画 ⇒ 现在壁纸自己会刷新）
     @ObservedObject private var appTheme = AppThemeStore.shared
+    /// ⭐ build 1093：深色档可以用单独的遮罩强度（.qitheme 主题包深浅两档透明度不同）
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         // ⭐⭐⭐⭐⭐ **全局主题：用户自定义了壁纸就用壁纸**（2026-12-05）⭐⭐⭐⭐⭐
@@ -57,8 +59,9 @@ struct PageBackdrop: View {
                 .ignoresSafeArea()
 
                 // 壁纸上盖一层很淡的纸色 ⇒ 玻璃卡片上的字才看得清
-                // ⭐ build 1092：遮罩强度用户可调（AppThemeStore.wallpaperMask，默认 0.28 = 旧版写死值）
-                Terminal.pageBottom.opacity(appTheme.wallpaperMask)
+                // ⭐ build 1092：遮罩强度用户可调（默认 0.28 = 旧版写死值）
+                // ⭐ build 1093：深色档可单独一档（.qitheme 的 darkBackgroundImageOpacity）
+                Terminal.pageBottom.opacity(appTheme.mask(dark: scheme == .dark))
                     .ignoresSafeArea()
             }
             .allowsHitTesting(false)

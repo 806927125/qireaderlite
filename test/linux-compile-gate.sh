@@ -95,6 +95,7 @@ FILES=(
   "QiReaderLite/Core/MetadataEnrich.swift"       # ⭐⭐⭐⭐ P1：元数据补全（百度百科搜索页候选）
   "QiReaderLite/Core/WhatsNew.swift"             # ⭐⭐⭐ build 1083：更新日志 + 新手引导纯逻辑
   "QiReaderLite/Core/AggregateSource.swift"      # ⭐⭐⭐ build 1087：合并源（虚拟聚合源）纯逻辑
+  "QiReaderLite/Core/QiThemeManifest.swift"      # ⭐⭐⭐ build 1093：栖阅 .qitheme 主题包清单解析（纯 Foundation）
   "QiReaderLite/Core/ChapterLayout.swift"        # ⭐⭐⭐⭐ P1：章节整理（排序/合并/拆分/刷新对齐，纯 Foundation）
   "QiReaderLite/Core/BookTextSearch.swift"       # ⭐⭐⭐⭐ P2：书内搜索（正文/标题命中 + 片段 + 大小格式化，纯 Foundation）
   "QiReaderLite/Core/BookQA.swift"               # ⭐⭐⭐⭐ P2：AI 整本问答（关键词检索 + 片段挑选 + 提示词，纯 Foundation）

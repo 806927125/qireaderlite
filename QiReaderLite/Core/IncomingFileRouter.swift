@@ -27,6 +27,9 @@ enum IncomingFileRouter {
     /// 主题包扩展名（走主题仓导入）
     private static let themeExtensions: Set<String> = ["chaiyuetheme", "zip"]
 
+    /// ⭐ build 1093：栖阅主题包（.qitheme）—— 走「全局主题」导入（背景/强调色/遮罩/字体/Tab 图标）
+    private static let qiThemeExtensions: Set<String> = ["qitheme"]
+
     /// ⭐⭐⭐ 本地书扩展名（2026-12-16 本地导入）：TXT/EPUB ⇒ 拷进沙盒解析入书架 ⭐⭐⭐
     private static let bookExtensions: Set<String> = ["txt", "epub"]
 
@@ -39,7 +42,9 @@ enum IncomingFileRouter {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
-        if themeExtensions.contains(ext) {
+        if qiThemeExtensions.contains(ext) {
+            importQiTheme(url)
+        } else if themeExtensions.contains(ext) {
             importThemePackage(url)
         } else if imageExtensions.contains(ext) {
             setWallpaper(url)
@@ -48,6 +53,22 @@ enum IncomingFileRouter {
             LocalBooksBridge.importFile(url, into: library)
         } else {
             importBookSources(url, into: sources)
+        }
+    }
+
+    /// ⭐ build 1093：栖阅 .qitheme 主题包 ⇒ 全局主题（背景/强调色/遮罩/字体/Tab 图标）
+    private static func importQiTheme(_ url: URL) {
+        guard let data = try? Data(contentsOf: url) else {
+            Toast.show("主题包读不出来：\(url.lastPathComponent)")
+            return
+        }
+        Task {
+            do {
+                let sum = try await QiThemeImporter.apply(data: data, fileName: url.lastPathComponent)
+                Toast.show("已应用主题「\(sum.name)」：\(sum.appliedText)")
+            } catch {
+                Toast.show("主题包导入失败：\(error.localizedDescription)")
+            }
         }
     }
 

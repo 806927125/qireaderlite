@@ -639,6 +639,8 @@ declare -a GATES=(
   "health-check-jank:test/health-check-jank.test.js"
   # ⭐⭐⭐⭐⭐ 全局主题补全（预设强调色 / 壁纸遮罩可调 / 内置壁纸 10 套）+ build 1092
   "app-theme-plus:test/app-theme-plus.test.js"
+  # ⭐⭐⭐⭐⭐ 栖阅主题包（.qitheme）导入：背景/强调色/深浅遮罩/字体/Tab 图标 + build 1093
+  "qitheme-import:test/qitheme-import.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0
