@@ -635,6 +635,8 @@ declare -a GATES=(
   "health-save-perf:test/health-save-perf.test.js"
   # ⭐⭐⭐⭐⭐ 合并源（App 端虚拟聚合源，发现页「平台」切子源）+ build 1087
   "aggregate-source:test/aggregate-source.test.js"
+  # ⭐⭐⭐⭐⭐ 健康看板检测不卡（检测中不重排/不拷贝 + 体检不写分类缓存）+ build 1090
+  "health-check-jank:test/health-check-jank.test.js"
 )
 TOTAL_PASS=0
 TOTAL_FAIL=0

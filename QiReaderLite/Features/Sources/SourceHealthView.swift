@@ -14,9 +14,18 @@ struct SourceHealthView: View {
 
     private var sources: [BookSource] { store.enabled }
 
-    /// 排序：失效的排最前（要处理）→ 没测过的 → 健康的按延迟升序
-    private var ordered: [BookSource] {
-        sources.sorted { rank($0) < rank($1) }
+    /// ⭐⭐⭐⭐⭐ **build 1090（用户：「健康看板检测的时候 app 很卡」）：行顺序缓存在 @State**
+    ///   以前 `ordered` 是计算属性 ⇒ 检测中每 ~0.5s 的 revision / 每 16 条的 doneCount 都会：
+    ///     ① 把 1,355 个 BookSource **重新排序**（~14k 次 rank 比较 + 3 万次字典查）
+    ///     ② 再把整份 ordered 包成 enumerated 数组 ⇒ 1,355 个 BookSource（上百个 String 字段）**整份拷一遍**
+    ///   ⇒ 主线程每批刷新都被这几毫秒到几十毫秒占满 ⇒ 滚动/点「停止」都卡 ⭐⭐⭐
+    ///   ⇒ 现在：只在「进页 / 源数量变了 / 检测开始↔结束」时重排；检测中顺序稳定，
+    ///     行内容（状态色 / 延迟）照旧跟着 `revision` 刷新（是 row 自己读 records）⭐⭐⭐
+    @State private var displayed: [BookSource] = []
+
+    /// 排序：失效的排最前（要处理）→ 没测过的 → 健康的按延迟升序（排序键仍是 View 方法 rank，build899 教训）
+    private func reorder() {
+        displayed = sources.sorted { rank($0) < rank($1) }
     }
 
     /// ⚠️ 排序键必须是**方法**不能是排序闭包里的嵌套 func：
@@ -28,7 +37,13 @@ struct SourceHealthView: View {
         return (2, r.latencyMs ?? 999_999)
     }
 
-    private var deadCount: Int { sources.filter { health.isDead($0.bookSourceUrl) }.count }
+    /// ⭐ build 1090：不建中间数组（以前 `sources.filter{…}.count` 每次 body 求值都拷一遍源结构体）
+    private var deadCount: Int {
+        displayed.reduce(into: 0) { n, s in if health.isDead(s.bookSourceUrl) { n += 1 } }
+    }
+
+    /// 启用源数量：首帧 `displayed` 还没填时退回 `store.enabled.count`（避免闪「0 个启用源」）
+    private var enabledCount: Int { displayed.isEmpty ? store.enabled.count : displayed.count }
 
     var body: some View {
         NavigationStack {
@@ -41,8 +56,10 @@ struct SourceHealthView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 }
-                ForEach(Array(ordered.enumerated()), id: \.element.bookSourceUrl) { i, s in
-                    row(s)
+                // ⭐ build 1090：**按下标遍历**（displayed 缓存在 @State）——
+                //   不再每次刷新都 sort + 把整份数组包成 enumerated 整份拷 1,355 个 BookSource
+                ForEach(displayed.indices, id: \.self) { i in
+                    row(displayed[i])
                         .cardAppear(i)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -59,6 +76,10 @@ struct SourceHealthView: View {
                     Button("关闭") { dismiss() }
                 }
             }
+            // ⭐ build 1090：只在这三个时机重排（检测中不再每批结果都重排/重排）
+            .onAppear { reorder() }
+            .onChange(of: store.sources.count) { _, _ in reorder() }
+            .onChange(of: health.checking) { _, _ in reorder() }
         }
     }
 
@@ -67,7 +88,7 @@ struct SourceHealthView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(health.checking
                      ? "检测中 \(health.doneCount)/\(health.totalCount)"
-                     : "\(sources.count) 个启用源 · \(deadCount) 个失效")
+                     : "\(enabledCount) 个启用源 · \(deadCount) 个失效")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Theme.ink)
                 Text("绿=正常 · 黄=没测过 · 红=连败≥\(SourceHealthStore.deadStreak)次")

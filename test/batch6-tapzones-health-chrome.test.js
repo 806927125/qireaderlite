@@ -118,9 +118,12 @@ console.log('\n── ② 书源健康看板：档案 + 失效判定 + 3 并发 
   ok(/guard !targets\.isEmpty, force \|\| stale else \{ return \}/.test(health)
      && /Date\(\)\.timeIntervalSince\(latest\) > 24 \* 3600/.test(health),
      '② ⭐⭐ 定期口径：距上次检测超过 24 小时才自动跑；「立即检测」force 不受限');
-  ok(/exploreKinds\(source: s\)/.test(health) && /keyword: "都市"/.test(health)
+  ok(/exploreKinds\(source: s, cacheResult: false\)/.test(health) && /keyword: "都市"/.test(health)
      && /withTimeout\(seconds: 20/.test(health),
-     '② ⭐⭐ 探测口径与测速一致：发现分类优先、回落搜索「都市」；20 秒 UI 超时');
+     '② ⭐⭐ 探测口径与测速一致：发现分类优先（体检不写分类缓存）、回落搜索「都市」；20 秒 UI 超时');
+  const mCacheOff = health.replace('service.exploreKinds(source: s, cacheResult: false)', 'service.exploreKinds(source: s)');
+  ok(!/exploreKinds\(source: s, cacheResult: false\)/.test(mCacheOff),
+     '② 变异：体检又写分类磁盘缓存 ⇒ 上面那条会红');
   // 看板 UI
   ok(/dead \? Color\.red : \(r == nil \? Color\.yellow : Color\.green\)/.test(healthView),
      '② ⭐⭐⭐ 红=失效 / 黄=没测过 / 绿=正常');

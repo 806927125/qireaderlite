@@ -166,7 +166,9 @@ final class SourceHealthStore: ObservableObject {
     /// 单源探测：与测速同口径（发现分类优先，回落搜索「都市」）；20 秒 UI 超时
     private nonisolated static func probe(_ s: BookSource, service: SourceService) async -> (String, Bool, Int?) {
         let t0 = Date()
-        if let kinds = try? await withTimeout(seconds: 20, { try await service.exploreKinds(source: s) }),
+        // ⭐ build 1090：体检**不写分类磁盘缓存**（cacheResult: false）——
+        //   1,355 个源各编码一份 KindsDTO + 写 UserDefaults 全在主线程 ⇒ 检测时 app 很卡 ⭐⭐⭐
+        if let kinds = try? await withTimeout(seconds: 20, { try await service.exploreKinds(source: s, cacheResult: false) }),
            !kinds.kinds.isEmpty {
             return (s.bookSourceUrl, true, Int(Date().timeIntervalSince(t0) * 1000))
         }

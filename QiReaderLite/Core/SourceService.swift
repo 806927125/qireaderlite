@@ -1670,7 +1670,11 @@ final class SourceService {
     /// ⚠️ 2026-10-21：返回整个 `KindsDTO`（多了 `filters`）——
     ///    分类和筛选栏是**两回事**，别再混在一起。
     /// - Parameter force: 强制绕过缓存（用户下拉刷新 / 线路故障后重试）
-    func exploreKinds(source: BookSource, force: Bool = false) async throws -> KindsDTO {
+    /// - Parameter cacheResult: 是否写「分类 + 筛选栏」缓存（内存 + 磁盘）。
+    ///   ⭐ build 1090：**健康看板体检传 false** —— 体检只要知道「这个源活不活」，
+    ///   写缓存要把 KindsDTO 编码（部分源 74KB）再写 UserDefaults，而且全在**主线程**
+    ///   ⇒ 1,355 个源体检 = 主线程做 1,355 次编码/写盘 ⇒ 用户「健康看板检测的时候 app 很卡」⭐⭐⭐
+    func exploreKinds(source: BookSource, force: Bool = false, cacheResult: Bool = true) async throws -> KindsDTO {
         let key = Self.kindsCacheKey(source: source)
         if !force,
            let dto = Self.kindsCache[key],
@@ -1691,10 +1695,13 @@ final class SourceService {
         //   ⇒ 要是把这个坏结果缓存 30 分钟 ⇒ 用户切平台再切回来还是 2 个 ⇒ 分类像「消失了」
         // ⇒ **只有分类数看着正常才写缓存**（≤4 个的一律不缓存 ⇒ 下次自动重试）
         if dto.kinds.count >= 5 {
-            Self.kindsCache[key] = dto
-            Self.kindsCacheAt[key] = Date()
-            // build935：落盘 ⇒ 下次进页/切平台立刻摆出整套 UI（不等站方 JS）
-            Self.storeKindsDTO(dto, source: source)
+            // ⭐ build 1090：体检（cacheResult=false）不写缓存（内存/磁盘都不写）⇒ 主线程零编码、零写盘
+            if cacheResult {
+                Self.kindsCache[key] = dto
+                Self.kindsCacheAt[key] = Date()
+                // build935：落盘 ⇒ 下次进页/切平台立刻摆出整套 UI（不等站方 JS）
+                Self.storeKindsDTO(dto, source: source)
+            }
         }
         // 缓存别无限长（换很多平台会攒一堆）
         if Self.kindsCache.count > 24 {
